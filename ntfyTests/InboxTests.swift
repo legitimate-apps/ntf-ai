@@ -133,14 +133,29 @@ final class WaitingStoreTests: XCTestCase {
     /// The queue reads newest to oldest. Ranked by priority, a six-day-old urgent prompt sat above
     /// a six-hour-old high one and the list looked shuffled (operator's screenshot, 2026-11-21).
     func testWaitingIsNewestFirstWhateverThePriority() {
+        store.ackLog = AckLog(defaults: UserDefaults(suiteName: suite)!)
         var urgentOld = message("urgent-old", sequence: "urgent-old", age: 6 * 86_400, actions: [http()])
         urgentOld.priority = 5
         var highNew = message("high-new", sequence: "high-new", age: 6 * 3600, actions: [http()])
         highNew.priority = 4
         var lowNewest = message("low-newest", sequence: "low-newest", age: 60, actions: [http()])
         lowNewest.priority = 2
-        save(urgentOld, highNew, lowNewest)
-        XCTAssertEqual(waitingIDs, ["low-newest", "high-new", "urgent-old"])
+        var tiedNewest = message("z-newest", sequence: "z-newest", age: 60, actions: [http()])
+        tiedNewest.priority = 1
+        let dismissed = message("dismissed", sequence: "dismissed", age: 20, actions: [http()])
+        let deadline = Int64(now.timeIntervalSince1970)
+        let expiring = message("expiring", sequence: "expiring", age: 10, actions: [http()],
+                               tags: ["agent", "exp-\(deadline)"])
+        save(urgentOld, highNew, lowNewest, tiedNewest, dismissed, expiring)
+
+        let openByRecency = ["z-newest", "low-newest", "high-new", "urgent-old"]
+        let beforeDeadline = store.waitingNotifications(log: log, now: now.addingTimeInterval(-1)).compactMap(\.id)
+        XCTAssertEqual(beforeDeadline, ["expiring", "dismissed"] + openByRecency)
+        XCTAssertEqual(waitingIDs, ["dismissed"] + openByRecency)
+
+        save(message("receipt", sequence: "receipt", age: 5, text: "Dismissed in NTF-AI",
+                     tags: ["agent", "dis", "re-dismissed"]))
+        XCTAssertEqual(waitingIDs, openByRecency)
     }
 
     /// `re-<sequence>` marks the person's own written answer: never a question, even with buttons.
