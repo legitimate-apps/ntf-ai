@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion133ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.33.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.33.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 4)
+        let expected: [String: [String]] = [
+            "en": ["Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac.", "The app icon and the Inbox tab now show the same unread count. Waiting on you keeps its own count of open questions.", "An agent's question with a time limit closes on time on all your devices. Clearing a question clears it everywhere and tells the agent.", "On a Mac, NTF-AI catches up on new messages when you come back to it, and Clear all no longer freezes the app."],
+            "de": ["„Alle als gelesen markieren“ setzt alle ungelesenen Nachrichten auf einmal auf gelesen. Du findest es im Menü von „Aktivität“, auf dem Mac auch mit Umschalt-Befehl-U.", "App-Symbol und Tab „Eingang“ zeigen jetzt dieselbe Zahl ungelesener Nachrichten. „Wartet auf dich“ zählt offene Fragen weiter für sich.", "Die Frage eines Agenten mit Zeitlimit schließt sich pünktlich auf allen deinen Geräten. Entfernst du eine Frage, verschwindet sie überall, und der Agent erfährt es.", "Auf dem Mac holt NTF-AI neue Nachrichten nach, sobald du zurückkommst, und „Alle entfernen“ lässt die App nicht mehr hängen."],
+            "es": ["«Marcar todo como leído» deja todos los mensajes sin leer como leídos de una vez. Está en el menú de Actividad, o pulsa Mayúsculas-Comando-U en un Mac.", "El icono de la app y la pestaña Recibidos muestran ahora el mismo número de no leídos. «Esperando tu respuesta» sigue contando sus preguntas abiertas.", "La pregunta de un agente con límite de tiempo se cierra a tiempo en todos tus dispositivos. Quitar una pregunta la quita en todas partes y se avisa al agente.", "En un Mac, NTF-AI se pone al día con los mensajes nuevos al volver a la app, y «Quitar todas» ya no la bloquea."],
+            "it": ["«Segna tutto come letto» segna come letti tutti i messaggi in una volta. Si trova nel menu di Attività, oppure premi Maiusc-Comando-U su un Mac.", "L’icona dell’app e la scheda In arrivo ora mostrano lo stesso numero di messaggi non letti. «In attesa di una tua risposta» continua a contare le sue domande aperte.", "La domanda di un agente con un limite di tempo si chiude puntuale su tutti i tuoi dispositivi. Rimuovere una domanda la rimuove ovunque e l’agente viene avvisato.", "Su un Mac, NTF-AI recupera i nuovi messaggi quando ci torni, e «Rimuovi tutte» non blocca più l’app."],
+            "pl": ["„Oznacz wszystkie jako przeczytane” oznacza naraz wszystkie nieprzeczytane wiadomości. Znajdziesz to w menu Aktywności, a na Macu pod Shift-Command-U.", "Ikona aplikacji i karta Odebrane pokazują teraz tę samą liczbę nieprzeczytanych. „Czeka na twoją odpowiedź” nadal liczy swoje otwarte pytania.", "Pytanie agenta z limitem czasu zamyka się na czas na wszystkich twoich urządzeniach. Wyczyszczenie pytania usuwa je wszędzie, a agent o tym wie.", "Na Macu NTF-AI nadrabia nowe wiadomości, gdy do niej wracasz, a „Wyczyść wszystkie” nie zawiesza już aplikacji."],
+            "nl": ["‘Alles als gelezen markeren’ markeert alle ongelezen berichten in één keer als gelezen. Je vindt het in het menu van Activiteit, of druk op Shift-Command-U op een Mac.", "Het app-symbool en het tabblad Inbox tonen nu hetzelfde aantal ongelezen berichten. Wacht op jou houdt zijn eigen telling van open vragen.", "De vraag van een agent met een tijdslimiet sluit op tijd op al je apparaten. Wis je een vraag, dan verdwijnt die overal en krijgt de agent bericht.", "Op een Mac haalt NTF-AI nieuwe berichten in zodra je terugkomt, en ‘Alles wissen’ laat de app niet meer vastlopen."],
+            "fr": ["« Tout marquer comme lu » marque d’un coup tous les messages non lus. C’est dans le menu d’Activité, ou avec Maj-Commande-U sur un Mac.", "L’icône de l’app et l’onglet Réception affichent maintenant le même nombre de non-lus. « En attente de votre réponse » garde son propre compte de questions ouvertes.", "La question d’un agent avec une limite de temps se ferme à l’heure sur tous vos appareils. Effacer une question l’efface partout, et l’agent en est informé.", "Sur un Mac, NTF-AI rattrape les nouveaux messages quand vous y revenez, et « Tout effacer » ne fige plus l’app."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion132ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.32.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.32.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 3)
         let expected: [String: [String]] = [
             "en": ["Pictures from your agents show right in the notification and in the list.", "Photos you send go as JPEG, which agents can read. Your location isn't sent.", "Clear all in Waiting on you asks before it clears."],
