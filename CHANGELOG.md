@@ -10,7 +10,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - An agent's request with a time limit closes on time on every device, even one that missed the agent's update. Its buttons go and it leaves Waiting on you.
 - Clearing a question from Waiting on you clears it on your other devices too, and tells the agent it was dismissed.
 - On a Mac, NTF-AI now catches up when you come back to it and every few minutes while it's open. Refresh (Command-R) checks every topic now.
-- The app icon badge updates when you mark a topic read and only counts messages from topics you follow.
+- The Inbox tab and app icon show the same unread count, including muted topics. The Waiting on you header still counts open questions.
 - Use Mark all read in the Inbox’s Activity menu to clear unread messages across all your topics at once.
 
 ## 1.32.0

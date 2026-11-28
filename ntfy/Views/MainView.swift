@@ -12,7 +12,6 @@ enum MainTab: Hashable {
 struct MainView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var delegate: AppDelegate
-    @ObservedObject private var waiting = WaitingObservable.shared
     @State private var linkRequest: LinkRequest?
     /// Outside the `.id`-rebuilt tab view, so a link can choose the tab it lands on.
     @State private var tab: MainTab = .inbox
@@ -87,15 +86,17 @@ struct MainView: View {
         movedTopicsNotice = []
     }
 
-    /// The tab badge counts questions waiting on you; the app icon badge stays unread (DECISION
-    /// change 5), so people whose messages carry no actions keep theirs.
-    private var waitingBadge: Int { waiting.notifications.count }
+    private var inboxBadgeAccessibilityValue: String {
+        let count = delegate.unreadCount
+        return count > 0 ? String(localized: "\(count) unread") : ""
+    }
 
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $tab) {
                 Tab(String(localized: "Inbox"), systemImage: "tray", value: MainTab.inbox) { inbox }
-                    .badge(waitingBadge)
+                    .badge(delegate.unreadCount)
+                    .accessibilityValue(inboxBadgeAccessibilityValue)
                 Tab(String(localized: "Topics"), systemImage: "tray.full", value: MainTab.topics) { topics }
                 Tab(String(localized: "Settings"), systemImage: "gearshape", value: MainTab.settings) { SettingsView() }
                 Tab(value: MainTab.search, role: .search) { SearchView() }
@@ -103,8 +104,11 @@ struct MainView: View {
         } else {
             TabView(selection: $tab) {
                 inbox
-                    .tabItem { Label(String(localized: "Inbox"), systemImage: "tray") }
-                    .badge(waitingBadge)
+                    .tabItem {
+                        Label(String(localized: "Inbox"), systemImage: "tray")
+                            .accessibilityValue(inboxBadgeAccessibilityValue)
+                    }
+                    .badge(delegate.unreadCount)
                     .tag(MainTab.inbox)
                 topics
                     .tabItem { Label(String(localized: "Topics"), systemImage: "tray.full") }

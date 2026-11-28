@@ -464,7 +464,7 @@ final class WaitingObservable: ObservableObject {
     /// How long Undo stays on screen.
     static let undoWindow: TimeInterval = 6
 
-    /// "Clear all": every question now listed leaves the queue and the tab badge, on this device
+    /// "Clear all": every question now listed leaves the queue and its header count on this device
     /// (as "Not needed"; the messages stay in their topic and in Activity, buttons live). A question
     /// that arrives afterwards, or a new version of a cleared one, waits as normal.
     func clearAll(now: Date = Date()) {

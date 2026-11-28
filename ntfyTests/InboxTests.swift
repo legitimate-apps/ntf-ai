@@ -24,7 +24,7 @@ final class WaitingRuleTests: XCTestCase {
     }
 
     /// Only an agent's question waits: a plain ntfy message with a button ("Toggle light" from Home
-    /// Assistant) is not a question, so it stays under Activity and doesn't badge the Inbox tab.
+    /// Assistant) stays under Activity and doesn't add to the Waiting on you header count.
     func testOnlyAnAgentsQuestionWaits() {
         XCTAssertFalse(waits([act("http")], tags: []), "a plain http button is not an agent's question")
         XCTAssertFalse(waits([replyLink], tags: ["house"]), "nor is a plain reply link")
@@ -252,7 +252,7 @@ final class WaitingStoreTests: XCTestCase {
     }
 
     /// "Clear all" (operator, 2026-11-19, 55 stale broker prompts): every listed question leaves
-    /// Waiting and the tab badge, and stays gone after a relaunch; the messages stay in their topic
+    /// Waiting and its header count, and stays gone after a relaunch; the messages stay in their topic
     /// with live buttons; a question that arrives afterwards waits as normal; Undo puts them back.
     func testClearAllEmptiesWaitingSurvivesRelaunchAndKeepsTheMessages() throws {
         let live = Date()
@@ -267,7 +267,8 @@ final class WaitingStoreTests: XCTestCase {
         XCTAssertEqual(waiting.notifications.compactMap(\.id), ["q3", "q2", "q1"])
 
         waiting.clearAll()
-        XCTAssertEqual(waiting.notifications.count, 0, "Waiting and the tab badge (its count) are empty")
+        XCTAssertEqual(waiting.notifications.count, 0, "Waiting and its header count are empty")
+        XCTAssertEqual(store.totalUnreadCount(), 3, "Dismissing questions keeps their messages unread")
         XCTAssertEqual(waiting.lastClear?.count, 3, "Undo is offered for the three")
         XCTAssertEqual(subscription.notificationCount(), 3, "no message is deleted")
         for row in try XCTUnwrap(subscription.notifications?.allObjects as? [ntfy.Notification]) {
