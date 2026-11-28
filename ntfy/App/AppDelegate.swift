@@ -250,6 +250,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
 
     // MARK: App icon badge
 
+    @Published private(set) var unreadCount = 0
     private var badgeObservers: [NSObjectProtocol] = []
 
     /// Keeps the app icon badge in step with the number of unread notifications (ntfy#1462).
@@ -267,8 +268,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             // Every in-app mutation: read/unread toggles, opening a topic, deletes, unsubscribes.
             center.addObserver(forName: .NSManagedObjectContextDidSave, object: Store.shared.context,
                                queue: .main, using: refresh),
-            // A write from the notification service extension's process.
-            center.addObserver(forName: .NSPersistentStoreRemoteChange, object: nil,
+            // Retention, extension history, and batch reads that bypass a view-context save.
+            center.addObserver(forName: Store.didChangeRemotely, object: nil,
                                queue: .main, using: refresh),
             // Returning to the foreground, where neither of the above is guaranteed to have reached us.
             center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
@@ -279,6 +280,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
 
     private func refreshAppIconBadge() {
         let count = Store.shared.totalUnreadCount()
+        if unreadCount != count { unreadCount = count }
         if #available(iOS 16.0, *) {
             UNUserNotificationCenter.current().setBadgeCount(count) { error in
                 if let error = error {

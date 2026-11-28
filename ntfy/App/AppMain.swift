@@ -36,6 +36,11 @@ struct AppMain: App {
                 Button(String(localized: "Refresh")) { AppDelegate.refreshAll() }
                     .keyboardShortcut("r", modifiers: .command)
             }
+            CommandGroup(after: .pasteboard) {
+                Button(String(localized: "Mark all read"), action: store.markAllRead)
+                    .keyboardShortcut("u", modifiers: [.command, .shift])
+                    .disabled(delegate.unreadCount == 0)
+            }
         }
     }
 }

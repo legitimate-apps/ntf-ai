@@ -798,7 +798,76 @@ final class RetentionTests: XCTestCase {
         XCTAssertEqual(broadcasts, 0)
     }
 
+    func testMarkAllReadClearsMutedAndUnmutedTopicsBeforePacedServerRequests() throws {
+        let app = Store(inMemory: true)
+        let base = "http://127.0.0.1:1"
+        let quiet = app.saveSubscription(baseUrl: base, topic: "quiet")
+        quiet.mutedUntil = Date().addingTimeInterval(3600)
+        let active = ["active", "monitoring", "alerts"].map {
+            app.saveSubscription(baseUrl: base, topic: $0)
+        }
+        let topics = [quiet] + active
+        let now = Int64(Date().timeIntervalSince1970)
+        for topic in topics {
+            for index in 0..<12 {
+                let row = ntfy.Notification(context: app.context)
+                row.id = "\(topic.topic!)-\(index)"
+                row.message = "Unread fixture"
+                row.time = now + Int64(index)
+                row.read = false
+                row.subscription = topic
+            }
+        }
+        try app.context.save()
+        app.clearPacer = ClearPacer()
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        var pacingDelays: [TimeInterval] = []
+        app.clearPacer.now = { clock }
+        app.clearPacer.schedule = { delay, work in
+            pacingDelays.append(delay)
+            clock += delay
+            work()
+        }
+        var removedTopics = Set<String>()
+        app.topicNotificationRemover = { _, topic, _, _ in removedTopics.insert(topic) }
+        app.notificationRemover = { _ in XCTFail("All topic banners are removed at the read boundary") }
+        let sent = expectation(description: "each topic wakes after its paced clears")
+        sent.expectedFulfillmentCount = topics.count
+        app.wakePublisher = { _, done in done(); sent.fulfill() }
+        var requests: [ClearRequest] = []
+        app.clearPublisher = { request, done in requests.append(request); done(.sent) }
+
+        let activity = NotificationsObservable(scope: .activity, context: app.context)
+        XCTAssertEqual(app.totalUnreadCount(), 48, "muted topics contribute to the app badge")
+        XCTAssertEqual(activity.notifications.count, 36, "muted topics stay out of Activity")
+        app.markAllRead()
+
+        XCTAssertEqual(app.totalUnreadCount(), 0, "the app badge clears immediately")
+        let names = Set(topics.compactMap(\.topic))
+        XCTAssertEqual(removedTopics, names)
+        XCTAssertEqual(activity.notifications.count, 36, "marking read preserves the messages")
+        XCTAssertTrue(activity.notifications.allSatisfy(\.read))
+        XCTAssertEqual(requests.count, 0, "no network work is needed to update the Inbox")
+        wait(for: [sent], timeout: 15)
+        XCTAssertGreaterThan(topics.count * ClearPacer.perAction, ClearPacer.maxPending)
+        XCTAssertEqual(requests.count, topics.count * ClearPacer.perAction, "no topic overflows the pacer")
+        for topic in names {
+            XCTAssertEqual(requests.filter { $0.topic == topic }.map(\.sequence),
+                           (2..<12).reversed().map { "\(topic)-\($0)" })
+        }
+        XCTAssertEqual(pacingDelays.count, requests.count - 1)
+        XCTAssertTrue(pacingDelays.allSatisfy { $0 >= ClearPacer.spacing - 0.001 })
+    }
+
     func testBulkReadKeepsConcurrentPushUnreadAndHistoryMergeBounded() throws {
+        try assertBulkReadKeepsConcurrentPushUnread { app, sub in app.setRead(true, forSubscription: sub) }
+    }
+
+    func testMarkAllReadKeepsConcurrentPushUnreadAndHistoryMergeBounded() throws {
+        try assertBulkReadKeepsConcurrentPushUnread { app, _ in app.markAllRead() }
+    }
+
+    private func assertBulkReadKeepsConcurrentPushUnread(read: (Store, ntfy.Subscription) -> Void) throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var diskStores: [Store] = []
@@ -825,10 +894,11 @@ final class RetentionTests: XCTestCase {
         }
         app.notificationRemover = { _ in }; app.topicNotificationRemover = { _, _, _, _ in }
         app.clearPublisher = { _, done in done(.sent) }
+        app.wakePublisher = { _, done in done() }
         var clock = Date(timeIntervalSince1970: 1_000_000)
         app.clearPacer.schedule = { delay, work in clock += delay; work() }
         app.clearPacer.now = { clock }
-        app.setRead(true, forSubscription: sub)
+        read(app, sub)
         NotificationCenter.default.removeObserver(observer)
         XCTAssertEqual(app.totalUnreadCount(), 1, "push committed after the read action began stays unread")
         let merged = expectation(description: "read and incoming push history merged")

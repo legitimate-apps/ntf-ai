@@ -8,6 +8,7 @@ import SwiftUI
 /// agents said, newest first, across every topic that isn't muted.
 struct InboxView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var delegate: AppDelegate
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject private var waiting = WaitingObservable.shared
     @StateObject private var activity = NotificationsObservable(scope: .activity)
@@ -21,10 +22,17 @@ struct InboxView: View {
     /// Three questions on iPhone keep Activity in reach; iPad has room for five (DECISION change 3).
     private var waitingCap: Int { sizeClass == .regular ? 5 : 3 }
 
+    private var canMarkAllRead: Bool { delegate.unreadCount > 0 }
+
     var body: some View {
         NavigationView {
             content
                 .navigationTitle(String(localized: "Inbox"))
+                .toolbar {
+                    if activity.notifications.isEmpty && canMarkAllRead {
+                        ToolbarItem(placement: .navigationBarTrailing) { activityMore }
+                    }
+                }
                 .modifier(MessagePageLink(opened: $opened))
                 .background(
                     NavigationLink(isActive: $showAllWaiting) {
@@ -92,7 +100,11 @@ struct InboxView: View {
             if !activity.notifications.isEmpty {
                 // Activity heads the days; folding it folds every day under it.
                 FoldHeader(fold: fold, id: SectionFold.activity, title: String(localized: "Activity"),
-                           identifier: "activity-header")
+                           identifier: "activity-header", accessory: AnyView(activityMore))
+                    .contextMenu { if canMarkAllRead { markAllReadItem } }
+                    .environment(\.foldHeaderAction, canMarkAllRead
+                                 ? FoldHeaderAction(name: String(localized: "Mark all read"), run: store.markAllRead)
+                                 : nil)
                     .modifier(ListHeaderRow(topSpace: waiting.notifications.isEmpty ? 0 : 16))
                 if !fold.isCollapsed(SectionFold.activity) {
                     let days = Notification.groupedByDay(activity.notifications, date: { $0.date() })
@@ -130,6 +142,26 @@ struct InboxView: View {
             }
         })
         .modifier(ClearWaitingConfirm())
+    }
+
+    private var activityMore: some View {
+        Menu { markAllReadItem } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.headline)
+                .foregroundColor(.secondary)
+                .frame(minWidth: 44, minHeight: FoldHeaderAccessibility.minimumHitHeight)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(String(localized: "More for Activity"))
+        .accessibilityIdentifier("activity-more")
+        .disabled(!canMarkAllRead)
+    }
+
+    private var markAllReadItem: some View {
+        Button(action: store.markAllRead) {
+            Label(String(localized: "Mark all read"), systemImage: AppSymbol.markRead())
+        }
+        .accessibilityIdentifier("inbox-mark-all-read")
     }
 
     private func copied() {

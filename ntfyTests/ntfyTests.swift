@@ -4675,6 +4675,18 @@ final class ntfyTests: XCTestCase {
                        "the icon badge is the roll-up of every topic's unread count, not one topic's")
     }
 
+    func testTotalUnreadCountIgnoresMessagesWithoutASubscription() throws {
+        let store = Store(inMemory: true)
+        let orphan = ntfy.Notification(context: store.context)
+        orphan.id = "badge-orphan"
+        orphan.message = "Unread orphan"
+        orphan.read = false
+        try store.context.save()
+
+        XCTAssertTrue(NotificationsObservable(scope: .activity, context: store.context).notifications.isEmpty)
+        XCTAssertEqual(store.totalUnreadCount(), 0, "A row with no topic must not add a permanent badge")
+    }
+
     func testTotalUnreadCountIgnoresReadNotifications() {
         let baseline = Store.shared.totalUnreadCount()
 

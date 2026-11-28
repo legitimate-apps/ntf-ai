@@ -292,7 +292,7 @@ class Store: ObservableObject {
 
     /// A bounded page refresh after history-token recovery.
     static let didResetHistory = Foundation.Notification.Name("ntfy.storeDidResetHistory")
-    /// Posted after extension history has been merged, so topic summaries can be invalidated.
+    /// A batch read or merged extension history changed rows outside a view-context save.
     static let didChangeRemotely = Foundation.Notification.Name("ntfy.storeDidChangeRemotely")
 
     /// Posted when the topic sort preference changes. Deliberately distinct from
@@ -666,45 +666,13 @@ class Store: ObservableObject {
         context.performAndWait {
             let started = Date()
             let predicate = NSPredicate(format: "subscription == %@ AND read != %@ AND (storedAt == nil OR storedAt <= %@)", subscription, NSNumber(value: read), started as NSDate)
-            let request = Notification.fetchRequest()
-            request.predicate = predicate
-            request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
-            request.fetchLimit = ClearPacer.perAction
             do {
-                // Cap BEFORE materializing rows or reading credentials. The SQL batch below changes
-                // all local read flags; only registered, materialized objects need merging on main.
-                let newest = read ? try context.fetch(request) : []
-                let clears = newest.compactMap { clearRequest(for: $0) }
-                let throughTime = newest.first?.time
-                let bulkIntent = read ? clearThroughIntent(newest: newest, fallback: clears, subscription: subscription, predicate: predicate) : nil
                 if context.hasChanges { try context.save() }
-                let update = NSBatchUpdateRequest(entityName: "Notification")
-                update.predicate = predicate
-                update.propertiesToUpdate = ["read": read]
-                update.resultType = .updatedObjectIDsResultType
-                let result = try context.execute(update) as? NSBatchUpdateResult
-                let ids = Set(result?.result as? [NSManagedObjectID] ?? [])
-                changed = ids
-                let cached = context.registeredObjects.filter { !$0.isFault && ids.contains($0.objectID) }.map(\.objectID)
-                NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: cached], into: [context])
-                context.processPendingChanges()
-                if let throughTime, let base = subscription.baseUrl, let topic = subscription.topic {
-                    topicNotificationRemover(base, topic, throughTime, started)
-                }
-                if !ids.isEmpty { NotificationCenter.default.post(name: Self.didChangeRemotely, object: nil) }
-                if let bulkIntent, let clearThrough {
-                    let poll = PollRequest(subscriptionID: subscription.objectID, baseUrl: bulkIntent.boundary.baseUrl,
-                        topicUrl: topicUrl(baseUrl: bulkIntent.boundary.baseUrl, topic: bulkIntent.boundary.topic), since: nil, user: bulkIntent.boundary.user)
-                    clearThrough.send(bulkIntent, storeMessages: { [weak self] messages in
-                        self?.save(notificationsFromMessages: messages, polledWith: poll) != nil
-                    }) { [weak self] result in
-                        switch result {
-                        case .fallback: self?.sendActions(clears)
-                        case .sent: self?.wakeAfterBulk(bulkIntent.boundary)
-                        case .deferred: break
-                        }
-                    }
-                } else { sendActions(clears) }
+                let action = read ? try readClear(for: subscription, predicate: predicate) : nil
+                changed = try updateRead(read, predicate: predicate)
+                if let action { removeReadBanners(action, before: started) }
+                if !changed.isEmpty { NotificationCenter.default.post(name: Self.didChangeRemotely, object: nil) }
+                if let action { sendReadClear(action) }
             } catch {
                 Log.w(Store.tag, "Cannot mark notifications read", error)
                 rollbackAndRefresh()
@@ -712,6 +680,118 @@ class Store: ObservableObject {
             }
         }
         return changed
+    }
+
+    /// Read one snapshot across every topic. New deliveries after the tap keep their unread state.
+    /// The local update commits once, independently of how long the server clears take.
+    func markAllRead() {
+        let started = Date()
+        let actions = context.performAndWait { () -> [ReadClear] in
+            do {
+                if context.hasChanges { try context.save() }
+                let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    Self.subscribedUnreadPredicate,
+                    NSPredicate(format: "storedAt == nil OR storedAt <= %@", started as NSDate)
+                ])
+                let topics = NSFetchRequest<NSDictionary>(entityName: "Notification")
+                topics.resultType = .dictionaryResultType
+                topics.propertiesToFetch = ["subscription"]
+                topics.returnsDistinctResults = true
+                topics.predicate = predicate
+                let actions = try context.fetch(topics).compactMap { row -> ReadClear? in
+                    guard let id = row["subscription"] as? NSManagedObjectID,
+                          let subscription = try context.existingObject(with: id) as? Subscription else { return nil }
+                    let scoped = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                        predicate, NSPredicate(format: "subscription == %@", subscription)
+                    ])
+                    return try readClear(for: subscription, predicate: scoped)
+                }
+                let changed = try updateRead(true, predicate: predicate)
+                actions.forEach { removeReadBanners($0, before: started) }
+                if !changed.isEmpty { NotificationCenter.default.post(name: Self.didChangeRemotely, object: nil) }
+                return actions
+            } catch {
+                Log.w(Store.tag, "Cannot mark all notifications read", error)
+                rollbackAndRefresh()
+                return []
+            }
+        }
+        guard !actions.isEmpty else { return }
+        // Drain one topic at a time. This bounds the legacy pacer's queue and also spaces
+        // clear-through requests, which have their own transport and cooldown.
+        Task { @MainActor in
+            for (index, action) in actions.enumerated() {
+                if index > 0 { try? await Task.sleep(nanoseconds: UInt64(ClearPacer.spacing * 1_000_000_000)) }
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    sendReadClear(action, removeBanners: false) { continuation.resume() }
+                }
+            }
+        }
+    }
+
+    private struct ReadClear {
+        let subscriptionID: NSManagedObjectID
+        let baseUrl: String
+        let topic: String
+        let throughTime: Int64
+        let requests: [ClearRequest]
+        let bulkIntent: ClearThroughIntent?
+    }
+
+    private func readClear(for subscription: Subscription, predicate: NSPredicate) throws -> ReadClear? {
+        guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
+        let request = Notification.fetchRequest()
+        request.predicate = predicate
+        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
+        request.fetchLimit = ClearPacer.perAction
+        // Cap before materializing rows or reading credentials. The batch updates all rows.
+        let newest = try context.fetch(request)
+        guard let throughTime = newest.first?.time else { return nil }
+        let clears = newest.compactMap { clearRequest(for: $0) }
+        return ReadClear(subscriptionID: subscription.objectID, baseUrl: baseUrl, topic: topic,
+                         throughTime: throughTime, requests: clears,
+                         bulkIntent: clearThroughIntent(newest: newest, fallback: clears, subscription: subscription, predicate: predicate))
+    }
+
+    private func updateRead(_ read: Bool, predicate: NSPredicate) throws -> Set<NSManagedObjectID> {
+        let update = NSBatchUpdateRequest(entityName: "Notification")
+        update.predicate = predicate
+        update.propertiesToUpdate = ["read": read]
+        update.resultType = .updatedObjectIDsResultType
+        let result = try context.execute(update) as? NSBatchUpdateResult
+        let ids = Set(result?.result as? [NSManagedObjectID] ?? [])
+        let cached = context.registeredObjects.filter { !$0.isFault && ids.contains($0.objectID) }.map(\.objectID)
+        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: cached], into: [context])
+        context.processPendingChanges()
+        return ids
+    }
+
+    private func removeReadBanners(_ action: ReadClear, before started: Date) {
+        topicNotificationRemover(action.baseUrl, action.topic, action.throughTime, started)
+    }
+
+    private func sendReadClear(_ action: ReadClear, removeBanners: Bool = true, completion: (() -> Void)? = nil) {
+        let clears = action.requests
+        guard let intent = action.bulkIntent, let clearThrough else {
+            sendActions(clears, removeBanners: removeBanners, completion: completion)
+            return
+        }
+        let boundary = intent.boundary
+        let poll = PollRequest(subscriptionID: action.subscriptionID, baseUrl: boundary.baseUrl,
+                               topicUrl: topicUrl(baseUrl: boundary.baseUrl, topic: boundary.topic), since: nil, user: boundary.user)
+        let completed = Once()
+        let finish = { if completed.claim() { completion?() } }
+        clearThrough.send(intent, storeMessages: { [weak self] messages in
+            self?.save(notificationsFromMessages: messages, polledWith: poll) != nil
+        }) { [weak self] result in
+            guard let self else { finish(); return }
+            switch result {
+            case .fallback: self.sendActions(clears, removeBanners: removeBanners, completion: finish)
+            case .sent: self.wakeAfterBulk(boundary, completion: finish)
+            // A later poll can still report .sent and wake the topic after this callback.
+            case .deferred: finish()
+            }
+        }
     }
 
     /// Marking a topic unread flags only its most recent notification, the way Mail does. Flipping
@@ -1306,15 +1386,16 @@ class Store: ObservableObject {
         return ClearThroughIntent(boundary: boundary, candidates: candidates, known: known)
     }
 
-    private func wakeAfterBulk(_ request: ClearRequest) {
-        guard normalizeBaseUrl(request.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) else { return }
-        wakePublisher(firebaseTopic(baseUrl: request.baseUrl, topic: request.topic)) {}
+    private func wakeAfterBulk(_ request: ClearRequest, completion: (() -> Void)?) {
+        guard normalizeBaseUrl(request.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) else { completion?(); return }
+        wakePublisher(firebaseTopic(baseUrl: request.baseUrl, topic: request.topic)) { completion?() }
     }
 
     /// One read action may clear many sequences (newest first). Every banner goes locally; only the
     /// newest `ClearPacer.perAction` go to the server, paced. Finish those requests first, then
     /// wake each successful self-hosted topic once. Incoming ingestion never calls this.
-    private func sendActions(_ requests: [ClearRequest], first: Bool = false, completion: (() -> Void)? = nil) {
+    private func sendActions(_ requests: [ClearRequest], first: Bool = false, removeBanners: Bool = true,
+                             completion: (() -> Void)? = nil) {
         guard !requests.isEmpty else { completion?(); return }
         let wake = wakePublisher
         let lock = NSLock()
@@ -1322,8 +1403,10 @@ class Store: ObservableObject {
         var topics: Set<String> = []
         var seen: Set<String> = []
         let unique = requests.filter { seen.insert("\($0.baseUrl)|\($0.topic)|\($0.sequence)").inserted }
-        for request in unique {
-            notificationRemover(SequenceRemoval(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence))
+        if removeBanners {
+            for request in unique {
+                notificationRemover(SequenceRemoval(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence))
+            }
         }
         let capped = Array(unique.prefix(ClearPacer.perAction))
         capped.forEach { _ in group.enter() }
@@ -1357,6 +1440,8 @@ class Store: ObservableObject {
         return count
     }
 
+    private static let subscribedUnreadPredicate = NSPredicate(format: "subscription != nil AND read == NO")
+
     /// Unread notifications across every subscription — what the app icon badge shows.
     ///
     /// A count fetch rather than summing `Subscription.unreadCount()` over the subscription list:
@@ -1367,7 +1452,7 @@ class Store: ObservableObject {
         var count = 0
         context.performAndWait {
             let request: NSFetchRequest<Notification> = Notification.fetchRequest()
-            request.predicate = NSPredicate(format: "read == NO")
+            request.predicate = Self.subscribedUnreadPredicate
             do {
                 count = try context.count(for: request)
             } catch {
