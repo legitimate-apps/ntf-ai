@@ -7,6 +7,9 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 ## Unreleased
 
 - Clear all in Waiting on you no longer freezes the app on a Mac. The question now appears inside the app, and Escape cancels it.
+- An agent's request with a time limit closes on time on every device, even one that missed the agent's update. Its buttons go and it leaves Waiting on you.
+- Clearing a question from Waiting on you clears it on your other devices too, and tells the agent it was dismissed.
+- On a Mac, NTF-AI now catches up when you come back to it and every few minutes while it's open. Refresh (Command-R) checks every topic now.
 
 ## 1.32.0
 
