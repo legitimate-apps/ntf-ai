@@ -13,6 +13,12 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.33.0", bullets: [
+            String(localized: "Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac."),
+            String(localized: "The app icon and the Inbox tab now show the same unread count. Waiting on you keeps its own count of open questions."),
+            String(localized: "An agent's question with a time limit closes on time on all your devices. Clearing a question clears it everywhere and tells the agent."),
+            String(localized: "On a Mac, NTF-AI catches up on new messages when you come back to it, and Clear all no longer freezes the app.")
+        ]),
         ReleaseNotes(version: "1.32.0", bullets: [
             String(localized: "Pictures from your agents show right in the notification and in the list."),
             String(localized: "Photos you send go as JPEG, which agents can read. Your location isn't sent."),

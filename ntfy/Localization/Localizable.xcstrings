@@ -1,6 +1,190 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Alle als gelesen markieren“ setzt alle ungelesenen Nachrichten auf einmal auf gelesen. Du findest es im Menü von „Aktivität“, auf dem Mac auch mit Umschalt-Befehl-U."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Marcar todo como leído» deja todos los mensajes sin leer como leídos de una vez. Está en el menú de Actividad, o pulsa Mayúsculas-Comando-U en un Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Segna tutto come letto» segna come letti tutti i messaggi in una volta. Si trova nel menu di Attività, oppure premi Maiusc-Comando-U su un Mac."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Oznacz wszystkie jako przeczytane” oznacza naraz wszystkie nieprzeczytane wiadomości. Znajdziesz to w menu Aktywności, a na Macu pod Shift-Command-U."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘Alles als gelezen markeren’ markeert alle ongelezen berichten in één keer als gelezen. Je vindt het in het menu van Activiteit, of druk op Shift-Command-U op een Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« Tout marquer comme lu » marque d’un coup tous les messages non lus. C’est dans le menu d’Activité, ou avec Maj-Commande-U sur un Mac."
+          }
+        }
+      }
+    },
+    "The app icon and the Inbox tab now show the same unread count. Waiting on you keeps its own count of open questions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app icon and the Inbox tab now show the same unread count. Waiting on you keeps its own count of open questions."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Symbol und Tab „Eingang“ zeigen jetzt dieselbe Zahl ungelesener Nachrichten. „Wartet auf dich“ zählt offene Fragen weiter für sich."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El icono de la app y la pestaña Recibidos muestran ahora el mismo número de no leídos. «Esperando tu respuesta» sigue contando sus preguntas abiertas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’icona dell’app e la scheda In arrivo ora mostrano lo stesso numero di messaggi non letti. «In attesa di una tua risposta» continua a contare le sue domande aperte."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikona aplikacji i karta Odebrane pokazują teraz tę samą liczbę nieprzeczytanych. „Czeka na twoją odpowiedź” nadal liczy swoje otwarte pytania."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het app-symbool en het tabblad Inbox tonen nu hetzelfde aantal ongelezen berichten. Wacht op jou houdt zijn eigen telling van open vragen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’icône de l’app et l’onglet Réception affichent maintenant le même nombre de non-lus. « En attente de votre réponse » garde son propre compte de questions ouvertes."
+          }
+        }
+      }
+    },
+    "An agent's question with a time limit closes on time on all your devices. Clearing a question clears it everywhere and tells the agent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent's question with a time limit closes on time on all your devices. Clearing a question clears it everywhere and tells the agent."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage eines Agenten mit Zeitlimit schließt sich pünktlich auf allen deinen Geräten. Entfernst du eine Frage, verschwindet sie überall, und der Agent erfährt es."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pregunta de un agente con límite de tiempo se cierra a tiempo en todos tus dispositivos. Quitar una pregunta la quita en todas partes y se avisa al agente."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La domanda di un agente con un limite di tempo si chiude puntuale su tutti i tuoi dispositivi. Rimuovere una domanda la rimuove ovunque e l’agente viene avvisato."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pytanie agenta z limitem czasu zamyka się na czas na wszystkich twoich urządzeniach. Wyczyszczenie pytania usuwa je wszędzie, a agent o tym wie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vraag van een agent met een tijdslimiet sluit op tijd op al je apparaten. Wis je een vraag, dan verdwijnt die overal en krijgt de agent bericht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La question d’un agent avec une limite de temps se ferme à l’heure sur tous vos appareils. Effacer une question l’efface partout, et l’agent en est informé."
+          }
+        }
+      }
+    },
+    "On a Mac, NTF-AI catches up on new messages when you come back to it, and Clear all no longer freezes the app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a Mac, NTF-AI catches up on new messages when you come back to it, and Clear all no longer freezes the app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Mac holt NTF-AI neue Nachrichten nach, sobald du zurückkommst, und „Alle entfernen“ lässt die App nicht mehr hängen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un Mac, NTF-AI se pone al día con los mensajes nuevos al volver a la app, y «Quitar todas» ya no la bloquea."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su un Mac, NTF-AI recupera i nuovi messaggi quando ci torni, e «Rimuovi tutte» non blocca più l’app."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Macu NTF-AI nadrabia nowe wiadomości, gdy do niej wracasz, a „Wyczyść wszystkie” nie zawiesza już aplikacji."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Op een Mac haalt NTF-AI nieuwe berichten in zodra je terugkomt, en ‘Alles wissen’ laat de app niet meer vastlopen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur un Mac, NTF-AI rattrape les nouveaux messages quand vous y revenez, et « Tout effacer » ne fige plus l’app."
+          }
+        }
+      }
+    },
     "Pictures from your agents show right in the notification and in the list.": {
       "localizations": {
         "en": {
