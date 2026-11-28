@@ -35842,50 +35842,50 @@
         }
       }
     },
-    "They leave Waiting on you on this device. The messages stay in Activity.": {
+    "They leave Waiting on you on all your devices, and the agent is told. The messages stay in Activity.": {
       "comment": "Clear all menu: what clearing does (nothing is deleted)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They leave Waiting on you on this device. The messages stay in Activity."
+            "value": "They leave Waiting on you on all your devices, and the agent is told. The messages stay in Activity."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie verschwinden auf diesem Gerät aus „Wartet auf dich“. Die Nachrichten bleiben unter Aktivität."
+            "value": "Sie verschwinden auf allen deinen Geräten aus „Wartet auf dich“, und der Agent erfährt es. Die Nachrichten bleiben unter Aktivität."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salen de «Esperando tu respuesta» en este dispositivo. Los mensajes siguen en Actividad."
+            "value": "Salen de «Esperando tu respuesta» en todos tus dispositivos y se avisa al agente. Los mensajes siguen en Actividad."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escono da «In attesa di una tua risposta» su questo dispositivo. I messaggi restano in Attività."
+            "value": "Escono da «In attesa di una tua risposta» su tutti i tuoi dispositivi e l’agente viene avvisato. I messaggi restano in Attività."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Znikają z sekcji „Czeka na twoją odpowiedź” na tym urządzeniu. Wiadomości zostają w Aktywności."
+            "value": "Znikają z sekcji „Czeka na twoją odpowiedź” na wszystkich twoich urządzeniach, a agent o tym wie. Wiadomości zostają w Aktywności."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ze verdwijnen op dit apparaat uit Wacht op jou. De berichten blijven in Activiteit."
+            "value": "Ze verdwijnen op al je apparaten uit Wacht op jou, en de agent krijgt bericht. De berichten blijven in Activiteit."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles quittent « En attente de votre réponse » sur cet appareil. Les messages restent dans Activité."
+            "value": "Elles quittent « En attente de votre réponse » sur tous vos appareils, et l’agent en est informé. Les messages restent dans Activité."
           }
         }
       }

@@ -215,7 +215,7 @@ struct ClearWaitingMenuItems: View {
     @Environment(\.askClearWaiting) private var ask
 
     var body: some View {
-        Section(header: Text(String(localized: "They leave Waiting on you on this device. The messages stay in Activity."))) {
+        Section(header: Text(String(localized: "They leave Waiting on you on all your devices, and the agent is told. The messages stay in Activity."))) {
             Button(String(localized: "Clear all"), role: .destructive) { ask?.ask() }
         }
     }
@@ -344,7 +344,7 @@ struct ClearWaitingAskBar: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(ClearWaitingPrompt.title(count: count))
                     .font(.headline)
-                Text(String(localized: "They leave Waiting on you on this device. The messages stay in Activity."))
+                Text(String(localized: "They leave Waiting on you on all your devices, and the agent is told. The messages stay in Activity."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
