@@ -29,8 +29,8 @@ struct InboxView: View {
             content
                 .navigationTitle(String(localized: "Inbox"))
                 .toolbar {
-                    if activity.notifications.isEmpty && canMarkAllRead {
-                        ToolbarItem(placement: .navigationBarTrailing) { activityMore }
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        if activity.notifications.isEmpty && canMarkAllRead { activityMore }
                     }
                 }
                 .modifier(MessagePageLink(opened: $opened))
