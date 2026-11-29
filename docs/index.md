@@ -8,7 +8,7 @@ description: "NTF-AI is a free, actively maintained iOS app for ntfy. Get a push
 Get a push notification on your iPhone or iPad from any computer, script, server or cron job with one
 HTTP request. NTF-AI is an actively maintained iOS app for [ntfy](https://ntfy.sh), the open-source
 push-notification service, forked from
-[binwiederhier/ntfy-ios](https://github.com/binwiederhier/ntfy-ios) and published by Legitimate LLC. It's free on the App Store as
+[binwiederhier/ntfy-ios](https://github.com/binwiederhier/ntfy-ios). It's free on the App Store as
 [NTF-AI: Agent Notifications](https://apps.apple.com/us/app/id6787782178). It is not affiliated with or endorsed
 by ntfy.sh or the ntfy project.
 

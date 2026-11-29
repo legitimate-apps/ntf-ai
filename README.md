@@ -121,7 +121,7 @@ The app builds and its full test suite runs on the simulator with no Apple or Fi
 
 ## Credits
 
-NTF-AI is built on [ntfy-ios](https://github.com/binwiederhier/ntfy-ios). It was originally developed by [@Copephobia](https://github.com/Copephobia), who did the bulk of the initial work, and was later maintained by [Philipp C. Heckel](https://heckel.io), who also created ntfy. NTF-AI is maintained independently from both and published by Legitimate LLC.
+NTF-AI is built on [ntfy-ios](https://github.com/binwiederhier/ntfy-ios). It was originally developed by [@Copephobia](https://github.com/Copephobia), who did the bulk of the initial work, and was later maintained by [Philipp C. Heckel](https://heckel.io), who also created ntfy. NTF-AI is maintained independently from both.
 
 Contributors: [@harshitethic](https://github.com/harshitethic) fixed copy actions, added per-message Mark read and Mark unread, and first proposed the base64 message decoding and the VoiceOver labels.
 

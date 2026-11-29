@@ -9,7 +9,7 @@ description = "NTF-AI (ntf): phone notifications and replies for AI agents. Spea
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Legitimate LLC", email = "info@legitimateapps.com" }]
+authors = [{ name = "NTF-AI" }]
 requires-python = ">=3.9"
 dependencies = []
 keywords = ["ntfy", "notifications", "push", "ai", "agents", "mcp", "cli"]
