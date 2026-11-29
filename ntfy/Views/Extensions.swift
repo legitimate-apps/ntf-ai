@@ -35,7 +35,9 @@ extension Notification {
         if let title = formatTitle(), !title.isEmpty {
             return title
         }
-        let plain = String(renderedMessageAttributedString().characters)
+        let plain = contentType == "text/markdown"
+            ? MarkdownDocument.plainText(formatMessage())
+            : String(renderedMessageAttributedString().characters)
         return plain.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
     }

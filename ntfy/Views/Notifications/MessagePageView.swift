@@ -163,12 +163,20 @@ struct MessagePageView: View {
 
     @ViewBuilder private var messageBody: some View {
         if display.markdown {
-            MarkdownBlocksView(source: display.body)
+            MarkdownMessageView(
+                source: display.body,
+                onOpenURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
+                onCopy: copied
+            )
         } else if !display.body.isEmpty {
             Text(renderMessageBody(display.body, contentType: nil))
                 .font(.body)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.openURL, OpenURLAction { url in
+                    LinkOpener.open(url, browserURL: $browserURL, openURL: openURL)
+                    return .handled
+                })
         }
     }
 
@@ -458,107 +466,5 @@ private struct HeldOut: ViewModifier {
     let held: Bool
     func body(content: Content) -> some View {
         if held { content.hidden() } else { content }
-    }
-}
-
-// MARK: - Markdown on the page (A4)
-
-enum MarkdownBlock: Equatable {
-    case heading(String)
-    case paragraph(String)
-    case numbered([String])
-    case bulleted([String])
-    case code(String)
-}
-
-/// A small block parser for the page: headings, paragraphs, numbered and bulleted lists, and
-/// fenced code. Inline styles and links inside each block go through the message renderer.
-enum MarkdownBlocks {
-    static func parse(_ source: String) -> [MarkdownBlock] {
-        var blocks: [MarkdownBlock] = []
-        var paragraph: [String] = [], numbered: [String] = [], bulleted: [String] = [], code: [String] = []
-        var inCode = false
-        func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph = [] }
-            if !numbered.isEmpty { blocks.append(.numbered(numbered)); numbered = [] }
-            if !bulleted.isEmpty { blocks.append(.bulleted(bulleted)); bulleted = [] }
-        }
-        for line in source.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                if inCode {
-                    blocks.append(.code(code.joined(separator: "\n"))); code = []; inCode = false
-                } else {
-                    flush(); inCode = true
-                }
-                continue
-            }
-            if inCode { code.append(line); continue }
-            if let range = trimmed.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
-                flush(); blocks.append(.heading(String(trimmed[range.upperBound...])))
-            } else if let range = trimmed.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) {
-                if !paragraph.isEmpty || !bulleted.isEmpty { flush() }
-                numbered.append(String(trimmed[range.upperBound...]))
-            } else if let range = trimmed.range(of: #"^[-*+]\s+"#, options: .regularExpression) {
-                if !paragraph.isEmpty || !numbered.isEmpty { flush() }
-                bulleted.append(String(trimmed[range.upperBound...]))
-            } else if trimmed.isEmpty {
-                flush()
-            } else {
-                if !numbered.isEmpty || !bulleted.isEmpty { flush() }
-                paragraph.append(line)
-            }
-        }
-        if inCode { blocks.append(.code(code.joined(separator: "\n"))) }
-        flush()
-        return blocks
-    }
-}
-
-struct MarkdownBlocksView: View {
-    let source: String
-
-    var body: some View {
-        let blocks = MarkdownBlocks.parse(source)
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                switch block {
-                case .heading(let text):
-                    Text(inline(text))
-                        .font(.title3.weight(.semibold))
-                        .padding(.top, index == 0 ? 0 : 4)
-                        .accessibilityAddTraits(.isHeader)
-                case .paragraph(let text):
-                    Text(inline(text)).font(.body).textSelection(.enabled)
-                case .numbered(let items):
-                    list(items) { "\($0 + 1)." }
-                case .bulleted(let items):
-                    list(items) { _ in "•" }
-                case .code(let text):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(text).font(.callout.monospaced()).textSelection(.enabled).padding(12)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.secondarySystemBackground)))
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func list(_ items: [String], marker: @escaping (Int) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(marker(index)).font(.body.monospacedDigit()).frame(minWidth: 24, alignment: .leading)
-                    Text(inline(item)).font(.body).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    private func inline(_ text: String) -> AttributedString {
-        renderMessageBody(text, contentType: "text/markdown")
     }
 }

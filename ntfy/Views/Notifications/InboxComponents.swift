@@ -39,12 +39,14 @@ struct MessageDisplay: Equatable {
         if let newline = body.firstIndex(of: "\n") {
             let first = String(body[..<newline]).trimmingCharacters(in: .whitespaces)
             let rest = String(body[body.index(after: newline)...]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !first.isEmpty, first.count <= headlineLength, !first.hasPrefix("```") {
+            let keepAsBlock = markdown && MarkdownDocument.startsWithNonHeadlineBlock(body)
+            if !first.isEmpty, first.count <= headlineLength, !first.hasPrefix("```"), !keepAsBlock {
                 return MessageDisplay(title: markdown ? headingText(first) : first, body: rest, markdown: markdown)
             }
             return MessageDisplay(title: nil, body: body, markdown: markdown)
         }
-        if body.count <= headlineLength {
+        let keepSingleLineAsBlock = markdown && MarkdownDocument.startsWithNonHeadlineBlock(body)
+        if body.count <= headlineLength, !keepSingleLineAsBlock {
             return MessageDisplay(title: markdown ? headingText(body) : body, body: "", markdown: markdown)
         }
         return MessageDisplay(title: nil, body: body, markdown: markdown)
@@ -64,15 +66,11 @@ struct MessageDisplay: Equatable {
         return AttributedString(title)
     }
 
-    /// The body for a card: Markdown headings become bold lines, since a card has no room for a
-    /// heading's size and must not show the raw `##`.
+    /// The body for a card: compact formatted Markdown (bold headings, clean bullets/quotes/tables/
+    /// image labels, inline styles and links) without raw Markdown punctuation.
     var cardBody: AttributedString {
         guard markdown else { return renderMessageBody(body, contentType: nil) }
-        let lines = body.components(separatedBy: "\n").map { line -> String in
-            guard let range = line.range(of: #"^#{1,6}\s+"#, options: .regularExpression) else { return line }
-            return "**" + line[range.upperBound...] + "**"
-        }
-        return renderMessageBody(lines.joined(separator: "\n"), contentType: "text/markdown")
+        return MarkdownDocument.cardAttributedString(body)
     }
 }
 

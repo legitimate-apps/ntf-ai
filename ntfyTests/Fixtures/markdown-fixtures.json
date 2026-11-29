@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "description": "Shared CommonMark + GFM test fixtures for NTF-AI issue #74 renderer bake-off and regression tests.",
+  "fixtures": [
+    {
+      "id": "01-headings",
+      "title": "Headings H1-H6 anywhere in body",
+      "markdown": "Intro paragraph before any heading.\n\n# Heading 1\n\n## Heading 2 with **bold** and `code`\n\n### Heading 3 with [link](https://ntf-ai.app)\n\n#### Heading 4\n\n##### Heading 5\n\n###### Heading 6\n\nClosing paragraph after headings."
+    },
+    {
+      "id": "02-inline-and-paragraphs",
+      "title": "Inline styles, links, paragraphs and line breaks",
+      "markdown": "First paragraph with **bold**, *italic*, ***bold italic***, ~~strikethrough~~, and `inline code`.\n\nSecond paragraph with [named link](https://ntf-ai.app/docs/agents), autolink <https://ntfy.sh>, bare URL https://example.com/report?id=42&tab=summary, and escaped \\*literal asterisks\\*.\n\nLine one with hard break  \nLine two after two trailing spaces\\\nLine three after backslash break\nLine four after soft break."
+    },
+    {
+      "id": "03-lists-nested-and-tasks",
+      "title": "Nested bulleted, numbered, and GFM task lists",
+      "markdown": "- Top bullet one\n  - Nested bullet A\n    - Deep bullet i\n  - Nested bullet B\n- Top bullet two\n\n1. First ordered step\n   1. Sub-step one\n   2. Sub-step two\n2. Second ordered step\n   - Mixed bullet inside ordered\n3. Third step\n\n- [x] Completed check\n- [ ] Pending check\n  - [x] Nested completed sub-task\n  - [ ] Nested pending sub-task"
+    },
+    {
+      "id": "04-blockquotes-nested",
+      "title": "Single, multi-paragraph, and nested block quotes",
+      "markdown": "> Simple single-line quote.\n\n> Outer quote paragraph one.\n>\n> > Nested level two quote with **emphasis** and `code`.\n> >\n> > > Level three deep quote.\n>\n> - Quoted list item A\n> - Quoted list item B\n\nAfter quotes."
+    },
+    {
+      "id": "05-horizontal-rules",
+      "title": "Horizontal rules (thematic breaks)",
+      "markdown": "Section above dash rule.\n\n---\n\nSection between dash and asterisk rules.\n\n***\n\nSection between asterisk and underscore rules.\n\n___\n\nSection below all rules."
+    },
+    {
+      "id": "06-code-blocks",
+      "title": "Fenced and indented code blocks",
+      "markdown": "Swift fence:\n\n```swift\nstruct Alert: Sendable {\n    let id: String // *not italic* https://example.com\n    let status: Int\n}\n```\n\nTilde fence with JSON:\n\n~~~json\n{\"ok\": true, \"emoji\": \"🙂\", \"long\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n~~~\n\nFour-backtick fence containing inner fences:\n\n````markdown\n```\ninner code\n```\n````\n\n    indented_code_line_1()\n    indented_code_line_2()"
+    },
+    {
+      "id": "07-tables",
+      "title": "GFM tables with alignment, inline styles, empty cells, and wide columns",
+      "markdown": "| Service | Status | Latency | Notes |\n| :--- | :---: | ---: | --- |\n| **API** | `200 OK` | 18 ms | [runbook](https://example.com/api) |\n| Worker | ~~degraded~~ OK | 142 ms | |\n| Pipe test | a \\| b | 5 ms | normal |\n\nWide table:\n\n| Region | Cluster | CPU | Mem | Disk | P95 | P99 | Owner |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| us-east-1 | prod-a | 42% | 68% | 55% | 12ms | 48ms | platform |\n| eu-west-1 | prod-b | 31% | 61% | 49% | 15ms | 52ms | core |"
+    },
+    {
+      "id": "08-images",
+      "title": "Standalone, inline, empty-alt, linked, and unsafe-scheme images",
+      "markdown": "Standalone image:\n\n![CPU usage chart](https://monitoring.example.com/charts/cpu.png)\n\nEmpty alt text:\n\n![](https://cdn.example.org/alert-snapshot.jpg)\n\nInline image inside text: before ![status badge](https://ci.example.net/badge.png) after.\n\nLinked image:\n\n[![Build report](https://ci.example.net/graph.png)](https://ci.example.net/runs/42)\n\nUnsafe schemes (must not fetch):\n\n![js](javascript:alert(1)) and ![local](file:///etc/passwd)"
+    },
+    {
+      "id": "09-issue74-report",
+      "title": "Issue #74 realistic monitoring report",
+      "markdown": "## Nightly Cluster Health Report\n\nAll primary regions are **healthy** after the 02:00 UTC rollover. See [full dashboard](https://status.example.com/cluster) or https://logs.example.com/2026-11-29.\n\n### Metrics Summary\n\n| Metric | Current | Threshold | State |\n| :--- | ---: | ---: | :---: |\n| Error rate | `0.04%` | `1.00%` | Pass |\n| P99 latency | `84 ms` | `250 ms` | Pass |\n| Queue depth | `12` | `500` | Pass |\n\n> **Note:** `eu-west-1` saw a brief 14-second spike during replica promotion.\n> > Auto-failover completed without dropped jobs.\n\n### Follow-up Checklist\n\n- [x] Verify replica lag returned to 0 ms\n- [ ] Archive promotion snapshot\n  1. Confirm backup checksum\n  2. Prune temporary WAL files\n\n---\n\n```bash\njournalctl -u worker --since '02:00' | grep -E 'WARN|ERR'\n# 02:00:14 WARN replica promotion started (14.2s)\n```\n\n![Latency graph](https://monitoring.example.com/graphs/p99-2026-11-29.png)"
+    },
+    {
+      "id": "10-edge-html-and-escapes",
+      "title": "Raw HTML, entities, empty blocks, and edge cases",
+      "markdown": "Raw HTML stays safe: <script>alert(1)</script> and <b>raw bold</b> and <br> break.\n\nEmpty heading / empty quote / unclosed fence:\n\n>\n\n```python\ndef unclosed():\n    return 42"
+    }
+  ]
+}

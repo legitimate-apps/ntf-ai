@@ -1,0 +1,938 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Foundation
+
+// MARK: - Block and inline model
+
+enum MarkdownColumnAlignment: Equatable, Sendable {
+    case left
+    case center
+    case right
+}
+
+struct MarkdownImageInfo: Equatable, Sendable {
+    var alt: String
+    var url: URL?
+    var rawURL: String
+    var linkURL: URL?
+
+    var isLoadableRemoteImage: Bool {
+        guard let scheme = url?.scheme?.lowercased(),
+              let host = url?.host, !host.isEmpty else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    var displayHost: String {
+        if let host = url?.host, !host.isEmpty { return host }
+        return rawURL
+    }
+}
+
+enum MarkdownInlineSegment: Equatable {
+    case text(AttributedString)
+    case image(MarkdownImageInfo)
+
+    var plainText: String {
+        switch self {
+        case .text(let attr):
+            return String(attr.characters)
+        case .image(let info):
+            if !info.alt.isEmpty { return info.alt }
+            return info.isLoadableRemoteImage ? info.displayHost : ""
+        }
+    }
+}
+
+struct MarkdownListItem: Equatable {
+    var ordinal: Int
+    /// `nil` for ordinary items, `true` for `- [x]`, `false` for `- [ ]`.
+    var checkbox: Bool?
+    var blocks: [MarkdownBlock]
+}
+
+struct MarkdownTableData: Equatable {
+    var alignments: [MarkdownColumnAlignment]
+    var headers: [[MarkdownInlineSegment]]
+    var rows: [[[MarkdownInlineSegment]]]
+    /// Number of body rows omitted beyond `MarkdownSafetyLimits.maxTableRows`.
+    var truncatedRowCount: Int
+
+    var totalRowCount: Int { rows.count + truncatedRowCount }
+}
+
+enum MarkdownBlock: Equatable {
+    case heading(level: Int, segments: [MarkdownInlineSegment])
+    case paragraph(segments: [MarkdownInlineSegment])
+    case unorderedList([MarkdownListItem])
+    case orderedList(start: Int, items: [MarkdownListItem])
+    case blockQuote([MarkdownBlock])
+    case thematicBreak
+    case codeBlock(language: String?, code: String)
+    case table(MarkdownTableData)
+    case image(MarkdownImageInfo)
+}
+
+enum MarkdownSafetyLimits {
+    /// Maximum UTF-8 bytes parsed in one message body.
+    static let maxSourceBytes = 256_000
+    /// Maximum visual nesting depth for block quotes and nested lists.
+    static let maxNestingDepth = 8
+    /// Maximum data rows kept per GFM table (enforced pre-parse to prevent hangs).
+    static let maxTableRows = 200
+    /// Maximum characters rendered inside a single code block.
+    static let maxCodeCharacters = 65_536
+    /// Maximum source bytes parsed when flattening a banner to plain text (NSE budget).
+    static let maxBannerBytes = 8_192
+}
+
+// MARK: - Parser (Apple Foundation AttributedString + PresentationIntent)
+
+struct MarkdownDocument: Equatable {
+    var blocks: [MarkdownBlock]
+
+    private final class CachedBox: NSObject {
+        let document: MarkdownDocument
+        init(_ document: MarkdownDocument) { self.document = document }
+    }
+
+    private static let cache: NSCache<NSString, CachedBox> = {
+        let c = NSCache<NSString, CachedBox>()
+        c.countLimit = 256
+        return c
+    }()
+
+    /// Feature-detect once whether this OS runtime's Foundation emits `.thematicBreak` runs
+    /// (iOS 18+ emits `"⸻"` with `.thematicBreak`; earlier iOS 15–17 builds could drop zero-char rules).
+    private static let foundationEmitsThematicBreak: Bool = {
+        let probe = "above\n\n---\n\nbelow"
+        let opts = AttributedString.MarkdownParsingOptions(
+            allowsExtendedAttributes: true,
+            interpretedSyntax: .full,
+            failurePolicy: .returnPartiallyParsedIfPossible
+        )
+        guard let attr = try? AttributedString(markdown: probe, options: opts) else { return false }
+        return attr.runs.contains { run in
+            run.presentationIntent?.components.contains(where: { $0.kind == .thematicBreak }) == true
+        }
+    }()
+
+    /// Cached parse for SwiftUI rendering so scrolling 200+ Markdown rows never re-parses.
+    static func cached(_ source: String) -> MarkdownDocument {
+        let key = source as NSString
+        if let hit = cache.object(forKey: key) {
+            return hit.document
+        }
+        let parsed = parse(source)
+        cache.setObject(CachedBox(parsed), forKey: key)
+        return parsed
+    }
+
+    /// Parses CommonMark + GFM using Foundation's `AttributedString(markdown:options:)` `.full`
+    /// syntax, preserving block hierarchy from `PresentationIntent` and applying safety limits.
+    static func parse(_ source: String) -> MarkdownDocument {
+        guard !source.isEmpty else { return MarkdownDocument(blocks: []) }
+
+        let bounded = truncateUTF8IfNeeded(source, maxBytes: MarkdownSafetyLimits.maxSourceBytes)
+        let prepared = preprocessSource(bounded)
+
+        let options = AttributedString.MarkdownParsingOptions(
+            allowsExtendedAttributes: true,
+            interpretedSyntax: .full,
+            failurePolicy: .returnPartiallyParsedIfPossible
+        )
+        guard let attributed = try? AttributedString(markdown: prepared.text, options: options) else {
+            return MarkdownDocument(blocks: [.paragraph(segments: [.text(AttributedString(bounded))])])
+        }
+
+        var runs: [RunSlice] = []
+        runs.reserveCapacity(attributed.runs.count)
+        for run in attributed.runs {
+            var slice = AttributedString(attributed[run.range])
+            slice.presentationIntent = nil
+            let path = run.presentationIntent.map { Array($0.components.reversed()) } ?? []
+            runs.append(RunSlice(
+                attributed: slice,
+                path: path,
+                imageURL: run.imageURL,
+                link: run.link
+            ))
+        }
+
+        var tableTruncationQueue = prepared.tableTruncations
+        let blocks = buildBlocks(
+            from: runs,
+            depth: 0,
+            linkedImages: prepared.linkedImages,
+            tableTruncations: &tableTruncationQueue
+        )
+        return MarkdownDocument(blocks: blocks)
+    }
+
+    // MARK: - Title extraction guard
+
+    /// True when the first line of a Markdown body opens a block construct whose first line
+    /// must stay in the body (table header, code fence, list, quote, horizontal rule, image)
+    /// rather than being split off as a card/page headline.
+    static func startsWithNonHeadlineBlock(_ body: String) -> Bool {
+        let lines = body.components(separatedBy: "\n")
+        guard let firstRaw = lines.first else { return false }
+        let first = firstRaw.trimmingCharacters(in: .whitespaces)
+        guard !first.isEmpty else { return false }
+        if first.hasPrefix("```") || first.hasPrefix("~~~") { return true }
+        if first.hasPrefix(">") { return true }
+        if first.hasPrefix("![") || first.hasPrefix("[![") { return true }
+        if isThematicBreakLine(first) { return true }
+        if first.range(of: #"^[-*+]\s+"#, options: .regularExpression) != nil { return true }
+        if first.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) != nil { return true }
+        if lines.count >= 2, isTableHeaderPair(firstRaw, lines[1]) { return true }
+        return false
+    }
+
+    // MARK: - Plain text (notification banners, NSE, topic previews)
+
+    /// Strips Markdown block and inline syntax into readable plain text for notification banners
+    /// and single-line previews. Bounded in size for NSE memory and time limits.
+    static func plainText(_ source: String) -> String {
+        guard !source.isEmpty else { return "" }
+        let bounded = truncateUTF8IfNeeded(source, maxBytes: MarkdownSafetyLimits.maxBannerBytes)
+        let doc = parse(bounded)
+        let lines = renderPlainBlocks(doc.blocks)
+        let joined = lines.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return joined.isEmpty ? bounded : joined
+    }
+
+    /// Compact single-AttributedString representation for list cards (`MessageCard` / `WaitingRow`),
+    /// preserving inline emphasis, code, and links while rendering headings, lists, quotes, tables,
+    /// and image placeholders cleanly without raw Markdown punctuation.
+    static func cardAttributedString(_ source: String) -> AttributedString {
+        guard !source.isEmpty else { return AttributedString() }
+        let doc = cached(source)
+        var out = AttributedString()
+        appendCardBlocks(doc.blocks, to: &out, quoteDepth: 0)
+        return out
+    }
+
+    // MARK: - Preprocessing (pre-parse table cap, linked images, iOS 15–17 HR safeguard)
+
+    private struct PreparedSource {
+        let text: String
+        /// Sentinel token -> linked image metadata (Foundation drops `imageURL` inside links).
+        let linkedImages: [String: MarkdownImageInfo]
+        /// Truncated row counts per table encountered, in document order.
+        let tableTruncations: [Int]
+    }
+
+    private static let thematicBreakSentinel = "\u{E000}NTFY_MD_HR\u{E001}"
+    private static let linkedImagePrefix = "\u{E000}NTFY_MD_LIMG_"
+    private static let linkedImageSuffix = "\u{E001}"
+    private static let linkedImageRegex = try? NSRegularExpression(
+        pattern: #"^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$"#
+    )
+
+    private static func preprocessSource(_ source: String) -> PreparedSource {
+        let normalized = source.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalized.components(separatedBy: "\n")
+        var output: [String] = []
+        output.reserveCapacity(min(lines.count, 1024))
+
+        var linkedImages: [String: MarkdownImageInfo] = [:]
+        var tableTruncations: [Int] = []
+
+        var fenceChar: Character? = nil
+        var fenceLen = 0
+        var i = 0
+
+        while i < lines.count {
+            let line = lines[i]
+            let trimmed = line.drop(while: { $0 == " " })
+            let indent = line.count - trimmed.count
+
+            // Track fenced code blocks so we never mutate anything inside code.
+            if indent <= 3, let first = trimmed.first, first == "`" || first == "~" {
+                let runLen = trimmed.prefix(while: { $0 == first }).count
+                let rest = trimmed.dropFirst(runLen).trimmingCharacters(in: .whitespaces)
+                if runLen >= 3 {
+                    if let active = fenceChar {
+                        if first == active, runLen >= fenceLen, rest.isEmpty {
+                            fenceChar = nil
+                            fenceLen = 0
+                        }
+                        output.append(line)
+                        i += 1
+                        continue
+                    } else if first != "`" || !rest.contains("`") {
+                        fenceChar = first
+                        fenceLen = runLen
+                        output.append(line)
+                        i += 1
+                        continue
+                    }
+                }
+            }
+
+            if fenceChar != nil {
+                output.append(line)
+                i += 1
+                continue
+            }
+
+            // Pre-parse table row cap: prevents cmark-gfm from spending >250ms parsing 2,000+ rows.
+            if i + 1 < lines.count, isTableHeaderPair(line, lines[i + 1]) {
+                output.append(line)
+                output.append(lines[i + 1])
+                i += 2
+                var bodyRows = 0
+                var droppedRows = 0
+                while i < lines.count {
+                    let rowLine = lines[i]
+                    let rowTrim = rowLine.trimmingCharacters(in: .whitespaces)
+                    if rowTrim.isEmpty || !rowTrim.contains("|") { break }
+                    // Stop if a new heading, fence, or thematic break starts.
+                    if rowTrim.hasPrefix("#") || rowTrim.hasPrefix("```") || rowTrim.hasPrefix("~~~") { break }
+                    if bodyRows < MarkdownSafetyLimits.maxTableRows {
+                        output.append(rowLine)
+                        bodyRows += 1
+                    } else {
+                        droppedRows += 1
+                    }
+                    i += 1
+                }
+                tableTruncations.append(droppedRows)
+                continue
+            }
+
+            let trimmedFull = line.trimmingCharacters(in: .whitespaces)
+
+            // Preserve standalone linked images [![alt](img)](link) which Foundation drops imageURL for.
+            if indent <= 3, trimmedFull.hasPrefix("[!["),
+               let regex = linkedImageRegex,
+               let match = regex.firstMatch(in: trimmedFull, range: NSRange(trimmedFull.startIndex..., in: trimmedFull)),
+               let altRange = Range(match.range(at: 1), in: trimmedFull),
+               let imgRange = Range(match.range(at: 2), in: trimmedFull),
+               let linkRange = Range(match.range(at: 3), in: trimmedFull) {
+                let alt = String(trimmedFull[altRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let rawImg = String(trimmedFull[imgRange])
+                let rawLink = String(trimmedFull[linkRange])
+                let token = "\(linkedImagePrefix)\(linkedImages.count)\(linkedImageSuffix)"
+                linkedImages[token] = MarkdownImageInfo(
+                    alt: alt,
+                    url: URL(string: rawImg),
+                    rawURL: rawImg,
+                    linkURL: URL(string: rawLink)
+                )
+                output.append(token)
+                i += 1
+                continue
+            }
+
+            // Safeguard horizontal rules on older iOS 15–17 Foundation builds where `.thematicBreak` is omitted.
+            if !foundationEmitsThematicBreak, indent <= 3, isThematicBreakLine(trimmedFull) {
+                // Make sure this isn't a Setext H2 underline right after a paragraph line.
+                let prevNonEmpty = output.last.map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false
+                if !prevNonEmpty || !trimmedFull.allSatisfy({ $0 == "-" || $0 == " " }) {
+                    output.append(thematicBreakSentinel)
+                    i += 1
+                    continue
+                }
+            }
+
+            output.append(line)
+            i += 1
+        }
+
+        return PreparedSource(
+            text: output.joined(separator: "\n"),
+            linkedImages: linkedImages,
+            tableTruncations: tableTruncations
+        )
+    }
+
+    private static func isThematicBreakLine(_ trimmed: String) -> Bool {
+        let stripped = trimmed.filter { $0 != " " && $0 != "\t" }
+        guard stripped.count >= 3, let first = stripped.first else { return false }
+        guard first == "-" || first == "*" || first == "_" else { return false }
+        return stripped.allSatisfy { $0 == first }
+    }
+
+    private static func isTableHeaderPair(_ headerLine: String, _ delimiterLine: String) -> Bool {
+        let h = headerLine.trimmingCharacters(in: .whitespaces)
+        let d = delimiterLine.trimmingCharacters(in: .whitespaces)
+        guard h.contains("|"), d.contains("-") else { return false }
+        // Delimiter row consists solely of pipes, colons, hyphens, and whitespace, with at least one `---` cell.
+        guard d.allSatisfy({ $0 == "|" || $0 == ":" || $0 == "-" || $0 == " " || $0 == "\t" }) else { return false }
+        let parts = d.split(separator: "|", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !parts.isEmpty else { return false }
+        return parts.allSatisfy { cell in
+            cell.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil
+        }
+    }
+
+    private static func truncateUTF8IfNeeded(_ source: String, maxBytes: Int) -> String {
+        guard source.utf8.count > maxBytes else { return source }
+        var byteCount = 0
+        var endIndex = source.startIndex
+        for idx in source.indices {
+            let charBytes = source[idx].utf8.count
+            if byteCount + charBytes > maxBytes { break }
+            byteCount += charBytes
+            endIndex = source.index(after: idx)
+        }
+        return String(source[..<endIndex])
+    }
+
+    // MARK: - PresentationIntent tree builder
+
+    private struct RunSlice {
+        let attributed: AttributedString
+        /// Outermost-to-innermost PresentationIntent components.
+        let path: [PresentationIntent.IntentType]
+        let imageURL: URL?
+        let link: URL?
+    }
+
+    private static func buildBlocks(
+        from runs: [RunSlice],
+        depth: Int,
+        linkedImages: [String: MarkdownImageInfo],
+        tableTruncations: inout [Int]
+    ) -> [MarkdownBlock] {
+        var result: [MarkdownBlock] = []
+        var index = 0
+
+        while index < runs.count {
+            let current = runs[index]
+            guard depth < current.path.count else {
+                var end = index + 1
+                while end < runs.count, depth >= runs[end].path.count { end += 1 }
+                let segs = inlineSegments(from: Array(runs[index..<end]))
+                if !segs.isEmpty { result.append(paragraphOrSentinel(segs, linkedImages: linkedImages)) }
+                index = end
+                continue
+            }
+
+            let component = current.path[depth]
+            var end = index + 1
+            while end < runs.count,
+                  depth < runs[end].path.count,
+                  runs[end].path[depth].identity == component.identity {
+                end += 1
+            }
+            let group = Array(runs[index..<end])
+            index = end
+
+            switch component.kind {
+            case .header(let level):
+                let segs = inlineSegments(from: group)
+                if !segs.isEmpty {
+                    result.append(.heading(level: max(1, min(6, level)), segments: segs))
+                }
+
+            case .paragraph:
+                let segs = inlineSegments(from: group)
+                if !segs.isEmpty {
+                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages))
+                }
+
+            case .thematicBreak:
+                result.append(.thematicBreak)
+
+            case .codeBlock(let languageHint):
+                var raw = group.map { String($0.attributed.characters) }.joined()
+                if raw.hasSuffix("\n") { raw.removeLast() }
+                if raw.count > MarkdownSafetyLimits.maxCodeCharacters {
+                    raw = String(raw.prefix(MarkdownSafetyLimits.maxCodeCharacters)) + "\n…"
+                }
+                let lang = languageHint?.trimmingCharacters(in: .whitespacesAndNewlines)
+                result.append(.codeBlock(language: (lang?.isEmpty == false) ? lang : nil, code: raw))
+
+            case .blockQuote:
+                let inner = buildBlocks(
+                    from: group,
+                    depth: depth + 1,
+                    linkedImages: linkedImages,
+                    tableTruncations: &tableTruncations
+                )
+                guard !inner.isEmpty else { continue }
+                if depth >= MarkdownSafetyLimits.maxNestingDepth {
+                    result.append(contentsOf: inner)
+                } else {
+                    result.append(.blockQuote(inner))
+                }
+
+            case .unorderedList:
+                let items = buildListItems(
+                    from: group,
+                    depth: depth + 1,
+                    isUnordered: true,
+                    linkedImages: linkedImages,
+                    tableTruncations: &tableTruncations
+                )
+                if !items.isEmpty {
+                    if depth >= MarkdownSafetyLimits.maxNestingDepth {
+                        result.append(contentsOf: items.flatMap(\.blocks))
+                    } else {
+                        result.append(.unorderedList(items))
+                    }
+                }
+
+            case .orderedList:
+                let items = buildListItems(
+                    from: group,
+                    depth: depth + 1,
+                    isUnordered: false,
+                    linkedImages: linkedImages,
+                    tableTruncations: &tableTruncations
+                )
+                if !items.isEmpty {
+                    if depth >= MarkdownSafetyLimits.maxNestingDepth {
+                        result.append(contentsOf: items.flatMap(\.blocks))
+                    } else {
+                        let start = items.first?.ordinal ?? 1
+                        result.append(.orderedList(start: start, items: items))
+                    }
+                }
+
+            case .table(let columns):
+                let preDropped = tableTruncations.isEmpty ? 0 : tableTruncations.removeFirst()
+                result.append(.table(buildTable(columns: columns, runs: group, depth: depth + 1, preDroppedRows: preDropped)))
+
+            default:
+                let maxDepth = group.map(\.path.count).max() ?? 0
+                if depth + 1 < maxDepth {
+                    result.append(contentsOf: buildBlocks(
+                        from: group,
+                        depth: depth + 1,
+                        linkedImages: linkedImages,
+                        tableTruncations: &tableTruncations
+                    ))
+                } else {
+                    let segs = inlineSegments(from: group)
+                    if !segs.isEmpty {
+                        result.append(paragraphOrSentinel(segs, linkedImages: linkedImages))
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private static func buildListItems(
+        from runs: [RunSlice],
+        depth: Int,
+        isUnordered: Bool,
+        linkedImages: [String: MarkdownImageInfo],
+        tableTruncations: inout [Int]
+    ) -> [MarkdownListItem] {
+        var items: [MarkdownListItem] = []
+        var index = 0
+        while index < runs.count {
+            guard depth < runs[index].path.count else { index += 1; continue }
+            let comp = runs[index].path[depth]
+            var end = index + 1
+            while end < runs.count,
+                  depth < runs[end].path.count,
+                  runs[end].path[depth].identity == comp.identity {
+                end += 1
+            }
+            let group = Array(runs[index..<end])
+            index = end
+
+            let ordinal: Int
+            if case .listItem(let ord) = comp.kind {
+                ordinal = ord
+            } else {
+                ordinal = items.count + 1
+            }
+
+            var childBlocks = buildBlocks(
+                from: group,
+                depth: depth + 1,
+                linkedImages: linkedImages,
+                tableTruncations: &tableTruncations
+            )
+            var checkbox: Bool? = nil
+            if isUnordered, let first = childBlocks.first,
+               case .paragraph(var segs) = first,
+               case .text(var attr) = segs.first {
+                let raw = String(attr.characters)
+                if raw.hasPrefix("[x] ") || raw.hasPrefix("[X] ") {
+                    checkbox = true
+                    let dropEnd = attr.index(attr.startIndex, offsetByCharacters: 4)
+                    attr.removeSubrange(attr.startIndex..<dropEnd)
+                    segs[0] = .text(attr)
+                    childBlocks[0] = .paragraph(segments: segs)
+                } else if raw.hasPrefix("[ ] ") {
+                    checkbox = false
+                    let dropEnd = attr.index(attr.startIndex, offsetByCharacters: 4)
+                    attr.removeSubrange(attr.startIndex..<dropEnd)
+                    segs[0] = .text(attr)
+                    childBlocks[0] = .paragraph(segments: segs)
+                }
+            }
+            items.append(MarkdownListItem(ordinal: ordinal, checkbox: checkbox, blocks: childBlocks))
+        }
+        return items
+    }
+
+    private static func buildTable(
+        columns: [PresentationIntent.TableColumn],
+        runs: [RunSlice],
+        depth: Int,
+        preDroppedRows: Int
+    ) -> MarkdownTableData {
+        let alignments: [MarkdownColumnAlignment] = columns.map { col in
+            switch col.alignment {
+            case .left: return .left
+            case .center: return .center
+            case .right: return .right
+            @unknown default: return .left
+            }
+        }
+        let colCount = max(1, alignments.count)
+        var headers: [[MarkdownInlineSegment]] = Array(repeating: [], count: colCount)
+        var rows: [[[MarkdownInlineSegment]]] = []
+        var postDropped = 0
+
+        var index = 0
+        while index < runs.count {
+            guard depth < runs[index].path.count else { index += 1; continue }
+            let rowComp = runs[index].path[depth]
+            var end = index + 1
+            while end < runs.count,
+                  depth < runs[end].path.count,
+                  runs[end].path[depth].identity == rowComp.identity {
+                end += 1
+            }
+            let rowRuns = Array(runs[index..<end])
+            index = end
+
+            let isHeader: Bool
+            if case .tableHeaderRow = rowComp.kind {
+                isHeader = true
+            } else {
+                isHeader = false
+            }
+
+            if !isHeader && rows.count >= MarkdownSafetyLimits.maxTableRows {
+                postDropped += 1
+                continue
+            }
+
+            var cells: [[MarkdownInlineSegment]] = Array(repeating: [], count: colCount)
+            var cIdx = 0
+            let cellDepth = depth + 1
+            while cIdx < rowRuns.count {
+                guard cellDepth < rowRuns[cIdx].path.count else { cIdx += 1; continue }
+                let cellComp = rowRuns[cIdx].path[cellDepth]
+                var cEnd = cIdx + 1
+                while cEnd < rowRuns.count,
+                      cellDepth < rowRuns[cEnd].path.count,
+                      rowRuns[cEnd].path[cellDepth].identity == cellComp.identity {
+                    cEnd += 1
+                }
+                let cellGroup = Array(rowRuns[cIdx..<cEnd])
+                cIdx = cEnd
+                if case .tableCell(let columnIndex) = cellComp.kind, columnIndex >= 0, columnIndex < colCount {
+                    cells[columnIndex] = inlineSegments(from: cellGroup)
+                }
+            }
+
+            if isHeader {
+                headers = cells
+            } else {
+                rows.append(cells)
+            }
+        }
+
+        return MarkdownTableData(
+            alignments: alignments,
+            headers: headers,
+            rows: rows,
+            truncatedRowCount: preDroppedRows + postDropped
+        )
+    }
+
+    private static func paragraphOrSentinel(
+        _ segments: [MarkdownInlineSegment],
+        linkedImages: [String: MarkdownImageInfo]
+    ) -> MarkdownBlock {
+        if segments.count == 1 {
+            if case .image(let info) = segments[0] {
+                return .image(info)
+            }
+            if case .text(let attr) = segments[0] {
+                let raw = String(attr.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                if raw == thematicBreakSentinel {
+                    return .thematicBreak
+                }
+                if let linked = linkedImages[raw] {
+                    return .image(linked)
+                }
+            }
+        }
+        return .paragraph(segments: segments)
+    }
+
+    // MARK: - Inline segments + bare URL detection
+
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    private static let longHttpRegex = try? NSRegularExpression(pattern: #"https?://[^\s<>"`“”]+"#, options: .caseInsensitive)
+
+    private static func inlineSegments(from runs: [RunSlice]) -> [MarkdownInlineSegment] {
+        var segments: [MarkdownInlineSegment] = []
+        var textBuffer = AttributedString()
+
+        func flushText() {
+            guard !textBuffer.characters.isEmpty else { return }
+            linkifyBareURLs(in: &textBuffer)
+            segments.append(.text(textBuffer))
+            textBuffer = AttributedString()
+        }
+
+        for run in runs {
+            if let imageURL = run.imageURL {
+                flushText()
+                let alt = String(run.attributed.characters)
+                    .replacingOccurrences(of: "\u{FFFC}", with: "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                segments.append(.image(MarkdownImageInfo(
+                    alt: alt,
+                    url: imageURL,
+                    rawURL: imageURL.absoluteString,
+                    linkURL: run.link
+                )))
+            } else {
+                textBuffer.append(run.attributed)
+            }
+        }
+        flushText()
+        return segments
+    }
+
+    private static func linkifyBareURLs(in attributed: inout AttributedString) {
+        let text = String(attributed.characters)
+        guard !text.isEmpty, let detector = linkDetector else { return }
+        let ns = text as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        var links = detector.matches(in: text, range: full).compactMap { match in
+            match.url.map { (range: match.range, url: $0) }
+        }
+        if ns.length > 512 {
+            longHttpRegex?.enumerateMatches(in: text, range: full) { match, _, _ in
+                guard let match, match.range.length > 512,
+                      let prefix = links.first(where: { $0.range.location == match.range.location }),
+                      match.range.length > prefix.range.length else { return }
+                var candidate = ns.substring(with: match.range)
+                let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+                var counts: [Character: Int] = [:]
+                for ch in candidate where "()[]{}".contains(ch) { counts[ch, default: 0] += 1 }
+                while let last = candidate.last {
+                    if ".,;:!?'’".contains(last) { candidate.removeLast(); continue }
+                    guard let opening = pairs[last], counts[last, default: 0] > counts[opening, default: 0] else { break }
+                    counts[last, default: 0] -= 1
+                    candidate.removeLast()
+                }
+                let range = NSRange(location: match.range.location, length: candidate.utf16.count)
+                guard range.length > prefix.range.length, let url = URL(string: candidate),
+                      let host = url.host, !host.isEmpty, host == prefix.url.host else { return }
+                links.removeAll { NSIntersectionRange($0.range, range).length > 0 }
+                links.append((range: range, url: url))
+            }
+        }
+        for match in links {
+            guard let strRange = Range(match.range, in: text) else { continue }
+            let start = text.distance(from: text.startIndex, to: strRange.lowerBound)
+            let length = text.distance(from: strRange.lowerBound, to: strRange.upperBound)
+            let lower = attributed.index(attributed.startIndex, offsetByCharacters: start)
+            let upper = attributed.index(lower, offsetByCharacters: length)
+            let attrRange = lower..<upper
+            guard attributed[attrRange].runs.allSatisfy({
+                $0.link == nil && $0.inlinePresentationIntent?.contains(.code) != true
+            }) else { continue }
+            attributed[attrRange].link = match.url
+        }
+    }
+
+    // MARK: - Plain-text flattening
+
+    private static func renderPlainBlocks(_ blocks: [MarkdownBlock]) -> [String] {
+        var lines: [String] = []
+        for block in blocks {
+            switch block {
+            case .heading(_, let segments), .paragraph(let segments):
+                let text = segments.map(\.plainText).joined()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { lines.append(text) }
+
+            case .thematicBreak:
+                break
+
+            case .codeBlock(_, let code):
+                let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { lines.append(trimmed) }
+
+            case .blockQuote(let inner):
+                lines.append(contentsOf: renderPlainBlocks(inner))
+
+            case .unorderedList(let items):
+                for item in items {
+                    let prefix = item.checkbox.map { $0 ? "☑ " : "☐ " } ?? "• "
+                    let inner = renderPlainBlocks(item.blocks)
+                    if let first = inner.first {
+                        lines.append(prefix + first)
+                        lines.append(contentsOf: inner.dropFirst())
+                    }
+                }
+
+            case .orderedList(_, let items):
+                for item in items {
+                    let inner = renderPlainBlocks(item.blocks)
+                    if let first = inner.first {
+                        lines.append("\(item.ordinal). \(first)")
+                        lines.append(contentsOf: inner.dropFirst())
+                    }
+                }
+
+            case .table(let table):
+                let headerText = table.headers
+                    .map { $0.map(\.plainText).joined().trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " · ")
+                if !headerText.isEmpty { lines.append(headerText) }
+                for row in table.rows.prefix(5) {
+                    let rowText = row
+                        .map { $0.map(\.plainText).joined().trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " · ")
+                    if !rowText.isEmpty { lines.append(rowText) }
+                }
+
+            case .image(let info):
+                let text = !info.alt.isEmpty ? info.alt : info.displayHost
+                if !text.isEmpty { lines.append(text) }
+            }
+        }
+        return lines
+    }
+
+    // MARK: - Compact card AttributedString
+
+    private static func appendCardBlocks(_ blocks: [MarkdownBlock], to out: inout AttributedString, quoteDepth: Int) {
+        for block in blocks {
+            switch block {
+            case .heading(_, let segments):
+                appendCardLineBreakIfNeeded(to: &out)
+                var line = cardInlineAttributed(segments)
+                for run in line.runs {
+                    var intent = run.inlinePresentationIntent ?? []
+                    intent.insert(.stronglyEmphasized)
+                    line[run.range].inlinePresentationIntent = intent
+                }
+                appendQuotedPrefix(quoteDepth, to: &out)
+                out.append(line)
+
+            case .paragraph(let segments):
+                appendCardLineBreakIfNeeded(to: &out)
+                appendQuotedPrefix(quoteDepth, to: &out)
+                out.append(cardInlineAttributed(segments))
+
+            case .thematicBreak:
+                break
+
+            case .codeBlock(_, let code):
+                let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { continue }
+                appendCardLineBreakIfNeeded(to: &out)
+                appendQuotedPrefix(quoteDepth, to: &out)
+                var codeAttr = AttributedString(trimmed)
+                codeAttr.inlinePresentationIntent = .code
+                out.append(codeAttr)
+
+            case .blockQuote(let inner):
+                appendCardBlocks(inner, to: &out, quoteDepth: min(quoteDepth + 1, 3))
+
+            case .unorderedList(let items):
+                for item in items {
+                    let marker = item.checkbox.map { $0 ? "☑ " : "☐ " } ?? "• "
+                    appendCardListItem(item, marker: marker, to: &out, quoteDepth: quoteDepth)
+                }
+
+            case .orderedList(_, let items):
+                for item in items {
+                    appendCardListItem(item, marker: "\(item.ordinal). ", to: &out, quoteDepth: quoteDepth)
+                }
+
+            case .table(let table):
+                for row in ([table.headers] + Array(table.rows.prefix(4))) {
+                    let nonEmpty = row.map { cardInlineAttributed($0) }.filter { !$0.characters.isEmpty }
+                    guard !nonEmpty.isEmpty else { continue }
+                    appendCardLineBreakIfNeeded(to: &out)
+                    appendQuotedPrefix(quoteDepth, to: &out)
+                    for (idx, cell) in nonEmpty.enumerated() {
+                        if idx > 0 { out.append(AttributedString(" · ")) }
+                        out.append(cell)
+                    }
+                }
+
+            case .image(let info):
+                appendCardLineBreakIfNeeded(to: &out)
+                appendQuotedPrefix(quoteDepth, to: &out)
+                out.append(cardImagePlaceholder(info))
+            }
+        }
+    }
+
+    private static func appendCardListItem(
+        _ item: MarkdownListItem,
+        marker: String,
+        to out: inout AttributedString,
+        quoteDepth: Int
+    ) {
+        for (idx, block) in item.blocks.enumerated() {
+            if idx == 0, case .paragraph(let segments) = block {
+                appendCardLineBreakIfNeeded(to: &out)
+                appendQuotedPrefix(quoteDepth, to: &out)
+                out.append(AttributedString(marker))
+                out.append(cardInlineAttributed(segments))
+            } else {
+                appendCardBlocks([block], to: &out, quoteDepth: quoteDepth)
+            }
+        }
+    }
+
+    private static func appendCardLineBreakIfNeeded(to out: inout AttributedString) {
+        if !out.characters.isEmpty {
+            out.append(AttributedString("\n"))
+        }
+    }
+
+    private static func appendQuotedPrefix(_ depth: Int, to out: inout AttributedString) {
+        guard depth > 0 else { return }
+        out.append(AttributedString(String(repeating: "│ ", count: depth)))
+    }
+
+    private static func cardInlineAttributed(_ segments: [MarkdownInlineSegment]) -> AttributedString {
+        var result = AttributedString()
+        for seg in segments {
+            switch seg {
+            case .text(let attr):
+                result.append(attr)
+            case .image(let info):
+                if !result.characters.isEmpty { result.append(AttributedString(" ")) }
+                result.append(cardImagePlaceholder(info))
+            }
+        }
+        return result
+    }
+
+    private static func cardImagePlaceholder(_ info: MarkdownImageInfo) -> AttributedString {
+        let label = !info.alt.isEmpty ? info.alt : info.displayHost
+        var attr = AttributedString("[\(label)]")
+        attr.inlinePresentationIntent = .emphasized
+        return attr
+    }
+}

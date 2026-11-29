@@ -210,7 +210,10 @@ extension UNMutableNotificationContent {
         // has no text (title-only / attachment-only). Otherwise the incoming push
         // placeholder ("New message") leaks through on the success path for any
         // message without a `message` field (ntfy iOS #1080).
-        self.body = Message.localizedBody(message.message, contentType: message.contentType)
+        let localizedBody = Message.localizedBody(message.message, contentType: message.contentType)
+        self.body = message.contentType == "text/markdown"
+            ? MarkdownDocument.plainText(localizedBody)
+            : localizedBody
         
         // Set notification title to the subscription's display name (which is its custom name, if the
         // user renamed it) and fall back to the short URL. The title is always set by the server, but
