@@ -349,7 +349,7 @@ struct NotificationListView: View {
         ForEach(Notification.groupedByDay(notificationsModel.notifications, date: { $0.date() }), id: \.day) { group in
             // The day is a row, not a pinned section header, so scrolled rows never show through it.
             DayHeaderRow(day: group.day)
-            ForEach(group.items, id: \.self) { notification in
+            ForEach(group.items, id: \.objectID) { notification in
                 let held = heldUnread.ids.contains(notification.objectID)
                 MessageCard(notification: notification, heldUnread: held,
                             open: { focus in opened = OpenedMessage(notification: notification, focusReply: focus) },

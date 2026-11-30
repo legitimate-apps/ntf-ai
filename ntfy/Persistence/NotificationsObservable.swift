@@ -22,6 +22,7 @@ class NotificationsObservable: NSObject, ObservableObject {
     private let searchInput = PassthroughSubject<String, Never>()
     private var query = ""
     private var capacity = pageSize
+    private var publishedOrder: [(NSManagedObjectID, Int64)] = []
     @Published private(set) var notifications: [Notification] = []
     @Published private(set) var hasOlder = false
     private(set) var fetchCount = 0
@@ -87,8 +88,11 @@ class NotificationsObservable: NSObject, ObservableObject {
         do {
             let page = try fetch(limit: Self.pageSize + 1)
             capacity = Self.pageSize
-            hasOlder = page.count > Self.pageSize
-            notifications = Array(page.prefix(Self.pageSize))
+            let nextHasOlder = page.count > Self.pageSize
+            if hasOlder != nextHasOlder { hasOlder = nextHasOlder }
+            let next = Array(page.prefix(Self.pageSize))
+            publishedOrder = next.map { ($0.objectID, $0.time) }
+            notifications = next
         } catch { Log.w("NotificationsObservable", "Cannot load notifications", error) }
     }
 
@@ -105,8 +109,12 @@ class NotificationsObservable: NSObject, ObservableObject {
         do {
             let page = try fetch(limit: Self.pageSize + 1, before: last)
             capacity += Self.pageSize
-            hasOlder = page.count > Self.pageSize
-            notifications += page.prefix(Self.pageSize)
+            let nextHasOlder = page.count > Self.pageSize
+            if hasOlder != nextHasOlder { hasOlder = nextHasOlder }
+            let appended = Array(page.prefix(Self.pageSize))
+            let next = notifications + appended
+            publishedOrder = next.map { ($0.objectID, $0.time) }
+            notifications = next
         } catch { Log.w("NotificationsObservable", "Cannot load older notifications", error) }
     }
 
@@ -149,16 +157,30 @@ class NotificationsObservable: NSObject, ObservableObject {
             }
         }
         result.sort(by: precedes)
-        if result.count > capacity { hasOlder = true; result = Array(result.prefix(capacity)) }
-        notifications = result // synchronous: deleted objects must leave before SwiftUI renders
+        var nextHasOlder = hasOlder
+        if result.count > capacity {
+            nextHasOlder = true
+            result = Array(result.prefix(capacity))
+        }
         // Fill holes with a bounded keyset fetch; never re-materialize the existing window.
-        if hasOlder, result.count < capacity {
+        if nextHasOlder, result.count < capacity {
             do {
                 let missing = capacity - result.count
                 let page = try fetch(limit: missing + 1, before: result.last)
-                hasOlder = page.count > missing
-                notifications += page.prefix(missing)
+                nextHasOlder = page.count > missing
+                result += page.prefix(missing)
             } catch { Log.w("NotificationsObservable", "Cannot fill notification page", error) }
+        }
+        if hasOlder != nextHasOlder { hasOlder = nextHasOlder }
+        let nextOrder = result.map { ($0.objectID, $0.time) }
+        let structureChanged = nextOrder.count != publishedOrder.count
+            || zip(nextOrder, publishedOrder).contains { $0.0 != $1.0 || $0.1 != $1.1 }
+        // Skip publishing when membership, order, and day-grouping timestamps are unchanged:
+        // individual rows already observe their managed objects, and an unnecessary List rebuild
+        // discards self-sizing heights and jumps the scroll position (#75).
+        if structureChanged {
+            publishedOrder = nextOrder
+            notifications = result // synchronous: deleted objects must leave before SwiftUI renders
         }
     }
 

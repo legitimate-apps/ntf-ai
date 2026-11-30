@@ -2510,7 +2510,7 @@ class Store: ObservableObject {
         let initialCursor = subscription.lastNotificationId
         let initialCursorTime = subscription.lastEventTime
         let positions = Dictionary(ingested.enumerated().map { ($0.element.message.id, $0.offset) }, uniquingKeysWith: { _, last in last })
-        if !isPush { subscription.sequenceReconcile = false }
+        if !isPush, subscription.sequenceReconcile { subscription.sequenceReconcile = false }
         let retention = applyingRetention ? notificationRetention() : .forever
         let expiry = Int64(Date().timeIntervalSince1970) - retention.seconds
         var presentations: [Message] = []

@@ -6,6 +6,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- Fixed the message list jumping while scrolling through topics with long messages or images, or when messages update in place.
+
 ## 1.33.0
 
 - Clear all in Waiting on you no longer freezes the app on a Mac. The question now appears inside the app, and Escape cancels it.

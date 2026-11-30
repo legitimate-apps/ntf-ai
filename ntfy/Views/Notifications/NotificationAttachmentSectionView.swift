@@ -230,7 +230,9 @@ struct NotificationAttachmentSectionView: View {
     }
 
     private func shouldShowLoadingPlaceholder(resolvedLocalFileUrl: URL?) -> Bool {
-        isPreparingAutoDownload || notification.isAttachmentDownloading(overrideState: currentProgressState)
+        isPreparingAutoDownload
+            || notification.isAttachmentDownloading(overrideState: currentProgressState)
+            || (attachment.isImageAttachment() && shouldAutoDownloadAttachment(resolvedLocalFileUrl: resolvedLocalFileUrl))
     }
 
     private func shouldAutoDownloadAttachment(resolvedLocalFileUrl: URL?) -> Bool {

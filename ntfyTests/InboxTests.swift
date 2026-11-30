@@ -2,6 +2,8 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
 import CoreData
+import SwiftUI
+import UIKit
 import UserNotifications
 @testable import ntfy
 
@@ -1235,5 +1237,273 @@ final class SectionFoldTests: XCTestCase {
         XCTAssertTrue(a11y.traits.contains(.isHeader), "VoiceOver's headings rotor still finds it")
         XCTAssertTrue(a11y.traits.contains(.isButton), "VoiceOver says it can be activated")
         XCTAssertGreaterThanOrEqual(FoldHeaderAccessibility.minimumHitHeight, 44)
+    }
+}
+
+/// Regression test for #75: scrolling a mixed message list on iOS 26 must not jump
+/// when long messages ("Show more"), downloaded images of varied aspect ratios, or
+/// in-place read-state updates occur.
+final class ScrollJumpRegressionTests: XCTestCase {
+    private func makeTestImageFile(in dir: URL, name: String, width: Int, height: Int, color: UIColor) throws -> URL {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+        let img = renderer.image { ctx in
+            color.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 12, y: 12, width: max(10, width - 24), height: max(10, height - 24)))
+        }
+        try XCTUnwrap(img.pngData()).write(to: url)
+        return url
+    }
+
+    private func findScrollView(in view: UIView) -> UIScrollView? {
+        if let cv = view as? UICollectionView { return cv }
+        if let tv = view as? UITableView { return tv }
+        for sub in view.subviews {
+            if let found = findScrollView(in: sub) { return found }
+        }
+        return nil
+    }
+
+    private func cellSnapshots(in scrollView: UIScrollView) -> [(id: ObjectIdentifier, minY: CGFloat, height: CGFloat)] {
+        if let cv = scrollView as? UICollectionView {
+            return cv.visibleCells.map { (ObjectIdentifier($0), $0.frame.minY, $0.frame.height) }.sorted { $0.minY < $1.minY }
+        }
+        if let tv = scrollView as? UITableView {
+            return tv.visibleCells.map { (ObjectIdentifier($0), $0.frame.minY, $0.frame.height) }.sorted { $0.minY < $1.minY }
+        }
+        return []
+    }
+
+    private func captureWindow(_ win: UIWindow, dir: String, name: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2.0
+        let renderer = UIGraphicsImageRenderer(size: win.bounds.size, format: format)
+        let img = renderer.image { _ in
+            win.drawHierarchy(in: win.bounds, afterScreenUpdates: false)
+        }
+        if let data = img.pngData() {
+            let outURL = URL(fileURLWithPath: dir).appendingPathComponent("\(name).png")
+            try? data.write(to: outURL)
+        }
+    }
+
+    @MainActor
+    func testNotificationListDoesNotJumpWhileScrollingMixedMessages() throws {
+        let imgDir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfy-scroll75-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: imgDir) }
+
+        let store = Store.shared
+        let topicName = "mixed-feed-75"
+        if let existing = store.getSubscription(baseUrl: "https://scroll75.invalid", topic: topicName) {
+            store.delete(subscription: existing)
+        }
+        let sub = store.saveSubscription(baseUrl: "https://scroll75.invalid", topic: topicName)
+        defer { store.delete(subscription: sub) }
+
+        let now = Int64(Date().timeIntervalSince1970)
+        var msgs: [Message] = []
+        var imagePathById: [String: String] = [:]
+        let longBody = (1...18).map { "Line \($0): Detailed operational status report with metrics, latencies, and host diagnostics." }.joined(separator: "\n")
+
+        for i in 0..<120 {
+            let ts = now - Int64(i * 900)
+            let id = "m-\(i)"
+            switch i % 6 {
+            case 0:
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: "Short alert #\(i) ok.", title: "Ping #\(i)"))
+            case 1:
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: longBody, title: "Long Report #\(i)"))
+            case 2:
+                let url = try makeTestImageFile(in: imgDir, name: "wide-\(i).png", width: 640, height: 140, color: .systemTeal)
+                imagePathById[id] = url.path
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: "Banner snapshot #\(i)", title: "Wide Image #\(i)",
+                                    attachment: MessageAttachment(name: "wide-\(i).png", type: "image/png", size: 12_000, expires: now + 86_400, url: "https://scroll75.invalid/wide-\(i).png")))
+            case 3:
+                let url = try makeTestImageFile(in: imgDir, name: "sq-\(i).png", width: 120, height: 120, color: .systemIndigo)
+                imagePathById[id] = url.path
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: "Code: \(100000 + i)", title: "2FA Code #\(i)",
+                                    attachment: MessageAttachment(name: "sq-\(i).png", type: "image/png", size: 8_000, expires: now + 86_400, url: "https://scroll75.invalid/sq-\(i).png")))
+            case 4:
+                let url = try makeTestImageFile(in: imgDir, name: "tall-\(i).png", width: 240, height: 600, color: .systemOrange)
+                imagePathById[id] = url.path
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: "Mobile screenshot #\(i)", title: "Portrait #\(i)",
+                                    attachment: MessageAttachment(name: "tall-\(i).png", type: "image/png", size: 22_000, expires: now + 86_400, url: "https://scroll75.invalid/tall-\(i).png")))
+            default:
+                msgs.append(Message(id: id, time: ts, event: "message", topic: topicName,
+                                    message: "Deployment #\(i) finished on cluster-west.\nCheck logs before promoting.",
+                                    title: "Deploy #\(i)",
+                                    actions: [Action(id: "act-\(i)", action: "copy", label: "Copy ID", url: nil, method: nil, headers: nil, body: "deploy-\(i)", clear: nil)]))
+            }
+        }
+        store.save(notificationsFromMessages: msgs, withSubscription: sub)
+
+        let req = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        req.predicate = NSPredicate(format: "subscription == %@", sub)
+        let saved = try store.context.fetch(req)
+        for n in saved {
+            if let id = n.id, let path = imagePathById[id] {
+                n.attachmentLocalPath = path
+                n.attachmentProgress = AttachmentProgressState.done.persistedValue
+            }
+        }
+        try store.context.save()
+
+        let captureDir = ProcessInfo.processInfo.environment["NTFY_SCROLL75_CAPTURE_DIR"]
+        let capturePrefix = ProcessInfo.processInfo.environment["NTFY_SCROLL75_CAPTURE_PREFIX"] ?? "scroll75"
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
+
+        let rootView = NavigationView {
+            NotificationListView(subscription: sub)
+                .environmentObject(store)
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+
+        let host = UIHostingController(rootView: rootView)
+        let win: UIWindow = scene.map { s in
+            let w = UIWindow(windowScene: s)
+            w.frame = bounds
+            return w
+        } ?? UIWindow(frame: bounds)
+        win.windowLevel = .alert + 1
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        defer {
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        let scrollView = try XCTUnwrap(findScrollView(in: host.view), "Must find backing UIScrollView")
+
+        var cellHeightJumps = 0
+        var maxCellDelta: CGFloat = 0
+        var offsetJumps = 0
+        var maxOffsetJump: CGFloat = 0
+        var capturedPair = false
+
+        var targetY: CGFloat = 0
+        for step in 1...18 {
+            let maxOffset = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+            targetY = min(targetY + 260, maxOffset)
+            scrollView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+            scrollView.layoutIfNeeded()
+
+            let immediateY = scrollView.contentOffset.y
+            let frame1Heights = Dictionary(uniqueKeysWithValues: cellSnapshots(in: scrollView).map { ($0.id, $0.height) })
+
+            if let captureDir, !capturedPair, step == 4 {
+                captureWindow(win, dir: captureDir, name: "\(capturePrefix)-step4-frame1")
+            }
+
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            scrollView.layoutIfNeeded()
+
+            let settledY = scrollView.contentOffset.y
+            let dY = abs(settledY - immediateY)
+            if dY > 2.0 {
+                offsetJumps += 1
+                maxOffsetJump = max(maxOffsetJump, dY)
+                print(String(format: "SCROLL75_OFFSET_JUMP step=%d immY=%.1f setY=%.1f dY=%+.1f", step, immediateY, settledY, settledY - immediateY))
+            }
+
+            for c in cellSnapshots(in: scrollView) {
+                if let h1 = frame1Heights[c.id] {
+                    let delta = abs(c.height - h1)
+                    if delta > 2.0 {
+                        cellHeightJumps += 1
+                        maxCellDelta = max(maxCellDelta, delta)
+                        print(String(format: "SCROLL75_CELL_JUMP step=%d before=%.1f after=%.1f delta=%+.1f", step, h1, c.height, c.height - h1))
+                    }
+                }
+            }
+
+            if let captureDir, !capturedPair, step == 4 {
+                captureWindow(win, dir: captureDir, name: "\(capturePrefix)-step4-frame2")
+                capturedPair = true
+            }
+        }
+
+        // In-place read-state toggle on an existing row must not rebuild the List or collapse contentSize.
+        let preToggleH = scrollView.contentSize.height
+        let preToggleY = scrollView.contentOffset.y
+        if let existingNote = saved.first {
+            store.setRead(false, forNotification: existingNote)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let postToggleH = scrollView.contentSize.height
+        let postToggleY = scrollView.contentOffset.y
+        let contentHeightCollapse = abs(postToggleH - preToggleH)
+        print(String(format: "SCROLL75_SUMMARY cellHeightJumps=%d maxCellDelta=%.1f offsetJumps=%d maxOffsetJump=%.1f readToggleDeltaH=%.1f readToggleDeltaY=%.1f",
+                     cellHeightJumps, maxCellDelta, offsetJumps, maxOffsetJump, postToggleH - preToggleH, postToggleY - preToggleY))
+
+        XCTAssertEqual(cellHeightJumps, 0, "Visible cells must not jump in height after entering the viewport (maxCellDelta=\(maxCellDelta))")
+        XCTAssertEqual(offsetJumps, 0, "Scroll offset must not jump spontaneously while scrolling (maxOffsetJump=\(maxOffsetJump))")
+        XCTAssertLessThan(contentHeightCollapse, 20.0, "Toggling read state must not collapse List contentSize (delta=\(postToggleH - preToggleH))")
+        XCTAssertLessThan(abs(postToggleY - preToggleY), 2.0, "Toggling read state must not jump scroll position (deltaY=\(postToggleY - preToggleY))")
+    }
+
+    @MainActor
+    func testNotificationsObservableSkipsRepublishOnInPlaceMetadataChange() throws {
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://scroll75-obs.invalid", topic: "updates")
+        let now = Int64(Date().timeIntervalSince1970)
+        store.save(notificationsFromMessages: [
+            Message(id: "o1", time: now - 10, event: "message", topic: "updates", message: "first"),
+            Message(id: "o2", time: now, event: "message", topic: "updates", message: "second")
+        ], withSubscription: sub)
+
+        let obs = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        XCTAssertEqual(obs.notifications.count, 2)
+
+        var emissions = 0
+        let cancellable = obs.objectWillChange.sink { _ in emissions += 1 }
+        defer { cancellable.cancel() }
+
+        // In-place read toggle must NOT trigger a full List republish.
+        let first = try XCTUnwrap(obs.notifications.first)
+        store.setRead(true, forNotification: first)
+        XCTAssertEqual(emissions, 0, "In-place read toggle should not republish NotificationsObservable")
+
+        // In-place attachment progress save must NOT trigger a full List republish.
+        first.attachmentProgress = 50
+        try store.context.save()
+        XCTAssertEqual(emissions, 0, "In-place attachmentProgress update should not republish NotificationsObservable")
+
+        // Inserting a new message MUST republish.
+        store.save(notificationFromMessage: Message(id: "o3", time: now + 10, event: "message", topic: "updates", message: "third"),
+                   withSubscription: sub)
+        XCTAssertEqual(emissions, 1, "Inserting a new message must republish")
+        XCTAssertEqual(obs.notifications.count, 3)
+
+        // Deleting a message MUST republish.
+        store.delete(notification: first)
+        XCTAssertEqual(emissions, 2, "Deleting a message must republish")
+        XCTAssertEqual(obs.notifications.count, 2)
+    }
+
+    @MainActor
+    func testImageLoaderReadsHeaderDimensionsSynchronouslyBeforeDecode() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfy-size75-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = try makeTestImageFile(in: dir, name: "header-only.png", width: 640, height: 140, color: .systemBlue)
+        XCTAssertNil(NotificationAttachmentImageLoader.cachedImage(for: url), "Image should not be in decoded bitmap cache yet")
+        let size = try XCTUnwrap(NotificationAttachmentImageLoader.cachedImageSize(for: url))
+        XCTAssertEqual(size.width, 640, accuracy: 0.5)
+        XCTAssertEqual(size.height, 140, accuracy: 0.5)
     }
 }

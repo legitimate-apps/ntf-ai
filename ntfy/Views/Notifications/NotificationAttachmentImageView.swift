@@ -17,11 +17,14 @@ struct NotificationAttachmentImageView: View {
     let isLoading: Bool
 
     var body: some View {
+        let displayedImage = imageLoader.image ?? NotificationAttachmentImageLoader.cachedImage(for: localFileUrl)
         Group {
-            if let image = imageLoader.image {
+            if let image = displayedImage {
                 renderedImage(image)
             } else if isLoading || imageLoader.phase == .idle || imageLoader.phase == .loading {
-                AttachmentLoadingPlaceholder()
+                AttachmentLoadingPlaceholder(
+                    knownImageSize: NotificationAttachmentImageLoader.cachedImageSize(for: localFileUrl)
+                )
             } else {
                 failedPlaceholder
             }
@@ -145,23 +148,39 @@ private struct AttachmentImageFrame: Layout {
     }
 }
 
-/// A download in progress: the space an image takes, so the row doesn't jump when it arrives.
+/// A download or decode in progress: holds the exact fitted space when the image's header dimensions
+/// are known (preventing mid-scroll row height jumps, #75), or a capped 4:3 placeholder while downloading.
 struct AttachmentLoadingPlaceholder: View {
+    var knownImageSize: CGSize? = nil
     @Environment(\.attachmentImageMaxHeight) private var fittedMaxHeight
 
     var body: some View {
-        if fittedMaxHeight != nil {
-            // Cards and the page (DIRECTIONS 1.5): the 4:3 space the picture will take, with a
-            // photo symbol, not an empty box with a spinner that reads as broken.
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.quaternary)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .overlay {
-                    Image(systemName: "photo").font(.title2).foregroundStyle(.tertiary)
+        if let fittedMaxHeight {
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            if #available(iOS 16.0, *), let knownImageSize {
+                AttachmentImageFrame(imageSize: knownImageSize, fittedMaxHeight: fittedMaxHeight) {
+                    shape
+                        .fill(.quaternary)
+                        .overlay {
+                            Image(systemName: "photo").font(.title2).foregroundStyle(.tertiary)
+                        }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement()
                 .accessibilityLabel(String(localized: "Loading preview"))
+            } else {
+                // Cards and the page (DIRECTIONS 1.5): the 4:3 space the picture will take, capped
+                // at `fittedMaxHeight` so wide screens never reserve taller than the image can render.
+                shape
+                    .fill(.quaternary)
+                    .aspectRatio(4 / 3, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: fittedMaxHeight, alignment: .leading)
+                    .overlay {
+                        Image(systemName: "photo").font(.title2).foregroundStyle(.tertiary)
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel(String(localized: "Loading preview"))
+            }
         } else {
             denseBody
         }
