@@ -91,9 +91,12 @@ struct SubscriptionManager {
             // exists to prevent.
             let baseUrl = subscription.baseUrl
             let topic = subscription.topic
+            let layoutIdentity = subscription.objectID.uriRepresentation().absoluteString
             guard let baseUrl, let topic else {
                 // A malformed row has no FCM identity but still needs to be removable.
-                store.delete(subscription: subscription)
+                if store.delete(subscription: subscription) {
+                    TopicLayoutStore.shared.removeLayout(for: layoutIdentity)
+                }
                 return
             }
             guard let intents = reconciler.prepareUnsubscribe(baseUrl: baseUrl, topic: topic) else {
@@ -109,6 +112,7 @@ struct SubscriptionManager {
                 Log.w(tag, "Not tearing down FCM for \(topic): the subscription failed to delete")
                 return
             }
+            TopicLayoutStore.shared.removeLayout(for: layoutIdentity)
             // A pending "Check again" on this topic ends with it (review-130b #8).
             SelfHostedWakeCheck.shared.forget(hash: topicHash(baseUrl: baseUrl, topic: topic))
             reconciler.reconcile(reason: "subscription removed")

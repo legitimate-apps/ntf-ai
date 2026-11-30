@@ -387,7 +387,7 @@ extension Notification {
     }
 }
 
-struct MessageAttachment: Codable {
+struct MessageAttachment: Codable, Equatable {
     var name: String
     var type: String?
     var size: Int64?

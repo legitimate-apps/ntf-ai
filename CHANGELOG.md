@@ -11,6 +11,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Embedded Markdown images show a tap-to-load card with their alt text and host name and only fetch when you tap them, so opening a message does not contact third-party image servers automatically.
 - Notification banners and list previews strip Markdown formatting to readable plain text. Plain-text messages are unchanged.
 - Each topic row in Topics now shows how many unread messages it has (capped at 999+), with a muted style for muted topics, matching the Inbox and app icon counts.
+- Topics now offer an optional Compact layout (in the topic’s ••• menu and long-press menu): title and message on the left, a small image thumbnail on the right (tap to open full screen), with action buttons kept usable below.
 
 ## 1.33.0
 

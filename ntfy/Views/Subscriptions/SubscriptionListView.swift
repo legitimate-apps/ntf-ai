@@ -139,6 +139,7 @@ struct SubscriptionListView: View {
 
 struct SubscriptionItemNavView: View {
     @EnvironmentObject private var store: Store
+    @ObservedObject private var topicLayoutStore = TopicLayoutStore.shared
     @ObservedObject var subscription: Subscription
     let summary: Store.SubscriptionSummary?
     var showServerAddress: Bool = false
@@ -218,6 +219,15 @@ struct SubscriptionItemNavView: View {
                         TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
                         QuietTopicButton(showingOptions: $showQuietOptions)
                         TopicSoundButton(showingOptions: $showSoundOptions)
+                        Toggle(isOn: Binding(
+                            get: {
+                                _ = topicLayoutStore.revision
+                                return topicLayoutStore.isCompact(for: subscription)
+                            },
+                            set: { topicLayoutStore.setCompact($0, for: subscription) }
+                        )) {
+                            Label(String(localized: "Compact layout"), systemImage: "list.bullet.rectangle")
+                        }
                     }
                     Section {
                         Button(role: .destructive) {

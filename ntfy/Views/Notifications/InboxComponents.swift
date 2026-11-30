@@ -265,18 +265,19 @@ struct UnreadDot: View {
 struct LineCappedText: View {
     let text: AttributedString
     let lines: Int
+    var font: Font = .body
     var color: Color = .primary
     @Binding var truncated: Bool
 
     var body: some View {
         Text(text)
-            .font(.body)
+            .font(font)
             .foregroundColor(color)
             .lineLimit(lines)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(GeometryReader { capped in
                 Text(text)
-                    .font(.body)
+                    .font(font)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: capped.size.width, alignment: .leading)
                     .hidden()
@@ -382,6 +383,8 @@ struct CardBodyText: View {
     let text: AttributedString
     let lines: Int
     let disabled: Bool
+    var font: Font = .body
+    var foregroundColor: Color = .primary
     let onShowMore: () -> Void
     var onShowMoreMountedChange: ((Bool) -> Void)? = nil
     @State private var truncated = false
@@ -394,12 +397,12 @@ struct CardBodyText: View {
                 onTruncationChange: { truncated = $0 }
             ) {
                 Text(text)
-                    .font(.body)
-                    .foregroundColor(.primary)
+                    .font(font)
+                    .foregroundColor(foregroundColor)
                     .lineLimit(lines)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(text)
-                    .font(.body)
+                    .font(font)
                     .fixedSize(horizontal: false, vertical: true)
                     .hidden()
                     .allowsHitTesting(false)
@@ -423,7 +426,7 @@ struct CardBodyText: View {
             .clipped()
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                LineCappedText(text: text, lines: lines, truncated: $truncated)
+                LineCappedText(text: text, lines: lines, font: font, color: foregroundColor, truncated: $truncated)
                 if truncated {
                     Button(String(localized: "Show more"), action: onShowMore)
                         .disabled(disabled)
@@ -1267,6 +1270,244 @@ struct AttachmentThumbnailSmall: View {
     }
 }
 
+/// How a message's attachments map into a compact row (#65): the first image drives the trailing
+/// thumbnail (with `+N` badge when more images exist), and non-image files render as compact chips.
+struct CompactAttachmentSummary: Equatable {
+    let primaryImage: MessageAttachment?
+    let extraImageCount: Int
+    let fileAttachments: [MessageAttachment]
+
+    init(attachments: [MessageAttachment]) {
+        let images = attachments.filter { $0.isImageAttachment() }
+        self.primaryImage = images.first
+        self.extraImageCount = max(0, images.count - 1)
+        self.fileAttachments = attachments.filter { !$0.isImageAttachment() }
+    }
+}
+
+private struct PresentedCompactImage: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
+/// Interactive square thumbnail for compact message rows (#65): tapping opens the full-screen image
+/// viewer (or starts/retries download when not yet downloaded); long-press keeps attachment actions.
+struct CompactAttachmentThumbnail: View {
+    @EnvironmentObject private var store: Store
+    @ObservedObject var notification: Notification
+    let attachment: MessageAttachment
+    var extraImageCount: Int = 0
+    var size: CGFloat = 64
+    var onCopy: () -> Void = {}
+
+    @StateObject private var controller = NotificationAttachmentController()
+    @StateObject private var loader = NotificationAttachmentImageLoader()
+    @State private var fullscreenImage: PresentedCompactImage?
+    @State private var presentation: NotificationRowView.AttachmentPresentation?
+    @State private var shareRequest: ShareRequest?
+
+    private var progressState: AttachmentProgressState {
+        controller.progressState(for: notification)
+    }
+
+    private var authorizationHeader: String? {
+        guard let baseUrl = notification.subscription?.baseUrl,
+              let user = store.getBasicUser(baseUrl: baseUrl) else { return nil }
+        return user.toHeader()
+    }
+
+    private var isExpired: Bool { notification.attachmentIsExpired() }
+
+    private var isDownloading: Bool {
+        notification.isAttachmentDownloading(overrideState: progressState)
+    }
+
+    var body: some View {
+        let localFileUrl = notification.attachmentLocalFileUrl()
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+        Button {
+            handleTap(localFileUrl: localFileUrl)
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                tileContent(localFileUrl: localFileUrl, shape: shape)
+                    .frame(width: size, height: size)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color(.separator), lineWidth: 0.5))
+
+                if extraImageCount > 0 {
+                    Text("+\(extraImageCount)")
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.black.opacity(0.72)))
+                        .padding(4)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel(localFileUrl: localFileUrl))
+        .accessibilityIdentifier("compact-attachment-thumbnail")
+        .contextMenu { menuItems(localFileUrl: localFileUrl) }
+        .shareSheet($shareRequest)
+        .fullScreenCover(item: $fullscreenImage) { item in
+            AttachmentFullscreenImageView(image: item.image)
+        }
+        .sheet(item: $presentation) { item in
+            switch item.mode {
+            case .preview: NotificationRowView.AttachmentPreviewView(url: item.url)
+            case .share: NotificationRowView.ActivityView(activityItems: [item.url])
+            }
+        }
+        .task(id: localFileUrl?.path) {
+            await loader.load(from: localFileUrl)
+        }
+        .task(id: "\(notification.id ?? "")|\(localFileUrl?.path ?? "")") {
+            autoDownloadIfNeeded(localFileUrl: localFileUrl)
+        }
+    }
+
+    private func resolvedImage(localFileUrl: URL?) -> UIImage? {
+        if let image = loader.image { return image }
+        if let localFileUrl { return NotificationAttachmentImageLoader.cachedImage(for: localFileUrl) }
+        return nil
+    }
+
+    @ViewBuilder
+    private func tileContent(localFileUrl: URL?, shape: RoundedRectangle) -> some View {
+        if let image = resolvedImage(localFileUrl: localFileUrl) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else if isDownloading || (localFileUrl != nil && (loader.phase == .idle || loader.phase == .loading)) {
+            shape.fill(Color(.secondarySystemFill))
+                .overlay { ProgressView().scaleEffect(0.85) }
+        } else if progressState == .failed {
+            shape.fill(Color(.secondarySystemFill))
+                .overlay {
+                    Image(systemName: "arrow.clockwise.circle")
+                        .font(.title3)
+                        .foregroundColor(.red)
+                }
+        } else if isExpired {
+            shape.fill(Color(.secondarySystemFill))
+                .overlay {
+                    Image(systemName: "photo")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
+        } else if localFileUrl == nil {
+            shape.fill(Color(.secondarySystemFill))
+                .overlay {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
+        } else {
+            shape.fill(Color(.secondarySystemFill))
+                .overlay {
+                    Image(systemName: "photo")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
+        }
+    }
+
+    private func accessibilityLabel(localFileUrl: URL?) -> String {
+        let base: String
+        if resolvedImage(localFileUrl: localFileUrl) != nil {
+            base = String(localized: "Open image")
+        } else if isDownloading {
+            base = String(localized: "Loading preview")
+        } else if progressState == .failed {
+            base = String(localized: "Retry image download")
+        } else if localFileUrl == nil && !isExpired {
+            base = String(localized: "Download image")
+        } else {
+            base = String(localized: "Image preview unavailable")
+        }
+        if extraImageCount > 0 {
+            return "\(base), +\(extraImageCount)"
+        }
+        return base
+    }
+
+    private func handleTap(localFileUrl: URL?) {
+        if let image = resolvedImage(localFileUrl: localFileUrl) {
+            fullscreenImage = PresentedCompactImage(image: image)
+        } else if let localFileUrl {
+            presentation = .init(url: localFileUrl, mode: .preview)
+        } else if !isExpired && !isDownloading {
+            controller.startDownload(
+                notification: notification,
+                attachment: attachment,
+                authorizationHeader: authorizationHeader
+            )
+        }
+    }
+
+    private func autoDownloadIfNeeded(localFileUrl: URL?) {
+        guard localFileUrl == nil, !isDownloading, !isExpired,
+              progressState == .none else { return }
+        if Store.shared.shouldAutoDownloadAttachment(attachment) {
+            controller.startDownload(
+                notification: notification,
+                attachment: attachment,
+                authorizationHeader: authorizationHeader,
+                isAutomatic: true
+            )
+        } else {
+            notification.skipAttachmentAutoDownload()
+        }
+    }
+
+    @ViewBuilder
+    private func menuItems(localFileUrl: URL?) -> some View {
+        if let localFileUrl {
+            Button(String(localized: "Open")) {
+                if let image = resolvedImage(localFileUrl: localFileUrl) {
+                    fullscreenImage = PresentedCompactImage(image: image)
+                } else {
+                    presentation = .init(url: localFileUrl, mode: .preview)
+                }
+            }
+            Button(String(localized: "Share")) {
+                shareRequest = .file(localFileUrl)
+            }
+            Button(String(localized: "Save")) {
+                Task { @MainActor in
+                    NotificationRowView.AttachmentExportPresenter.shared.present(url: localFileUrl)
+                }
+            }
+            Button(String(localized: "Delete download"), role: .destructive) {
+                controller.deleteDownloadedFile(notification: notification)
+            }
+        } else if isDownloading {
+            Button(String(localized: "Cancel")) {
+                controller.cancelDownload(notification: notification)
+            }
+        } else if !isExpired {
+            Button(String(localized: "Download")) {
+                controller.startDownload(
+                    notification: notification,
+                    attachment: attachment,
+                    authorizationHeader: authorizationHeader
+                )
+            }
+        }
+
+        if !isExpired, let remoteUrl = notification.attachmentRemoteUrl() {
+            Button(String(localized: "Copy URL")) {
+                UIPasteboard.general.setValue(remoteUrl.absoluteString, forPasteboardType: UTType.plainText.identifier)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                onCopy()
+            }
+        }
+    }
+}
+
 // MARK: - Row menus
 
 /// Long-press and swipes on a message wherever it appears in a list (DIRECTIONS 1.5).
@@ -1347,7 +1588,10 @@ enum CardSpacing {
     static let beforeControls: CGFloat = 8
     /// Above and below a card inside its list row: two of these part one card from the next.
     static let rowEdge: CGFloat = 14
+    /// Tighter vertical padding for compact topic rows (#65).
+    static let compactRowEdge: CGFloat = 10
     static let rowInsets = EdgeInsets(top: rowEdge, leading: 16, bottom: rowEdge, trailing: 16)
+    static let compactRowInsets = EdgeInsets(top: compactRowEdge, leading: 16, bottom: compactRowEdge, trailing: 16)
 
     static var sourceToTitle: CGFloat { line + afterSource }
     static var wordsToControls: CGFloat { line + beforeControls }
@@ -1371,67 +1615,47 @@ struct MessageCard: View {
     /// answers a second time on the same screen.
     var defersToWaiting = false
     var heldUnread = false
+    /// Compact topic layout (#65): title and body on the left, small 64 pt image thumbnail on the right,
+    /// action buttons kept usable underneath. Default stays the standard full-preview card.
+    var compact = false
+    /// Optional explicit attachment list for multi-attachment rendering and tests; defaults to the
+    /// notification's stored attachment.
+    var attachmentsOverride: [MessageAttachment]? = nil
     let open: (_ focusReply: Bool) -> Void
     var onCopy: () -> Void = {}
     @State private var browserURL: URL?
 
     private var display: MessageDisplay { notification.display }
     private var showsUnread: Bool { !notification.read || heldUnread }
+    private var resolvedAttachments: [MessageAttachment] {
+        attachmentsOverride ?? notification.messageAttachment().map { [$0] } ?? []
+    }
 
     var body: some View {
         let state = AnswerState(notification: notification, log: log, acks: acks)
         let receipt = AgentReceipt(notification: notification, log: log, acks: acks, shows: showsAcks)
         let detection = notification.askDetection
         let items = ActionBarItem.items(actions: notification.shownActions(detection), click: nil, context: .card)
-        VStack(alignment: .leading, spacing: CardSpacing.line) {
-            if showsTopic, let subscription = notification.subscription {
-                HStack(spacing: 8) {
-                    if let agent = notification.agentName {
-                        AgentAvatar(notification: notification, name: agent, size: 24)
-                    } else {
-                        TopicAvatar(name: subscription.shortDisplayName(), iconUrl: notification.iconUrl(), size: 24)
-                    }
-                    Text(notification.agentName.map { "\($0) · \(subscription.shortDisplayName())" } ?? subscription.shortDisplayName())
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    time
-                }
+        VStack(alignment: .leading, spacing: compact ? 6 : CardSpacing.line) {
+            if compact {
+                compactHeaderAndContent
+            } else {
+                standardHeaderAndContent
             }
-            // At accessibility sizes the time takes its own line so the title keeps the width.
-            let timeAbove = !showsTopic && sizeCategory.isAccessibilityCategory
-            if timeAbove { time }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if showsUnread { UnreadDot().alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
-                MessageTitleLine(notification: notification, lineLimit: 2)
-                Spacer(minLength: 8)
-                if !showsTopic && !timeAbove { time }
-            }
-            .padding(.top, showsTopic ? CardSpacing.afterSource : 0)
-            if !display.body.isEmpty {
-                CardBodyText(text: display.cardBody, lines: 8, disabled: editing) { open(false) }
-            }
-            if notification.encryptionState == .unencrypted {
-                Label(String(localized: "Not encrypted"), systemImage: "lock.open")
-                    .font(.footnote).foregroundColor(.orange)
-            }
-            TagLine(tags: notification.nonEmojiTags())
-            MessageAttachmentBlock(notification: notification, maxHeight: 300, onCopy: onCopy)
             if receipt.agent != nil || state.showsReceipt() {
-                AnsweredView(summary: AnswerSummary(receipt: receipt)).padding(.top, CardSpacing.beforeControls)
+                AnsweredView(summary: AnswerSummary(receipt: receipt)).padding(.top, compact ? 4 : CardSpacing.beforeControls)
             } else if receipt.showsClosed {
                 // Confirmations are off: the agent got it, so the question takes no more answers.
-                ReceiptClosedLine(receipt: receipt).padding(.top, CardSpacing.beforeControls)
+                ReceiptClosedLine(receipt: receipt).padding(.top, compact ? 4 : CardSpacing.beforeControls)
             } else if defersToWaiting && waiting.contains(notification) {
                 Label(String(localized: "Waiting on you"), systemImage: "hand.raised.fill")
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(InboxColor.ink)
                     .accessibilityIdentifier("card-waiting-line")
-                    .padding(.top, CardSpacing.beforeControls)
+                    .padding(.top, compact ? 4 : CardSpacing.beforeControls)
             } else if let schema = detection.schema {
                 AskStatusLine(notification: notification, detection: detection)
-                    .padding(.top, CardSpacing.beforeControls)
+                    .padding(.top, compact ? 4 : CardSpacing.beforeControls)
                 let links = items.filter { !$0.isAnswer }
                 if !links.isEmpty { AskLinks(items: links, run: run).disabled(editing) }
                 if waiting.contains(notification) {
@@ -1448,10 +1672,10 @@ struct MessageCard: View {
                     // From 1.33 a question with plain buttons and an `exp-` deadline: "Expires in"
                     // above them, and "Expired" with no answers left once it has passed.
                     AskStatusLine(notification: notification, detection: detection)
-                        .padding(.top, CardSpacing.beforeControls)
+                        .padding(.top, compact ? 4 : CardSpacing.beforeControls)
                 }
                 if state.failed {
-                    AnswerFailedLine(failedLabel: state.failedLabel, toAgent: state.locks).padding(.top, CardSpacing.beforeControls)
+                    AnswerFailedLine(failedLabel: state.failedLabel, toAgent: state.locks).padding(.top, compact ? 4 : CardSpacing.beforeControls)
                 }
                 if !items.isEmpty {
                     ActionBar(items: items, prominentId: prominentId(items), sendingId: state.sendingActionId,
@@ -1460,7 +1684,7 @@ struct MessageCard: View {
                         // While selecting, a tap picks the row; it must not answer the agent.
                         .disabled(editing)
                         .environment(\.actionBarMissedTap) { if !editing { open(false) } }
-                        .padding(.top, state.failed || detection != .none || notification.questionDeadline != nil ? 0 : CardSpacing.beforeControls)
+                        .padding(.top, state.failed || detection != .none || notification.questionDeadline != nil ? 0 : (compact ? 4 : CardSpacing.beforeControls))
                 }
             }
         }
@@ -1470,6 +1694,146 @@ struct MessageCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityValue(showsUnread ? String(localized: "Unread") : "")
         .accessibilityAction(named: Text(String(localized: "Open message"))) { open(false) }
+    }
+
+    @ViewBuilder
+    private var standardHeaderAndContent: some View {
+        if showsTopic, let subscription = notification.subscription {
+            HStack(spacing: 8) {
+                if let agent = notification.agentName {
+                    AgentAvatar(notification: notification, name: agent, size: 24)
+                } else {
+                    TopicAvatar(name: subscription.shortDisplayName(), iconUrl: notification.iconUrl(), size: 24)
+                }
+                Text(notification.agentName.map { "\($0) · \(subscription.shortDisplayName())" } ?? subscription.shortDisplayName())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                time
+            }
+        }
+        // At accessibility sizes the time takes its own line so the title keeps the width.
+        let timeAbove = !showsTopic && sizeCategory.isAccessibilityCategory
+        if timeAbove { time }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if showsUnread { UnreadDot().alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
+            MessageTitleLine(notification: notification, lineLimit: 2)
+            Spacer(minLength: 8)
+            if !showsTopic && !timeAbove { time }
+        }
+        .padding(.top, showsTopic ? CardSpacing.afterSource : 0)
+        if !display.body.isEmpty {
+            CardBodyText(text: display.cardBody, lines: 8, disabled: editing) { open(false) }
+        }
+        if notification.encryptionState == .unencrypted {
+            Label(String(localized: "Not encrypted"), systemImage: "lock.open")
+                .font(.footnote).foregroundColor(.orange)
+        }
+        TagLine(tags: notification.nonEmojiTags())
+        MessageAttachmentBlock(notification: notification, maxHeight: 300, onCopy: onCopy)
+    }
+
+    @ViewBuilder
+    private var compactHeaderAndContent: some View {
+        let summary = CompactAttachmentSummary(attachments: resolvedAttachments)
+        if sizeCategory.isAccessibilityCategory {
+            compactTextColumn(hasThumbnail: false)
+            if let primaryImage = summary.primaryImage {
+                CompactAttachmentThumbnail(
+                    notification: notification,
+                    attachment: primaryImage,
+                    extraImageCount: summary.extraImageCount,
+                    size: 72,
+                    onCopy: onCopy
+                )
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                compactTextColumn(hasThumbnail: summary.primaryImage != nil)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let primaryImage = summary.primaryImage {
+                    CompactAttachmentThumbnail(
+                        notification: notification,
+                        attachment: primaryImage,
+                        extraImageCount: summary.extraImageCount,
+                        size: 64,
+                        onCopy: onCopy
+                    )
+                }
+            }
+        }
+        if !summary.fileAttachments.isEmpty {
+            if notification.messageAttachment()?.isImageAttachment() == false {
+                MessageAttachmentBlock(notification: notification, maxHeight: 120, onCopy: onCopy)
+            } else {
+                ForEach(summary.fileAttachments, id: \.url) { file in
+                    compactFileChip(file)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func compactTextColumn(hasThumbnail: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if sizeCategory.isAccessibilityCategory {
+                compactTime
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if showsUnread { UnreadDot().alignmentGuide(.firstTextBaseline) { $0[.bottom] } }
+                MessageTitleLine(notification: notification, font: .subheadline.weight(.semibold), lineLimit: 2)
+                Spacer(minLength: 6)
+                if !sizeCategory.isAccessibilityCategory { compactTime }
+            }
+            if !display.body.isEmpty {
+                CardBodyText(
+                    text: display.cardBody,
+                    lines: sizeCategory.isAccessibilityCategory ? 4 : (hasThumbnail ? 3 : 4),
+                    disabled: editing,
+                    font: .subheadline,
+                    foregroundColor: .secondary
+                ) { open(false) }
+            }
+            if notification.encryptionState == .unencrypted {
+                Label(String(localized: "Not encrypted"), systemImage: "lock.open")
+                    .font(.caption).foregroundColor(.orange)
+            }
+            TagLine(tags: notification.nonEmojiTags())
+        }
+    }
+
+    private var compactTime: some View {
+        Text(Notification.shortTime(for: notification.date()))
+            .font(.footnote.monospacedDigit())
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func compactFileChip(_ file: MessageAttachment) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: file.systemImageName())
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+            Text(file.displayName())
+                .font(.footnote.weight(.medium))
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+            if let size = file.size, size > 0 {
+                Text(formatBytes(size))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(.secondarySystemFill))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private var editing: Bool { editMode?.wrappedValue.isEditing == true }
@@ -1729,14 +2093,16 @@ private struct ListWidthKey: PreferenceKey {
 /// leading edge (16 pt on most phones, 20 pt on the widest). Before iOS 26 a row can't set only
 /// its vertical insets, so the margin is spelled out as UIKit picks it.
 struct CardRowInsets: ViewModifier {
+    var compact = false
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
-                .listRowInsets(.vertical, CardSpacing.rowEdge)
+                .listRowInsets(.vertical, compact ? CardSpacing.compactRowEdge : CardSpacing.rowEdge)
                 .modifier(SeparatorAtTextEdge())
         } else {
             content
-                .listRowInsets(CardSpacing.rowInsets)
+                .listRowInsets(compact ? CardSpacing.compactRowInsets : CardSpacing.rowInsets)
                 .modifier(SeparatorAtTextEdge())
         }
     }

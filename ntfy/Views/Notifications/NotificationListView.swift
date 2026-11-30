@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import CoreData
+import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
@@ -19,6 +20,7 @@ struct NotificationListView: View {
     @Environment(\.scenePhase) private var scenePhase
     
     @ObservedObject private var deliveryHealth = DeliveryHealthMonitor.shared
+    @ObservedObject private var topicLayoutStore = TopicLayoutStore.shared
     @ObservedObject var subscription: Subscription
     // @StateObject, not @ObservedObject: this view constructs the observable in its own
     // initializer, and @ObservedObject does not own what it is handed. Every rebuild of the view
@@ -345,16 +347,17 @@ struct NotificationListView: View {
             )
             .listRowSeparator(.hidden)
         }
+        let compact = isCompactLayout
         // One header per day, so each row shows only its time.
         ForEach(Notification.groupedByDay(notificationsModel.notifications, date: { $0.date() }), id: \.day) { group in
             // The day is a row, not a pinned section header, so scrolled rows never show through it.
             DayHeaderRow(day: group.day)
             ForEach(group.items, id: \.objectID) { notification in
                 let held = heldUnread.ids.contains(notification.objectID)
-                MessageCard(notification: notification, heldUnread: held,
+                MessageCard(notification: notification, heldUnread: held, compact: compact,
                             open: { focus in opened = OpenedMessage(notification: notification, focusReply: focus) },
                             onCopy: showCopyConfirmation)
-                    .modifier(CardRowInsets())
+                    .modifier(CardRowInsets(compact: compact))
                     .modifier(MessageRowActions(notification: notification, heldUnread: held,
                                                 onReleaseHeldUnread: { heldUnread.release(notification.objectID) },
                                                 onCopy: showCopyConfirmation))
@@ -448,6 +451,13 @@ struct NotificationListView: View {
                 } label: {
                     Label(String(localized: "Rename"), systemImage: AppSymbol.rename)
                 }
+                Toggle(isOn: Binding(
+                    get: { isCompactLayout },
+                    set: { topicLayoutStore.setCompact($0, for: subscription) }
+                )) {
+                    Label(String(localized: "Compact layout"), systemImage: "list.bullet.rectangle")
+                }
+                .accessibilityIdentifier("topic-compact-layout")
                 Button { showEncryptionSheet = true } label: {
                     Label(String(localized: "End-to-end encryption"), systemImage: AppSymbol.encryption)
                 }
@@ -495,6 +505,11 @@ struct NotificationListView: View {
         } message: {
             Text(String(localized: "Its messages are deleted from this device."))
         }
+    }
+
+    private var isCompactLayout: Bool {
+        _ = topicLayoutStore.revision
+        return topicLayoutStore.isCompact(for: subscription)
     }
 
     private var showsAddress: Bool {
@@ -885,5 +900,60 @@ struct CopiedToast: View {
             .onAppear {
                 UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied"))
             }
+    }
+}
+
+/// How messages are laid out inside a topic: standard full cards (default) or compact rows with a
+/// small trailing image thumbnail beside the text (#65).
+enum TopicMessageLayout: String, Equatable, CaseIterable {
+    case standard
+    case compact
+}
+
+/// Per-topic message layout preference, persisted in `UserDefaults` under a versioned key per
+/// subscription identity (matching `TopicSoundLibrary` — no Core Data migration needed, and an
+/// unsubscribed topic's layout is cleaned up rather than inherited if re-added).
+final class TopicLayoutStore: ObservableObject {
+    static let shared = TopicLayoutStore()
+
+    let defaults: UserDefaults
+    @Published private(set) var revision = 0
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    private func key(_ identity: String) -> String {
+        "topicMessageLayout.v1." + SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func layout(for identity: String) -> TopicMessageLayout {
+        guard let raw = defaults.string(forKey: key(identity)),
+              let parsed = TopicMessageLayout(rawValue: raw) else {
+            return .standard
+        }
+        return parsed
+    }
+
+    func setLayout(_ layout: TopicMessageLayout, for identity: String) {
+        if layout == .standard {
+            defaults.removeObject(forKey: key(identity))
+        } else {
+            defaults.set(layout.rawValue, forKey: key(identity))
+        }
+        revision += 1
+    }
+
+    func removeLayout(for identity: String) {
+        defaults.removeObject(forKey: key(identity))
+        revision += 1
+    }
+
+    func isCompact(for subscription: Subscription) -> Bool {
+        layout(for: subscription.objectID.uriRepresentation().absoluteString) == .compact
+    }
+
+    func setCompact(_ compact: Bool, for subscription: Subscription) {
+        setLayout(compact ? .compact : .standard, for: subscription.objectID.uriRepresentation().absoluteString)
     }
 }

@@ -2009,3 +2009,319 @@ final class ScrollJumpRegressionTests: XCTestCase {
         }
     }
 }
+
+/// Red→green tests for compact message layout (#65).
+final class CompactLayoutRedTests: XCTestCase {
+    private func makeImage(in dir: URL, name: String, width: Int, height: Int, color: UIColor, accent: UIColor = .white) throws -> URL {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1.0
+        let img = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: fmt).image { ctx in
+            color.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            accent.setFill()
+            ctx.fill(CGRect(x: width / 6, y: height / 6, width: width * 2 / 3, height: height * 2 / 3))
+            color.setFill()
+            ctx.fill(CGRect(x: width / 3, y: height / 3, width: width / 3, height: height / 3))
+        }
+        try XCTUnwrap(img.pngData()).write(to: url)
+        return url
+    }
+
+    @MainActor
+    func testCompactLayoutExistsAndReducesImageCardHeight() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfy-compact65-red-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let imgURL = try makeImage(in: dir, name: "code.png", width: 300, height: 300, color: .systemTeal)
+
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://compact65.invalid", topic: "codes")
+        let now = Int64(Date().timeIntervalSince1970)
+        store.save(notificationsFromMessages: [
+            Message(id: "c1", time: now, event: "message", topic: "codes",
+                    message: "Code: 482-910", title: "Login verification",
+                    actions: [Action(id: "copy-1", action: "copy", label: "Copy code", url: nil, method: nil, headers: nil, body: "482-910", clear: nil)],
+                    attachment: MessageAttachment(name: "code.png", type: "image/png", size: 9_000, expires: now + 86_400, url: "https://compact65.invalid/code.png"))
+        ], withSubscription: sub)
+        let note = try XCTUnwrap(sub.lastNotification())
+        note.attachmentLocalPath = imgURL.path
+        note.attachmentProgress = AttachmentProgressState.done.persistedValue
+        try store.context.save()
+
+        let standardHost = UIHostingController(rootView: MessageCard(notification: note, compact: false, open: { _ in }).environmentObject(store))
+        let standardFit = standardHost.sizeThatFits(in: CGSize(width: 361, height: 2000))
+
+        let compactHost = UIHostingController(rootView: MessageCard(notification: note, compact: true, open: { _ in }).environmentObject(store))
+        let compactFit = compactHost.sizeThatFits(in: CGSize(width: 361, height: 2000))
+
+        XCTAssertGreaterThan(standardFit.height, 300, "Standard layout keeps the large preview by default")
+        XCTAssertLessThan(compactFit.height, 200, "Compact layout must keep a short-code + image + Copy button row under 200 pt (got \(compactFit.height))")
+        XCTAssertLessThan(compactFit.height, standardFit.height * 0.5, "Compact layout should cut row height by more than half")
+    }
+
+    func testTopicLayoutStoreDefaultsToStandardPersistsPerTopicAndCleansUp() {
+        let suite = "TopicLayoutStoreTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let store = TopicLayoutStore(defaults: defaults)
+        let topicA = "x-coredata://store/Subscription/p1"
+        let topicB = "x-coredata://store/Subscription/p2"
+
+        XCTAssertEqual(store.layout(for: topicA), .standard, "Default stays today's standard layout")
+        XCTAssertEqual(store.layout(for: topicB), .standard)
+
+        store.setLayout(.compact, for: topicA)
+        XCTAssertEqual(store.layout(for: topicA), .compact)
+        XCTAssertEqual(store.layout(for: topicB), .standard, "Setting one topic compact leaves other topics standard")
+
+        // Survives relaunch
+        let relaunched = TopicLayoutStore(defaults: defaults)
+        XCTAssertEqual(relaunched.layout(for: topicA), .compact)
+        XCTAssertEqual(relaunched.layout(for: topicB), .standard)
+
+        // Cleanup on unsubscribe / reset
+        relaunched.removeLayout(for: topicA)
+        XCTAssertEqual(TopicLayoutStore(defaults: defaults).layout(for: topicA), .standard)
+    }
+
+    func testCompactAttachmentSummaryHandlesEmptySingleMultiImageAndMixedFiles() {
+        let empty = CompactAttachmentSummary(attachments: [])
+        XCTAssertNil(empty.primaryImage)
+        XCTAssertEqual(empty.extraImageCount, 0)
+        XCTAssertTrue(empty.fileAttachments.isEmpty)
+
+        let img1 = MessageAttachment(name: "qr.png", type: "image/png", size: 4_000, expires: nil, url: "https://example.invalid/1.png")
+        let img2 = MessageAttachment(name: "photo.jpg", type: "image/jpeg", size: 9_000, expires: nil, url: "https://example.invalid/2.jpg")
+        let img3 = MessageAttachment(name: "chart.webp", type: "image/webp", size: 12_000, expires: nil, url: "https://example.invalid/3.webp")
+        let pdf = MessageAttachment(name: "invoice.pdf", type: "application/pdf", size: 42_000, expires: nil, url: "https://example.invalid/inv.pdf")
+
+        let singleImg = CompactAttachmentSummary(attachments: [img1])
+        XCTAssertEqual(singleImg.primaryImage, img1)
+        XCTAssertEqual(singleImg.extraImageCount, 0)
+        XCTAssertTrue(singleImg.fileAttachments.isEmpty)
+
+        let fileOnly = CompactAttachmentSummary(attachments: [pdf])
+        XCTAssertNil(fileOnly.primaryImage)
+        XCTAssertEqual(fileOnly.extraImageCount, 0)
+        XCTAssertEqual(fileOnly.fileAttachments, [pdf])
+
+        let mixed = CompactAttachmentSummary(attachments: [img1, pdf, img2, img3])
+        XCTAssertEqual(mixed.primaryImage, img1)
+        XCTAssertEqual(mixed.extraImageCount, 2)
+        XCTAssertEqual(mixed.fileAttachments, [pdf])
+    }
+
+    @MainActor
+    func testRenderCompactLayoutAcrossModesAndCases() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfy-compact65-shots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let qrURL = try makeImage(in: dir, name: "qr.png", width: 280, height: 280, color: .systemTeal)
+        let camURL = try makeImage(in: dir, name: "cam.png", width: 480, height: 270, color: .systemOrange)
+        let mdImgURL = try makeImage(in: dir, name: "chart.png", width: 320, height: 240, color: .systemIndigo)
+
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://compact-shots.invalid", topic: "codes-feed")
+        store.updateSubscription(subscription: sub, displayName: "2FA & Cameras")
+        let now = Int64(Date().timeIntervalSince1970)
+
+        let extraImg1 = MessageAttachment(name: "cam-1.png", type: "image/png", size: 18_000, expires: now + 86_400, url: "https://compact-shots.invalid/cam1.png")
+        let extraImg2 = MessageAttachment(name: "cam-2.png", type: "image/png", size: 16_000, expires: now + 86_400, url: "https://compact-shots.invalid/cam2.png")
+        let extraImg3 = MessageAttachment(name: "cam-3.png", type: "image/png", size: 14_000, expires: now + 86_400, url: "https://compact-shots.invalid/cam3.png")
+        let pdfAtt = MessageAttachment(name: "receipt.pdf", type: "application/pdf", size: 84_000, expires: now + 86_400, url: "https://compact-shots.invalid/receipt.pdf")
+
+        store.save(notificationsFromMessages: [
+            // 1. Short code + square QR image + Copy button
+            Message(id: "s1", time: now - 60, event: "message", topic: "codes-feed",
+                    message: "Use code 482-910 within 5 minutes.", title: "Login code",
+                    actions: [Action(id: "copy-s1", action: "copy", label: "Copy 482-910", url: nil, method: nil, headers: nil, body: "482-910", clear: nil)],
+                    attachment: MessageAttachment(name: "qr.png", type: "image/png", size: 8_400, expires: now + 86_400, url: "https://compact-shots.invalid/qr.png")),
+            // 2. Markdown message + image thumbnail + Copy + Link
+            Message(id: "s2", time: now - 300, event: "message", topic: "codes-feed",
+                    message: "**Deploy #42** passed on `us-east-1`. Latency **18 ms**.", title: "Release Ready",
+                    actions: [
+                        Action(id: "copy-s2", action: "copy", label: "Copy SHA", url: nil, method: nil, headers: nil, body: "a1b2c3d", clear: nil),
+                        Action(id: "view-s2", action: "view", label: "Dashboard", url: "https://ntf-ai.app", method: nil, headers: nil, body: nil, clear: nil)
+                    ],
+                    attachment: MessageAttachment(name: "chart.png", type: "image/png", size: 19_000, expires: now + 86_400, url: "https://compact-shots.invalid/chart.png"),
+                    contentType: "text/markdown"),
+            // 3. Multi-attachment row (+2 badge + PDF chip)
+            Message(id: "s3", time: now - 600, event: "message", topic: "codes-feed",
+                    message: "Front porch motion detected (3 frames captured).", title: "Porch Camera",
+                    priority: 4,
+                    attachment: extraImg1),
+            // 4. Text-only message (no image -> full width)
+            Message(id: "s4", time: now - 1200, event: "message", topic: "codes-feed",
+                    message: "All 14 cron workers completed with zero warnings.", title: "Nightly summary"),
+            // 5. Non-image file attachment (PDF chip)
+            Message(id: "s5", time: now - 1800, event: "message", topic: "codes-feed",
+                    message: "Monthly invoice attached.", title: "Billing",
+                    attachment: pdfAtt)
+        ], withSubscription: sub)
+
+        let req = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        req.predicate = NSPredicate(format: "subscription == %@", sub)
+        req.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
+        let notes = try store.context.fetch(req)
+        for n in notes {
+            if n.id == "s1" { n.attachmentLocalPath = qrURL.path; n.attachmentProgress = AttachmentProgressState.done.persistedValue }
+            if n.id == "s2" { n.attachmentLocalPath = mdImgURL.path; n.attachmentProgress = AttachmentProgressState.done.persistedValue }
+            if n.id == "s3" { n.attachmentLocalPath = camURL.path; n.attachmentProgress = AttachmentProgressState.done.persistedValue }
+        }
+        try store.context.save()
+
+        let captureDir = ProcessInfo.processInfo.environment["NTFY_LIST_CAPTURE_DIR"]
+        let deviceTag = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = scene?.screen.bounds ?? CGRect(
+            x: 0, y: 0,
+            width: UIDevice.current.userInterfaceIdiom == .pad ? 834 : 393,
+            height: UIDevice.current.userInterfaceIdiom == .pad ? 1194 : 852
+        )
+
+        func render(style: UIUserInterfaceStyle, sizeCategory: ContentSizeCategory = .large,
+                    direction: LayoutDirection = .leftToRight, captureName: String?) {
+            let listView = NavigationView {
+                List {
+                    ForEach(notes, id: \.objectID) { note in
+                        let override: [MessageAttachment]? = note.id == "s3" ? [extraImg1, extraImg2, extraImg3, pdfAtt] : nil
+                        MessageCard(notification: note, compact: true, attachmentsOverride: override, open: { _ in })
+                            .modifier(CardRowInsets(compact: true))
+                    }
+                }
+                .listStyle(.plain)
+                .modifier(ReadableCardWidth())
+                .navigationTitle("2FA & Cameras")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+            .navigationViewStyle(StackNavigationViewStyle())
+            .environmentObject(store)
+            .environment(\.sizeCategory, sizeCategory)
+            .environment(\.layoutDirection, direction)
+
+            let host = UIHostingController(rootView: listView)
+            host.overrideUserInterfaceStyle = style
+
+            let win: UIWindow = scene.map { s in
+                let w = UIWindow(windowScene: s)
+                w.frame = bounds
+                return w
+            } ?? UIWindow(frame: bounds)
+            win.windowLevel = .alert + 1
+            win.overrideUserInterfaceStyle = style
+            win.rootViewController = host
+            win.makeKeyAndVisible()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+
+            XCTAssertGreaterThan(host.view.bounds.height, 200)
+
+            if let captureDir, let captureName {
+                try? FileManager.default.createDirectory(atPath: captureDir, withIntermediateDirectories: true)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 2.0
+                let renderer = UIGraphicsImageRenderer(size: bounds.size, format: format)
+                let img = renderer.image { _ in
+                    win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+                }
+                let data = img.pngData()
+                XCTAssertGreaterThan(data?.count ?? 0, 20_000, "Compact screenshot \(captureName) must not be blank")
+                let outURL = URL(fileURLWithPath: captureDir).appendingPathComponent("\(deviceTag)-\(captureName).png")
+                try? data?.write(to: outURL)
+            }
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        render(style: .light, captureName: "65-compact-light")
+        render(style: .dark, captureName: "65-compact-dark")
+        render(style: .light, sizeCategory: .accessibilityExtraExtraLarge, captureName: "65-compact-ax-light")
+        render(style: .light, direction: .rightToLeft, captureName: "65-compact-rtl-light")
+    }
+
+    @MainActor
+    func testCompactRowKeepsSinglePassCardBodyMarkdownAndSyncImageCache() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ntfy-compact65-rebase-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let imgURL = try makeImage(in: dir, name: "cached.png", width: 240, height: 240, color: .systemPurple)
+        let loader = NotificationAttachmentImageLoader()
+        await loader.load(from: imgURL)
+        XCTAssertNotNil(NotificationAttachmentImageLoader.cachedImage(for: imgURL), "Image must populate synchronous cache used by CompactAttachmentThumbnail")
+
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://compact65-md.invalid", topic: "md-compact")
+        let now = Int64(Date().timeIntervalSince1970)
+        let longMarkdown = """
+        ## Release Summary
+        - [x] **Migrations** ran on `prod-db-1`
+        - [x] Canary latency **14 ms** p99
+        - [x] Zero error-rate regressions across all 12 shards
+        - [ ] Promote US-West workers after soak window completes
+        - [ ] Publish final post-deploy changelog entry
+        """
+        store.save(notificationsFromMessages: [
+            Message(id: "md-1", time: now, event: "message", topic: "md-compact",
+                    message: longMarkdown, title: "Deploy Report",
+                    attachment: MessageAttachment(name: "cached.png", type: "image/png", size: 8_000, expires: now + 86_400, url: "https://compact65-md.invalid/cached.png"),
+                    contentType: "text/markdown")
+        ], withSubscription: sub)
+        let note = try XCTUnwrap(sub.lastNotification())
+        note.attachmentLocalPath = imgURL.path
+        note.attachmentProgress = AttachmentProgressState.done.persistedValue
+        try store.context.save()
+
+        // #80 Markdown handling: cardBody formats Markdown without raw punctuation, previewText strips Markdown.
+        let renderedBody = String(note.display.cardBody.characters)
+        XCTAssertFalse(renderedBody.contains("##"), "Compact cardBody must use #80 Markdown formatting without raw heading markers: \(renderedBody)")
+        XCTAssertFalse(renderedBody.contains("**"), "Compact cardBody must not leak raw bold markers: \(renderedBody)")
+        XCTAssertTrue(renderedBody.contains("Migrations"))
+        store.save(notificationsFromMessages: [
+            Message(id: "md-notitle", time: now - 10, event: "message", topic: "md-compact",
+                    message: longMarkdown, title: nil, contentType: "text/markdown")
+        ], withSubscription: sub)
+        let titlelessReq = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        titlelessReq.predicate = NSPredicate(format: "id == %@", "md-notitle")
+        let titleless = try XCTUnwrap(try store.context.fetch(titlelessReq).first)
+        XCTAssertFalse(titleless.previewText().contains("##"), "Markdown previewText must strip heading markers: \(titleless.previewText())")
+        XCTAssertFalse(titleless.previewText().contains("**"), "Markdown previewText must strip bold markers: \(titleless.previewText())")
+
+        // #82 single-pass CardBodyText in compact row: Frame 1 height matches settled Frame 2 height (0 pt jump).
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 600)
+        let host = UIHostingController(
+            rootView: VStack {
+                MessageCard(notification: note, compact: true, open: { _ in })
+                    .padding()
+                Spacer()
+            }
+            .environmentObject(store)
+        )
+        let win: UIWindow = scene.map { s in
+            let w = UIWindow(windowScene: s)
+            w.frame = bounds
+            return w
+        } ?? UIWindow(frame: bounds)
+        win.windowLevel = .alert + 1
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        defer {
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        let target = CGSize(width: bounds.width, height: UIView.layoutFittingCompressedSize.height)
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        let frame1Height = host.sizeThatFits(in: target).height
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        host.view.layoutIfNeeded()
+        let frame2Height = host.sizeThatFits(in: target).height
+        XCTAssertEqual(frame2Height, frame1Height, accuracy: 0.5, "Compact row with long Markdown body and cached thumbnail must not jump between Frame 1 and Frame 2")
+        XCTAssertLessThan(frame2Height, 240, "Compact row with thumbnail and 3-line Markdown cap stays compact (got \(frame2Height))")
+    }
+}
