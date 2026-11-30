@@ -10,6 +10,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Messages sent with Markdown (`Markdown: yes`) now render full formatting in the message view: headings (H1–H6), nested bulleted, numbered and task lists, nested block quotes, horizontal rules, horizontally scrollable tables, and monospaced fenced code blocks with a Copy button.
 - Embedded Markdown images show a tap-to-load card with their alt text and host name and only fetch when you tap them, so opening a message does not contact third-party image servers automatically.
 - Notification banners and list previews strip Markdown formatting to readable plain text. Plain-text messages are unchanged.
+- Each topic row in Topics now shows how many unread messages it has (capped at 999+), with a muted style for muted topics, matching the Inbox and app icon counts.
 
 ## 1.33.0
 

@@ -1582,6 +1582,54 @@
         }
       }
     },
+    "999+": {
+      "comment": "Unread badge cap when a topic has more than 999 unread messages",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "999+"
+          }
+        }
+      }
+    },
     "A new topic has a \"Send a test notification\" button, so you can see a notification arrive without a computer.": {
       "extractionState": "manual",
       "localizations": {

@@ -72,8 +72,7 @@ struct SubscriptionListView: View {
                                         waiting: waitingByTopic[subscription.objectID])
                     // A rule above the first row read as an underline on the large title.
                     .listRowSeparator(subscription == subscriptionsModel.subscriptions.first ? .hidden : .automatic, edges: .top)
-                    // The unread dot sits in the leading gutter, as in Mail (DIRECTIONS A1).
-                    .listRowInsets(EdgeInsets(top: 12, leading: 28, bottom: 12, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
             }
         }
         // This link lives outside the lazy List rows, so an external request can open any topic.
@@ -298,8 +297,8 @@ struct SubscriptionItemNavView: View {
     }
 }
 
-/// A topic in the list (DIRECTIONS A1): who (avatar and name), when, and what it last said, with
-/// an unread dot in the leading gutter and the hand when a question is waiting.
+/// A topic in the list: who (avatar and name), when, what it last said, an unread count pill
+/// (muted-styled when the topic is muted), and the hand when a question is waiting.
 struct SubscriptionItemRowView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject private var deliveryHealth = DeliveryHealthMonitor.shared
@@ -321,6 +320,7 @@ struct SubscriptionItemRowView: View {
         // without a summary working; they are the old per-row faulting path and should stay unused
         // in the list itself.
         let unread = summary?.unread ?? subscription.unreadCount()
+        let isMuted = TopicMute.isMuted(until: subscription.mutedUntil)
         let lastNotification = summary.map { $0.lastNotification } ?? subscription.lastNotification()
         // A waiting question leads the preview, so it never hides behind a later "build passed".
         let shown = waiting ?? lastNotification
@@ -331,14 +331,22 @@ struct SubscriptionItemRowView: View {
             // 4, not 2, between name and preview: at 2 the rows read dense (operator, 2026-11-16).
             VStack(alignment: .leading, spacing: 4) {
                 if sizeCategory.isAccessibilityCategory {
-                    // At accessibility sizes the name gets its own lines and the time the next.
+                    // At accessibility sizes the name gets its own lines and the time + count pill sit below.
                     nameLine.lineLimit(3)
-                    if let lastDateTime { timeText(lastDateTime, unread: unread > 0) }
+                    if lastDateTime != nil || unread > 0 {
+                        HStack(alignment: .center, spacing: 8) {
+                            if let lastDateTime { timeText(lastDateTime, unread: unread > 0, muted: isMuted) }
+                            if unread > 0 {
+                                UnreadBadge(count: unread, muted: isMuted)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         nameLine.lineLimit(1)
                         Spacer(minLength: 8)
-                        if let lastDateTime { timeText(lastDateTime, unread: unread > 0) }
+                        if let lastDateTime { timeText(lastDateTime, unread: unread > 0, muted: isMuted) }
                         RowAccessoryGlyph()
                     }
                 }
@@ -351,12 +359,30 @@ struct SubscriptionItemRowView: View {
                         .truncationMode(.middle)
                         .accessibilityLabel(Text(String(localized: "on \(subscription.serverHost())")))
                 }
-                if let shown {
-                    preview(shown, waiting: waiting != nil, unread: unread > 0)
-                        .font(.subheadline)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("topic-row-preview")
+                if sizeCategory.isAccessibilityCategory {
+                    if let shown {
+                        preview(shown, waiting: waiting != nil, unread: unread > 0, muted: isMuted)
+                            .font(.subheadline)
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("topic-row-preview")
+                    }
+                } else if shown != nil || unread > 0 {
+                    HStack(alignment: .top, spacing: 8) {
+                        if let shown {
+                            preview(shown, waiting: waiting != nil, unread: unread > 0, muted: isMuted)
+                                .font(.subheadline)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("topic-row-preview")
+                        } else {
+                            Spacer(minLength: 0)
+                        }
+                        if unread > 0 {
+                            UnreadBadge(count: unread, muted: isMuted)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
                 if let health = deliveryHealth.topics[subscription.objectID.uriRepresentation().absoluteString], let label = health.label {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -371,13 +397,6 @@ struct SubscriptionItemRowView: View {
                 }
             }
             .modifier(SeparatorUnderText())
-        }
-        .overlay(alignment: .topLeading) {
-            if unread > 0 {
-                Circle().fill(InboxColor.ink).frame(width: 10, height: 10)
-                    .offset(x: -23, y: 6)
-                    .accessibilityHidden(true)
-            }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
@@ -398,10 +417,10 @@ struct SubscriptionItemRowView: View {
         }
     }
 
-    private func timeText(_ value: String, unread: Bool) -> some View {
+    private func timeText(_ value: String, unread: Bool, muted: Bool) -> some View {
         Text(value)
             .font(.subheadline)
-            .foregroundColor(unread ? InboxColor.ink : .secondary)
+            .foregroundColor(unread && !muted ? InboxColor.ink : .secondary)
             .lineLimit(1)
             // The timestamp keeps its full width and the topic name yields instead (ntfy#1205): a
             // name reads fine truncated, a clipped clock does not.
@@ -411,7 +430,7 @@ struct SubscriptionItemRowView: View {
 
     /// Title, a dash, then the body, led by the waiting hand, a priority mark, or the orange
     /// "Not encrypted" mark when the message came without the topic's password.
-    private func preview(_ notification: Notification, waiting: Bool, unread: Bool) -> Text {
+    private func preview(_ notification: Notification, waiting: Bool, unread: Bool, muted: Bool) -> Text {
         var text = Text("")
         if waiting {
             text = text + Text(Image(systemName: "hand.raised.fill")).foregroundColor(InboxColor.ink) + Text(" ")
@@ -433,7 +452,7 @@ struct SubscriptionItemRowView: View {
             .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
         let words = [display.title, plainBody.isEmpty ? nil : plainBody].compactMap { $0 }.joined(separator: " – ")
-        return text + Text(words).foregroundColor(unread ? .primary : .secondary)
+        return text + Text(words).foregroundColor(unread && !muted ? .primary : .secondary)
     }
 }
 
@@ -448,34 +467,67 @@ private struct SeparatorUnderText: ViewModifier {
     }
 }
 
-/// Count pill for unread messages. Capsule rather than a strict circle so three-digit
-/// counts stay legible instead of squashing, matching how iOS badges grow.
+/// Count pill for unread messages. Capsule rather than a strict circle so multi-digit
+/// counts stay legible instead of squashing, matching how iOS Mail/Messages counts grow.
+/// Caps at 999+ and uses a muted neutral fill when the topic is muted.
 struct UnreadBadge: View {
+    static let displayCap = 999
+
+    enum Style: Equatable {
+        case active
+        case muted
+    }
+
     let count: Int
+    var muted: Bool = false
+
+    @ScaledMetric(relativeTo: .caption) private var minWidth: CGFloat = 22
+    @ScaledMetric(relativeTo: .caption) private var horizontalPadding: CGFloat = 7
+    @ScaledMetric(relativeTo: .caption) private var verticalPadding: CGFloat = 2.5
 
     // White (Ink) count text is 4.68:1 on the top and 5.48:1 on the bottom stop, in either appearance.
     private static let top = Color("UnreadBadgeTop")
     private static let bottom = Color("UnreadBadgeBottom")
 
-    private var label: String { count > 99 ? String(localized: "99+") : count.formatted(.number) }
+    var style: Style { muted ? .muted : .active }
+
+    static func formattedLabel(for count: Int, locale: Locale = .current) -> String {
+        guard count > 0 else { return "" }
+        if count > displayCap {
+            return String(localized: "999+", comment: "Unread badge cap when a topic has more than 999 unread messages")
+        }
+        return count.formatted(.number.locale(locale))
+    }
+
+    private var label: String { Self.formattedLabel(for: count) }
 
     var body: some View {
         Text(label)
-            .font(.caption.weight(.bold))
-            .foregroundColor(Color("Ink"))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .frame(minWidth: 24)
-            .background(
-                Capsule().fill(
-                    LinearGradient(
-                        gradient: Gradient(colors: [Self.top, Self.bottom]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+            .font(.caption.weight(.bold).monospacedDigit())
+            .foregroundColor(muted ? Color(MonogramColor.topicLetter) : Color("Ink"))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .frame(minWidth: minWidth)
+            .background(badgeBackground)
+            .layoutPriority(1)
+            .accessibilityLabel(Text(String(localized: "\(count) unread")))
+    }
+
+    @ViewBuilder
+    private var badgeBackground: some View {
+        if muted {
+            Capsule().fill(Color(MonogramColor.topicFill))
+        } else {
+            Capsule().fill(
+                LinearGradient(
+                    gradient: Gradient(colors: [Self.top, Self.bottom]),
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             )
-            .accessibilityLabel(Text(String(localized: "\(count) unread")))
+        }
     }
 }
 

@@ -1179,6 +1179,237 @@ final class AnswerRowTests: XCTestCase {
     }
 }
 
+/// Topic-row unread count pill (#68): shows the unread number (capped at 999+), styled as muted
+/// when the topic is muted, matching the Inbox tab and app icon badge counts (#76).
+final class TopicUnreadBadgeRedTests: XCTestCase {
+    func testTopicRowRendersUnreadBadgeInsteadOfOnlyADot() {
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://badge-red.invalid", topic: "alerts")
+        store.save(notificationsFromMessages: [
+            Message(id: "u1", time: 1_800_000_000, event: "message", topic: "alerts", message: "hello")
+        ], withSubscription: sub)
+        let summary = Store.SubscriptionSummary(total: 1, unread: 12, lastTime: 1_800_000_000, lastNotification: sub.lastNotification())
+        let row = SubscriptionItemRowView(subscription: sub, summary: summary)
+        let bodyType = String(reflecting: type(of: row.body))
+        XCTAssertTrue(bodyType.contains("UnreadBadge"), "Topic row must render UnreadBadge count pill, got: \(bodyType)")
+        XCTAssertFalse(bodyType.contains("SwiftUI.Circle"), "Topic row should no longer render the standalone unread dot overlay")
+    }
+
+    func testUnreadBadgeShowsThreeDigitCountsUpTo999() {
+        let badge = UnreadBadge(count: 150)
+        let rendered = String(describing: badge.body)
+        XCTAssertTrue(rendered.contains("150"), "UnreadBadge must show counts up to 999 without capping at 99+: \(rendered)")
+    }
+
+    func testUnreadBadgeFormatsBoundariesCapAndLocales() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 0, locale: en), "")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: -3, locale: en), "")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 1, locale: en), "1")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 42, locale: en), "42")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 99, locale: en), "99")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 100, locale: en), "100")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 999, locale: en), "999")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 1000, locale: en), "999+")
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 54_321, locale: en), "999+")
+
+        // RTL locale formats numbers cleanly without crashing or dropping digits.
+        let ar = Locale(identifier: "ar")
+        XCTAssertFalse(UnreadBadge.formattedLabel(for: 25, locale: ar).isEmpty)
+        XCTAssertEqual(UnreadBadge.formattedLabel(for: 1000, locale: ar), "999+")
+    }
+
+    func testUnreadBadgeDistinguishesActiveAndMutedStyles() {
+        let active = UnreadBadge(count: 7, muted: false)
+        let muted = UnreadBadge(count: 7, muted: true)
+        XCTAssertEqual(active.style, .active)
+        XCTAssertEqual(muted.style, .muted)
+        XCTAssertTrue(String(describing: active.body).contains("UnreadBadgeTop"))
+        XCTAssertTrue(String(describing: muted.body).contains(MonogramColor.topicFill))
+        XCTAssertTrue(String(describing: muted.body).contains(MonogramColor.topicLetter))
+    }
+
+    func testTopicUnreadCountsMatchTotalUnreadCountIncludingMutedTopics() throws {
+        let store = Store(inMemory: true)
+        let active = store.saveSubscription(baseUrl: "https://badge-parity.invalid", topic: "builds")
+        let mutedForever = store.saveSubscription(baseUrl: "https://badge-parity.invalid", topic: "noisy-cron")
+        let mutedTimed = store.saveSubscription(baseUrl: "https://badge-parity.invalid", topic: "staging")
+        let readOnly = store.saveSubscription(baseUrl: "https://badge-parity.invalid", topic: "archive")
+        let empty = store.saveSubscription(baseUrl: "https://badge-parity.invalid", topic: "quiet")
+
+        try store.setTopicMute(until: .distantFuture, subscription: mutedForever)
+        try store.setTopicMute(until: Date().addingTimeInterval(3600), subscription: mutedTimed)
+
+        store.save(notificationsFromMessages: [
+            Message(id: "a1", time: 1_800_000_001, event: "message", topic: "builds", message: "one"),
+            Message(id: "a2", time: 1_800_000_002, event: "message", topic: "builds", message: "two"),
+            Message(id: "a3", time: 1_800_000_003, event: "message", topic: "builds", message: "three")
+        ], withSubscription: active)
+        store.save(notificationsFromMessages: [
+            Message(id: "mf1", time: 1_800_000_010, event: "message", topic: "noisy-cron", message: "cron 1"),
+            Message(id: "mf2", time: 1_800_000_011, event: "message", topic: "noisy-cron", message: "cron 2")
+        ], withSubscription: mutedForever)
+        store.save(notificationsFromMessages: [
+            Message(id: "mt1", time: 1_800_000_020, event: "message", topic: "staging", message: "stage 1")
+        ], withSubscription: mutedTimed)
+        store.save(notificationsFromMessages: [
+            Message(id: "r1", time: 1_800_000_030, event: "message", topic: "archive", message: "already read")
+        ], withSubscription: readOnly)
+        store.setRead(true, forSubscription: readOnly)
+
+        let summaries = try XCTUnwrap(store.subscriptionSummaries())
+        XCTAssertEqual(summaries[active.objectID]?.unread, 3)
+        XCTAssertEqual(summaries[mutedForever.objectID]?.unread, 2)
+        XCTAssertEqual(summaries[mutedTimed.objectID]?.unread, 1)
+        XCTAssertEqual(summaries[readOnly.objectID]?.unread, 0)
+        XCTAssertNil(summaries[empty.objectID])
+
+        let perTopicSum = [active, mutedForever, mutedTimed, readOnly, empty]
+            .reduce(0) { $0 + (summaries[$1.objectID]?.unread ?? 0) }
+        XCTAssertEqual(perTopicSum, 6)
+        XCTAssertEqual(perTopicSum, store.totalUnreadCount(), "Sum of topic-row unread counts must match Inbox/app badge total (including muted topics)")
+
+        // Marking a muted topic read updates both the row summary and totalUnreadCount identically.
+        store.setRead(true, forSubscription: mutedForever)
+        let afterRead = try XCTUnwrap(store.subscriptionSummaries())
+        XCTAssertEqual(afterRead[mutedForever.objectID]?.unread, 0)
+        XCTAssertEqual(store.totalUnreadCount(), 4)
+        let afterSum = [active, mutedForever, mutedTimed, readOnly, empty]
+            .reduce(0) { $0 + (afterRead[$1.objectID]?.unread ?? 0) }
+        XCTAssertEqual(afterSum, store.totalUnreadCount())
+
+        // Mark all read clears every topic including muted ones.
+        store.markAllRead()
+        let afterAll = try XCTUnwrap(store.subscriptionSummaries())
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+        for sub in [active, mutedForever, mutedTimed, readOnly] {
+            XCTAssertEqual(afterAll[sub.objectID]?.unread ?? 0, 0)
+        }
+    }
+
+    @MainActor
+    func testRenderTopicListUnreadBadgesAcrossModes() throws {
+        let store = Store(inMemory: true)
+        let now = Int64(Date().timeIntervalSince1970)
+
+        struct Fixture {
+            let topic: String
+            let customName: String?
+            let pinned: Bool
+            let muted: Bool
+            let unread: Int
+            let title: String?
+            let body: String
+            let priority: Int16
+            let offsetSeconds: Int64
+        }
+
+        let fixtures: [Fixture] = [
+            Fixture(topic: "prod-deploys", customName: "Production Deploys", pinned: true, muted: false, unread: 3,
+                    title: "Release 1.34 staged", body: "Ready for smoke tests on us-east-1.", priority: 4, offsetSeconds: -120),
+            Fixture(topic: "coding-agent", customName: "Coding Agent", pinned: false, muted: false, unread: 12,
+                    title: "Approve migration?", body: "Waiting on database schema check before applying.", priority: 3, offsetSeconds: -600),
+            Fixture(topic: "server-metrics", customName: "Server Metrics", pinned: false, muted: false, unread: 1420,
+                    title: "CPU spike", body: "Worker node 4 crossed 92% for 5 minutes.", priority: 5, offsetSeconds: -1800),
+            Fixture(topic: "nightly-cron", customName: "Nightly Cron", pinned: false, muted: true, unread: 27,
+                    title: "Backup complete", body: "Snapshot uploaded to S3 in 42 seconds.", priority: 3, offsetSeconds: -3600),
+            Fixture(topic: "build-spam", customName: "CI Firehose", pinned: false, muted: true, unread: 1250,
+                    title: nil, body: "Shard 18 passed all 412 integration checks.", priority: 3, offsetSeconds: -7200),
+            Fixture(topic: "home-alerts", customName: "Home Alerts", pinned: false, muted: false, unread: 0,
+                    title: "Front door locked", body: "Auto-locked after 5 minutes.", priority: 3, offsetSeconds: -14400)
+        ]
+
+        var rows: [(Subscription, Store.SubscriptionSummary)] = []
+        for (idx, fx) in fixtures.enumerated() {
+            let sub = store.saveSubscription(baseUrl: "https://badge-shots.invalid", topic: fx.topic)
+            if let name = fx.customName {
+                store.updateSubscription(subscription: sub, displayName: name)
+            }
+            if fx.pinned { store.setPinned(true, forSubscription: sub) }
+            if fx.muted { try store.setTopicMute(until: .distantFuture, subscription: sub) }
+            let ts = now + fx.offsetSeconds
+            store.save(notificationsFromMessages: [
+                Message(id: "shot-\(idx)", time: ts, event: "message", topic: fx.topic,
+                        message: fx.body, title: fx.title, priority: fx.priority)
+            ], withSubscription: sub)
+            if fx.unread == 0 {
+                store.setRead(true, forSubscription: sub)
+            }
+            let summary = Store.SubscriptionSummary(total: max(1, fx.unread), unread: fx.unread,
+                                                    lastTime: ts, lastNotification: sub.lastNotification())
+            rows.append((sub, summary))
+        }
+
+        let captureDir = ProcessInfo.processInfo.environment["NTFY_LIST_CAPTURE_DIR"]
+        let deviceTag = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = scene?.screen.bounds ?? CGRect(
+            x: 0, y: 0,
+            width: UIDevice.current.userInterfaceIdiom == .pad ? 834 : 393,
+            height: UIDevice.current.userInterfaceIdiom == .pad ? 1194 : 852
+        )
+
+        func render(style: UIUserInterfaceStyle, sizeCategory: ContentSizeCategory = .large,
+                    direction: LayoutDirection = .leftToRight, captureName: String?) {
+            let listView = NavigationView {
+                List {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { idx, item in
+                        SubscriptionItemRowView(subscription: item.0, summary: item.1)
+                            .listRowSeparator(idx == 0 ? .hidden : .automatic, edges: .top)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    }
+                }
+                .listStyle(PlainListStyle())
+                .modifier(ReadableCardWidth())
+                .navigationTitle(String(localized: "Topics"))
+            }
+            .navigationViewStyle(StackNavigationViewStyle())
+            .environmentObject(store)
+            .environment(\.sizeCategory, sizeCategory)
+            .environment(\.layoutDirection, direction)
+
+            let host = UIHostingController(rootView: listView)
+            host.overrideUserInterfaceStyle = style
+
+            let win: UIWindow = scene.map { s in
+                let w = UIWindow(windowScene: s)
+                w.frame = bounds
+                return w
+            } ?? UIWindow(frame: bounds)
+            win.windowLevel = .alert + 1
+            win.overrideUserInterfaceStyle = style
+            win.rootViewController = host
+            win.makeKeyAndVisible()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+
+            XCTAssertGreaterThan(host.view.bounds.height, 200)
+
+            if let captureDir, let captureName {
+                try? FileManager.default.createDirectory(atPath: captureDir, withIntermediateDirectories: true)
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 2.0
+                let renderer = UIGraphicsImageRenderer(size: bounds.size, format: format)
+                let img = renderer.image { _ in
+                    win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+                }
+                let data = img.pngData()
+                XCTAssertGreaterThan(data?.count ?? 0, 20_000, "Screenshot \(captureName) must not be blank")
+                let outURL = URL(fileURLWithPath: captureDir).appendingPathComponent("\(deviceTag)-\(captureName).png")
+                try? data?.write(to: outURL)
+            }
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        render(style: .light, captureName: "68-topics-light")
+        render(style: .dark, captureName: "68-topics-dark")
+        render(style: .light, sizeCategory: .accessibilityExtraExtraLarge, captureName: "68-topics-ax-light")
+        render(style: .light, direction: .rightToLeft, captureName: "68-topics-rtl-light")
+    }
+}
+
 /// Folding the Inbox's two sections (operator, 2026-11-17: "it should be a dropdown tappable to
 /// close hide, by the header"): each section's state is its own and outlives the app.
 final class SectionFoldTests: XCTestCase {
