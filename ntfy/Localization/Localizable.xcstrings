@@ -1,6 +1,190 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten in Markdown zeigen Überschriften, Listen, Tabellen, Zitate und Codeblöcke. Bilder darin laden erst, wenn du darauf tippst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes escritos en Markdown muestran títulos, listas, tablas, citas y bloques de código. Las imágenes que contienen solo se cargan cuando las tocas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi scritti in Markdown mostrano titoli, elenchi, tabelle, citazioni e blocchi di codice. Le immagini al loro interno si caricano solo quando le tocchi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości napisane w Markdown pokazują nagłówki, listy, tabele, cytaty i bloki kodu. Obrazy w nich wczytują się dopiero po dotknięciu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten in Markdown tonen koppen, lijsten, tabellen, citaten en codeblokken. Afbeeldingen erin laden pas als je erop tikt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages écrits en Markdown affichent titres, listes, tableaux, citations et blocs de code. Les images qu’ils contiennent ne se chargent que lorsque vous les touchez."
+          }
+        }
+      }
+    },
+    "Each topic in Topics shows how many unread messages it has.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each topic in Topics shows how many unread messages it has."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Thema unter „Themen“ zeigt, wie viele ungelesene Nachrichten es hat."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada tópico en Tópicos muestra cuántos mensajes sin leer tiene."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni argomento in Argomenti mostra quanti messaggi non letti ha."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy temat w Tematach pokazuje, ile ma nieprzeczytanych wiadomości."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elk onderwerp in Onderwerpen toont hoeveel ongelezen berichten het heeft."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque sujet dans Sujets indique combien de messages non lus il contient."
+          }
+        }
+      }
+    },
+    "Turn on Compact layout in a topic's menu to see more messages at once, with a small thumbnail for pictures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Compact layout in a topic's menu to see more messages at once, with a small thumbnail for pictures."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte „Kompaktes Layout“ im Menü eines Themas ein, um mehr Nachrichten auf einmal zu sehen, mit kleiner Vorschau für Bilder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa «Diseño compacto» en el menú de un tópico para ver más mensajes a la vez, con una miniatura pequeña para las imágenes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva «Layout compatto» nel menu di un argomento per vedere più messaggi alla volta, con una piccola miniatura per le immagini."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącz „Układ kompaktowy” w menu tematu, aby widzieć więcej wiadomości naraz, z małą miniaturą obrazów."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet ‘Compacte indeling’ aan in het menu van een onderwerp om meer berichten tegelijk te zien, met een kleine miniatuur voor afbeeldingen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez « Mise en page compacte » dans le menu d’un sujet pour voir plus de messages à la fois, avec une petite vignette pour les images."
+          }
+        }
+      }
+    },
+    "The message list no longer jumps while you scroll.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The message list no longer jumps while you scroll."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Nachrichtenliste springt beim Scrollen nicht mehr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lista de mensajes ya no salta mientras te desplazas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’elenco dei messaggi non salta più mentre scorri."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista wiadomości nie skacze już podczas przewijania."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De berichtenlijst springt niet meer tijdens het scrollen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La liste des messages ne saute plus pendant le défilement."
+          }
+        }
+      }
+    },
     "Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac.": {
       "localizations": {
         "en": {

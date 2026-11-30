@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion134ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.34.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.34.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 4)
+        let expected: [String: [String]] = [
+            "en": ["Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them.", "Each topic in Topics shows how many unread messages it has.", "Turn on Compact layout in a topic's menu to see more messages at once, with a small thumbnail for pictures.", "The message list no longer jumps while you scroll."],
+            "de": ["Nachrichten in Markdown zeigen Überschriften, Listen, Tabellen, Zitate und Codeblöcke. Bilder darin laden erst, wenn du darauf tippst.", "Jedes Thema unter „Themen“ zeigt, wie viele ungelesene Nachrichten es hat.", "Schalte „Kompaktes Layout“ im Menü eines Themas ein, um mehr Nachrichten auf einmal zu sehen, mit kleiner Vorschau für Bilder.", "Die Nachrichtenliste springt beim Scrollen nicht mehr."],
+            "es": ["Los mensajes escritos en Markdown muestran títulos, listas, tablas, citas y bloques de código. Las imágenes que contienen solo se cargan cuando las tocas.", "Cada tópico en Tópicos muestra cuántos mensajes sin leer tiene.", "Activa «Diseño compacto» en el menú de un tópico para ver más mensajes a la vez, con una miniatura pequeña para las imágenes.", "La lista de mensajes ya no salta mientras te desplazas."],
+            "it": ["I messaggi scritti in Markdown mostrano titoli, elenchi, tabelle, citazioni e blocchi di codice. Le immagini al loro interno si caricano solo quando le tocchi.", "Ogni argomento in Argomenti mostra quanti messaggi non letti ha.", "Attiva «Layout compatto» nel menu di un argomento per vedere più messaggi alla volta, con una piccola miniatura per le immagini.", "L’elenco dei messaggi non salta più mentre scorri."],
+            "pl": ["Wiadomości napisane w Markdown pokazują nagłówki, listy, tabele, cytaty i bloki kodu. Obrazy w nich wczytują się dopiero po dotknięciu.", "Każdy temat w Tematach pokazuje, ile ma nieprzeczytanych wiadomości.", "Włącz „Układ kompaktowy” w menu tematu, aby widzieć więcej wiadomości naraz, z małą miniaturą obrazów.", "Lista wiadomości nie skacze już podczas przewijania."],
+            "nl": ["Berichten in Markdown tonen koppen, lijsten, tabellen, citaten en codeblokken. Afbeeldingen erin laden pas als je erop tikt.", "Elk onderwerp in Onderwerpen toont hoeveel ongelezen berichten het heeft.", "Zet ‘Compacte indeling’ aan in het menu van een onderwerp om meer berichten tegelijk te zien, met een kleine miniatuur voor afbeeldingen.", "De berichtenlijst springt niet meer tijdens het scrollen."],
+            "fr": ["Les messages écrits en Markdown affichent titres, listes, tableaux, citations et blocs de code. Les images qu’ils contiennent ne se chargent que lorsque vous les touchez.", "Chaque sujet dans Sujets indique combien de messages non lus il contient.", "Activez « Mise en page compacte » dans le menu d’un sujet pour voir plus de messages à la fois, avec une petite vignette pour les images.", "La liste des messages ne saute plus pendant le défilement."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion133ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.33.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.33.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 4)
         let expected: [String: [String]] = [
             "en": ["Mark all read marks every unread message as read in one go. Find it in the Activity menu, or press Shift-Command-U on a Mac.", "The app icon and the Inbox tab now show the same unread count. Waiting on you keeps its own count of open questions.", "An agent's question with a time limit closes on time on all your devices. Clearing a question clears it everywhere and tells the agent.", "On a Mac, NTF-AI catches up on new messages when you come back to it, and Clear all no longer freezes the app."],
