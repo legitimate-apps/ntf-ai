@@ -297,10 +297,13 @@ private struct TruncationKey: PreferenceKey {
 
 /// Single-pass line-capped body text with "Show more" on iOS 16+.
 /// Measures capped vs uncapped heights during `Layout.sizeThatFits` on Frame 1 so long messages
-/// never resize on a second pass after scrolling into view (#75).
+/// never resize on a second pass after scrolling into view (#75), while reporting truncation back
+/// so assistive technology and keyboard focus only see "Show more" when the body actually overflows.
 @available(iOS 16.0, *)
 private struct CappedBodyWithShowMoreLayout: Layout {
     let spacing: CGFloat
+    let reportedTruncated: Bool
+    let onTruncationChange: (Bool) -> Void
 
     struct Cache {
         var isTruncated = false
@@ -343,6 +346,12 @@ private struct CappedBodyWithShowMoreLayout: Layout {
         } else {
             subviews[2].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), proposal: .zero)
         }
+        let detected = cache.isTruncated
+        if detected != reportedTruncated {
+            DispatchQueue.main.async {
+                onTruncationChange(detected)
+            }
+        }
     }
 }
 
@@ -356,7 +365,11 @@ struct CardBodyText: View {
 
     var body: some View {
         if #available(iOS 16.0, *) {
-            CappedBodyWithShowMoreLayout(spacing: 4) {
+            CappedBodyWithShowMoreLayout(
+                spacing: 4,
+                reportedTruncated: truncated,
+                onTruncationChange: { truncated = $0 }
+            ) {
                 Text(text)
                     .font(.body)
                     .foregroundColor(.primary)
@@ -369,11 +382,13 @@ struct CardBodyText: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 Button(String(localized: "Show more"), action: onShowMore)
-                    .disabled(disabled)
+                    .disabled(disabled || !truncated)
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(InboxColor.ink)
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("card-show-more")
+                    .accessibilityHidden(!truncated)
+                    .allowsHitTesting(truncated)
                     .clipped()
             }
             .clipped()

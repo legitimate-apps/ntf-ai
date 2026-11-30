@@ -1506,4 +1506,174 @@ final class ScrollJumpRegressionTests: XCTestCase {
         XCTAssertEqual(size.width, 640, accuracy: 0.5)
         XCTAssertEqual(size.height, 140, accuracy: 0.5)
     }
+
+    private struct AccessibleEntry {
+        let label: String?
+        let identifier: String?
+        let traits: UIAccessibilityTraits
+        let frame: CGRect
+    }
+
+    private func collectAccessibleElements(from root: AnyObject, visited: inout Set<ObjectIdentifier>, out: inout [AccessibleEntry]) {
+        let oid = ObjectIdentifier(root)
+        guard visited.insert(oid).inserted else { return }
+
+        if let view = root as? UIView {
+            if view.accessibilityElementsHidden { return }
+            if view.isAccessibilityElement {
+                out.append(AccessibleEntry(label: view.accessibilityLabel, identifier: view.accessibilityIdentifier,
+                                           traits: view.accessibilityTraits, frame: view.accessibilityFrame))
+            }
+            if let elements = view.accessibilityElements {
+                for elem in elements {
+                    collectAccessibleElements(from: elem as AnyObject, visited: &visited, out: &out)
+                }
+            }
+            let count = view.accessibilityElementCount()
+            if count != NSNotFound && count > 0 {
+                for idx in 0..<count {
+                    if let elem = view.accessibilityElement(at: idx) {
+                        collectAccessibleElements(from: elem as AnyObject, visited: &visited, out: &out)
+                    }
+                }
+            }
+            for sub in view.subviews {
+                collectAccessibleElements(from: sub, visited: &visited, out: &out)
+            }
+        } else if let elem = root as? NSObject {
+            if elem.accessibilityElementsHidden { return }
+            if elem.isAccessibilityElement {
+                let ident = (elem as? UIAccessibilityIdentification)?.accessibilityIdentifier
+                out.append(AccessibleEntry(label: elem.accessibilityLabel, identifier: ident,
+                                           traits: elem.accessibilityTraits, frame: elem.accessibilityFrame))
+            }
+            if let children = elem.accessibilityElements {
+                for child in children {
+                    collectAccessibleElements(from: child as AnyObject, visited: &visited, out: &out)
+                }
+            }
+            let count = elem.accessibilityElementCount()
+            if count != NSNotFound && count > 0 {
+                for idx in 0..<count {
+                    if let child = elem.accessibilityElement(at: idx) {
+                        collectAccessibleElements(from: child as AnyObject, visited: &visited, out: &out)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testShowMoreAccessibilityHiddenWhenShortAndVisibleWhenTruncated() throws {
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://scroll75-a11y.invalid", topic: "a11y")
+        let now = Int64(Date().timeIntervalSince1970)
+        let longBody = (1...18).map { "Line \($0): Detailed operational status report with metrics, latencies, and host diagnostics." }.joined(separator: "\n")
+
+        store.save(notificationsFromMessages: [
+            Message(id: "short-1", time: now, event: "message", topic: "a11y",
+                    message: "Short alert body.", title: "Ping"),
+            Message(id: "long-1", time: now - 60, event: "message", topic: "a11y",
+                    message: longBody, title: "Long Report")
+        ], withSubscription: sub)
+
+        let req = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        req.predicate = NSPredicate(format: "subscription == %@", sub)
+        let all = try store.context.fetch(req)
+        let shortNote = try XCTUnwrap(all.first { $0.id == "short-1" })
+        let longNote = try XCTUnwrap(all.first { $0.id == "long-1" })
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 600)
+        let showMoreLabel = String(localized: "Show more")
+
+        func showMoreElements(for note: ntfy.Notification) -> [AccessibleEntry] {
+            let host = UIHostingController(
+                rootView: VStack {
+                    MessageCard(notification: note, open: { _ in })
+                        .padding()
+                    Spacer()
+                }
+                .environmentObject(store)
+            )
+            let win: UIWindow = scene.map { s in
+                let w = UIWindow(windowScene: s)
+                w.frame = bounds
+                return w
+            } ?? UIWindow(frame: bounds)
+            win.windowLevel = .alert + 1
+            win.rootViewController = host
+            win.makeKeyAndVisible()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            defer {
+                win.isHidden = true
+                win.rootViewController = nil
+            }
+
+            var visited = Set<ObjectIdentifier>()
+            var entries: [AccessibleEntry] = []
+            collectAccessibleElements(from: host.view, visited: &visited, out: &entries)
+            return entries.filter {
+                $0.identifier == "card-show-more" || $0.label == showMoreLabel
+            }
+        }
+
+        let shortShowMore = showMoreElements(for: shortNote)
+        print("A11Y_SHORT_SHOW_MORE count=\(shortShowMore.count) entries=\(shortShowMore)")
+        XCTAssertTrue(shortShowMore.isEmpty, "Short non-truncated message must not expose 'Show more' in the accessibility tree; found: \(shortShowMore)")
+
+        let longShowMore = showMoreElements(for: longNote)
+        print("A11Y_LONG_SHOW_MORE count=\(longShowMore.count) entries=\(longShowMore)")
+        XCTAssertEqual(longShowMore.count, 1, "Long truncated message must expose exactly one 'Show more' control")
+        if let button = longShowMore.first {
+            XCTAssertTrue(button.traits.contains(.button), "'Show more' must carry the button trait")
+            XCTAssertFalse(button.traits.contains(.notEnabled), "'Show more' must be enabled when truncated")
+            XCTAssertGreaterThan(button.frame.width, 0)
+            XCTAssertGreaterThan(button.frame.height, 0)
+        }
+
+        // Dynamic long -> short update in the same hosted view (e.g. width increase or cell reuse):
+        // "Show more" must disappear from the accessibility tree once no longer truncated.
+        let reuseHost = UIHostingController(
+            rootView: VStack {
+                MessageCard(notification: longNote, open: { _ in }).padding()
+                Spacer()
+            }
+            .environmentObject(store)
+        )
+        let reuseWin: UIWindow = scene.map { s in
+            let w = UIWindow(windowScene: s)
+            w.frame = bounds
+            return w
+        } ?? UIWindow(frame: bounds)
+        reuseWin.windowLevel = .alert + 1
+        reuseWin.rootViewController = reuseHost
+        reuseWin.makeKeyAndVisible()
+        reuseHost.view.setNeedsLayout()
+        reuseHost.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        defer {
+            reuseWin.isHidden = true
+            reuseWin.rootViewController = nil
+        }
+
+        var v1 = Set<ObjectIdentifier>()
+        var e1: [AccessibleEntry] = []
+        collectAccessibleElements(from: reuseHost.view, visited: &v1, out: &e1)
+        XCTAssertEqual(e1.filter { $0.identifier == "card-show-more" || $0.label == showMoreLabel }.count, 1)
+
+        longNote.message = "Now short."
+        try store.context.save()
+        reuseHost.view.setNeedsLayout()
+        reuseHost.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+        var v2 = Set<ObjectIdentifier>()
+        var e2: [AccessibleEntry] = []
+        collectAccessibleElements(from: reuseHost.view, visited: &v2, out: &e2)
+        let afterShort = e2.filter { $0.identifier == "card-show-more" || $0.label == showMoreLabel }
+        XCTAssertTrue(afterShort.isEmpty, "Show more must leave the accessibility tree when body becomes short: \(afterShort)")
+    }
 }
