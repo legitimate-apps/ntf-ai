@@ -35,7 +35,10 @@ def main() -> None:
     gu = read("GoogleUtilities/LICENSE")
     assert gu.startswith(apache), "GoogleUtilities LICENSE no longer starts with Apache-2.0"
     fuller = gu[len(apache):].split("=" * 80, 1)[1].strip("\n")
-    fuller = fuller[: fuller.index("Comment from")].strip("\n")  # keep the notice, drop the trailing explanation
+    # Up to GoogleUtilities 8.0 the MIT section ended with a "Comment from ..." explanation; drop it when present.
+    # 8.1 ships the notice alone.
+    if "Comment from" in fuller:
+        fuller = fuller[: fuller.index("Comment from")].strip("\n")
     assert "Landon J. Fuller" in fuller and "Permission is hereby granted" in fuller
 
     def apache_notice(copyright: str) -> str:
@@ -58,11 +61,17 @@ def main() -> None:
                 "licensed under the PolyForm Shield License 1.0.0. Versions published before 1.33 keep the license "
                 "they were published under. The full text follows.")
 
+    # The Firebase targets FirebaseMessaging pulls in. Each must still be a target of the checked-out SDK, so a
+    # module Firebase drops (FirebaseCoreDiagnostics went in 10.x) fails here instead of being hand-edited out.
+    firebase_modules = ["FirebaseCore", "FirebaseCoreInternal", "FirebaseInstallations", "FirebaseMessaging"]
+    firebase_manifest = read("firebase-ios-sdk/Package.swift")
+    for module in firebase_modules:
+        assert f'name: "{module}"' in firebase_manifest, f"{module} is no longer a firebase-ios-sdk target"
+
     components = [
         ("ntfy for iOS", "The app's source code, forked from binwiederhier/ntfy-ios", "MIT License",
          (ROOT / "LICENSES" / "ntfy-ios-MIT.txt").read_text().strip("\n"), False),
-        ("Firebase", f"firebase-ios-sdk {versions['firebase-ios-sdk']}: FirebaseCore, FirebaseCoreInternal, "
-         "FirebaseCoreDiagnostics, FirebaseInstallations, FirebaseMessaging", "Apache License 2.0",
+        ("Firebase", f"firebase-ios-sdk {versions['firebase-ios-sdk']}: {', '.join(firebase_modules)}", "Apache License 2.0",
          apache_notice("Copyright 2017-2021 Google LLC"), True),
         ("GoogleUtilities", f"GoogleUtilities {versions['googleutilities']}", "Apache License 2.0",
          apache_notice("Copyright 2017-2021 Google LLC"), True),

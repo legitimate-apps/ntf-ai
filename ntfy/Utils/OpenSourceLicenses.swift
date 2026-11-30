@@ -371,9 +371,6 @@ Licensed under the Apache License, Version 2.0 (the "License"); the full text fo
             detail: "GoogleUtilities 8.1.5, Environment/third_party/GULAppEnvironmentUtil.m",
             licenseName: "MIT License",
             notice: #"""
-The following copyright from Landon J. Fuller applies to the isAppEncrypted
-function in Environment/third_party/GULAppEnvironmentUtil.m.
-
 Copyright (c) 2017 Landon J. Fuller <landon@landonf.org>
 All rights reserved.
 
