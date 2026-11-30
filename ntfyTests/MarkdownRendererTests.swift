@@ -10,6 +10,26 @@ import UserNotifications
 
 /// Red→green and fixture-driven tests for full CommonMark + GFM Markdown rendering (#74).
 final class MarkdownRendererRedTests: XCTestCase {
+    /// A tapped link opens with no further question, so Markdown links follow the app's `ClickURL`
+    /// policy: `shortcuts:`, `file:` or another app's deep link must not become tappable.
+    func testMarkdownLinksOnlyKeepAllowedSchemes() {
+        let source = "[run](shortcuts://run-shortcut?name=x) [file](file:///etc/hosts) [web](https://ntf-ai.app) [mail](mailto:a@example.com) [![b](https://ci.example.net/b.png)](myapp://do)"
+        let links = MarkdownDocument.cardAttributedString(source).runs.compactMap(\.link).map(\.absoluteString)
+        XCTAssertEqual(links, ["https://ntf-ai.app", "mailto:a@example.com"])
+        guard case .paragraph(let segments)? = MarkdownDocument.parse(source).blocks.first else {
+            return XCTFail("expected a paragraph")
+        }
+        var pageLinks: [String] = []
+        for segment in segments {
+            switch segment {
+            case .text(let attr): pageLinks += attr.runs.compactMap(\.link).map(\.absoluteString)
+            case .image(let info): XCTAssertNil(info.linkURL, "linked image kept a disallowed link")
+            default: break
+            }
+        }
+        XCTAssertEqual(pageLinks, ["https://ntf-ai.app", "mailto:a@example.com"])
+    }
+
     func testTitlelessMarkdownTableIsNotSplitIntoHeadline() {
         let md = "| Service | Status |\n| --- | --- |\n| API | OK |"
         let display = MessageDisplay.of(title: nil, body: md, contentType: "text/markdown")
