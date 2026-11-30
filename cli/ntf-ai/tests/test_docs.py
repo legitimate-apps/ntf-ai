@@ -155,9 +155,9 @@ class DocsAgree(unittest.TestCase):
             self.assertIn('From NTF-AI 1.33 and ntf 0.6.0', tools[tool])
         if GUIDE:
             whats_new = texts['guide'].split("## What's new for agents", 1)[1]
-            first_bullet = next(l for l in whats_new.splitlines() if l.strip().startswith('- '))
-            self.assertIn('NTF-AI 1.33', first_bullet)
-            self.assertIn('ntf 0.6.0', first_bullet)
+            bullets = [l for l in whats_new.splitlines() if l.strip().startswith('- ')]
+            self.assertTrue(bullets[0].strip().startswith('- **From NTF-AI 1.'), bullets[0][:80])
+            self.assertTrue(any('NTF-AI 1.33' in b and 'ntf 0.6.0' in b for b in bullets))
 
     def test_guide_agrees_with_the_code(self):
         self.assertEqual(check_docs.check(ROOT, guide=GUIDE, app=APP), [])
