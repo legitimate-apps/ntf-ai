@@ -6,12 +6,13 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
-- Fixed the message list jumping while scrolling through topics with long messages or images, or when messages update in place.
-- Messages sent with Markdown (`Markdown: yes`) now render full formatting in the message view: headings (H1–H6), nested bulleted, numbered and task lists, nested block quotes, horizontal rules, horizontally scrollable tables, and monospaced fenced code blocks with a Copy button.
-- Embedded Markdown images show a tap-to-load card with their alt text and host name and only fetch when you tap them, so opening a message does not contact third-party image servers automatically.
-- Notification banners and list previews strip Markdown formatting to readable plain text. Plain-text messages are unchanged.
-- Each topic row in Topics now shows how many unread messages it has (capped at 999+), with a muted style for muted topics, matching the Inbox and app icon counts.
-- Topics now offer an optional Compact layout (in the topic’s ••• menu and long-press menu): title and message on the left, a small image thumbnail on the right (tap to open full screen), with action buttons kept usable below.
+## 1.34.0
+
+- Messages written in Markdown show headings, lists, tables, quotes and code blocks, with a Copy button on each code block. Pictures in them load only when you tap them, so opening a message doesn't contact other image servers.
+- Notification banners and list previews show Markdown messages as plain, readable text.
+- Each topic in Topics shows how many unread messages it has.
+- Turn on Compact layout in a topic's menu to see more messages at once, with a small thumbnail for pictures.
+- The message list no longer jumps while you scroll.
 
 ## 1.33.0
 
