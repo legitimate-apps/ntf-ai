@@ -3,6 +3,8 @@
 import XCTest
 import SwiftUI
 import UIKit
+import ImageIO
+import UniformTypeIdentifiers
 import UserNotifications
 @testable import ntfy
 
@@ -461,5 +463,178 @@ final class MarkdownDocumentFixtureTests: XCTestCase {
             sizeCategory: .accessibilityExtraExtraLarge,
             captureName: "report-ax-light"
         )
+    }
+}
+
+final class MarkdownRemoteImageLoaderTests: XCTestCase {
+    private static func makePNG(width: Int, height: Int) throws -> Data {
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else {
+            throw NSError(domain: "MarkdownRemoteImageLoaderTests", code: 1)
+        }
+        ctx.setFillColor(gray: 0.4, alpha: 1.0)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let cgImage = try XCTUnwrap(ctx.makeImage())
+        let data = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, cgImage, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return data as Data
+    }
+
+    func testRemoteImageDecoderDownsamplesLargeDimensionImageToBoundedPixels() throws {
+        // 4096x4096 8-bit grayscale PNG compresses to ~20 KB on the wire but decodes to 64 MB
+        // if decoded at full resolution via UIImage(data:). ImageIO must downsample it.
+        let pngData = try Self.makePNG(width: 4096, height: 4096)
+        let image = try XCTUnwrap(MarkdownRemoteImageLoader.decodeImage(pngData, maxPixelSize: 1024))
+        let cg = try XCTUnwrap(image.cgImage)
+        XCTAssertLessThanOrEqual(max(cg.width, cg.height), 1024, "Decoded image must be bounded to maxPixelSize (got \(cg.width)x\(cg.height))")
+        XCTAssertGreaterThan(cg.width, 0)
+        XCTAssertGreaterThan(cg.height, 0)
+    }
+
+    func testRemoteImageDecoderDoesNotUpscaleSmallImage() throws {
+        let pngData = try Self.makePNG(width: 120, height: 80)
+        let image = try XCTUnwrap(MarkdownRemoteImageLoader.decodeImage(pngData, maxPixelSize: 1024))
+        let cg = try XCTUnwrap(image.cgImage)
+        XCTAssertEqual(cg.width, 120)
+        XCTAssertEqual(cg.height, 80)
+    }
+
+    func testRemoteImageFetchRejectsOversizedHeaderBeforeBufferingAndCancelsOversizedStreamEarly() async throws {
+        final class OversizedMockProtocol: URLProtocol, @unchecked Sendable {
+            private static let lock = NSLock()
+            private static var bodySentForHeaderReject = false
+            private static var chunksSentForStream = 0
+            private static var stopped = false
+            private static var headerStopSemaphore = DispatchSemaphore(value: 0)
+
+            static func reset() {
+                lock.withLock {
+                    bodySentForHeaderReject = false
+                    chunksSentForStream = 0
+                    stopped = false
+                    headerStopSemaphore = DispatchSemaphore(value: 0)
+                }
+            }
+
+            static func readBodySent() -> Bool {
+                lock.withLock { bodySentForHeaderReject }
+            }
+
+            static func readChunksSent() -> Int {
+                lock.withLock { chunksSentForStream }
+            }
+
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+            override func startLoading() {
+                guard let url = request.url else { return }
+                let stopSem = Self.lock.withLock { () -> DispatchSemaphore in
+                    Self.stopped = false
+                    return Self.headerStopSemaphore
+                }
+
+                if url.path == "/huge-header" {
+                    let resp = HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: "HTTP/1.1",
+                        headerFields: [
+                            "Content-Length": "50000000",
+                            "Content-Type": "image/png",
+                            "X-Content-Type-Options": "nosniff"
+                        ]
+                    )!
+                    client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                    // Wait for cancellation on response headers before sending any body.
+                    // Fixed code cancels immediately (stopLoading signals stopSem);
+                    // unfixed code never cancels at headers and times out into reading the body.
+                    DispatchQueue.global().async {
+                        let cancelledBeforeBody = stopSem.wait(timeout: .now() + 2.0) == .success
+                        let alreadyStopped = Self.lock.withLock { () -> Bool in
+                            let done = cancelledBeforeBody || Self.stopped
+                            if !done { Self.bodySentForHeaderReject = true }
+                            return done
+                        }
+                        if !alreadyStopped {
+                            self.client?.urlProtocol(self, didLoad: Data(repeating: 0xAA, count: 4096))
+                            self.client?.urlProtocolDidFinishLoading(self)
+                        }
+                    }
+                } else if url.path == "/huge-stream" {
+                    let resp = HTTPURLResponse(
+                        url: url,
+                        statusCode: 200,
+                        httpVersion: "HTTP/1.1",
+                        headerFields: [
+                            "Content-Type": "image/png",
+                            "X-Content-Type-Options": "nosniff"
+                        ]
+                    )!
+                    client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                    DispatchQueue.global().async {
+                        let chunk = Data(repeating: 0xBB, count: 512)
+                        for _ in 0..<40 {
+                            let isStopped = Self.lock.withLock { () -> Bool in
+                                if !Self.stopped { Self.chunksSentForStream += 1 }
+                                return Self.stopped
+                            }
+                            if isStopped { return }
+                            self.client?.urlProtocol(self, didLoad: chunk)
+                            Thread.sleep(forTimeInterval: 0.02)
+                        }
+                        let isStopped = Self.lock.withLock { Self.stopped }
+                        if !isStopped {
+                            self.client?.urlProtocolDidFinishLoading(self)
+                        }
+                    }
+                }
+            }
+
+            override func stopLoading() {
+                let stopSem = Self.lock.withLock { () -> DispatchSemaphore in
+                    Self.stopped = true
+                    return Self.headerStopSemaphore
+                }
+                stopSem.signal()
+            }
+        }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OversizedMockProtocol.self]
+
+        OversizedMockProtocol.reset()
+
+        // 1. Oversized Content-Length header must cancel immediately before any body arrives.
+        let headerResult = await MarkdownRemoteImageLoader.fetchImageData(
+            from: URL(string: "https://untrusted.example/huge-header")!,
+            configuration: config,
+            maxBytes: 1024
+        )
+        XCTAssertNil(headerResult)
+        XCTAssertFalse(
+            OversizedMockProtocol.readBodySent(),
+            "Download with oversized Content-Length must cancel at response headers before reading body"
+        )
+
+        // 2. Chunked stream exceeding maxBytes must cancel early without reading all 40 chunks (20 KB).
+        let streamResult = await MarkdownRemoteImageLoader.fetchImageData(
+            from: URL(string: "https://untrusted.example/huge-stream")!,
+            configuration: config,
+            maxBytes: 1024
+        )
+        XCTAssertNil(streamResult)
+        let chunks = OversizedMockProtocol.readChunksSent()
+        XCTAssertLessThan(chunks, 20, "Streaming download must stop early past maxBytes instead of buffering all 40 chunks (saw \(chunks))")
     }
 }

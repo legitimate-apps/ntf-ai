@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import ImageIO
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -497,7 +498,7 @@ private struct MarkdownTableBlockView: View {
 // MARK: - Tap-to-load remote Markdown image (privacy-first)
 
 @MainActor
-private final class MarkdownRemoteImageLoader: ObservableObject {
+final class MarkdownRemoteImageLoader: ObservableObject {
     enum Phase {
         case idle
         case loading
@@ -506,38 +507,242 @@ private final class MarkdownRemoteImageLoader: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
-    private static let maxImageBytes = 15 * 1024 * 1024
-    private static let session: URLSession = {
+    nonisolated static let maxImageBytes = 15 * 1024 * 1024
+    private var loadTask: Task<Void, Never>?
+
+    deinit {
+        loadTask?.cancel()
+    }
+
+    nonisolated private static func makeSessionConfiguration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 20
         config.httpCookieAcceptPolicy = .never
         config.httpShouldSetCookies = false
         config.urlCache = nil
-        return URLSession(configuration: config)
-    }()
+        return config
+    }
+
+    /// About 2× the screen's long side in points (clamped to 1024...4096 px) so images stay sharp
+    /// on Retina screens without ever allocating gigabyte bitmaps from hostile dimensions.
+    nonisolated static func defaultMaxPixelSize(screenLongSidePoints: CGFloat) -> Int {
+        max(1024, min(4096, Int((screenLongSidePoints * 2).rounded())))
+    }
+
+    /// Downsamples image data via ImageIO (`CGImageSourceCreateThumbnailAtIndex`) without ever
+    /// decoding the full-resolution bitmap. Preserves EXIF orientation and never upscales.
+    nonisolated static func decodeImage(_ data: Data, maxPixelSize: Int) -> UIImage? {
+        guard !data.isEmpty, maxPixelSize > 0 else { return nil }
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        var targetMaxPixelSize = maxPixelSize
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = properties[kCGImagePropertyPixelWidth] as? Int,
+           let height = properties[kCGImagePropertyPixelHeight] as? Int,
+           width > 0, height > 0 {
+            targetMaxPixelSize = min(max(width, height), maxPixelSize)
+        }
+        let downsampleOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: targetMaxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
+
+    /// Streams an untrusted remote image with an enforced byte ceiling: rejects oversized
+    /// `Content-Length` at response headers and cancels the task immediately if received chunks
+    /// would exceed `maxBytes`, so oversized responses are never fully buffered in memory.
+    nonisolated static func fetchImageData(
+        from url: URL,
+        configuration: URLSessionConfiguration? = nil,
+        maxBytes: Int = maxImageBytes
+    ) async -> Data? {
+        guard maxBytes > 0 else { return nil }
+        let config = configuration ?? makeSessionConfiguration()
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+
+        let delegate = BoundedImageDownloadDelegate(maxBytes: maxBytes)
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        let task = session.dataTask(with: request)
+
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                delegate.start(task: task, session: session, continuation: continuation)
+            }
+        } onCancel: {
+            delegate.cancel(task: task, session: session)
+        }
+    }
 
     func load(url: URL) {
         if case .loading = phase { return }
         if case .loaded = phase { return }
         phase = .loading
-        Task {
-            do {
-                var request = URLRequest(url: url)
-                request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-                let (data, response) = try await Self.session.data(for: request)
-                guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode),
-                      data.count <= Self.maxImageBytes,
-                      let image = UIImage(data: data) else {
-                    phase = .failed
-                    return
+        let maxPixelSize = Self.defaultMaxPixelSize(
+            screenLongSidePoints: max(UIScreen.main.bounds.width, UIScreen.main.bounds.height)
+        )
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            // Run both network streaming and ImageIO downsampling strictly off the main actor.
+            let work = Task.detached(priority: .userInitiated) {
+                guard let data = await Self.fetchImageData(from: url), !Task.isCancelled else {
+                    return nil as UIImage?
                 }
-                phase = .loaded(image)
-            } catch {
-                phase = .failed
+                return Self.decodeImage(data, maxPixelSize: maxPixelSize)
+            }
+            let image: UIImage? = await withTaskCancellationHandler {
+                await work.value
+            } onCancel: {
+                work.cancel()
+            }
+            guard let self, !Task.isCancelled else { return }
+            if let image {
+                self.phase = .loaded(image)
+            } else {
+                self.phase = .failed
             }
         }
+    }
+}
+
+private final class BoundedImageDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let maxBytes: Int
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var continuation: CheckedContinuation<Data?, Never>?
+    private var finished = false
+    private var rejected = false
+
+    init(maxBytes: Int) {
+        self.maxBytes = maxBytes
+    }
+
+    func start(
+        task: URLSessionDataTask,
+        session: URLSession,
+        continuation: CheckedContinuation<Data?, Never>
+    ) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            session.invalidateAndCancel()
+            continuation.resume(returning: nil)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+        task.resume()
+    }
+
+    func cancel(task: URLSessionDataTask, session: URLSession) {
+        task.cancel()
+        finish(with: nil, session: session, invalidateImmediately: true)
+    }
+
+    private func finish(with result: Data?, session: URLSession, invalidateImmediately: Bool) {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let cont = continuation
+        continuation = nil
+        if result == nil {
+            buffer.removeAll(keepingCapacity: false)
+        }
+        lock.unlock()
+
+        if invalidateImmediately {
+            session.invalidateAndCancel()
+        } else {
+            session.finishTasksAndInvalidate()
+        }
+        cont?.resume(returning: result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let scheme = request.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            lock.lock()
+            rejected = true
+            lock.unlock()
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let http = response as? HTTPURLResponse else {
+            lock.lock()
+            rejected = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        let headerLength = http.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0.trimmingCharacters(in: .whitespaces)) }
+        let knownLength = max(response.expectedContentLength, headerLength ?? -1)
+        guard (200..<300).contains(http.statusCode),
+              knownLength <= Int64(maxBytes) else {
+            lock.lock()
+            rejected = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        if knownLength > 0 {
+            let initialReserve = min(Int(knownLength), min(maxBytes, 256 * 1024))
+            lock.lock()
+            buffer.reserveCapacity(initialReserve)
+            lock.unlock()
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock()
+        guard !finished, !rejected else {
+            lock.unlock()
+            return
+        }
+        if buffer.count + data.count > maxBytes {
+            rejected = true
+            buffer.removeAll(keepingCapacity: false)
+            lock.unlock()
+            dataTask.cancel()
+            return
+        }
+        buffer.append(data)
+        lock.unlock()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let result: Data? = (error == nil && !rejected) ? buffer : nil
+        buffer.removeAll(keepingCapacity: false)
+        lock.unlock()
+        finish(with: result, session: session, invalidateImmediately: error != nil || rejected)
     }
 }
 
