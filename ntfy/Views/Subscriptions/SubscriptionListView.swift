@@ -111,6 +111,7 @@ struct SubscriptionListView: View {
                                 actionIdentifier: "empty-create-topic") { showingAddDialog = true }
             }
         })
+        .overlay(MarkAllReadUndoSlot())
         .sheet(isPresented: $showingAddDialog) {
             SubscriptionAddView(isShowing: $showingAddDialog, topicLink: addTopicLink)
         }

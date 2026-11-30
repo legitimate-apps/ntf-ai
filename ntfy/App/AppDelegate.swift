@@ -187,9 +187,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         // Catch up once per foreground transition. Returning to the topic list or
         // switching tabs does not poll again; explicit refresh is available there.
         NetworkCatchUp.shared.activate()
-        // Feedback written while offline goes out now; so do dismissed receipts that failed.
+        // Feedback written while offline goes out now; so do dismissed receipts that failed,
+        // and any Mark all read whose previous process ended inside its Undo window.
         FeedbackSender.shared.flush()
         DismissReceiptOutbox.shared.flush()
+        MarkAllReadUndo.shared.flushPendingCommits()
         // Self-heal a desynced device (ntfy#1305). Before this, a
         // topic whose FCM binding failed stayed dead until the user
         // reinstalled the app — which is exactly what the upstream

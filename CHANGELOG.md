@@ -6,6 +6,9 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- Mark all read is now a one-tap button at the top of the Inbox whenever anything is unread, with 6 seconds to Undo. The Activity menu and Shift-Command-U share the same Undo.
+- VoiceOver no longer lists "Not needed" twice on questions in Waiting on you.
+
 ## 1.34.0
 
 - Messages written in Markdown show headings, lists, tables, quotes and code blocks, with a Copy button on each code block. Pictures in them load only when you tap them, so opening a message doesn't contact other image servers.

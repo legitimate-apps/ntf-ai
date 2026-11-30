@@ -30,9 +30,10 @@ struct InboxView: View {
                 .navigationTitle(String(localized: "Inbox"))
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        if activity.notifications.isEmpty && canMarkAllRead { activityMore }
+                        if canMarkAllRead { InboxToolbarMarkAllReadButton(action: markAllRead) }
                     }
                 }
+                .modifier(ClearWaitingConfirm())
                 .modifier(MessagePageLink(opened: $opened))
                 .background(
                     NavigationLink(isActive: $showAllWaiting) {
@@ -103,7 +104,7 @@ struct InboxView: View {
                            identifier: "activity-header", accessory: AnyView(activityMore))
                     .contextMenu { if canMarkAllRead { markAllReadItem } }
                     .environment(\.foldHeaderAction, canMarkAllRead
-                                 ? FoldHeaderAction(name: String(localized: "Mark all read"), run: store.markAllRead)
+                                 ? FoldHeaderAction(name: String(localized: "Mark all read"), run: markAllRead)
                                  : nil)
                     .modifier(ListHeaderRow(topSpace: waiting.notifications.isEmpty ? 0 : 16))
                 if !fold.isCollapsed(SectionFold.activity) {
@@ -141,7 +142,6 @@ struct InboxView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         })
-        .modifier(ClearWaitingConfirm())
     }
 
     private var activityMore: some View {
@@ -158,10 +158,14 @@ struct InboxView: View {
     }
 
     private var markAllReadItem: some View {
-        Button(action: store.markAllRead) {
+        Button(action: markAllRead) {
             Label(String(localized: "Mark all read"), systemImage: AppSymbol.markRead())
         }
         .accessibilityIdentifier("inbox-mark-all-read")
+    }
+
+    private func markAllRead() {
+        withAnimation { MarkAllReadUndo.shared.markAllRead() }
     }
 
     private func copied() {
@@ -170,8 +174,36 @@ struct InboxView: View {
     }
 }
 
+/// One-tap Mark all read button in the Inbox navigation bar (#87). Uses the app's canonical
+/// uncircled `AppSymbol.markRead()` (`envelope.open`) so it matches the Activity menu item and
+/// fits inside the native glass toolbar capsule on iOS 26/27, iPadOS, and Mac.
+struct InboxToolbarMarkAllReadButton: View {
+    static let symbolName = AppSymbol.markRead()
+    static let identifier = "inbox-toolbar-mark-all-read"
+    static var label: String { String(localized: "Mark all read") }
+    static var hint: String { String(localized: "Marks every unread message across all topics as read") }
+
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: Self.symbolName)
+        }
+        .help(Self.label)
+        .accessibilityLabel(Self.label)
+        .accessibilityHint(Self.hint)
+        .accessibilityIdentifier(Self.identifier)
+        .hoverEffect(.automatic)
+    }
+}
+
 /// "Not needed": the person's way to take a question out of Waiting when the agent got its
 /// answer some other way (DIRECTIONS 1.6).
+///
+/// The swipe button hides its SwiftUI accessibility representation so VoiceOver gets only the
+/// single `UISwipeActionsConfiguration` rotor entry from UIKit's `UICollectionViewListCell`.
+/// Without this, iOS 27 merges SwiftUI's own swipe action with the cell's action and lists
+/// "Not needed" twice on every waiting row.
 struct NotNeededSwipe: ViewModifier {
     let notification: Notification
 
@@ -183,6 +215,7 @@ struct NotNeededSwipe: ViewModifier {
                 Label(String(localized: "Not needed"), systemImage: "xmark")
             }
             .tint(.gray)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -335,16 +368,27 @@ struct ClearWaitingConfirm: ViewModifier {
     }
 }
 
-/// The bottom of the screen during a Clear all: the question while it's open, then the Undo.
+/// The bottom of the screen during a Clear all or Mark all read: the confirmation card while it is
+/// open, otherwise the active Undo toast (whichever started most recently, never overlapping).
 private struct ClearWaitingSlot: View {
     @ObservedObject var ask: ClearWaitingAsk
     @ObservedObject private var waiting = WaitingObservable.shared
+    @ObservedObject private var markReadUndo = MarkAllReadUndo.shared
+
+    private var prefersMarkReadUndo: Bool {
+        guard let markStarted = markReadUndo.activeStarted else { return false }
+        guard let clearStarted = waiting.lastClear?.at else { return true }
+        return markStarted >= clearStarted
+    }
 
     var body: some View {
         Group {
             if let count = ask.count {
                 ClearWaitingAskBar(count: count, confirm: { withAnimation { ask.confirm() } },
                                    cancel: { withAnimation { ask.cancel() } })
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if prefersMarkReadUndo {
+                MarkedAllReadToast { withAnimation { markReadUndo.undo() } }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if waiting.lastClear != nil {
                 ClearedToast { withAnimation { waiting.undoClear() } }
@@ -356,6 +400,7 @@ private struct ClearWaitingSlot: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.default, value: ask.count)
         .animation(.default, value: waiting.lastClear)
+        .animation(.default, value: markReadUndo.activeBatchID)
         .onChange(of: waiting.notifications.isEmpty) { empty in
             if empty { ask.close() }
         }
@@ -461,21 +506,26 @@ struct ClearWaitingMoreButton: View {
     }
 }
 
-/// "Questions cleared | Undo", in the same brand capsule as "Copied", said aloud to VoiceOver.
-struct ClearedToast: View {
+/// Shared 6-second Undo capsule for Clear all and Mark all read, matching "Copied" styling,
+/// 44 pt minimum tap target, Dynamic Type wrapping, and Mac pointer hover.
+struct UndoToast: View {
+    let text: String
+    let undoIdentifier: String
+    var announceOnAppear = true
     let undo: () -> Void
-
-    private var text: String { String(localized: "Questions cleared") }
 
     var body: some View {
         HStack(spacing: 12) {
             Text(text)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Rectangle().fill(Color("Ink").opacity(0.35)).frame(width: 1, height: 16).accessibilityHidden(true)
             Button(action: undo) {
                 Text(String(localized: "Undo")).fontWeight(.bold).foregroundColor(Color("Ink"))
                     .frame(minHeight: 44).contentShape(Rectangle())
             }
-            .accessibilityIdentifier("waiting-undo-clear")
+            .hoverEffect(.automatic)
+            .accessibilityIdentifier(undoIdentifier)
         }
         .foregroundColor(Color("Ink"))
         .font(.subheadline.weight(.semibold))
@@ -484,6 +534,248 @@ struct ClearedToast: View {
         .padding(.vertical, 2)
         .background(Capsule().fill(Color("BrandFill")).padding(.vertical, 2))
         .accessibilityElement(children: .contain)
-        .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+        .onAppear {
+            if announceOnAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+        }
+    }
+}
+
+/// "Questions cleared | Undo", in the same brand capsule as "Copied", said aloud to VoiceOver.
+struct ClearedToast: View {
+    let undo: () -> Void
+
+    var body: some View {
+        UndoToast(text: String(localized: "Questions cleared"), undoIdentifier: "waiting-undo-clear", undo: undo)
+    }
+}
+
+/// "Marked all read | Undo", sharing the same brand capsule and bottom slot as `ClearedToast`.
+struct MarkedAllReadToast: View {
+    let undo: () -> Void
+
+    var body: some View {
+        UndoToast(text: String(localized: "Marked all read"),
+                  undoIdentifier: "inbox-undo-mark-all-read",
+                  announceOnAppear: false,
+                  undo: undo)
+    }
+}
+
+/// Leaf overlay so pressing Shift-Command-U (or switching tabs inside the 6 s window) shows the
+/// Mark all read Undo bar on Topics without redrawing the topic list.
+struct MarkAllReadUndoSlot: View {
+    @ObservedObject private var markReadUndo = MarkAllReadUndo.shared
+
+    var body: some View {
+        Group {
+            if markReadUndo.activeBatchID != nil {
+                MarkedAllReadToast { withAnimation { markReadUndo.undo() } }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .padding(.bottom, 12)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.default, value: markReadUndo.activeBatchID)
+    }
+}
+
+/// Six-second Undo window for Mark all read across every entry point (Inbox toolbar button,
+/// Activity header ••• menu / context menu / VoiceOver action, and Shift-Command-U).
+///
+/// Design for Undo + background/kill consistency:
+/// - Core Data `read = true` commits immediately so unread dots, per-topic pills, the Inbox tab
+///   badge, and the app icon badge drop to 0 with zero lag.
+/// - Irreversible side effects (removing delivered Notification Center banners and sending paced
+///   server clears) wait until the 6-second Undo window closes.
+/// - A credential-free `MarkAllReadPendingCommit` journal is written to App Group `UserDefaults`
+///   at t=0 and removed on Undo or once the commit finishes. Backgrounding/termination commits
+///   immediately (with a UIKit background task), and a hard kill (SIGKILL) inside the window is
+///   reconciled on the next launch via `flushPendingCommits()` so local, banner, and server state
+///   are never left half-committed.
+final class MarkAllReadUndo: ObservableObject {
+    static let shared = MarkAllReadUndo()
+    static let defaultsKey = "markAllRead.pendingCommit.v1"
+    static let undoWindow: TimeInterval = WaitingObservable.undoWindow
+    static let keepPendingFor: TimeInterval = WaitingRule.maxAge
+
+    @Published private(set) var activeBatchID: UUID?
+    private(set) var activeStarted: Date?
+
+    private var activeBatch: Store.MarkAllReadBatch?
+    private var undoTimer: DispatchWorkItem?
+    private var inFlightCommitIDs: Set<UUID> = []
+    private var lifecycleObservers: [NSObjectProtocol] = []
+
+    private let store: Store
+    private let defaults: UserDefaults
+    private let center: NotificationCenter
+    private let schedule: (TimeInterval, @escaping () -> Void) -> DispatchWorkItem
+    private let announce: (String) -> Void
+    private let beginBackgroundTask: (@escaping () -> Void) -> UIBackgroundTaskIdentifier
+    private let endBackgroundTask: (UIBackgroundTaskIdentifier) -> Void
+
+    init(store: Store = .shared,
+         defaults: UserDefaults = UserDefaults(suiteName: Store.appGroup) ?? .standard,
+         center: NotificationCenter = .default,
+         observeLifecycle: Bool = true,
+         schedule: @escaping (TimeInterval, @escaping () -> Void) -> DispatchWorkItem = { delay, work in
+             let item = DispatchWorkItem(block: work)
+             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+             return item
+         },
+         announce: @escaping (String) -> Void = { text in
+             DispatchQueue.main.async { UIAccessibility.post(notification: .announcement, argument: text) }
+         },
+         beginBackgroundTask: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier = { expiration in
+             UIApplication.shared.beginBackgroundTask(withName: "MarkAllReadCommit", expirationHandler: expiration)
+         },
+         endBackgroundTask: @escaping (UIBackgroundTaskIdentifier) -> Void = { id in
+             if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
+         }) {
+        self.store = store
+        self.defaults = defaults
+        self.center = center
+        self.schedule = schedule
+        self.announce = announce
+        self.beginBackgroundTask = beginBackgroundTask
+        self.endBackgroundTask = endBackgroundTask
+        if observeLifecycle {
+            lifecycleObservers.append(center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                self?.commitNow(inBackground: true)
+            })
+            lifecycleObservers.append(center.addObserver(
+                forName: UIApplication.willTerminateNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                self?.commitNow(inBackground: false)
+            })
+        }
+    }
+
+    deinit {
+        undoTimer?.cancel()
+        lifecycleObservers.forEach(center.removeObserver)
+    }
+
+    var persistedPendingCommits: [Store.MarkAllReadPendingCommit] {
+        guard let data = defaults.data(forKey: Self.defaultsKey),
+              let decoded = try? JSONDecoder().decode([Store.MarkAllReadPendingCommit].self, from: data) else { return [] }
+        return decoded
+    }
+
+    private func savePersisted(_ items: [Store.MarkAllReadPendingCommit]) {
+        if items.isEmpty {
+            defaults.removeObject(forKey: Self.defaultsKey)
+        } else if let data = try? JSONEncoder().encode(items) {
+            defaults.set(data, forKey: Self.defaultsKey)
+        }
+    }
+
+    private func appendPersisted(_ item: Store.MarkAllReadPendingCommit) {
+        var items = persistedPendingCommits.filter { $0.id != item.id }
+        items.append(item)
+        savePersisted(items)
+    }
+
+    private func removePersisted(id: UUID) {
+        let remaining = persistedPendingCommits.filter { $0.id != id }
+        savePersisted(remaining)
+    }
+
+    /// Marks every currently unread subscribed notification read and opens the 6-second Undo window.
+    func markAllRead(now: Date = Date()) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        if activeBatch != nil {
+            commitNow(inBackground: false)
+        }
+        guard let batch = store.beginMarkAllRead(now: now) else { return }
+        appendPersisted(batch.pendingCommit)
+        activeBatch = batch
+        activeStarted = batch.started
+        activeBatchID = batch.id
+        announce(String(localized: "Marked all read"))
+        undoTimer?.cancel()
+        let batchID = batch.id
+        undoTimer = schedule(Self.undoWindow) { [weak self] in
+            self?.commitIfActive(id: batchID)
+        }
+    }
+
+    /// Reverses the active Mark all read batch: restores prior unread rows and discards deferred
+    /// banner removals and server clears.
+    func undo() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let batch = activeBatch else { return }
+        undoTimer?.cancel()
+        undoTimer = nil
+        activeBatch = nil
+        activeStarted = nil
+        activeBatchID = nil
+        removePersisted(id: batch.id)
+        store.undoMarkAllRead(batch)
+    }
+
+    private func commitIfActive(id: UUID) {
+        guard activeBatch?.id == id else { return }
+        commitNow(inBackground: false)
+    }
+
+    /// Closes the Undo window and commits the active batch's delivered-banner removal and server clears.
+    func commitNow(inBackground: Bool, completion: (() -> Void)? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let batch = activeBatch else { completion?(); return }
+        undoTimer?.cancel()
+        undoTimer = nil
+        activeBatch = nil
+        activeStarted = nil
+        activeBatchID = nil
+        inFlightCommitIDs.insert(batch.id)
+        if inBackground {
+            var taskID = UIBackgroundTaskIdentifier.invalid
+            taskID = beginBackgroundTask { [weak self] in
+                let idToEnd = taskID
+                taskID = .invalid
+                self?.endBackgroundTask(idToEnd)
+            }
+            store.commitMarkAllRead(batch) { [weak self] in
+                self?.inFlightCommitIDs.remove(batch.id)
+                self?.removePersisted(id: batch.id)
+                let idToEnd = taskID
+                taskID = .invalid
+                self?.endBackgroundTask(idToEnd)
+                completion?()
+            }
+        } else {
+            store.commitMarkAllRead(batch) { [weak self] in
+                self?.inFlightCommitIDs.remove(batch.id)
+                self?.removePersisted(id: batch.id)
+                completion?()
+            }
+        }
+    }
+
+    /// Finishes any pending Mark all read commits left over from a previous process that was
+    /// killed or expired in the background inside the Undo window.
+    func flushPendingCommits(now: Date = Date(), completion: (() -> Void)? = nil) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let fresh = persistedPendingCommits.filter { now.timeIntervalSince($0.started) < Self.keepPendingFor }
+        if fresh.count != persistedPendingCommits.count {
+            savePersisted(fresh)
+        }
+        let due = fresh.filter { $0.id != activeBatch?.id && !inFlightCommitIDs.contains($0.id) }
+        guard !due.isEmpty else { completion?(); return }
+        let group = DispatchGroup()
+        for pending in due {
+            inFlightCommitIDs.insert(pending.id)
+            group.enter()
+            store.commitPendingMarkAllRead(pending) { [weak self] in
+                self?.inFlightCommitIDs.remove(pending.id)
+                self?.removePersisted(id: pending.id)
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { completion?() }
     }
 }

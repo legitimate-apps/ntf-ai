@@ -37,7 +37,9 @@ struct AppMain: App {
                     .keyboardShortcut("r", modifiers: .command)
             }
             CommandGroup(after: .pasteboard) {
-                Button(String(localized: "Mark all read"), action: store.markAllRead)
+                Button(String(localized: "Mark all read")) {
+                    withAnimation { MarkAllReadUndo.shared.markAllRead() }
+                }
                     .keyboardShortcut("u", modifiers: [.command, .shift])
                     .disabled(delegate.unreadCount == 0)
             }

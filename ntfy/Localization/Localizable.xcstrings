@@ -10897,6 +10897,102 @@
         }
       }
     },
+    "Marked all read": {
+      "comment": "Undo bar after Mark all read in Inbox",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle als gelesen markiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked all read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo marcado como leído"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout marqué comme lu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto segnato come letto"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles als gelezen gemarkeerd"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznaczono wszystko jako przeczytane"
+          }
+        }
+      }
+    },
+    "Marks every unread message across all topics as read": {
+      "comment": "VoiceOver accessibility hint on the Inbox toolbar Mark all read button",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markiert alle ungelesenen Nachrichten in allen Themen als gelesen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marks every unread message across all topics as read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca como leídos todos los mensajes sin leer de todos los tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque tous les messages non lus de tous les sujets comme lus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segna come letti tutti i messaggi non letti in tutti gli argomenti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markeert alle ongelezen berichten in alle onderwerpen als gelezen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznacza wszystkie nieprzeczytane wiadomości ze wszystkich tematów jako przeczytane"
+          }
+        }
+      }
+    },
     "Mark read": {
       "extractionState": "manual",
       "localizations": {

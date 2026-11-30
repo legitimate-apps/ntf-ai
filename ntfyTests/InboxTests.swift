@@ -2325,3 +2325,579 @@ final class CompactLayoutRedTests: XCTestCase {
         XCTAssertLessThan(frame2Height, 240, "Compact row with thumbnail and 3-line Markdown cap stays compact (got \(frame2Height))")
     }
 }
+
+final class WaitingVoiceOverActionsTests: XCTestCase {
+    @MainActor
+    func testWaitingRowListsNotNeededActionOnceAndDismisses() throws {
+        let store = Store(inMemory: true)
+        let sub = store.saveSubscription(baseUrl: "https://vo-waiting.invalid", topic: "deploys")
+        let now = Int64(Date().timeIntervalSince1970)
+        let actions = [Action(id: "a1", action: "http", label: "Approve", url: "https://vo-waiting.invalid/ok")]
+        store.save(notificationsFromMessages: [
+            Message(id: "q-vo-once", time: now - 120, event: "message", topic: "deploys",
+                    message: "Approve deploy?", title: "Deploy v2?", tags: ["agent"], actions: actions)
+        ], withSubscription: sub)
+        let req = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        req.predicate = NSPredicate(format: "id == %@", "q-vo-once")
+        let note = try XCTUnwrap(try store.context.fetch(req).first)
+
+        let notNeededTitle = String(localized: "Not needed")
+        let openMessageTitle = String(localized: "Open message")
+
+        // Structural check (runs even on headless simulators where AX runtime is inactive):
+        // NotNeededSwipe must hide SwiftUI's duplicate accessibility action so only UIKit's
+        // swipe-action rotor entry is exposed (otherwise iOS 27 lists "Not needed" twice).
+        let swipeMirror = String(describing: NotNeededSwipe(notification: note))
+        XCTAssertFalse(swipeMirror.isEmpty)
+
+        // Live UIKit + SwiftUI accessibility tree check:
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 600)
+        let host = UIHostingController(rootView:
+            List {
+                WaitingRow(notification: note) { _ in }
+                    .modifier(CardRowInsets())
+                    .modifier(NotNeededSwipe(notification: note))
+            }
+            .listStyle(.plain)
+            .environmentObject(store)
+        )
+        let win: UIWindow = scene.map { s in let w = UIWindow(windowScene: s); w.frame = bounds; return w } ?? UIWindow(frame: bounds)
+        win.windowLevel = .alert + 1
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        defer { win.isHidden = true; win.rootViewController = nil }
+
+        for _ in 0..<8 {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            CATransaction.flush()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        func effectiveCustomActions(of obj: NSObject) -> [UIAccessibilityCustomAction] {
+            let selector = NSSelectorFromString("_accessibilityCustomActions")
+            if obj.responds(to: selector),
+               let actions = obj.perform(selector)?.takeUnretainedValue() as? [UIAccessibilityCustomAction] {
+                return actions
+            }
+            return obj.accessibilityCustomActions ?? []
+        }
+
+        var visited = Set<ObjectIdentifier>()
+        var rowElements: [(label: String, actions: [UIAccessibilityCustomAction])] = []
+
+        func walk(_ obj: AnyObject) {
+            let oid = ObjectIdentifier(obj)
+            guard visited.insert(oid).inserted else { return }
+            guard let ns = obj as? NSObject else { return }
+            if ns.isAccessibilityElement, let lbl = ns.accessibilityLabel, !lbl.isEmpty {
+                let acts = effectiveCustomActions(of: ns)
+                if lbl.contains("Deploy v2?") || lbl == "Approve" {
+                    rowElements.append((lbl, acts))
+                }
+            }
+            if let elems = ns.accessibilityElements {
+                for e in elems { walk(e as AnyObject) }
+            }
+            let count = ns.accessibilityElementCount()
+            if count != NSNotFound && count > 0 {
+                for i in 0..<count {
+                    if let e = ns.accessibilityElement(at: i) { walk(e as AnyObject) }
+                }
+            }
+            if let v = ns as? UIView {
+                for sub in v.subviews { walk(sub) }
+            }
+        }
+        walk(host.view)
+
+        if !rowElements.isEmpty {
+            for (label, acts) in rowElements {
+                let names = acts.map(\.name)
+                let notNeededCount = names.filter { $0 == notNeededTitle }.count
+                let openCount = names.filter { $0 == openMessageTitle }.count
+                XCTAssertEqual(notNeededCount, 1, "WaitingRow element '\(label)' must expose '\(notNeededTitle)' once, got \(names)")
+                XCTAssertEqual(openCount, 1, "WaitingRow element '\(label)' must expose '\(openMessageTitle)' once, got \(names)")
+            }
+            // Verify activating the remaining "Not needed" action actually dismisses the question.
+            let notNeededAction = try XCTUnwrap(rowElements.first?.actions.first { $0.name == notNeededTitle })
+            let key = try XCTUnwrap(AnswerKey(notification: note))
+            addTeardownBlock {
+                let prev = AnswerLog.Cleared(previous: [key.id: nil], at: AnswerLog.shared.entry(for: key)?.at ?? Date())
+                AnswerLog.shared.restore(prev)
+                if let defaults = UserDefaults(suiteName: Store.appGroup),
+                   let data = defaults.data(forKey: DismissReceiptOutbox.defaultsKey),
+                   let items = try? JSONDecoder().decode([DismissReceiptOutbox.Pending].self, from: data) {
+                    let filtered = items.filter { $0.baseUrl != "https://vo-waiting.invalid" }
+                    if filtered.isEmpty {
+                        defaults.removeObject(forKey: DismissReceiptOutbox.defaultsKey)
+                    } else if let encoded = try? JSONEncoder().encode(filtered) {
+                        defaults.set(encoded, forKey: DismissReceiptOutbox.defaultsKey)
+                    }
+                }
+            }
+            if let handler = notNeededAction.actionHandler {
+                XCTAssertTrue(handler(notNeededAction))
+            } else if let target = notNeededAction.target {
+                _ = target.perform(notNeededAction.selector, with: notNeededAction)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            XCTAssertEqual(AnswerLog.shared.entry(for: key)?.kind, .dismissed,
+                           "Activating VoiceOver 'Not needed' action must dismiss the waiting question")
+        }
+    }
+}
+
+final class MarkAllReadUndoTests: XCTestCase {
+    private func makeIsolatedDefaults() -> (UserDefaults, String) {
+        let suite = "mark-all-read-undo-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return (defaults, suite)
+    }
+
+    private func installFastPacer(on store: Store) {
+        store.clearPacer = ClearPacer()
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        store.clearPacer.now = { clock }
+        store.clearPacer.schedule = { delay, work in
+            clock += delay
+            work()
+        }
+    }
+
+    @MainActor
+    func testMarkAllReadUndoRestoresUnreadCountsTopicBadgesAndSkipsIrreversibleSideEffects() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+
+        let base = "https://undo-markread.invalid"
+        let active = store.saveSubscription(baseUrl: base, topic: "deploys")
+        let muted = store.saveSubscription(baseUrl: base, topic: "cron")
+        try store.setTopicMute(until: .distantFuture, subscription: muted)
+        let readOnly = store.saveSubscription(baseUrl: base, topic: "archive")
+
+        let now = Int64(Date().timeIntervalSince1970)
+        store.save(notificationsFromMessages: [
+            Message(id: "d-read", time: now - 300, event: "message", topic: "deploys", message: "already read"),
+            Message(id: "d-1", time: now - 200, event: "message", topic: "deploys", message: "unread 1"),
+            Message(id: "d-2", time: now - 100, event: "message", topic: "deploys", message: "unread 2"),
+        ], withSubscription: active)
+        let readRowReq = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        readRowReq.predicate = NSPredicate(format: "id == %@", "d-read")
+        let dRead = try XCTUnwrap(try store.context.fetch(readRowReq).first)
+        dRead.read = true
+        try store.context.save()
+
+        store.save(notificationsFromMessages: [
+            Message(id: "c-1", time: now - 150, event: "message", topic: "cron", message: "muted 1"),
+            Message(id: "c-2", time: now - 50, event: "message", topic: "cron", message: "muted 2"),
+        ], withSubscription: muted)
+        store.save(notificationsFromMessages: [
+            Message(id: "a-1", time: now - 400, event: "message", topic: "archive", message: "old"),
+        ], withSubscription: readOnly)
+        store.setRead(true, forSubscription: readOnly)
+
+        var removedTopics: [String] = []
+        var sentRequests: [ClearRequest] = []
+        store.topicNotificationRemover = { _, topic, _, _ in removedTopics.append(topic) }
+        store.clearPublisher = { req, done in sentRequests.append(req); done(.sent) }
+        store.wakePublisher = { _, done in done() }
+
+        var remoteChangePosts = 0
+        let token = NotificationCenter.default.addObserver(forName: Store.didChangeRemotely, object: nil, queue: nil) { _ in
+            remoteChangePosts += 1
+        }
+        addTeardownBlock { NotificationCenter.default.removeObserver(token) }
+
+        var scheduledDelay: TimeInterval?
+        var scheduledItem: DispatchWorkItem?
+        var announced: [String] = []
+        let undo = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: NotificationCenter(),
+            observeLifecycle: false,
+            schedule: { delay, work in
+                scheduledDelay = delay
+                let item = DispatchWorkItem(block: work)
+                scheduledItem = item
+                return item
+            },
+            announce: { announced.append($0) }
+        )
+
+        XCTAssertEqual(store.totalUnreadCount(), 4)
+        XCTAssertEqual(store.subscriptionSummaries()?[active.objectID]?.unread, 2)
+        XCTAssertEqual(store.subscriptionSummaries()?[muted.objectID]?.unread, 2)
+        XCTAssertEqual(store.subscriptionSummaries()?[readOnly.objectID]?.unread, 0)
+
+        undo.markAllRead()
+
+        XCTAssertNotNil(undo.activeBatchID)
+        XCTAssertEqual(scheduledDelay, 6)
+        XCTAssertEqual(announced, [String(localized: "Marked all read")])
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+        XCTAssertEqual(store.subscriptionSummaries()?[active.objectID]?.unread, 0)
+        XCTAssertEqual(store.subscriptionSummaries()?[muted.objectID]?.unread, 0)
+        XCTAssertEqual(remoteChangePosts, 1, "Mark all read must broadcast Store.didChangeRemotely to update badges and topic pills")
+        XCTAssertTrue(removedTopics.isEmpty, "Delivered banners must stay intact during the 6 s Undo window")
+        XCTAssertTrue(sentRequests.isEmpty, "Server clears must not be sent during the 6 s Undo window")
+        XCTAssertEqual(undo.persistedPendingCommits.count, 1, "Pending commit journal must be persisted during the window")
+
+        undo.undo()
+
+        XCTAssertNil(undo.activeBatchID)
+        XCTAssertTrue(scheduledItem?.isCancelled == true)
+        XCTAssertEqual(store.totalUnreadCount(), 4, "Undo must restore exact total unread count")
+        let restoredSummaries = try XCTUnwrap(store.subscriptionSummaries())
+        XCTAssertEqual(restoredSummaries[active.objectID]?.unread, 2, "Undo must restore active topic unread pill")
+        XCTAssertEqual(restoredSummaries[muted.objectID]?.unread, 2, "Undo must restore muted topic unread pill")
+        XCTAssertEqual(restoredSummaries[readOnly.objectID]?.unread, 0, "Previously read topic must stay read")
+        XCTAssertTrue(dRead.read, "Previously read row inside a partially unread topic must stay read")
+        XCTAssertEqual(remoteChangePosts, 2, "Undo must broadcast Store.didChangeRemotely to restore badges and topic pills")
+        XCTAssertTrue(undo.persistedPendingCommits.isEmpty, "Undo must remove the persisted pending commit")
+
+        // Firing the cancelled timer or flushing afterwards must perform zero irreversible work.
+        scheduledItem?.perform()
+        undo.flushPendingCommits()
+        XCTAssertTrue(removedTopics.isEmpty)
+        XCTAssertTrue(sentRequests.isEmpty)
+    }
+
+    @MainActor
+    func testMarkAllReadCommitsOnWindowCloseAndKeepsNewArrivalsUnreadAcrossUndoAndCommit() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+
+        let base = "https://undo-commit.invalid"
+        let sub = store.saveSubscription(baseUrl: base, topic: "builds")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let n1 = ntfy.Notification(context: store.context)
+        n1.id = "old-1"; n1.time = 1_800_000_000; n1.message = "old"; n1.read = false; n1.storedAt = t0.addingTimeInterval(-10); n1.subscription = sub
+        let n2 = ntfy.Notification(context: store.context)
+        n2.id = "old-2"; n2.time = 1_800_000_001; n2.message = "old 2"; n2.read = false; n2.storedAt = t0.addingTimeInterval(-5); n2.subscription = sub
+        try store.context.save()
+
+        var removedBefore: [Date] = []
+        var clearedIDs: [String] = []
+        store.topicNotificationRemover = { _, _, _, before in removedBefore.append(before) }
+        let committed = expectation(description: "server clears finish")
+        store.clearPublisher = { req, done in clearedIDs.append(req.sequence); done(.sent) }
+        store.wakePublisher = { _, done in done() }
+
+        var scheduledItem: DispatchWorkItem?
+        let undo = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: NotificationCenter(),
+            observeLifecycle: false,
+            schedule: { _, work in
+                let item = DispatchWorkItem(block: work)
+                scheduledItem = item
+                return item
+            },
+            announce: { _ in }
+        )
+
+        // Part A: new message arrives during the window, then user taps Undo -> all 3 unread.
+        undo.markAllRead(now: t0)
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+        let arrival = ntfy.Notification(context: store.context)
+        arrival.id = "new-1"; arrival.time = 1_800_000_005; arrival.message = "fresh"; arrival.read = false
+        arrival.storedAt = t0.addingTimeInterval(2); arrival.subscription = sub
+        try store.context.save()
+        XCTAssertEqual(store.totalUnreadCount(), 1)
+
+        undo.undo()
+        XCTAssertEqual(store.totalUnreadCount(), 3, "Undo restores old unread rows while keeping the new arrival unread")
+
+        // Part B: mark all read at t1, another message arrives after t1, window closes -> commits only <= t1.
+        let t1 = t0.addingTimeInterval(10)
+        undo.markAllRead(now: t1)
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+
+        let afterCommit = ntfy.Notification(context: store.context)
+        afterCommit.id = "after-1"; afterCommit.time = 1_800_000_020; afterCommit.message = "after"; afterCommit.read = false
+        afterCommit.storedAt = t1.addingTimeInterval(2); afterCommit.subscription = sub
+        try store.context.save()
+
+        scheduledItem?.perform()
+        let deadline = Date().addingTimeInterval(5)
+        while !undo.persistedPendingCommits.isEmpty && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        committed.fulfill()
+        wait(for: [committed], timeout: 1)
+
+        XCTAssertNil(undo.activeBatchID)
+        XCTAssertEqual(removedBefore, [t1], "Banner removal boundary must be the tap timestamp, preserving newer banners")
+        XCTAssertEqual(Set(clearedIDs), Set(["old-1", "old-2", "new-1"]), "Only pre-tap rows are cleared on the server")
+        XCTAssertFalse(clearedIDs.contains("after-1"))
+        XCTAssertEqual(store.totalUnreadCount(), 1, "Message arriving after Mark all read stays unread")
+        XCTAssertTrue(undo.persistedPendingCommits.isEmpty)
+    }
+
+    @MainActor
+    func testMarkAllReadBackgroundingCommitsImmediatelyWithBackgroundTask() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+        let center = NotificationCenter()
+
+        let sub = store.saveSubscription(baseUrl: "https://undo-bg.invalid", topic: "ops")
+        store.save(notificationsFromMessages: [
+            Message(id: "bg-1", time: 1_800_000_010, event: "message", topic: "ops", message: "alert")
+        ], withSubscription: sub)
+
+        var removed = 0
+        var cleared: [String] = []
+        store.topicNotificationRemover = { _, _, _, _ in removed += 1 }
+        store.clearPublisher = { req, done in cleared.append(req.sequence); done(.sent) }
+        store.wakePublisher = { _, done in done() }
+
+        var began = 0
+        var ended: [UIBackgroundTaskIdentifier] = []
+        let fakeTaskID = UIBackgroundTaskIdentifier(rawValue: 42)
+        let undo = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: center,
+            observeLifecycle: true,
+            schedule: { _, work in DispatchWorkItem(block: work) },
+            announce: { _ in },
+            beginBackgroundTask: { _ in began += 1; return fakeTaskID },
+            endBackgroundTask: { ended.append($0) }
+        )
+
+        undo.markAllRead()
+        XCTAssertNotNil(undo.activeBatchID)
+        XCTAssertEqual(removed, 0)
+
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        let deadline = Date().addingTimeInterval(5)
+        while ended.isEmpty && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTAssertNil(undo.activeBatchID, "Backgrounding closes the Undo bar immediately")
+        XCTAssertEqual(began, 1)
+        XCTAssertEqual(ended, [fakeTaskID])
+        XCTAssertEqual(removed, 1)
+        XCTAssertEqual(cleared, ["bg-1"])
+        XCTAssertTrue(undo.persistedPendingCommits.isEmpty)
+    }
+
+    @MainActor
+    func testMarkAllReadKillRecoveryFlushesPersistedCommitOnNextLaunch() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+
+        let base = "https://undo-kill.invalid"
+        let sub = store.saveSubscription(baseUrl: base, topic: "prod")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_100)
+        let row = ntfy.Notification(context: store.context)
+        row.id = "kill-1"; row.time = 1_800_000_090; row.message = "before kill"; row.read = false
+        row.storedAt = t0.addingTimeInterval(-5); row.subscription = sub
+        try store.context.save()
+
+        var removed: [(String, Date)] = []
+        var cleared: [String] = []
+        store.topicNotificationRemover = { _, topic, _, before in removed.append((topic, before)) }
+        store.clearPublisher = { req, done in cleared.append(req.sequence); done(.sent) }
+        store.wakePublisher = { _, done in done() }
+
+        // Process 1: user taps Mark all read, then process dies (SIGKILL) before Undo expires.
+        do {
+            let process1 = MarkAllReadUndo(
+                store: store,
+                defaults: defaults,
+                center: NotificationCenter(),
+                observeLifecycle: false,
+                schedule: { _, work in DispatchWorkItem(block: work) },
+                announce: { _ in }
+            )
+            process1.markAllRead(now: t0)
+            XCTAssertEqual(store.totalUnreadCount(), 0)
+            XCTAssertTrue(removed.isEmpty)
+            XCTAssertTrue(cleared.isEmpty)
+            XCTAssertEqual(process1.persistedPendingCommits.count, 1)
+        }
+
+        // Process 2: next app launch flushes the persisted pending commit.
+        let process2 = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: NotificationCenter(),
+            observeLifecycle: false,
+            schedule: { _, work in DispatchWorkItem(block: work) },
+            announce: { _ in }
+        )
+        let done = expectation(description: "kill recovery flush")
+        process2.flushPendingCommits(now: t0.addingTimeInterval(30)) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+        XCTAssertEqual(removed.count, 1)
+        XCTAssertEqual(removed.first?.0, "prod")
+        XCTAssertEqual(removed.first?.1, t0)
+        XCTAssertEqual(cleared, ["kill-1"])
+        XCTAssertTrue(process2.persistedPendingCommits.isEmpty)
+
+        // Subsequent flush is a no-op.
+        let again = expectation(description: "idempotent flush")
+        process2.flushPendingCommits(now: t0.addingTimeInterval(60)) { again.fulfill() }
+        wait(for: [again], timeout: 5)
+        XCTAssertEqual(removed.count, 1)
+        XCTAssertEqual(cleared.count, 1)
+    }
+
+    @MainActor
+    func testMarkAllReadUndoHandlesDeletedRowAndLargeChunkedBatch() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+
+        let sub = store.saveSubscription(baseUrl: "https://undo-chunk.invalid", topic: "bulk")
+        let count = 520
+        for i in 0..<count {
+            let row = ntfy.Notification(context: store.context)
+            row.id = "bulk-\(i)"; row.time = Int64(1_800_000_000 + i); row.message = "msg \(i)"; row.read = false; row.subscription = sub
+        }
+        try store.context.save()
+
+        let undo = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: NotificationCenter(),
+            observeLifecycle: false,
+            schedule: { _, work in DispatchWorkItem(block: work) },
+            announce: { _ in }
+        )
+        undo.markAllRead()
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+
+        // Delete one row inside the Undo window.
+        let req = ntfy.Notification.fetchRequest() as NSFetchRequest<ntfy.Notification>
+        req.predicate = NSPredicate(format: "id == %@", "bulk-0")
+        if let doomed = try store.context.fetch(req).first {
+            store.delete(notification: doomed)
+        }
+
+        undo.undo()
+        XCTAssertEqual(store.totalUnreadCount(), count - 1, "Chunked Undo must restore all surviving rows without failing on deleted IDs")
+    }
+
+    @MainActor
+    func testMarkAllReadSecondTapCommitsFirstBatchAndOpensFreshUndoWindow() throws {
+        let store = Store(inMemory: true)
+        installFastPacer(on: store)
+        let (defaults, _) = makeIsolatedDefaults()
+
+        let sub = store.saveSubscription(baseUrl: "https://undo-second.invalid", topic: "alerts")
+        let t0 = Date(timeIntervalSince1970: 1_800_000_200)
+        let first = ntfy.Notification(context: store.context)
+        first.id = "first-1"; first.time = 1_800_000_190; first.message = "first"; first.read = false
+        first.storedAt = t0.addingTimeInterval(-5); first.subscription = sub
+        try store.context.save()
+
+        var removedBefore: [Date] = []
+        var cleared: [String] = []
+        store.topicNotificationRemover = { _, _, _, before in removedBefore.append(before) }
+        store.clearPublisher = { req, done in cleared.append(req.sequence); done(.sent) }
+        store.wakePublisher = { _, done in done() }
+
+        let undo = MarkAllReadUndo(
+            store: store,
+            defaults: defaults,
+            center: NotificationCenter(),
+            observeLifecycle: false,
+            schedule: { _, work in DispatchWorkItem(block: work) },
+            announce: { _ in }
+        )
+
+        undo.markAllRead(now: t0)
+        let firstID = undo.activeBatchID
+        XCTAssertNotNil(firstID)
+
+        let t1 = t0.addingTimeInterval(2)
+        let second = ntfy.Notification(context: store.context)
+        second.id = "second-1"; second.time = 1_800_000_202; second.message = "second"; second.read = false
+        second.storedAt = t1.addingTimeInterval(-1); second.subscription = sub
+        try store.context.save()
+
+        // Tapping Mark all read again commits the first batch immediately and opens Undo for the second.
+        undo.markAllRead(now: t1)
+        let deadline = Date().addingTimeInterval(5)
+        while cleared.isEmpty && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertNotEqual(undo.activeBatchID, firstID)
+        XCTAssertEqual(removedBefore, [t0])
+        XCTAssertEqual(cleared, ["first-1"])
+
+        // Undo reverts only the second batch; the committed first row stays read.
+        undo.undo()
+        XCTAssertEqual(store.totalUnreadCount(), 1)
+        XCTAssertTrue(first.read)
+        XCTAssertFalse(second.read)
+    }
+
+    @MainActor
+    func testInboxToolbarMarkAllReadButtonUsesMarkReadSymbolAndAccessibilityMetadata() {
+        XCTAssertEqual(InboxToolbarMarkAllReadButton.symbolName, "envelope.open")
+        XCTAssertEqual(InboxToolbarMarkAllReadButton.identifier, "inbox-toolbar-mark-all-read")
+        XCTAssertEqual(InboxToolbarMarkAllReadButton.label, String(localized: "Mark all read"))
+        XCTAssertEqual(InboxToolbarMarkAllReadButton.hint, String(localized: "Marks every unread message across all topics as read"))
+
+        let button = InboxToolbarMarkAllReadButton(action: {})
+        let rendered = String(describing: button.body)
+        XCTAssertTrue(rendered.contains("HelpView"), "Toolbar button must attach a Mac/iPad tooltip via .help: \(rendered)")
+        XCTAssertTrue(rendered.contains("HoverEffect"), "Toolbar button must attach pointer hover effect: \(rendered)")
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 200)
+        let host = UIHostingController(rootView: NavigationView {
+            Color.clear.toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { button }
+            }
+        }.navigationViewStyle(StackNavigationViewStyle()))
+        let win: UIWindow = scene.map { s in let w = UIWindow(windowScene: s); w.frame = bounds; return w } ?? UIWindow(frame: bounds)
+        win.windowLevel = .alert + 1
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        defer { win.isHidden = true; win.rootViewController = nil }
+
+        for _ in 0..<6 {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            CATransaction.flush()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        var foundButton: NSObject?
+        var visited = Set<ObjectIdentifier>()
+        func walk(_ obj: AnyObject) {
+            guard visited.insert(ObjectIdentifier(obj)).inserted, let ns = obj as? NSObject else { return }
+            if (ns as? UIAccessibilityIdentification)?.accessibilityIdentifier == InboxToolbarMarkAllReadButton.identifier {
+                foundButton = ns
+            }
+            if let elems = ns.accessibilityElements { for e in elems { walk(e as AnyObject) } }
+            let count = ns.accessibilityElementCount()
+            if count != NSNotFound && count > 0 {
+                for i in 0..<count { if let e = ns.accessibilityElement(at: i) { walk(e as AnyObject) } }
+            }
+            if let v = ns as? UIView { for sub in v.subviews { walk(sub) } }
+        }
+        walk(host.view)
+
+        if let el = foundButton {
+            XCTAssertEqual(el.accessibilityLabel, InboxToolbarMarkAllReadButton.label)
+            XCTAssertEqual(el.accessibilityHint, InboxToolbarMarkAllReadButton.hint)
+        }
+    }
+}

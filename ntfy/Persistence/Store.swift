@@ -682,11 +682,48 @@ class Store: ObservableObject {
         return changed
     }
 
-    /// Read one snapshot across every topic. New deliveries after the tap keep their unread state.
-    /// The local update commits once, independently of how long the server clears take.
+    /// Credential-free journal of deferred Mark all read side effects (delivered-banner removal and
+    /// paced server clears). Persisted during the Undo window so an app kill inside the window
+    /// still finishes committing on the next launch instead of leaving local and remote state split.
+    struct MarkAllReadPendingCommit: Codable, Equatable {
+        struct SequenceCommit: Codable, Equatable {
+            let sequence: String
+            let messageId: String?
+        }
+        struct TopicCommit: Codable, Equatable {
+            let baseUrl: String
+            let topic: String
+            let throughTime: Int64
+            let sequences: [SequenceCommit]
+        }
+        let id: UUID
+        let started: Date
+        let topics: [TopicCommit]
+    }
+
+    /// One reversible Mark all read snapshot: local rows already flipped to read, plus the exact
+    /// object IDs to restore on Undo and the deferred banner/server actions to run on commit.
+    struct MarkAllReadBatch {
+        let id: UUID
+        let started: Date
+        let changedIDs: Set<NSManagedObjectID>
+        fileprivate let actions: [ReadClear]
+        let pendingCommit: MarkAllReadPendingCommit
+    }
+
+    /// Read one snapshot across every topic and immediately commit its delivered-banner removal and
+    /// paced server clears. Used by direct callers; UI entry points go through `MarkAllReadUndo`
+    /// (`beginMarkAllRead` → `undoMarkAllRead` or `commitMarkAllRead`).
     func markAllRead() {
-        let started = Date()
-        let actions = context.performAndWait { () -> [ReadClear] in
+        guard let batch = beginMarkAllRead() else { return }
+        commitMarkAllRead(batch)
+    }
+
+    /// Mark every currently unread subscribed notification read in one local snapshot and return a
+    /// reversible batch without removing delivered banners or sending server clears yet. New
+    /// deliveries after `now` keep their unread state.
+    func beginMarkAllRead(now started: Date = Date()) -> MarkAllReadBatch? {
+        let result = context.performAndWait { () -> (changed: Set<NSManagedObjectID>, actions: [ReadClear]) in
             do {
                 if context.hasChanges { try context.save() }
                 let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
@@ -707,29 +744,109 @@ class Store: ObservableObject {
                     return try readClear(for: subscription, predicate: scoped)
                 }
                 let changed = try updateRead(true, predicate: predicate)
-                actions.forEach { removeReadBanners($0, before: started) }
                 if !changed.isEmpty { NotificationCenter.default.post(name: Self.didChangeRemotely, object: nil) }
-                return actions
+                return (changed, actions)
             } catch {
                 Log.w(Store.tag, "Cannot mark all notifications read", error)
                 rollbackAndRefresh()
-                return []
+                return ([], [])
             }
         }
-        guard !actions.isEmpty else { return }
+        guard !result.changed.isEmpty else { return nil }
+        let id = UUID()
+        let pending = MarkAllReadPendingCommit(
+            id: id,
+            started: started,
+            topics: result.actions.map { action in
+                MarkAllReadPendingCommit.TopicCommit(
+                    baseUrl: action.baseUrl,
+                    topic: action.topic,
+                    throughTime: action.throughTime,
+                    sequences: action.requests.map {
+                        MarkAllReadPendingCommit.SequenceCommit(sequence: $0.sequence, messageId: $0.messageId)
+                    }
+                )
+            }
+        )
+        return MarkAllReadBatch(id: id, started: started, changedIDs: result.changed, actions: result.actions, pendingCommit: pending)
+    }
+
+    /// Reverse a Mark all read snapshot: only rows flipped by `batch` become unread again; rows
+    /// already read stay read, deleted rows are skipped, and newer deliveries stay untouched.
+    func undoMarkAllRead(_ batch: MarkAllReadBatch) {
+        guard !batch.changedIDs.isEmpty else { return }
+        context.performAndWait {
+            do {
+                if context.hasChanges { try context.save() }
+                let allIDs = Array(batch.changedIDs)
+                let chunkSize = 500
+                var restored = Set<NSManagedObjectID>()
+                var start = 0
+                while start < allIDs.count {
+                    let end = min(start + chunkSize, allIDs.count)
+                    let chunk = Array(allIDs[start..<end])
+                    let predicate = NSPredicate(format: "SELF IN %@", chunk)
+                    restored.formUnion(try updateRead(false, predicate: predicate, invalidateFaults: true))
+                    start = end
+                }
+                if !restored.isEmpty {
+                    NotificationCenter.default.post(name: Self.didChangeRemotely, object: nil)
+                }
+            } catch {
+                Log.w(Store.tag, "Cannot undo mark all notifications read", error)
+                rollbackAndRefresh()
+            }
+        }
+    }
+
+    /// Commit the irreversible side effects of a Mark all read batch (removing delivered banners
+    /// before `batch.started` and draining paced server clears).
+    func commitMarkAllRead(_ batch: MarkAllReadBatch, onComplete: (() -> Void)? = nil) {
+        batch.actions.forEach { removeReadBanners($0, before: batch.started) }
+        guard !batch.actions.isEmpty else { onComplete?(); return }
         // Drain one topic at a time. This bounds the legacy pacer's queue and also spaces
         // clear-through requests, which have their own transport and cooldown.
         Task { @MainActor in
-            for (index, action) in actions.enumerated() {
+            for (index, action) in batch.actions.enumerated() {
                 if index > 0 { try? await Task.sleep(nanoseconds: UInt64(ClearPacer.spacing * 1_000_000_000)) }
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                     sendReadClear(action, removeBanners: false) { continuation.resume() }
                 }
             }
+            onComplete?()
         }
     }
 
-    private struct ReadClear {
+    /// Recovery commit on a later launch when the previous process ended inside the Undo window.
+    /// Removes delivered banners before `pending.started` and replays paced clears with fresh
+    /// credentials fetched from the store/keychain.
+    func commitPendingMarkAllRead(_ pending: MarkAllReadPendingCommit, onComplete: (() -> Void)? = nil) {
+        for topic in pending.topics {
+            topicNotificationRemover(topic.baseUrl, topic.topic, topic.throughTime, pending.started)
+        }
+        let perTopicClears: [[ClearRequest]] = context.performAndWait {
+            pending.topics.compactMap { topic in
+                let credential = try? fetchTransportLogin(baseUrl: topic.baseUrl).credential
+                let clears = topic.sequences.map {
+                    ClearRequest(baseUrl: topic.baseUrl, topic: topic.topic, sequence: $0.sequence,
+                                 user: credential, messageId: $0.messageId)
+                }
+                return clears.isEmpty ? nil : clears
+            }
+        }
+        guard !perTopicClears.isEmpty else { onComplete?(); return }
+        Task { @MainActor in
+            for (index, clears) in perTopicClears.enumerated() {
+                if index > 0 { try? await Task.sleep(nanoseconds: UInt64(ClearPacer.spacing * 1_000_000_000)) }
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    sendActions(clears, removeBanners: false) { continuation.resume() }
+                }
+            }
+            onComplete?()
+        }
+    }
+
+    fileprivate struct ReadClear {
         let subscriptionID: NSManagedObjectID
         let baseUrl: String
         let topic: String
@@ -753,15 +870,17 @@ class Store: ObservableObject {
                          bulkIntent: clearThroughIntent(newest: newest, fallback: clears, subscription: subscription, predicate: predicate))
     }
 
-    private func updateRead(_ read: Bool, predicate: NSPredicate) throws -> Set<NSManagedObjectID> {
+    private func updateRead(_ read: Bool, predicate: NSPredicate, invalidateFaults: Bool = false) throws -> Set<NSManagedObjectID> {
         let update = NSBatchUpdateRequest(entityName: "Notification")
         update.predicate = predicate
         update.propertiesToUpdate = ["read": read]
         update.resultType = .updatedObjectIDsResultType
         let result = try context.execute(update) as? NSBatchUpdateResult
         let ids = Set(result?.result as? [NSManagedObjectID] ?? [])
-        let cached = context.registeredObjects.filter { !$0.isFault && ids.contains($0.objectID) }.map(\.objectID)
-        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: cached], into: [context])
+        let toMerge = invalidateFaults
+            ? Array(ids)
+            : context.registeredObjects.filter { !$0.isFault && ids.contains($0.objectID) }.map(\.objectID)
+        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: toMerge], into: [context])
         context.processPendingChanges()
         return ids
     }
