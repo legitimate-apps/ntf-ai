@@ -28,7 +28,8 @@ struct MarkdownMessageView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.openURL, OpenURLAction { url in
-            onOpenURL(url)
+            // Defense in depth: the parser already drops disallowed link schemes.
+            if let safe = ClickURL.url(from: url.absoluteString) { onOpenURL(safe) }
             return .handled
         })
     }

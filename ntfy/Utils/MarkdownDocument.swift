@@ -149,12 +149,16 @@ struct MarkdownDocument: Equatable {
         for run in attributed.runs {
             var slice = AttributedString(attributed[run.range])
             slice.presentationIntent = nil
+            // A tapped link opens with no further question, so only the schemes `ClickURL` allows
+            // survive (http, https, mailto, tel, sms): `[x](shortcuts://...)` stays plain text.
+            let safeLink = run.link.flatMap { ClickURL.url(from: $0.absoluteString) }
+            slice.link = safeLink
             let path = run.presentationIntent.map { Array($0.components.reversed()) } ?? []
             runs.append(RunSlice(
                 attributed: slice,
                 path: path,
                 imageURL: run.imageURL,
-                link: run.link
+                link: safeLink
             ))
         }
 
@@ -320,7 +324,7 @@ struct MarkdownDocument: Equatable {
                     alt: alt,
                     url: URL(string: rawImg),
                     rawURL: rawImg,
-                    linkURL: URL(string: rawLink)
+                    linkURL: ClickURL.url(from: rawLink)
                 )
                 output.append(token)
                 i += 1
@@ -752,8 +756,8 @@ struct MarkdownDocument: Equatable {
             let attrRange = lower..<upper
             guard attributed[attrRange].runs.allSatisfy({
                 $0.link == nil && $0.inlinePresentationIntent?.contains(.code) != true
-            }) else { continue }
-            attributed[attrRange].link = match.url
+            }), let safe = ClickURL.url(from: match.url.absoluteString) else { continue }
+            attributed[attrRange].link = safe
         }
     }
 
