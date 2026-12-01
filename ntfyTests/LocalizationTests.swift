@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion136ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.36.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.36.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 3)
+        let expected: [String: [String]] = [
+            "en": ["Give a topic its own icon: choose Topic icon in its menu and pick a photo, a file, an emoji or an image from a web address.", "Markdown files attached to a message open formatted. Switch to Raw to see the text as it was sent.", "Code blocks show in color, and diffs mark added and removed lines."],
+            "de": ["Gib einem Thema ein eigenes Symbol: Wähle „Themensymbol“ in seinem Menü und nimm ein Foto, eine Datei, ein Emoji oder ein Bild von einer Webadresse.", "An eine Nachricht angehängte Markdown-Dateien öffnen sich formatiert. Unter „Quelltext“ siehst du den Text so, wie er gesendet wurde.", "Codeblöcke erscheinen farbig, und Diffs markieren hinzugefügte und entfernte Zeilen."],
+            "es": ["Dale a un tópico su propio ícono: elige «Ícono del tópico» en su menú y usa una foto, un archivo, un emoji o una imagen de una dirección web.", "Los archivos Markdown adjuntos a un mensaje se abren con formato. Cambia a «Sin formato» para ver el texto tal como se envió.", "Los bloques de código se muestran en color y los diffs marcan las líneas añadidas y eliminadas."],
+            "it": ["Dai a un argomento la sua icona: scegli «Icona dell’argomento» nel suo menu e usa una foto, un file, un’emoji o un’immagine da un indirizzo web.", "I file Markdown allegati a un messaggio si aprono formattati. Passa a «Testo grezzo» per vedere il testo così come è stato inviato.", "I blocchi di codice sono a colori e i diff evidenziano le righe aggiunte e rimosse."],
+            "pl": ["Nadaj tematowi własną ikonę: wybierz „Ikona tematu” w jego menu i użyj zdjęcia, pliku, emoji lub obrazu z adresu internetowego.", "Pliki Markdown dołączone do wiadomości otwierają się sformatowane. Przełącz na „Surowy”, aby zobaczyć tekst w wysłanej postaci.", "Bloki kodu są kolorowe, a diffy oznaczają dodane i usunięte wiersze."],
+            "nl": ["Geef een onderwerp een eigen pictogram: kies ‘Onderwerppictogram’ in het menu en gebruik een foto, een bestand, een emoji of een afbeelding van een webadres.", "Markdown-bestanden die bij een bericht zijn gevoegd, openen opgemaakt. Kies ‘Onbewerkt’ om de tekst te zien zoals die is verstuurd.", "Codeblokken worden in kleur getoond en diffs markeren toegevoegde en verwijderde regels."],
+            "fr": ["Donnez à un sujet sa propre icône : choisissez « Icône du sujet » dans son menu, puis une photo, un fichier, un emoji ou une image depuis une adresse web.", "Les fichiers Markdown joints à un message s’ouvrent mis en forme. Passez à « Brut » pour voir le texte tel qu’il a été envoyé.", "Les blocs de code s’affichent en couleur, et les diffs signalent les lignes ajoutées et supprimées."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion135ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.35.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.35.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 2)
         let expected: [String: [String]] = [
             "en": ["Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back.", "VoiceOver no longer reads “Not needed” twice on a question."],
