@@ -6,8 +6,10 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
-- Mark all read is now a one-tap button at the top of the Inbox whenever anything is unread, with 6 seconds to Undo. The Activity menu and Shift-Command-U share the same Undo.
-- VoiceOver no longer lists "Not needed" twice on questions in Waiting on you.
+## 1.35.0
+
+- Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back for 6 seconds, and the Activity menu and Shift-Command-U share the same Undo.
+- VoiceOver no longer reads “Not needed” twice on a question.
 
 ## 1.34.0
 
