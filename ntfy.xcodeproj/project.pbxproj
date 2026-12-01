@@ -239,6 +239,11 @@
 		546100000000000000000200 /* TopicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000002; };
 		547100000000000000000200 /* QuietTopicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547000000000000000000002; };
 		546100000000000000000303 /* TopicSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000003; };
+		593100000000000000000000 /* TopicIconStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000000; };
+		593100000000000000000001 /* TopicIconStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000000; };
+		593100000000000000000002 /* TopicIconStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000000; };
+		593100000000000000000200 /* TopicIconPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000002; };
+		593100000000000000000303 /* TopicIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000003; };
         C12200000000000000000001 /* TopicPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12200000000000000000011; };
         C12200000000000000000002 /* TopicPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12200000000000000000011; };
         C12200000000000000000003 /* SendMessageIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12200000000000000000012; };
@@ -472,6 +477,9 @@
 		546000000000000000000002 /* TopicSoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/TopicSoundView.swift"; sourceTree = SOURCE_ROOT; };
 		547000000000000000000002 /* QuietTopicView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/QuietTopicView.swift"; sourceTree = SOURCE_ROOT; };
 		546000000000000000000003 /* TopicSoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicSoundTests.swift"; sourceTree = SOURCE_ROOT; };
+		593000000000000000000000 /* TopicIconStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Persistence/TopicIconStore.swift"; sourceTree = SOURCE_ROOT; };
+		593000000000000000000002 /* TopicIconPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/TopicIconPickerView.swift"; sourceTree = SOURCE_ROOT; };
+		593000000000000000000003 /* TopicIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicIconTests.swift"; sourceTree = SOURCE_ROOT; };
         C12200000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ntfy/Utils/TopicPublisher.swift; sourceTree = SOURCE_ROOT; };
         C12200000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ntfy/Intents/SendMessageIntent.swift; sourceTree = SOURCE_ROOT; };
         C12200000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsPublishTests.swift; sourceTree = "<group>"; };
@@ -1041,6 +1049,8 @@
 				546100000000000000000100 /* TopicSoundImporter.swift in Sources */,
 				546100000000000000000200 /* TopicSoundView.swift in Sources */,
 				547100000000000000000200 /* QuietTopicView.swift in Sources */,
+				593100000000000000000000 /* TopicIconStore.swift in Sources */,
+				593100000000000000000200 /* TopicIconPickerView.swift in Sources */,
 				29EE00142FD0000100F927E4 /* TopicEncryptionView.swift in Sources */,
 				29EE00132FD0000100F927E4 /* TopicEncryptionSnippets.swift in Sources */,
 				29EE00122FD0000100F927E4 /* TopicEncryption+Message.swift in Sources */,
@@ -1147,6 +1157,7 @@
 				22F7005DEE2B3B5D8D3AA005,
 				546100000000000000000001 /* TopicSound.swift in Sources */,
 				547100000000000000000001 /* QuietTopicAlerts.swift in Sources */,
+				593100000000000000000001 /* TopicIconStore.swift in Sources */,
 				29EE00222FD0000100F927E4 /* TopicEncryption+Message.swift in Sources */,
 				29EE00212FD0000100F927E4 /* TopicEncryption.swift in Sources */,
 				9407EDDB284ADE1F00C1C334 /* User.swift in Sources */,
@@ -1186,6 +1197,7 @@
 				AB972269B58CFCF67743BFD8,
 				546100000000000000000002 /* TopicSound.swift in Sources */,
 				547100000000000000000002 /* QuietTopicAlerts.swift in Sources */,
+				593100000000000000000002 /* TopicIconStore.swift in Sources */,
 				C7293D2D43834D67FDE52F01 /* ShareViewController.swift in Sources */,
 				01673B6F4FE6DB3B32637A10 /* TopicEncryption+Message.swift in Sources */,
 				C60B76F05F4FB2335868CDAF /* TopicEncryption.swift in Sources */,
@@ -1239,6 +1251,7 @@
 				E395E64D584757183956EA0B /* DiagnosticReportTests.swift in Sources */,
 				97AC855E513C35C6A1F95D0A /* FeedbackTests.swift in Sources */,
 				546100000000000000000303 /* TopicSoundTests.swift in Sources */,
+				593100000000000000000303 /* TopicIconTests.swift in Sources */,
                 A124DA7E0000000000000004 /* SubscriptionDateTests.swift in Sources */,
 				A12700000000000000000001 /* NotificationTestBootstrap.swift in Sources */,
 				A124DA7F0000000000000004 /* NotificationSwitchesTests.swift in Sources */,

@@ -690,6 +690,7 @@ enum AppSymbol {
     static let qrCode = "qrcode"
     static let test = "paperplane"
     static let rename = "pencil"
+    static let topicIcon = "photo.circle"
     static let encryption = "lock"
     static let details = "info.circle"
     static let select = "checkmark.circle"

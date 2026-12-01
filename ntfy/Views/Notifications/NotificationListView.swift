@@ -21,6 +21,7 @@ struct NotificationListView: View {
     
     @ObservedObject private var deliveryHealth = DeliveryHealthMonitor.shared
     @ObservedObject private var topicLayoutStore = TopicLayoutStore.shared
+    @ObservedObject private var topicIconStore = TopicIconStore.shared
     @ObservedObject var subscription: Subscription
     // @StateObject, not @ObservedObject: this view constructs the observable in its own
     // initializer, and @ObservedObject does not own what it is handed. Every rebuild of the view
@@ -49,6 +50,7 @@ struct NotificationListView: View {
     @State private var showMuteOptions = false
     @State private var showQuietOptions = false
     @State private var showSoundOptions = false
+    @State private var showIconPicker = false
     @State private var showQRCodeSheet = false
     @State private var shareRequest: ShareRequest?
     @State private var showComposeSheet = false
@@ -223,6 +225,7 @@ struct NotificationListView: View {
         .sheet(isPresented: $showDetails) { TopicDetailsView(subscription: subscription) }
         .sheet(isPresented: $showQuietOptions) { QuietTopicView(subscription: subscription) }
         .sheet(isPresented: $showSoundOptions) { TopicSoundView(subscription: subscription) }
+        .sheet(isPresented: $showIconPicker) { TopicIconPickerView(subscription: subscription) }
         .sheet(isPresented: $showMuteOptions) { TopicMuteView(subscription: subscription) }
         .sheet(isPresented: $showConnectSheet) {
             ConnectAgentSheet(baseUrl: subscription.baseUrl ?? "", topic: subscription.topicName(),
@@ -236,7 +239,10 @@ struct NotificationListView: View {
         .modifier(CompactDayBreaks())
         .navigationTitle(subscription.shortDisplayName())
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(TopicAddressSubtitle(address: showsAddress ? TopicSubtitle.address(for: subscription) : nil))
+        .modifier(TopicAddressSubtitle(address: showsAddress && !showsCustomHeaderIcon ? TopicSubtitle.address(for: subscription) : nil))
+        .modifier(TopicCustomHeader(active: showsCustomHeaderIcon,
+                                    subscription: subscription,
+                                    address: showsAddress ? TopicSubtitle.address(for: subscription) : nil))
         .navigationBarBackButtonHidden(MessageSelectionChrome.hidesBackButton(editing: editMode == .active))
         .environment(\.editMode, self.$editMode)
         .sheet(isPresented: $showComposeSheet) {
@@ -451,6 +457,7 @@ struct NotificationListView: View {
                 } label: {
                     Label(String(localized: "Rename"), systemImage: AppSymbol.rename)
                 }
+                TopicIconButton(showingOptions: $showIconPicker)
                 Toggle(isOn: Binding(
                     get: { isCompactLayout },
                     set: { topicLayoutStore.setCompact($0, for: subscription) }
@@ -510,6 +517,11 @@ struct NotificationListView: View {
     private var isCompactLayout: Bool {
         _ = topicLayoutStore.revision
         return topicLayoutStore.isCompact(for: subscription)
+    }
+
+    private var showsCustomHeaderIcon: Bool {
+        _ = topicIconStore.revision
+        return editMode != .active && topicIconStore.icon(for: subscription) != nil
     }
 
     private var showsAddress: Bool {
@@ -872,6 +884,68 @@ private struct TopicAddressSubtitle: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Installs a custom `.principal` title bar view only when a custom topic icon is active,
+/// leaving `.navigationTitle` and iOS 26's `.navigationSubtitle` untouched otherwise.
+private struct TopicCustomHeader: ViewModifier {
+    let active: Bool
+    @ObservedObject var subscription: Subscription
+    let address: String?
+
+    func body(content: Content) -> some View {
+        if active {
+            content.toolbar {
+                ToolbarItem(placement: .principal) {
+                    TopicNavigationHeaderView(subscription: subscription, address: address)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Navigation bar title view shown when a topic has a custom icon: avatar beside topic name
+/// (and optional server address subtitle), keeping VoiceOver labelled with the topic's name.
+private struct TopicNavigationHeaderView: View {
+    @ObservedObject var subscription: Subscription
+    let address: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TopicAvatar(
+                name: subscription.shortDisplayName(),
+                subscriptionIdentity: subscription.iconIdentity,
+                iconUrl: nil,
+                size: 26,
+                surface: .topicRow
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                Text(subscription.shortDisplayName())
+                    .font(.headline)
+                    .lineLimit(1)
+                if let address {
+                    Text(address)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("topic-header-title")
+    }
+
+    private var accessibilityLabelText: String {
+        if let address {
+            return "\(subscription.shortDisplayName()), \(address)"
+        }
+        return subscription.shortDisplayName()
     }
 }
 

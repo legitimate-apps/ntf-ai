@@ -136,31 +136,90 @@ enum MonogramColor {
     static let topicLetter = "MonogramInk"
 }
 
+struct CustomTopicIconContent: View {
+    let icon: TopicIcon
+    let image: UIImage?
+    let size: CGFloat
+
+    var body: some View {
+        switch icon {
+        case .image:
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            }
+        case .emoji(let value):
+            Text(value)
+                .font(.system(size: size * 0.56))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+    }
+}
+
 struct TopicAvatar: View {
     let name: String
+    var subscriptionIdentity: String? = nil
     var iconUrl: URL? = nil
     var size: CGFloat = 40
+    var surface: TopicAvatarSurface = .messageCard
+
+    @ObservedObject private var iconStore = TopicIconStore.shared
 
     private var letter: String {
         name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "#"
     }
 
+    private var customIcon: TopicIcon? {
+        guard let subscriptionIdentity else { return nil }
+        _ = iconStore.revision
+        return iconStore.icon(for: subscriptionIdentity)
+    }
+
+    private var customImage: UIImage? {
+        guard let subscriptionIdentity else { return nil }
+        return iconStore.image(for: subscriptionIdentity)
+    }
+
     var body: some View {
+        let resolvedCustom = customIcon
+        let resolution = TopicAvatarResolver.resolve(
+            surface: surface,
+            customIcon: resolvedCustom,
+            messageIconURL: iconUrl
+        )
         ZStack {
             Circle().fill(Color(MonogramColor.topicFill))
-            if let iconUrl {
-                AsyncImage(url: iconUrl) { image in
+            switch resolution {
+            case .remoteIcon(let url):
+                AsyncImage(url: url) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
-                    monogram
+                    fallbackContent(customIcon: resolvedCustom)
                 }
-            } else {
+            case .customIcon(let icon):
+                if case .image = icon, customImage == nil {
+                    monogram
+                } else {
+                    CustomTopicIconContent(icon: icon, image: customImage, size: size)
+                }
+            case .agentImage, .monogram:
                 monogram
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func fallbackContent(customIcon: TopicIcon?) -> some View {
+        if let customIcon {
+            CustomTopicIconContent(icon: customIcon, image: customImage, size: size)
+        } else {
+            monogram
+        }
     }
 
     private var monogram: some View {
@@ -1703,7 +1762,11 @@ struct MessageCard: View {
                 if let agent = notification.agentName {
                     AgentAvatar(notification: notification, name: agent, size: 24)
                 } else {
-                    TopicAvatar(name: subscription.shortDisplayName(), iconUrl: notification.iconUrl(), size: 24)
+                    TopicAvatar(name: subscription.shortDisplayName(),
+                                subscriptionIdentity: subscription.iconIdentity,
+                                iconUrl: notification.iconUrl(),
+                                size: 24,
+                                surface: .messageCard)
                 }
                 Text(notification.agentName.map { "\($0) · \(subscription.shortDisplayName())" } ?? subscription.shortDisplayName())
                     .font(.subheadline.weight(.semibold))
@@ -1886,7 +1949,11 @@ struct WaitingRow: View {
                 if let agent = notification.agentName {
                     AgentAvatar(notification: notification, name: agent, size: 24)
                 } else {
-                    TopicAvatar(name: name, iconUrl: notification.iconUrl(), size: 24)
+                    TopicAvatar(name: name,
+                                subscriptionIdentity: notification.subscription?.iconIdentity,
+                                iconUrl: notification.iconUrl(),
+                                size: 24,
+                                surface: .messageCard)
                 }
                 Text(name).font(.subheadline.weight(.semibold)).foregroundColor(.secondary).lineLimit(1)
                 Spacer(minLength: 8)

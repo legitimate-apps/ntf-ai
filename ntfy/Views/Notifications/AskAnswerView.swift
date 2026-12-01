@@ -105,25 +105,52 @@ struct AskStatusLine: View {
     }
 }
 
-/// The agent's picture where policy allows it, else its initial in Forest on a light Forest tint (SPEC 6, `MonogramColor`).
+/// The agent's picture where policy allows it, else the topic's custom icon if chosen, else its
+/// initial in Forest on a light Forest tint (SPEC 6, `MonogramColor`).
 struct AgentAvatar: View {
     let name: String
     let icon: String?
     let baseUrl: String
     let encrypted: Bool
+    var subscriptionIdentity: String? = nil
     var size: CGFloat = 24
+    @ObservedObject private var iconStore = TopicIconStore.shared
     @State private var image: UIImage?
 
+    private var customIcon: TopicIcon? {
+        guard let subscriptionIdentity else { return nil }
+        _ = iconStore.revision
+        return iconStore.icon(for: subscriptionIdentity)
+    }
+
+    private var customImage: UIImage? {
+        guard let subscriptionIdentity else { return nil }
+        return iconStore.image(for: subscriptionIdentity)
+    }
+
     var body: some View {
+        let resolution = TopicAvatarResolver.resolve(
+            surface: .agentMessage,
+            customIcon: customIcon,
+            messageIconURL: nil,
+            agentImageLoaded: image != nil
+        )
         ZStack {
-            Circle().fill(Color(MonogramColor.agentFill))
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Text(AgentIdentity.monogram(name))
-                    .font(size <= 28 ? .caption.weight(.bold) : .title3.weight(.bold))
-                    .foregroundColor(Color(MonogramColor.agentLetter))
-                    .minimumScaleFactor(0.5)
+            switch resolution {
+            case .agentImage:
+                Circle().fill(Color(MonogramColor.agentFill))
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+            case .customIcon(let chosen):
+                if case .image = chosen, customImage == nil {
+                    agentMonogram
+                } else {
+                    Circle().fill(Color(MonogramColor.topicFill))
+                    CustomTopicIconContent(icon: chosen, image: customImage, size: size)
+                }
+            case .remoteIcon, .monogram:
+                agentMonogram
             }
         }
         .frame(width: size, height: size)
@@ -137,12 +164,24 @@ struct AgentAvatar: View {
             }
         }
     }
+
+    private var agentMonogram: some View {
+        ZStack {
+            Circle().fill(Color(MonogramColor.agentFill))
+            Text(AgentIdentity.monogram(name))
+                .font(size <= 28 ? .caption.weight(.bold) : .title3.weight(.bold))
+                .foregroundColor(Color(MonogramColor.agentLetter))
+                .minimumScaleFactor(0.5)
+        }
+    }
 }
 
 extension AgentAvatar {
     init(notification: Notification, name: String, size: CGFloat = 24) {
         self.init(name: name, icon: notification.icon, baseUrl: notification.subscription?.baseUrl ?? "",
-                  encrypted: notification.encryptionState == .decrypted, size: size)
+                  encrypted: notification.encryptionState == .decrypted,
+                  subscriptionIdentity: notification.subscription?.iconIdentity,
+                  size: size)
     }
 }
 

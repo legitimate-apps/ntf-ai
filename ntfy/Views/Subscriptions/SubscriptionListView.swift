@@ -151,6 +151,7 @@ struct SubscriptionItemNavView: View {
     @State private var shareRequest: ShareRequest?
     @State private var showQuietOptions = false
     @State private var showSoundOptions = false
+    @State private var showIconPicker = false
     
     private var subscriptionManager: SubscriptionManager {
         return SubscriptionManager(store: store)
@@ -220,6 +221,7 @@ struct SubscriptionItemNavView: View {
                         TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
                         QuietTopicButton(showingOptions: $showQuietOptions)
                         TopicSoundButton(showingOptions: $showSoundOptions)
+                        TopicIconButton(showingOptions: $showIconPicker)
                         Toggle(isOn: Binding(
                             get: {
                                 _ = topicLayoutStore.revision
@@ -293,6 +295,7 @@ struct SubscriptionItemNavView: View {
         .accessibilityElement(children: .combine)
         .sheet(isPresented: $showQuietOptions) { QuietTopicView(subscription: subscription) }
         .sheet(isPresented: $showSoundOptions) { TopicSoundView(subscription: subscription) }
+        .sheet(isPresented: $showIconPicker) { TopicIconPickerView(subscription: subscription) }
         .sheet(isPresented: $showMuteOptions) {
             TopicMuteView(subscription: subscription)
         }
@@ -338,7 +341,10 @@ struct SubscriptionItemRowView: View {
         let lastTime = summary.map { $0.lastTime } ?? subscription.lastNotification().map { $0.time }
         let lastDateTime = lastTime.map { Notification.topicListTime(for: Date(timeIntervalSince1970: TimeInterval($0))) }
         HStack(alignment: .top, spacing: 12) {
-            TopicAvatar(name: subscription.shortDisplayName(), iconUrl: lastNotification?.iconUrl())
+            TopicAvatar(name: subscription.shortDisplayName(),
+                        subscriptionIdentity: subscription.iconIdentity,
+                        iconUrl: lastNotification?.iconUrl(),
+                        surface: .topicRow)
             // 4, not 2, between name and preview: at 2 the rows read dense (operator, 2026-11-16).
             VStack(alignment: .leading, spacing: 4) {
                 if sizeCategory.isAccessibilityCategory {
