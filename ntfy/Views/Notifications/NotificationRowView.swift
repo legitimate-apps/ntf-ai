@@ -54,7 +54,10 @@ struct NotificationRowView: View {
             .sheet(item: $attachmentPresentation) { attachmentPresentation in
                 switch attachmentPresentation.mode {
                 case .preview:
-                    AttachmentPreviewView(url: attachmentPresentation.url)
+                    AttachmentPreviewView(
+                        url: attachmentPresentation.url,
+                        attachment: attachmentPresentation.attachment
+                    )
                 case .share:
                     ActivityView(activityItems: [attachmentPresentation.url])
                 }
@@ -71,7 +74,13 @@ struct NotificationRowView: View {
                     attachment: attachment,
                     authorizationHeader: attachmentAuthorizationHeader,
                     controller: attachmentController,
-                    onOpen: { attachmentPresentation = AttachmentPresentation(url: $0, mode: .preview) },
+                    onOpen: {
+                        attachmentPresentation = AttachmentPresentation(
+                            url: $0,
+                            mode: .preview,
+                            attachment: attachment
+                        )
+                    },
                     onShare: { attachmentPresentation = AttachmentPresentation(url: $0, mode: .share) },
                     onSave: { url in
                         Task { @MainActor in
@@ -669,9 +678,26 @@ extension NotificationRowView {
         let id = UUID()
         let url: URL
         let mode: Mode
+        var attachment: MessageAttachment? = nil
     }
 
-    struct AttachmentPreviewView: UIViewControllerRepresentable {
+    /// Routes Markdown attachments (up to `MarkdownAttachmentPolicy.maxFormattedBytes`) to the
+    /// in-app formatted viewer (#92) and all other attachments to Quick Look.
+    struct AttachmentPreviewView: View {
+        let url: URL
+        var attachment: MessageAttachment? = nil
+
+        var body: some View {
+            switch MarkdownAttachmentPolicy.route(localFileUrl: url, attachment: attachment) {
+            case .markdownViewer(let title, let fileURL, _):
+                MarkdownAttachmentView(url: fileURL, title: title)
+            case .quickLook(let fileURL, _):
+                QuickLookPreviewView(url: fileURL)
+            }
+        }
+    }
+
+    struct QuickLookPreviewView: UIViewControllerRepresentable {
         let url: URL
 
         func makeUIViewController(context: Context) -> UINavigationController {

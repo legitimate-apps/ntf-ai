@@ -6,6 +6,9 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- Tapping a Markdown file attachment (`.md` or `.markdown`) opens it formatted with headings, lists, tables, and code blocks, with a switch to view the raw text and buttons to share or save the file. Very large files still open in Quick Look so scrolling stays smooth.
+- Fenced code blocks in Markdown messages and Markdown attachments now show syntax colours in light and dark mode, including highlighted added and removed lines in diffs. Copy still copies plain text.
+
 ## 1.35.0
 
 - Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back for 6 seconds, and the Activity menu and Shift-Command-U share the same Undo.

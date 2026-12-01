@@ -259,10 +259,18 @@ extension AttachmentFileStore {
             return pathExtension
         }
 
-        if let mimeType,
-           let type = UTType(mimeType: mimeType),
-           let preferredExtension = type.preferredFilenameExtension {
-            return preferredExtension
+        if let mimeType {
+            let normalizedMime = mimeType
+                .split(separator: ";", maxSplits: 1)
+                .first
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() } ?? ""
+            if normalizedMime == "text/markdown" || normalizedMime == "text/x-markdown" {
+                return "md"
+            }
+            if let type = UTType(mimeType: normalizedMime),
+               let preferredExtension = type.preferredFilenameExtension {
+                return preferredExtension
+            }
         }
         return "bin"
     }

@@ -1218,7 +1218,7 @@ struct MessageAttachmentBlock: View {
                     attachment: attachment,
                     authorizationHeader: authorizationHeader,
                     controller: controller,
-                    onOpen: { presentation = .init(url: $0, mode: .preview) },
+                    onOpen: { presentation = .init(url: $0, mode: .preview, attachment: attachment) },
                     onShare: { shareRequest = .file($0) },
                     onSave: { url in Task { @MainActor in NotificationRowView.AttachmentExportPresenter.shared.present(url: url) } },
                     onCopy: onCopy
@@ -1233,7 +1233,7 @@ struct MessageAttachmentBlock: View {
             }
             .sheet(item: $presentation) { item in
                 switch item.mode {
-                case .preview: NotificationRowView.AttachmentPreviewView(url: item.url)
+                case .preview: NotificationRowView.AttachmentPreviewView(url: item.url, attachment: item.attachment)
                 case .share: NotificationRowView.ActivityView(activityItems: [item.url])
                 }
             }

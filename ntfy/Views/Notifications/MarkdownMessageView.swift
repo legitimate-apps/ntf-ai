@@ -269,12 +269,28 @@ private struct MarkdownInlineGroupView: View {
 
 // MARK: - Code blocks
 
-private struct MarkdownCodeBlockView: View {
+struct MarkdownCodeBlockView: View {
     let language: String?
     let code: String
     let onCopy: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var highlighted: AttributedString?
+    @State private var highlightedKey: String?
+
+    private var highlightTaskKey: String {
+        let mode = colorScheme == .dark ? "D" : "L"
+        let lang = language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return "\(mode)|\(lang)|\(code.utf8.count)|\(code.hashValue)"
+    }
+
+    /// Copies the exact plain-text source code to the pasteboard (never styled/highlighted text).
+    static func copyPlainText(_ code: String, pasteboard: UIPasteboard = .general) {
+        pasteboard.setValue(code, forPasteboardType: UTType.plainText.identifier)
+    }
+
     var body: some View {
+        let displayed = displayedAttributedCode
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if let language, !language.isEmpty {
@@ -285,7 +301,7 @@ private struct MarkdownCodeBlockView: View {
                 }
                 Spacer(minLength: 0)
                 Button {
-                    UIPasteboard.general.setValue(code, forPasteboardType: UTType.plainText.identifier)
+                    Self.copyPlainText(code)
                     onCopy()
                 } label: {
                     Image(systemName: AppSymbol.copyText)
@@ -303,13 +319,19 @@ private struct MarkdownCodeBlockView: View {
             .padding(.bottom, 4)
 
             ScrollView(.horizontal, showsIndicators: true) {
-                Text(verbatim: code)
-                    .font(.callout.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    if let displayed {
+                        Text(displayed)
+                    } else {
+                        Text(verbatim: code)
+                    }
+                }
+                .font(.callout.monospaced())
+                .textSelection(.enabled)
+                .fixedSize(horizontal: true, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -321,6 +343,37 @@ private struct MarkdownCodeBlockView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
+        )
+        .task(id: highlightTaskKey) {
+            let key = highlightTaskKey
+            if let cached = CodeSyntaxHighlighter.shared.cachedHighlight(
+                code: code,
+                language: language,
+                colorScheme: colorScheme
+            ) {
+                highlighted = cached
+                highlightedKey = key
+                return
+            }
+            let result = await CodeSyntaxHighlighter.shared.highlight(
+                code: code,
+                language: language,
+                colorScheme: colorScheme
+            )
+            guard !Task.isCancelled else { return }
+            highlighted = result
+            highlightedKey = key
+        }
+    }
+
+    private var displayedAttributedCode: AttributedString? {
+        if highlightedKey == highlightTaskKey, let highlighted {
+            return highlighted
+        }
+        return CodeSyntaxHighlighter.shared.cachedHighlight(
+            code: code,
+            language: language,
+            colorScheme: colorScheme
         )
     }
 }

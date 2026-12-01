@@ -16,6 +16,10 @@ final class LicensesTests: XCTestCase {
         ("Promises", "Apache License 2.0", "Google Inc.", "Version 2.0, January 2004"),
         ("nanopb", "zlib License", "Copyright (c) 2011 Petteri Aimonen",
          "This notice may not be removed or altered from any source"),
+        ("Highlightr", "MIT License", "Copyright (c) 2016 Illanes, Juan Pablo",
+         "Permission is hereby granted"),
+        ("highlight.js", "BSD 3-Clause License", "Copyright (c) 2006, Ivan Sagalaev.",
+         "Redistribution and use in source and binary forms"),
     ]
 
     func testEveryRequiredComponentCarriesItsCopyrightAndLicenseText() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
+import QuickLook
 import SwiftUI
 import UIKit
 import ImageIO
@@ -8,8 +9,108 @@ import UniformTypeIdentifiers
 import UserNotifications
 @testable import ntfy
 
-/// Red→green and fixture-driven tests for full CommonMark + GFM Markdown rendering (#74).
+/// Red→green and fixture-driven tests for full CommonMark + GFM Markdown rendering (#74),
+/// Markdown attachment viewing (#92), and syntax-coloured code blocks (#94).
 final class MarkdownRendererRedTests: XCTestCase {
+    @MainActor
+    func testMarkdownAttachmentOpensInAppViewerInsteadOfQuickLook() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-red-\(UUID().uuidString).md")
+        try "# Nightly Report\n\nAll **checks** passed.\n".write(to: tmp, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let host = UIHostingController(rootView: NotificationRowView.AttachmentPreviewView(url: tmp))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let win = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
+        win.frame = bounds
+        win.windowLevel = .alert + 1
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        defer {
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        func containsQuickLook(_ vc: UIViewController) -> Bool {
+            if vc is QLPreviewController { return true }
+            if let presented = vc.presentedViewController, containsQuickLook(presented) { return true }
+            return vc.children.contains(where: containsQuickLook)
+        }
+
+        XCTAssertFalse(
+            containsQuickLook(host),
+            "A .md attachment must open in the in-app Markdown viewer, not QLPreviewController"
+        )
+    }
+
+    @MainActor
+    func testFencedSwiftCodeBlockShowsSyntaxColoursInLightMode() {
+        let source = """
+        ```swift
+        struct Greeter {
+            let count = 42
+            func greet(_ name: String) -> String {
+                // Return greeting
+                return "Hello, \\(name)!"
+            }
+        }
+        ```
+        """
+        let view = MarkdownMessageView(source: source, onOpenURL: { _ in })
+            .padding(16)
+            .background(Color.white)
+        let host = UIHostingController(rootView: view)
+        host.overrideUserInterfaceStyle = .light
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 320)
+        let win = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
+        win.frame = bounds
+        win.windowLevel = .alert + 1
+        win.overrideUserInterfaceStyle = .light
+        win.rootViewController = host
+        win.makeKeyAndVisible()
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        defer {
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let image = UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
+            win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+        }
+        guard let cg = image.cgImage,
+              let data = cg.dataProvider?.data,
+              let ptr = CFDataGetBytePtr(data) else {
+            return XCTFail("Could not read rendered bitmap")
+        }
+        let bytesPerPixel = cg.bitsPerPixel / 8
+        let totalPixels = cg.width * cg.height
+        var chromaticPixels = 0
+        for i in 0..<totalPixels {
+            let offset = i * bytesPerPixel
+            let r = Int(ptr[offset])
+            let g = Int(ptr[offset + 1])
+            let b = Int(ptr[offset + 2])
+            let spread = max(r, g, b) - min(r, g, b)
+            if spread >= 40 {
+                chromaticPixels += 1
+            }
+        }
+        XCTAssertGreaterThan(
+            chromaticPixels,
+            25,
+            "Fenced Swift code block should render with syntax colours (found \(chromaticPixels) chromatic pixels)"
+        )
+    }
     /// A tapped link opens with no further question, so Markdown links follow the app's `ClickURL`
     /// policy: `shortcuts:`, `file:` or another app's deep link must not become tappable.
     func testMarkdownLinksOnlyKeepAllowedSchemes() {
@@ -656,5 +757,541 @@ final class MarkdownRemoteImageLoaderTests: XCTestCase {
         XCTAssertNil(streamResult)
         let chunks = OversizedMockProtocol.readChunksSent()
         XCTAssertLessThan(chunks, 20, "Streaming download must stop early past maxBytes instead of buffering all 40 chunks (saw \(chunks))")
+    }
+}
+
+// MARK: - #92 Markdown attachments & #94 Code syntax highlighting
+
+final class MarkdownAttachmentAndCodeHighlightTests: XCTestCase {
+    private func writeTempFile(name: String, content: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-md-attach-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(name)
+        try content.write(to: url, atomically: true, encoding: .utf8)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return url
+    }
+
+    // MARK: #92 Routing & size fallback
+
+    func testMarkdownAttachmentRoutesByExtensionAndMimeTypeWhileOthersUseQuickLook() throws {
+        let mdURL = try writeTempFile(name: "report.md", content: "# Report\n")
+        let markdownURL = try writeTempFile(name: "notes.markdown", content: "# Notes\n")
+        let binWithMdMimeURL = try writeTempFile(name: "daily-summary.bin", content: "## Summary\n")
+        let txtURL = try writeTempFile(name: "log.txt", content: "plain text\n")
+        let pngURL = try writeTempFile(name: "chart.png", content: "fake png")
+        let pdfURL = try writeTempFile(name: "spec.pdf", content: "%PDF-1.4")
+
+        // .md extension
+        let mdAttach = MessageAttachment(name: "report.md", type: nil, size: 9, expires: nil, url: "https://ntf-ai.app/file/report.md")
+        if case .markdownViewer(let title, let url, _) = MarkdownAttachmentPolicy.route(localFileUrl: mdURL, attachment: mdAttach) {
+            XCTAssertEqual(title, "report.md")
+            XCTAssertEqual(url, mdURL)
+        } else {
+            XCTFail("Expected .md attachment to route to markdownViewer")
+        }
+
+        // .markdown extension
+        if case .markdownViewer(let title, _, _) = MarkdownAttachmentPolicy.route(localFileUrl: markdownURL) {
+            XCTAssertEqual(title, "notes.markdown")
+        } else {
+            XCTFail("Expected .markdown attachment to route to markdownViewer")
+        }
+
+        // text/markdown (with charset parameter) even without .md filename extension
+        let mimeAttach = MessageAttachment(
+            name: "daily-summary",
+            type: "text/markdown; charset=utf-8",
+            size: 11,
+            expires: nil,
+            url: "https://ntf-ai.app/file/abc123"
+        )
+        if case .markdownViewer(let title, _, _) = MarkdownAttachmentPolicy.route(localFileUrl: binWithMdMimeURL, attachment: mimeAttach) {
+            XCTAssertEqual(title, "daily-summary")
+        } else {
+            XCTFail("Expected text/markdown attachment to route to markdownViewer")
+        }
+
+        // Non-Markdown files stay on Quick Look
+        let txtAttach = MessageAttachment(name: "log.txt", type: "text/plain", size: 11, expires: nil, url: "https://ntf-ai.app/file/log.txt")
+        XCTAssertEqual(
+            MarkdownAttachmentPolicy.route(localFileUrl: txtURL, attachment: txtAttach),
+            .quickLook(url: txtURL, reason: .notMarkdown)
+        )
+        let pngAttach = MessageAttachment(name: "chart.png", type: "image/png", size: 8, expires: nil, url: "https://ntf-ai.app/file/chart.png")
+        XCTAssertEqual(
+            MarkdownAttachmentPolicy.route(localFileUrl: pngURL, attachment: pngAttach),
+            .quickLook(url: pngURL, reason: .notMarkdown)
+        )
+        let pdfAttach = MessageAttachment(name: "spec.pdf", type: "application/pdf", size: 8, expires: nil, url: "https://ntf-ai.app/file/spec.pdf")
+        XCTAssertEqual(
+            MarkdownAttachmentPolicy.route(localFileUrl: pdfURL, attachment: pdfAttach),
+            .quickLook(url: pdfURL, reason: .notMarkdown)
+        )
+    }
+
+    func testOversizedMarkdownAttachmentFallsBackToQuickLook() throws {
+        let limit = MarkdownAttachmentPolicy.maxFormattedBytes
+        XCTAssertEqual(limit, Int64(MarkdownSafetyLimits.maxSourceBytes))
+
+        let exactLimitURL = try writeTempFile(name: "exact.md", content: String(repeating: "a", count: Int(limit)))
+        if case .markdownViewer = MarkdownAttachmentPolicy.route(localFileUrl: exactLimitURL) {
+            // Expected
+        } else {
+            XCTFail("Markdown attachment at exact limit (\(limit) B) should open in markdownViewer")
+        }
+
+        let overLimitURL = try writeTempFile(name: "huge.md", content: String(repeating: "a", count: Int(limit) + 1))
+        XCTAssertEqual(
+            MarkdownAttachmentPolicy.route(localFileUrl: overLimitURL),
+            .quickLook(url: overLimitURL, reason: .tooLarge(byteCount: limit + 1, limit: limit))
+        )
+    }
+
+    func testInvalidUTF8MarkdownAttachmentRejectedCleanlyForFallback() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-md-badutf8-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("corrupt.md")
+        try Data([0xFF, 0xFE, 0x80, 0x81, 0x00]).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+
+        XCTAssertNil(MarkdownAttachmentPolicy.loadMarkdownSource(from: url))
+    }
+
+    func testHostileMarkdownAttachmentStillEnforcesAllSafetyBounds() throws {
+        let deepQuotes = String(repeating: "> ", count: 60) + "Deep quote"
+        let hugeTable = "| ColA | ColB |\n|---|---|\n"
+            + (1...600).map { "| row\($0) | value\($0) |" }.joined(separator: "\n")
+        let hugeCode = "```swift\n"
+            + (1...2200).map { "let entry_\($0) = \"payload line \($0) with padding text\"" }.joined(separator: "\n")
+            + "\n```"
+        let hostileImagesAndLinks = """
+        ![xss](javascript:alert(1))
+        ![local](file:///etc/passwd)
+        ![remote](https://cdn.example.net/graph.png)
+        [shortcut](shortcuts://run-shortcut?name=x)
+        [ok](https://ntf-ai.app)
+        """
+        let combined = [deepQuotes, hugeTable, hugeCode, hostileImagesAndLinks].joined(separator: "\n\n")
+        XCTAssertLessThan(combined.utf8.count, Int(MarkdownAttachmentPolicy.maxFormattedBytes))
+
+        let url = try writeTempFile(name: "hostile.md", content: combined)
+        let loaded = try XCTUnwrap(MarkdownAttachmentPolicy.loadMarkdownSource(from: url))
+        let doc = MarkdownDocument.parse(loaded)
+
+        // 1. Nesting depth capped at 8
+        func maxQuoteDepth(_ blocks: [MarkdownBlock]) -> Int {
+            blocks.reduce(0) { best, block in
+                switch block {
+                case .blockQuote(let inner):
+                    return max(best, 1 + maxQuoteDepth(inner))
+                default:
+                    return best
+                }
+            }
+        }
+        XCTAssertLessThanOrEqual(maxQuoteDepth(doc.blocks), MarkdownSafetyLimits.maxNestingDepth)
+
+        // 2. Table capped at 200 rows with accurate truncation count
+        let table = doc.blocks.compactMap { block -> MarkdownTableData? in
+            if case .table(let data) = block { return data }
+            return nil
+        }.first
+        let unwrappedTable = try XCTUnwrap(table)
+        XCTAssertEqual(unwrappedTable.rows.count, MarkdownSafetyLimits.maxTableRows)
+        XCTAssertEqual(unwrappedTable.truncatedRowCount, 600 - MarkdownSafetyLimits.maxTableRows)
+
+        // 3. Code block capped at 64 KB
+        let codeBlock = doc.blocks.compactMap { block -> String? in
+            if case .codeBlock(_, let code) = block { return code }
+            return nil
+        }.first
+        XCTAssertLessThanOrEqual(try XCTUnwrap(codeBlock).count, MarkdownSafetyLimits.maxCodeCharacters + 4)
+
+        // 4. Non-http(s) image schemes refused; http(s) stays tap-to-load; disallowed links stripped
+        var allImages: [MarkdownImageInfo] = []
+        var allLinks: [String] = []
+        for block in doc.blocks {
+            switch block {
+            case .image(let info):
+                allImages.append(info)
+            case .paragraph(let segs):
+                for seg in segs {
+                    switch seg {
+                    case .image(let info): allImages.append(info)
+                    case .text(let attr): allLinks.append(contentsOf: attr.runs.compactMap(\.link).map(\.absoluteString))
+                    }
+                }
+            default:
+                break
+            }
+        }
+        XCTAssertTrue(allImages.contains { $0.rawURL.hasPrefix("javascript:") && !$0.isLoadableRemoteImage })
+        XCTAssertTrue(allImages.contains { $0.rawURL.hasPrefix("file:") && !$0.isLoadableRemoteImage })
+        XCTAssertTrue(allImages.contains { $0.displayHost == "cdn.example.net" && $0.isLoadableRemoteImage })
+        XCTAssertEqual(allLinks, ["https://ntf-ai.app"])
+    }
+
+    @MainActor
+    func testNonMarkdownAndOversizedAttachmentsStillPresentQuickLook() throws {
+        let txtURL = try writeTempFile(name: "notes.txt", content: "Plain text log")
+        let hugeMdURL = try writeTempFile(
+            name: "huge.md",
+            content: String(repeating: "x", count: Int(MarkdownAttachmentPolicy.maxFormattedBytes) + 10)
+        )
+
+        func containsQuickLook(_ vc: UIViewController) -> Bool {
+            if vc is QLPreviewController { return true }
+            if let presented = vc.presentedViewController, containsQuickLook(presented) { return true }
+            return vc.children.contains(where: containsQuickLook)
+        }
+
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = CGRect(x: 0, y: 0, width: 393, height: 852)
+
+        for url in [txtURL, hugeMdURL] {
+            let host = UIHostingController(rootView: NotificationRowView.AttachmentPreviewView(url: url))
+            let win = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
+            win.frame = bounds
+            win.windowLevel = .alert + 1
+            win.rootViewController = host
+            win.makeKeyAndVisible()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            XCTAssertTrue(containsQuickLook(host), "Expected Quick Look for \(url.lastPathComponent)")
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+    }
+
+    // MARK: #94 Syntax highlighting & Copy
+
+    func testHighlightingProducesColouredRunsForKnownLanguagesAndPreservesExactText() async throws {
+        let samples: [(lang: String, code: String)] = [
+            ("swift", "struct User {\n    let id: Int = 42\n    // comment\n    func greet() -> String { return \"hi\" }\n}"),
+            ("py", "def compute(x: int) -> int:\n    # double\n    return x * 2 if x > 0 else 0"),
+            ("ts", "export async function fetchItem(id: string): Promise<number> {\n  const res = await fetch(`/items/${id}`);\n  return res.status;\n}"),
+            ("json", "{\n  \"status\": \"ok\",\n  \"count\": 12,\n  \"active\": true\n}"),
+            ("sh", "#!/bin/bash\nfor f in *.md; do\n  echo \"Processing $f\"\ndone"),
+            ("go", "package main\nfunc main() {\n\tprintln(\"hello\", 123)\n}"),
+            ("yml", "service: api\nreplicas: 3\nenabled: true"),
+            ("sql", "SELECT id, name FROM jobs WHERE status = 'failed' ORDER BY created_at DESC LIMIT 10;"),
+            ("html", "<div class=\"card\"><h1>Report</h1><p>OK</p></div>"),
+        ]
+
+        let highlighter = CodeSyntaxHighlighter.shared
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            for sample in samples {
+                let result = await highlighter.highlight(code: sample.code, language: sample.lang, colorScheme: scheme)
+                let attr = try XCTUnwrap(result, "Expected syntax highlight for \(sample.lang) (\(scheme))")
+                XCTAssertEqual(String(attr.characters), sample.code, "Source text must be unchanged for \(sample.lang)")
+                let distinctColors = Set(attr.runs.compactMap { $0.foregroundColor?.description })
+                XCTAssertGreaterThanOrEqual(
+                    distinctColors.count,
+                    2,
+                    "Expected multiple syntax colours for \(sample.lang) in \(scheme), got \(distinctColors)"
+                )
+            }
+            // Pin that keywords (`func`/`return` in Swift, `def`/`return` in Python) actually get
+            // a syntax colour different from unstyled identifiers in both light and dark themes.
+            let rawSwift = await highlighter.highlight(code: samples[0].code, language: "swift", colorScheme: scheme)
+            let swiftAttr = try XCTUnwrap(rawSwift)
+            let funcRange = try XCTUnwrap(swiftAttr.range(of: "func"))
+            let greetRange = try XCTUnwrap(swiftAttr.range(of: "User"))
+            let strRange = try XCTUnwrap(swiftAttr.range(of: "\"hi\""))
+            let funcColor = swiftAttr[funcRange].runs.first?.foregroundColor
+            let strColor = swiftAttr[strRange].runs.first?.foregroundColor
+            XCTAssertNotNil(funcColor, "Swift 'func' keyword must be coloured in \(scheme)")
+            XCTAssertNotEqual(funcColor, Color(.label), "Swift 'func' keyword must not fall back to plain label colour in \(scheme)")
+            XCTAssertNotEqual(funcColor, strColor, "Swift keyword and string colours must be distinct in \(scheme)")
+            XCTAssertNotNil(swiftAttr[greetRange].runs.first)
+        }
+    }
+
+    func testUnknownAndPlainLanguagesStayPlain() async {
+        let highlighter = CodeSyntaxHighlighter.shared
+        let code = "func alpha() { return 42 }"
+        for unknown in ["notareallang", "foobar123", "plaintext", "text", "txt", "none"] {
+            let light = await highlighter.highlight(code: code, language: unknown, colorScheme: .light)
+            let dark = await highlighter.highlight(code: code, language: unknown, colorScheme: .dark)
+            XCTAssertNil(light, "Language '\(unknown)' must stay plain in light mode")
+            XCTAssertNil(dark, "Language '\(unknown)' must stay plain in dark mode")
+        }
+    }
+
+    func testDiffAndPatchHighlightAddedAndRemovedLinesDistinctlyInLightAndDark() async throws {
+        let patch = """
+        diff --git a/main.swift b/main.swift
+        --- a/main.swift
+        +++ b/main.swift
+        @@ -1,3 +1,3 @@
+         let unchanged = true
+        -let oldValue = 1
+        +let newValue = 2
+        """
+        let highlighter = CodeSyntaxHighlighter.shared
+        for lang in ["diff", "patch", nil] as [String?] {
+            for scheme in [ColorScheme.light, ColorScheme.dark] {
+                let rawResult = await highlighter.highlight(code: patch, language: lang, colorScheme: scheme)
+                let attr = try XCTUnwrap(
+                    rawResult,
+                    "Expected diff highlight for lang=\(lang ?? "nil") scheme=\(scheme)"
+                )
+                XCTAssertEqual(String(attr.characters), patch)
+
+                let removedRange = try XCTUnwrap(attr.range(of: "-let oldValue = 1"))
+                let addedRange = try XCTUnwrap(attr.range(of: "+let newValue = 2"))
+                let removedFG = attr[removedRange].runs.first?.foregroundColor
+                let addedFG = attr[addedRange].runs.first?.foregroundColor
+                let removedBG = attr[removedRange].runs.first?.backgroundColor
+                let addedBG = attr[addedRange].runs.first?.backgroundColor
+
+                XCTAssertNotNil(removedFG)
+                XCTAssertNotNil(addedFG)
+                XCTAssertNotNil(removedBG)
+                XCTAssertNotNil(addedBG)
+                XCTAssertNotEqual(removedFG, addedFG, "Added and removed diff lines must have distinct foreground colours")
+                XCTAssertNotEqual(removedBG, addedBG, "Added and removed diff lines must have distinct background tints")
+            }
+        }
+    }
+
+    func testHighlightingPreservesSpecialCharactersAndEntitiesVerbatim() async throws {
+        let samples: [(String, String)] = [
+            ("swift", "let ok = a < b && c > d ? \"don't &amp; &#x27; 🚀\" : \"<tag>\""),
+            ("html", "<a href=\"https://example.com?a=1&b=2\" title='it&#x27;s'>&lt;raw&gt; 🚀</a>"),
+            ("js", "const s = `a < b && c > d ? 'x' : \"y\"`; // &quot;literal&quot;"),
+        ]
+        for (lang, code) in samples {
+            let res = await CodeSyntaxHighlighter.shared.highlight(code: code, language: lang, colorScheme: .light)
+            let attr = try XCTUnwrap(res, "Expected highlight for \(lang)")
+            XCTAssertEqual(String(attr.characters), code, "Must preserve special characters verbatim for \(lang)")
+        }
+    }
+
+    func testCopyCodeWritesExactPlainTextSource() {
+        let source = "func greet(_ name: String) -> String {\n    return \"Hello, \\(name) & <world>\"\n}"
+        let pasteboard = UIPasteboard.withUniqueName()
+        MarkdownCodeBlockView.copyPlainText(source, pasteboard: pasteboard)
+        XCTAssertEqual(pasteboard.string, source)
+    }
+
+    func testHighlightrPerformanceAndMemoryBenchmark() async throws {
+        // Fresh instance so first highlight measures cold Highlightr/JSContext init + highlight.min.js load,
+        // and memory delta reflects the single shared engine footprint.
+        let highlighter = CodeSyntaxHighlighter()
+
+        let swift40 = (1...40).map { i in
+            "func step\(i)(input value: Int) -> String { /* line \(i) */ return \"item-\\(value + \(i))\" }"
+        }.joined(separator: "\n")
+
+        let python40 = (1...40).map { i in
+            "def compute_\(i)(x: int) -> str:\n    # step \(i)\n    return f\"val={x + \(i)}\""
+        }.joined(separator: "\n")
+
+        // ~64 KB Swift block and ~64 KB Python block
+        let swift64KB = String((1...900).map { i in
+            "public func processItem\(i)(_ data: [String: Int]) -> Int { let total = data.values.reduce(\(i), +); return total * 2 }\n"
+        }.joined().prefix(64_000))
+
+        let python64KB = String((1...900).map { i in
+            "def process_record_\(i)(items: list[int]) -> dict[str, int]:\n    total = sum(items) + \(i)\n    return {'id': \(i), 'total': total}\n"
+        }.joined().prefix(64_000))
+
+        func physFootprintMB() -> Double {
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            let kerr = withUnsafeMutablePointer(to: &info) { ptr in
+                ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
+                    task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), intPtr, &count)
+                }
+            }
+            guard kerr == KERN_SUCCESS else { return -1 }
+            return Double(info.phys_footprint) / (1024.0 * 1024.0)
+        }
+
+        let memBefore = physFootprintMB()
+
+        let tCold = CFAbsoluteTimeGetCurrent()
+        let first40 = await highlighter.highlight(code: swift40, language: "swift", colorScheme: .light)
+        let coldFirst40Ms = (CFAbsoluteTimeGetCurrent() - tCold) * 1000.0
+        XCTAssertNotNil(first40)
+
+        let t1 = CFAbsoluteTimeGetCurrent()
+        let warmPy40 = await highlighter.highlight(code: python40, language: "python", colorScheme: .light)
+        let warmPy40Ms = (CFAbsoluteTimeGetCurrent() - t1) * 1000.0
+        XCTAssertNotNil(warmPy40)
+
+        let t2 = CFAbsoluteTimeGetCurrent()
+        let first64Swift = await highlighter.highlight(code: swift64KB, language: "swift", colorScheme: .light)
+        let first64SwiftMs = (CFAbsoluteTimeGetCurrent() - t2) * 1000.0
+        XCTAssertNotNil(first64Swift)
+        XCTAssertEqual(first64Swift.map { String($0.characters) }, swift64KB)
+
+        let t3 = CFAbsoluteTimeGetCurrent()
+        let first64Python = await highlighter.highlight(code: python64KB, language: "python", colorScheme: .dark)
+        let first64PythonMs = (CFAbsoluteTimeGetCurrent() - t3) * 1000.0
+        XCTAssertNotNil(first64Python)
+        XCTAssertEqual(first64Python.map { String($0.characters) }, python64KB)
+
+        let tCache = CFAbsoluteTimeGetCurrent()
+        let cachedHit = highlighter.cachedHighlight(code: swift64KB, language: "swift", colorScheme: .light)
+        let cacheHitMs = (CFAbsoluteTimeGetCurrent() - tCache) * 1000.0
+        XCTAssertNotNil(cachedHit)
+
+        // Simulate 20 distinct code-heavy messages being highlighted off-main
+        let t20 = CFAbsoluteTimeGetCurrent()
+        for i in 0..<20 {
+            let lang = i.isMultiple(of: 2) ? "swift" : "python"
+            let block = "// message \(i)\n" + (i.isMultiple(of: 2) ? swift40 : python40)
+            let res = await highlighter.highlight(code: block, language: lang, colorScheme: i.isMultiple(of: 3) ? .dark : .light)
+            XCTAssertNotNil(res)
+        }
+        let batch20Ms = (CFAbsoluteTimeGetCurrent() - t20) * 1000.0
+
+        let memAfter = physFootprintMB()
+        print(String(
+            format: "HIGHLIGHTR_BENCHMARK coldFirst40Swift=%.1fms warm40Python=%.1fms first64KBSwift=%.1fms first64KBPython=%.1fms cacheHit=%.3fms batch20x40=%.1fms memBefore=%.1fMB memAfter=%.1fMB memDelta=%.1fMB",
+            coldFirst40Ms, warmPy40Ms, first64SwiftMs, first64PythonMs, cacheHitMs, batch20Ms, memBefore, memAfter, memAfter - memBefore
+        ))
+    }
+
+    func testNotificationServiceExtensionDoesNotBundleHighlightr() throws {
+        let plugIns = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
+        let extensionURL = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(at: plugIns, includingPropertiesForKeys: nil)
+                .first { $0.lastPathComponent == "ntfyNSE.appex" }
+        )
+        let nseContents = try FileManager.default.contentsOfDirectory(atPath: extensionURL.path)
+        XCTAssertFalse(
+            nseContents.contains { $0.localizedCaseInsensitiveContains("highlight") },
+            "ntfyNSE.appex must never bundle Highlightr (found: \(nseContents))"
+        )
+    }
+
+    @MainActor
+    func testMarkdownAttachmentAndCodeHighlightRenderLightAndDark() throws {
+        let sampleMarkdown = """
+        # Release 1.36 Verification Report
+
+        Summary of automated checks from **build-agent**:
+
+        | Check | Result | Duration |
+        | --- | :---: | ---: |
+        | Swift unit suite | Passed | 14.2 s |
+        | NSE target isolation | Passed | 2.1 s |
+
+        ### Patch Applied
+
+        ```diff
+        diff --git a/Sources/Router.swift b/Sources/Router.swift
+        --- a/Sources/Router.swift
+        +++ b/Sources/Router.swift
+        @@ -12,4 +12,5 @@
+         func open(_ file: URL) {
+        -    presentQuickLook(file)
+        +    if isMarkdown(file) { presentMarkdownViewer(file) }
+        +    else { presentQuickLook(file) }
+         }
+        ```
+
+        ### Swift Sample
+
+        ```swift
+        struct Deployment {
+            let version = "1.36.0"
+            func summary(ok: Bool) -> String {
+                // Status line for operators
+                return ok ? "Shipped \\(version)" : "Blocked"
+            }
+        }
+        ```
+
+        ### Python Worker
+
+        ```python
+        def notify(topic: str, count: int) -> dict:
+            # Post structured status
+            return {"topic": topic, "passed": count, "ok": True}
+        ```
+
+        ![Latency chart](https://monitoring.example.com/latency-136.png)
+        """
+
+        let mdURL = try writeTempFile(name: "release-136-report.md", content: sampleMarkdown)
+
+        let store = Store.shared
+        let sub = store.saveSubscription(baseUrl: "https://md-code-test.invalid", topic: "release-agent")
+        defer { store.delete(subscription: sub) }
+
+        let note = ntfy.Notification(context: store.context)
+        note.id = "md-code-ui-1"
+        note.time = Int64(Date().timeIntervalSince1970)
+        note.title = "Build & Patch Summary"
+        note.message = sampleMarkdown
+        note.contentType = "text/markdown"
+        note.tags = "agent,ci"
+        note.read = false
+        note.subscription = sub
+        try store.context.save()
+
+        let deviceTag = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let bounds = scene?.screen.bounds ?? CGRect(
+            x: 0, y: 0,
+            width: UIDevice.current.userInterfaceIdiom == .pad ? 834 : 393,
+            height: UIDevice.current.userInterfaceIdiom == .pad ? 1194 : 852
+        )
+
+        func renderAndCapture<V: View>(_ view: V, style: UIUserInterfaceStyle, name: String) {
+            let host = UIHostingController(rootView: view)
+            host.overrideUserInterfaceStyle = style
+            let win = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
+            win.frame = bounds
+            win.windowLevel = .alert + 1
+            win.overrideUserInterfaceStyle = style
+            win.rootViewController = host
+            win.makeKeyAndVisible()
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.9))
+
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2.0
+            let img = UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
+                win.drawHierarchy(in: win.bounds, afterScreenUpdates: true)
+            }
+            let pngBytes = img.pngData()?.count ?? 0
+            XCTAssertGreaterThan(pngBytes, 20_000, "Rendered \(name) must not be blank")
+
+            if let jpeg = img.jpegData(compressionQuality: 0.72) {
+                let attachment = XCTAttachment(data: jpeg, uniformTypeIdentifier: UTType.jpeg.identifier)
+                attachment.name = "\(deviceTag)-\(name).jpg"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            win.isHidden = true
+            win.rootViewController = nil
+        }
+
+        // 1. MessagePageView with syntax-coloured Swift, Python, and diff blocks (Light & Dark)
+        let msgView = NavigationView {
+            MessagePageView(notification: note).environmentObject(store)
+        }.navigationViewStyle(.stack)
+        renderAndCapture(msgView, style: .light, name: "message-code-light")
+        renderAndCapture(msgView, style: .dark, name: "message-code-dark")
+
+        // 2. MarkdownAttachmentView Formatted mode (Light & Dark)
+        let viewerFormatted = MarkdownAttachmentView(url: mdURL, title: "release-136-report.md", initialMode: .formatted)
+        renderAndCapture(viewerFormatted, style: .light, name: "attachment-formatted-light")
+        renderAndCapture(viewerFormatted, style: .dark, name: "attachment-formatted-dark")
+
+        // 3. MarkdownAttachmentView Raw mode (Light & Dark)
+        let viewerRaw = MarkdownAttachmentView(url: mdURL, title: "release-136-report.md", initialMode: .raw)
+        renderAndCapture(viewerRaw, style: .light, name: "attachment-raw-light")
+        renderAndCapture(viewerRaw, style: .dark, name: "attachment-raw-dark")
     }
 }

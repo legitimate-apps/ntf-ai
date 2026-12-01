@@ -68,6 +68,15 @@ def main() -> None:
     for module in firebase_modules:
         assert f'name: "{module}"' in firebase_manifest, f"{module} is no longer a firebase-ios-sdk target"
 
+    highlightr_license = read("Highlightr/LICENSE")
+    assert "Illanes, Juan Pablo" in highlightr_license and "Permission is hereby granted" in highlightr_license
+    hljs_license = read("Highlightr/src/assets/highlighter/LICENSE")
+    assert "Ivan Sagalaev" in hljs_license and "BSD 3-Clause License" in hljs_license
+    hljs_header = read("Highlightr/src/assets/highlighter/highlight.min.js")[:300]
+    hljs_match = re.search(r"Highlight\.js v([0-9.]+)", hljs_header)
+    assert hljs_match, "Could not find Highlight.js version in Highlightr/src/assets/highlighter/highlight.min.js"
+    hljs_version = hljs_match.group(1)
+
     components = [
         ("ntfy for iOS", "The app's source code, forked from binwiederhier/ntfy-ios", "MIT License",
          (ROOT / "LICENSES" / "ntfy-ios-MIT.txt").read_text().strip("\n"), False),
@@ -82,6 +91,9 @@ def main() -> None:
         ("Promises", f"Promises (FBLPromises) {versions['promises']}", "Apache License 2.0",
          apache_notice("Copyright 2018 Google Inc. All rights reserved."), True),
         ("nanopb", f"nanopb {versions['nanopb']}", "zlib License", read("nanopb/LICENSE.txt"), False),
+        ("Highlightr", f"Highlightr {versions['highlightr']}", "MIT License", highlightr_license, False),
+        ("highlight.js", f"highlight.js {hljs_version} (bundled in Highlightr {versions['highlightr']})",
+         "BSD 3-Clause License", hljs_license, False),
     ]
 
     def raw(text: str) -> str:
