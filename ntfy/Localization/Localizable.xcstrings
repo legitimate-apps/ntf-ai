@@ -1,6 +1,98 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe oben im Eingang auf den Briefumschlag, um alles als gelesen zu markieren. „Widerrufen“ macht es rückgängig."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el sobre en la parte superior de Recibidos para marcar todo como leído. «Deshacer» lo revierte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca la busta in alto nella sezione In arrivo per segnare tutto come letto. «Annulla» ripristina i messaggi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dotknij koperty u góry Odebranych, aby oznaczyć wszystko jako przeczytane. „Cofnij” przywraca poprzedni stan."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tik op de envelop boven in Inbox om alles als gelezen te markeren. ‘Ongedaan maken’ zet het terug."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez l’enveloppe en haut de Réception pour tout marquer comme lu. « Annuler » rétablit le tout."
+          }
+        }
+      }
+    },
+    "VoiceOver no longer reads “Not needed” twice on a question.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver no longer reads “Not needed” twice on a question."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver liest „Nicht nötig“ bei einer Frage nicht mehr doppelt vor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver ya no lee «No hace falta» dos veces en una pregunta."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver non legge più due volte «Non serve» su una domanda."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver nie czyta już dwa razy „Niepotrzebne” przy pytaniu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver leest ‘Niet nodig’ niet meer twee keer voor bij een vraag."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VoiceOver ne lit plus « Inutile » deux fois sur une question."
+          }
+        }
+      }
+    },
     "Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them.": {
       "localizations": {
         "en": {

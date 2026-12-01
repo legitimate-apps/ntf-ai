@@ -13,6 +13,10 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.35.0", bullets: [
+            String(localized: "Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back."),
+            String(localized: "VoiceOver no longer reads “Not needed” twice on a question.")
+        ]),
         ReleaseNotes(version: "1.34.0", bullets: [
             String(localized: "Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them."),
             String(localized: "Each topic in Topics shows how many unread messages it has."),

@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion135ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.35.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.35.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 2)
+        let expected: [String: [String]] = [
+            "en": ["Tap the envelope at the top of the Inbox to mark everything read. Undo brings it back.", "VoiceOver no longer reads “Not needed” twice on a question."],
+            "de": ["Tippe oben im Eingang auf den Briefumschlag, um alles als gelesen zu markieren. „Widerrufen“ macht es rückgängig.", "VoiceOver liest „Nicht nötig“ bei einer Frage nicht mehr doppelt vor."],
+            "es": ["Toca el sobre en la parte superior de Recibidos para marcar todo como leído. «Deshacer» lo revierte.", "VoiceOver ya no lee «No hace falta» dos veces en una pregunta."],
+            "it": ["Tocca la busta in alto nella sezione In arrivo per segnare tutto come letto. «Annulla» ripristina i messaggi.", "VoiceOver non legge più due volte «Non serve» su una domanda."],
+            "pl": ["Dotknij koperty u góry Odebranych, aby oznaczyć wszystko jako przeczytane. „Cofnij” przywraca poprzedni stan.", "VoiceOver nie czyta już dwa razy „Niepotrzebne” przy pytaniu."],
+            "nl": ["Tik op de envelop boven in Inbox om alles als gelezen te markeren. ‘Ongedaan maken’ zet het terug.", "VoiceOver leest ‘Niet nodig’ niet meer twee keer voor bij een vraag."],
+            "fr": ["Touchez l’enveloppe en haut de Réception pour tout marquer comme lu. « Annuler » rétablit le tout.", "VoiceOver ne lit plus « Inutile » deux fois sur une question."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion134ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.34.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.34.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 4)
         let expected: [String: [String]] = [
             "en": ["Messages written in Markdown show headings, lists, tables, quotes and code blocks. Pictures in them load only when you tap them.", "Each topic in Topics shows how many unread messages it has.", "Turn on Compact layout in a topic's menu to see more messages at once, with a small thumbnail for pictures.", "The message list no longer jumps while you scroll."],
