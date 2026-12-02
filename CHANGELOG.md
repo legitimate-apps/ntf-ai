@@ -6,9 +6,11 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
-- Tapping a Markdown file attachment (`.md` or `.markdown`) opens it formatted with headings, lists, tables, and code blocks, with a switch to view the raw text and buttons to share or save the file. Very large files still open in Quick Look so scrolling stays smooth.
-- Fenced code blocks in Markdown messages and Markdown attachments now show syntax colours in light and dark mode, including highlighted added and removed lines in diffs. Copy still copies plain text.
-- Choose a custom icon for any topic from Photos, Files, an emoji, or an image web address (or drag and drop an image on iPad and Mac). Icons stay on this device only, strip GPS metadata, appear in Topics, the Inbox and the topic header, and can be changed or removed anytime; messages that carry their own sender icon still show it.
+## 1.36.0
+
+- Give a topic its own icon: choose Topic icon in its menu and pick a photo, a file, an emoji or an image from a web address.
+- Markdown files attached to a message open formatted. Switch to Raw to see the text as it was sent.
+- Code blocks show in color, and diffs mark added and removed lines.
 
 ## 1.35.0
 
