@@ -13,7 +13,7 @@ import ntf_ai as n
 
 class CryptoTests(unittest.TestCase):
     def test_nist_aes256_gcm_vectors(self):
-        fixture=json.loads((ROOT/'tests/fixtures/nist-gcm256.json').read_text())
+        fixture=json.loads((ROOT/'tests/fixtures/nist-gcm256.json').read_text(encoding='utf-8'))
         self.assertEqual(len(fixture['vectors']),25)
         for v in fixture['vectors']:
             with self.subTest(lengths=v['lengths']):

@@ -18,6 +18,10 @@ mkdir -p ~/.local/bin && curl -fsSL https://ntf-ai.app/ntf -o ~/.local/bin/ntf-a
 
 From a checkout, copy `ntf_ai.py` the same way: `cp ntf_ai.py ~/.local/bin/ntf-ai`.
 
+On Windows, use ntf 0.6.1 or later (0.6.0 and earlier stop at startup with `No module named 'fcntl'`):
+`pipx install ntf-ai` or `py -m pip install ntf-ai`, then run `ntf` or `ntf-ai`. The single file runs as
+`py ntf-ai`.
+
 ## First message and answer
 
 After installing, these four commands are the complete setup. No account or server setup is needed:

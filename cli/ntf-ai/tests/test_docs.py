@@ -156,7 +156,7 @@ class DocsAgree(unittest.TestCase):
         if GUIDE:
             whats_new = texts['guide'].split("## What's new for agents", 1)[1]
             bullets = [l for l in whats_new.splitlines() if l.strip().startswith('- ')]
-            self.assertTrue(bullets[0].strip().startswith('- **From NTF-AI 1.'), bullets[0][:80])
+            self.assertTrue(bullets[0].strip().startswith(('- **From NTF-AI 1.', '- **From ntf 0.')), bullets[0][:80])
             self.assertTrue(any('NTF-AI 1.33' in b and 'ntf 0.6.0' in b for b in bullets))
 
     def test_guide_agrees_with_the_code(self):

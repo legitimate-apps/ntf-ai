@@ -279,6 +279,7 @@ class EncryptionSecurityTests(unittest.TestCase):
                 '--server',url,'--topic','t','listen','--timeout','2'],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
                 time.sleep(.15)
+                if os.name=='nt':self.skipTest('no ps on Windows')
                 argv=subprocess.check_output(['ps','-p',str(proc.pid),'-o','command='],text=True)
                 self.assertNotIn(password,argv);self.assertIn('listen',argv)
                 stdout,stderr=proc.communicate(timeout=8)

@@ -156,6 +156,8 @@ class FakeNtfyServer:
 
 
 def make_fake_sips(directory, exit_code=0, payload=TINY_JPEG):
+    if os.name == "nt":
+        raise unittest.SkipTest("the fake sips is a shell script; on Windows HEIC files are simply not converted")
     script = os.path.join(directory, "sips")
     body = (
         f"#!{sys.executable}\n"
@@ -205,7 +207,7 @@ class Base050(unittest.TestCase):
 
 class VersionAndToolsTests(unittest.TestCase):
     def test_version_is_050_and_read_tool_listed(self):
-        self.assertEqual(n.VERSION, "0.6.0")
+        self.assertEqual(n.VERSION, "0.6.1")
         tools = {t["name"]: t for t in n.mcp_tools()}
         self.assertEqual(
             set(tools),

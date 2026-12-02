@@ -117,7 +117,8 @@ class ParsingTests(unittest.TestCase):
         d = tempfile.mkdtemp()
         try:
             path = n.save_config({"topic": "t1", "server": "https://s"}, os.path.join(d, "ntf-ai", "config.json"))
-            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            if os.name != "nt":  # Windows has no mode bits; the profile ACL keeps it private
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
             self.assertEqual(n.load_config(path)["topic"], "t1")
         finally:
             shutil.rmtree(d)
@@ -306,7 +307,7 @@ class SetupTests(unittest.TestCase):
         os.makedirs(os.path.join(self.home, ".agents", "skills"))
         self.agents = os.path.join(self.home, "proj", "AGENTS.md")
         os.makedirs(os.path.dirname(self.agents))
-        with open(self.agents, "w") as f:
+        with open(self.agents, "w", newline="") as f:  # an LF file, as git checks it out
             f.write("# Project rules\n\nBe nice.\n")
         self.bystander = os.path.join(self.home, "proj", "CLAUDE.md")
         with open(self.bystander, "w") as f:

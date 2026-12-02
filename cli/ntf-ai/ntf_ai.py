@@ -9,7 +9,12 @@ import base64
 import binascii
 import datetime
 import decimal
-import fcntl
+import errno
+try:
+    import fcntl
+except ImportError:  # Windows: no fcntl; the ask ledger locks with msvcrt instead
+    fcntl = None
+    import msvcrt
 import hashlib
 import hmac
 import http.client
@@ -33,7 +38,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 LEAD = ("NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, NTF-AI or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -658,6 +663,8 @@ def _reserve(folder, name, mode=None):
     stem, ext = os.path.splitext(base)
     for n in range(10000):
         path = os.path.join(folder, base if n == 0 else f"{stem}-{n}{ext}")
+        if os.path.lexists(path):  # Windows' O_EXCL writes through a planted symlink, so look first
+            continue
         try:
             f = open(path, "xb")  # never overwrite, never follow a planted symlink
             return path, f
@@ -1424,13 +1431,28 @@ def record_ask(entry, path=None, now=None):
         sys.stderr.write("ntf: could not save the local ask ledger; status may need --topic and --server\n")
 
 
+def _lock_exclusive(f):
+    """Block until this process holds the lock on open file f; the lock ends when f is closed."""
+    if fcntl:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return
+    f.seek(0)
+    while True:  # msvcrt.LK_LOCK gives up after about 10 s; keep waiting like flock does
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            return
+        except OSError as e:
+            if e.errno not in (errno.EDEADLK, errno.EACCES):
+                raise
+
+
 def _record_ask(entry, path=None, now=None):
     """Merge the ask/final result under a process lock; private, atomic, pruned at 30 days."""
     path = path or ledger_path()
     now = time.time() if now is None else now
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with os.fdopen(os.open(path + ".lock", os.O_RDWR | os.O_CREAT, 0o600), "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _lock_exclusive(lock)
         rows = {r["id"]: r for r in _ledger_rows(path) if r.get("id") and now-r.get("asked_at", 0) <= 30*86400}
         rows[entry["id"]] = dict(rows.get(entry["id"], {}), **entry)
         rows = [r for r in rows.values() if now-r.get("asked_at", 0) <= 30*86400]
@@ -2733,12 +2755,21 @@ def plan_setup(home, skill_targets, agents_files, remove=False, force=False):
     return plan
 
 
+def _line_ending(path):
+    """Keep an existing file's line endings (CRLF stays CRLF); new files get LF on every OS."""
+    try:
+        with open(path, "rb") as f:
+            return "\r\n" if b"\r\n" in f.read() else "\n"
+    except FileNotFoundError:
+        return "\n"
+
+
 def apply_plan(plan):
     for action, path, content, _ in plan:
         if action == "write":
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + ".ntf-ai.tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
+            with open(tmp, "w", encoding="utf-8", newline=_line_ending(path)) as f:
                 f.write(content)
             os.replace(tmp, path)
         elif action == "delete":

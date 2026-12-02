@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, os.environ.get('NTF_CLI_DIR', str(pathlib.Path(__file__).resolve().parents[1])))
 import ntf_ai as n
-FIXTURES = json.loads((pathlib.Path(__file__).parent/'fixtures/ask-v2.json').read_text())
+FIXTURES = json.loads((pathlib.Path(__file__).parent/'fixtures/ask-v2.json').read_text(encoding='utf-8'))
 
 class Recorder:
     server='https://ntf-ai.app'
@@ -133,7 +133,7 @@ class StatusTests(unittest.TestCase):
             self.assertEqual(pathlib.Path(path).read_text(),'')
             n.record_ask(dict(id='R',asked_at=4000000,topic='t',schema=dict(v=2,kind='text')),path=path,now=4000000)
             n.record_ask(dict(id='R',asked_at=4000000,final=dict(state='answered',answer={'answer':'hi'})),path=path,now=4000001)
-            self.assertEqual(os.stat(path).st_mode&0o777,0o600)
+            if os.name!='nt':self.assertEqual(os.stat(path).st_mode&0o777,0o600)  # Windows: private by profile ACL
             rows=[json.loads(x) for x in pathlib.Path(path).read_text().splitlines()]
             self.assertEqual(len(rows),1); self.assertEqual(rows[0]['final']['state'],'answered')
     def test_status_uses_capabilities_and_timestamp(self):
@@ -183,7 +183,7 @@ class ProtocolEdges(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self,*args): pass
             def read(self): return b'{"id":"question0001","time":1000,"sequence_id":"RID"}'
-        fixtures=json.loads((pathlib.Path(__file__).parent/'fixtures/v1-wire.json').read_text())
+        fixtures=json.loads((pathlib.Path(__file__).parent/'fixtures/v1-wire.json').read_text(encoding='utf-8'))
         for f in fixtures:
             with self.subTest(options=f['options']):
                 calls=[]; c=n.Client('https://ntf-ai.app'); c.poll=lambda *a:[]
