@@ -315,7 +315,7 @@ final class HostedServerAliasTests: XCTestCase {
 
     func testBuiltInIdentityAndRelayRemainUnchanged() {
         XCTAssertEqual(Config.appBaseUrl, internalBase)
-        XCTAssertEqual(Config.upstreamConfigLine, "upstream-base-url: https://ntfy-me.com")
+        XCTAssertEqual(Config.upstreamConfigLine, "upstream-base-url: https://ntf-ai.app")  // copy names the public host (#100)
         XCTAssertEqual(RetiredDefaultServerMigration.replacementBaseUrl, internalBase)
     }
 

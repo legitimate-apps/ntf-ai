@@ -36,7 +36,7 @@ enum Config {
 
     /// The `upstream-base-url` line a self-hosted server needs so its messages reach this app instantly.
     static var upstreamConfigLine: String {
-        "upstream-base-url: \(normalizeBaseUrl(appBaseUrl))"
+        "upstream-base-url: \(HostedServer.publicURL(normalizeBaseUrl(appBaseUrl)))"
     }
 
     /// The "Instant banners for ntfy.sh and other servers" setting (`NtfyShBridge`), on by default.
@@ -84,7 +84,7 @@ enum Config {
     static var selfHostedDeliveryHint: String { selfHostedDeliveryHint(bridgeOn: ntfyShBridgeEnabled) }
 
     static func selfHostedDeliveryHint(bridgeOn: Bool) -> String {
-        let appServer = normalizeBaseUrl(appBaseUrl)
+        let appServer = HostedServer.publicURL(normalizeBaseUrl(appBaseUrl))  // copy names ntf-ai.app; requests still use appBaseUrl
         if bridgeOn {
             return String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \(appServer). With no upstream, messages arrive when you refresh. See \(selfHostingUrl).")
         }

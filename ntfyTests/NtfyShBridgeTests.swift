@@ -891,12 +891,12 @@ final class NtfyShBridgeTests: XCTestCase {
     }
 
     /// Red before the bridge: the self-hosted hint told people to point upstream at ntfy-me.com and
-    /// warned that it breaks the official app.
+    /// warned that it breaks the official app. Red before #100: it named the server ntfy-me.com, not ntf-ai.app.
     func testSelfHostedHintOffersTheUsualNtfyShUpstream() {
         let on = Config.selfHostedDeliveryHint(bridgeOn: true)
-        XCTAssertEqual(on, String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \("https://ntfy-me.com"). With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
+        XCTAssertEqual(on, String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \("https://ntf-ai.app"). With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
         let off = Config.selfHostedDeliveryHint(bridgeOn: false)
-        XCTAssertEqual(off, String(localized: "For instant banners from your own server, set upstream-base-url to \("https://ntfy-me.com"). https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
+        XCTAssertEqual(off, String(localized: "For instant banners from your own server, set upstream-base-url to \("https://ntf-ai.app"). https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
     }
 
     func testPermissionPrimingAsksAsUsualForNtfyShWhileTheBridgeIsOn() {
@@ -3338,8 +3338,11 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(Config.subscriptionServerShortFooter(baseUrl: "https://ntf-ai.app", useAnother: false),
                        Config.subscriptionServerShortFooter(baseUrl: "https://ntfy-me.com", useAnother: false))
         XCTAssertNotNil(Config.subscriptionServerShortFooter(baseUrl: "https://ntf-ai.app", useAnother: false))
-        // The setting a self-hosted server copies stays the address the server leg serves.
-        XCTAssertEqual(Config.upstreamConfigLine, "upstream-base-url: https://ntfy-me.com")
+        // The setting a self-hosted server copies names ntf-ai.app, as /docs/self-hosting does (ntfy-me.com still works).
+        // Red before #100: this line and the Wake-up check's "Server setup" note said https://ntfy-me.com.
+        XCTAssertEqual(Config.upstreamConfigLine, "upstream-base-url: https://ntf-ai.app")
+        XCTAssertFalse(Config.selfHostedDeliveryHint(bridgeOn: true).contains("ntfy-me.com"))
+        XCTAssertFalse(Config.selfHostedDeliveryHint(bridgeOn: false).contains("ntfy-me.com"))
     }
 
     // MARK: Payload
