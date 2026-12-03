@@ -1,6 +1,6 @@
 # NTF-AI
 
-[<img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="48">](https://apps.apple.com/us/app/id6787782178)
+[<img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="48">](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=github-readme&mt=8)
 &nbsp;[![iOS tests](https://github.com/legitimate-apps/ntf-ai/actions/workflows/ios-tests.yml/badge.svg)](https://github.com/legitimate-apps/ntf-ai/actions/workflows/ios-tests.yml)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE)
 
