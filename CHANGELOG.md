@@ -6,6 +6,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- On a Mac, NTF-AI now appears as NTF-AI in Finder, Launchpad and Spotlight. On macOS 27 it showed as "ntfy".
+
 ## 1.36.0
 
 - Give a topic its own icon: choose Topic icon in its menu and pick a photo, a file, an emoji or an image from a web address.

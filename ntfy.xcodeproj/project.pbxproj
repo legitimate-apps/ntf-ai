@@ -397,7 +397,7 @@
 		8B8C000297DBB8ECA3233B4B /* ntfyShare.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ntfyShare.entitlements; sourceTree = "<group>"; };
 		8E02FCB6B166A5F5F2F5718E /* ntfyShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ntfyShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9407EDD9284ADE1F00C1C334 /* User.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = User.swift; sourceTree = "<group>"; };
-		9474F1BD282F2AA700CDE4DD /* ntfy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ntfy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9474F1BD282F2AA700CDE4DD /* NTF-AI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NTF-AI.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		9474F1C0282F2AA700CDE4DD /* AppMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMain.swift; sourceTree = "<group>"; };
 		9474F1C2282F2AA700CDE4DD /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		D1250000000000000000A002 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -628,7 +628,7 @@
 		9474F1BE282F2AA700CDE4DD /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				9474F1BD282F2AA700CDE4DD /* ntfy.app */,
+				9474F1BD282F2AA700CDE4DD /* NTF-AI.app */,
 				9474F1E4282F3FFD00CDE4DD /* ntfyNSE.appex */,
 				51133DB8582B44DCDD8E14D3 /* ntfyTests.xctest */,
 				8E02FCB6B166A5F5F2F5718E /* ntfyShare.appex */,
@@ -874,7 +874,7 @@
 				AA1360000000000000000006 /* Highlightr */,
 			);
 			productName = ntfy;
-			productReference = 9474F1BD282F2AA700CDE4DD /* ntfy.app */;
+			productReference = 9474F1BD282F2AA700CDE4DD /* NTF-AI.app */;
 			productType = "com.apple.product-type.application";
 		};
 		9474F1E3282F3FFD00CDE4DD /* ntfyNSE */ = {
@@ -1527,7 +1527,8 @@
 				);
 				MARKETING_VERSION = 1.36.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = ntfy;
+				PRODUCT_NAME = "NTF-AI";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1561,7 +1562,8 @@
 				);
 				MARKETING_VERSION = 1.36.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = ntfy;
+				PRODUCT_NAME = "NTF-AI";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1636,7 +1638,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ntfy.app/ntfy";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/NTF-AI.app/NTF-AI";
 				WRAPPER_EXTENSION = xctest;
 			};
 			name = Debug;
@@ -1657,7 +1659,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ntfy.app/ntfy";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/NTF-AI.app/NTF-AI";
 				VALIDATE_PRODUCT = YES;
 				WRAPPER_EXTENSION = xctest;
 			};

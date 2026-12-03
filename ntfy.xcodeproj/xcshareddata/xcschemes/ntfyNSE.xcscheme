@@ -30,7 +30,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "9474F1BC282F2AA700CDE4DD"
-               BuildableName = "ntfy.app"
+               BuildableName = "NTF-AI.app"
                BlueprintName = "ntfy"
                ReferencedContainer = "container:ntfy.xcodeproj">
             </BuildableReference>
@@ -65,7 +65,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9474F1BC282F2AA700CDE4DD"
-            BuildableName = "ntfy.app"
+            BuildableName = "NTF-AI.app"
             BlueprintName = "ntfy"
             ReferencedContainer = "container:ntfy.xcodeproj">
          </BuildableReference>
@@ -83,7 +83,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "9474F1BC282F2AA700CDE4DD"
-            BuildableName = "ntfy.app"
+            BuildableName = "NTF-AI.app"
             BlueprintName = "ntfy"
             ReferencedContainer = "container:ntfy.xcodeproj">
          </BuildableReference>

@@ -405,6 +405,16 @@ final class ntfyTests: XCTestCase {
                        "an appex parent directory does not make the main bundle an extension")
     }
 
+    // macOS 27 names an installed iPhone/iPad app's /Applications folder after the app bundle
+    // (CFBundleName and the .app folder), not CFBundleDisplayName, so a product named "ntfy" showed
+    // as ntfy in Finder, Spotlight and Launchpad. The module stays "ntfy" for Core Data class names.
+    func testAppBundleIsNamedNTFAIWhileModuleStaysNtfy() {
+        XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "NTF-AI.app")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "NTF-AI")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "NTF-AI")
+        XCTAssertTrue(String(reflecting: ApiService.self).hasPrefix("ntfy."), String(reflecting: ApiService.self))
+    }
+
     func testExplicitCustomUserAgentOverridesAttachmentDefault() {
         XCTAssertTrue(credentialStore.setHTTPHeaders(["user-agent": "custom-agent"], baseUrl: headersBaseUrl))
         let request = AttachmentFileStore.makeRequest(
