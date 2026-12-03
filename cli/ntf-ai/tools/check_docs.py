@@ -342,8 +342,9 @@ def check_text(name, text, f, app=None, kind=None):
     for flag in re.findall(r"`(--[a-z][\w-]*)", text):
         if flag not in known_flags:
             say(f"names the flag `{flag}`, which no ntf command accepts")
+    # Match a shell command or the child command after a client launcher’s --.
     for line in code_lines(text):
-        for m in re.finditer(r"(?:^|[\s(|;&])ntf(?:-ai)? ([a-z]+)((?:\s+[^\s#|;&`]+)*)", line):
+        for m in re.finditer(r"(?:^|[|;&(]|\s--)[ \t]*ntf(?:-ai)? ([a-z]+)((?:\s+[^\s#|;&`]+)*)", line):
             cmd, rest = m.group(1), m.group(2)
             if cmd not in f["commands"]:
                 if cmd not in ("command",):

@@ -34,7 +34,9 @@ ntf ask 'Did it arrive?'          # tap Approve on the phone; this command print
 ```
 
 The default question needs no flags. Use `--json` when a program consumes the answer. For agents, `ntf setup`
-installs the skill; an MCP client can run `ntf mcp` with the same saved topic and environment.
+installs the skill. For local MCP, configure a stdio server with command `ntf` and one argument, `mcp`. It uses the
+same saved topic and environment. The [agent setup guide](https://ntf-ai.app/docs/agents) has setup by client, including hosted
+MCP at `https://ntf-ai.app/mcp` and Windows instructions.
 For a manual curl message, use the topic from `ntf link`: `curl -d 'Hello from curl' https://ntf-ai.app/<topic>`.
 The [guide's curl recipe](https://ntf-ai.app/docs/agents) also asks and reads back answers without the CLI.
 

@@ -159,6 +159,21 @@ class DocsAgree(unittest.TestCase):
             self.assertTrue(bullets[0].strip().startswith(('- **From NTF-AI 1.', '- **From ntf 0.')), bullets[0][:80])
             self.assertTrue(any('NTF-AI 1.33' in b and 'ntf 0.6.0' in b for b in bullets))
 
+    def test_mcp_launcher_names_are_not_ntf_subcommands(self):
+        n = check_docs.load_cli(ROOT)
+        facts = check_docs.facts_from_cli(n, ROOT)
+        examples = (
+            "claude mcp add --transport http ntf-ai https://ntf-ai.app/mcp",
+            "gemini mcp add --transport http ntf-ai https://ntf-ai.app/mcp",
+            "opencode mcp add ntf-ai -- ntf mcp",
+        )
+        for example in examples:
+            with self.subTest(example=example):
+                self.assertEqual(check_docs.check_text("example", f"`{example}`", facts), [])
+        bad_child = "`claude mcp add ntf-ai -- ntf unknown`"
+        errors = check_docs.check_text("example", bad_child, facts)
+        self.assertTrue(any("ntf unknown" in error for error in errors), errors)
+
     def test_guide_agrees_with_the_code(self):
         self.assertEqual(check_docs.check(ROOT, guide=GUIDE, app=APP), [])
 

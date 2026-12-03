@@ -163,6 +163,8 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
   (`ntf setup --agents-file AGENTS.md`), adds a short marked block to it. It shows what it will write and asks first;
   `ntf setup --remove` undoes it.
 - `ntf mcp` is a stdio MCP server with `notify`, `ask`, `read`, `ack`, `subscribe_link`, `status` and `withdraw` tools, for agents that use MCP.
+- See the [agent setup guide](https://ntf-ai.app/docs/agents) for hosted and local MCP setup by tool. For local MCP,
+  save a topic with `ntf topic new --save` and configure command `ntf` with one argument, `mcp`.
 
 ## Facts to get right
 

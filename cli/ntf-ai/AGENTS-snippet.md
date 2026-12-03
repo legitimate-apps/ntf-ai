@@ -17,6 +17,8 @@ NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy pro
   (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or
   approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.
 - The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).
+- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local
+  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.
 - Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.
 
 - From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);
