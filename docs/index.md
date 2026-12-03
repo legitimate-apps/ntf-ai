@@ -9,7 +9,7 @@ Get a push notification on your iPhone or iPad from any computer, script, server
 HTTP request. NTF-AI is an actively maintained iOS app for [ntfy](https://ntfy.sh), the open-source
 push-notification service, forked from
 [binwiederhier/ntfy-ios](https://github.com/binwiederhier/ntfy-ios). It's free on the App Store as
-[NTF-AI: Agent Notifications](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=github-docs&mt=8). It is not affiliated with or endorsed
+[NTF-AI](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=gh-docs&mt=8). It is not affiliated with or endorsed
 by ntfy.sh or the ntfy project.
 
 ```sh
@@ -24,7 +24,7 @@ No account or API key: the topic name is the password, so pick a long random one
 **How do I get a notification on my phone when a script or long command finishes?**
 Install the app, subscribe to a long random topic on ntf-ai.app, and add
 `curl -d "done" https://ntf-ai.app/<topic>` to the end of the script (or `long-command; curl -d "exit $?" https://ntf-ai.app/<topic>`).
-Recipes for Windows PowerShell, Python, cron, GitHub Actions and Home Assistant are on [ntf-ai.app](https://ntf-ai.app).
+Recipes for Windows PowerShell, Python, cron, GitHub Actions and Home Assistant are on [ntf-ai.app](https://ntf-ai.app/?ref=gh-docs).
 
 **How is NTF-AI different from the official ntfy iOS app?**
 Both speak the ntfy protocol. NTF-AI is a fork that ships frequent updates. It adds end-to-end
@@ -43,13 +43,13 @@ carry no message text; the app fetches each message from the server over TLS.
 
 ## Using the app
 
-Setup guides, support and the privacy policy live at **[ntf-ai.app](https://ntf-ai.app)**:
+Setup guides, support and the privacy policy live at **[ntf-ai.app](https://ntf-ai.app/?ref=gh-docs)**:
 
-- [Quick start](https://ntf-ai.app/#qs)
-- [Run your own server](https://ntf-ai.app/docs/self-hosting)
-- [Move from ntfy.sh or the official app](https://ntf-ai.app/docs/migrate)
-- [Support](https://ntf-ai.app/docs/support)
-- [Privacy Policy](https://ntf-ai.app/docs/privacy) · [License agreement](https://ntf-ai.app/docs/eula)
+- [Quick start](https://ntf-ai.app/?ref=gh-docs#qs)
+- [Run your own server](https://ntf-ai.app/docs/self-hosting?ref=gh-docs)
+- [Move from ntfy.sh or the official app](https://ntf-ai.app/docs/migrate?ref=gh-docs)
+- [Support](https://ntf-ai.app/docs/support?ref=gh-docs)
+- [Privacy Policy](https://ntf-ai.app/docs/privacy?ref=gh-docs) · [License agreement](https://ntf-ai.app/docs/eula?ref=gh-docs)
 
 ## Development notes
 

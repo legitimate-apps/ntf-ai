@@ -1,6 +1,6 @@
 # NTF-AI
 
-[<img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="48">](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=github-readme&mt=8)
+[<img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store" height="48">](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=gh-readme&mt=8)
 &nbsp;[![iOS tests](https://github.com/legitimate-apps/ntf-ai/actions/workflows/ios-tests.yml/badge.svg)](https://github.com/legitimate-apps/ntf-ai/actions/workflows/ios-tests.yml)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE)
 
@@ -43,13 +43,13 @@ ntf ask --choice Ship --choice Wait "Release the update?"
 claude mcp add ntf -- ntf mcp  # an MCP client runs `ntf mcp`; this registers it in Claude Code
 ```
 
-The MCP tools are `notify`, `ask`, `ack`, `subscribe_link`, `status` and `withdraw`. Every command and option is in [cli/ntf-ai/README.md](cli/ntf-ai/README.md). More recipes (Windows PowerShell, Python, GitHub Actions, Home Assistant, SSH login alerts) are on [ntf-ai.app](https://ntf-ai.app).
+The MCP tools are `notify`, `ask`, `ack`, `subscribe_link`, `status` and `withdraw`. Every command and option is in [cli/ntf-ai/README.md](cli/ntf-ai/README.md). More recipes (Windows PowerShell, Python, GitHub Actions, Home Assistant, SSH login alerts) are on [ntf-ai.app](https://ntf-ai.app/?ref=gh-readme).
 
 ## If you use ntfy
 
 - **ntfy** is the server and protocol, plus the official Android, iOS and web apps, by Philipp C. Heckel. NTF-AI is an independent iOS app that speaks the same protocol. It is not affiliated with ntfy.sh or the ntfy project.
 - **Servers:** NTF-AI works with any ntfy server. Its built-in server is ntf-ai.app, also reachable as ntfy-me.com (the same server). Self-hosted servers get instant push with one config line (below).
-- **ntfy.sh topics** work too, but without instant banners. ntfy.sh relays iOS push only to the official app, so in NTF-AI those messages show up when you open or refresh the app. For instant banners, use ntf-ai.app or your own server. [Server compatibility and push delivery](https://ntf-ai.app/docs/migrate) explains the details.
+- **ntfy.sh topics** work too, but without instant banners. ntfy.sh relays iOS push only to the official app, so in NTF-AI those messages show up when you open or refresh the app. For instant banners, use ntf-ai.app or your own server. [Server compatibility and push delivery](https://ntf-ai.app/docs/migrate?ref=gh-readme) explains the details.
 - **Android, desktop or browser:** use the official ntfy Android app or the [web app](https://ntf-ai.app/app), pointed at the same server and topic.
 
 NTF-AI began as a fork of the official [ntfy-ios](https://github.com/binwiederhier/ntfy-ios) app and keeps working through its backlog of iOS issues. What it adds so far:
@@ -104,13 +104,13 @@ upstream-base-url: "https://ntf-ai.app"
 
 ## End-to-end encrypted topics
 
-Give a topic a password (topic menu → **End-to-end encryption**) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste Node.js and Python senders for the topic. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://ntf-ai.app/docs/support#end-to-end-encrypted-topics).
+Give a topic a password (topic menu → **End-to-end encryption**) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste Node.js and Python senders for the topic. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://ntf-ai.app/docs/support?ref=gh-readme#end-to-end-encrypted-topics).
 
 ## Help and community
 
 - **Bugs:** [open an issue](../../issues/new/choose) with your iOS version, device and app version, plus steps to reproduce.
 - **Questions and ideas:** [Discussions](../../discussions) or [Discord](https://discord.gg/vdWNvxdHzQ).
-- **Help with setup:** [ntf-ai.app/docs/support](https://ntf-ai.app/docs/support).
+- **Help with setup:** [ntf-ai.app/docs/support](https://ntf-ai.app/docs/support?ref=gh-readme).
 - **Support the project:** [Ko-fi](https://ko-fi.com/ntfai).
 
 Bugs in the underlying ntfy server or protocol belong upstream: [binwiederhier/ntfy/issues](https://github.com/binwiederhier/ntfy/issues).
