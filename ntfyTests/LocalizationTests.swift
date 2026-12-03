@@ -492,13 +492,13 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.37.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 2)
         let expected: [String: [String]] = [
-            "en": ["On a Mac, NTF-AI now shows as NTF-AI in Finder and Spotlight. On macOS 27 it showed as “ntfy”.", "Setup tips for your own server now name the built-in server ntf-ai.app."],
-            "de": ["Auf dem Mac heißt NTF-AI im Finder und in Spotlight jetzt NTF-AI. Unter macOS 27 stand dort „ntfy“.", "Die Einrichtungstipps für deinen eigenen Server nennen den eingebauten Server jetzt ntf-ai.app."],
-            "es": ["En un Mac, NTF-AI ahora aparece como NTF-AI en Finder y Spotlight. En macOS 27 aparecía como «ntfy».", "Los consejos para configurar tu propio servidor ahora llaman ntf-ai.app al servidor integrado."],
-            "it": ["Su Mac, NTF-AI ora appare come NTF-AI nel Finder e in Spotlight. Su macOS 27 appariva come «ntfy».", "I consigli per configurare il tuo server ora chiamano ntf-ai.app il server integrato."],
-            "pl": ["Na Macu NTF-AI wyświetla się teraz jako NTF-AI w Finderze i Spotlight. W macOS 27 widniało jako „ntfy”.", "Wskazówki konfiguracji własnego serwera podają teraz wbudowany serwer jako ntf-ai.app."],
-            "nl": ["Op een Mac heet NTF-AI nu NTF-AI in de Finder en Spotlight. Op macOS 27 stond er ‘ntfy’.", "De installatietips voor je eigen server noemen de ingebouwde server nu ntf-ai.app."],
-            "fr": ["Sur Mac, NTF-AI s’affiche désormais sous le nom NTF-AI dans le Finder et Spotlight. Sous macOS 27, il s’affichait comme « ntfy ».", "Les conseils de configuration de votre propre serveur nomment désormais le serveur intégré ntf-ai.app."]
+            "en": ["On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay.", "Setup tips for your own server now name the built-in server ntf-ai.app."],
+            "de": ["Unter macOS 27 heißen neue Installationen im Finder und in Spotlight NTF-AI. Steht bei dir noch „ntfy“, leg die App in den Papierkorb und installiere sie neu; deine Themen und Nachrichten bleiben erhalten.", "Die Einrichtungstipps für deinen eigenen Server nennen den eingebauten Server jetzt ntf-ai.app."],
+            "es": ["En macOS 27, las instalaciones nuevas aparecen como NTF-AI en Finder y Spotlight. Si la tuya sigue diciendo «ntfy», muévela a la Papelera e instálala de nuevo; tus tópicos y mensajes se conservan.", "Los consejos para configurar tu propio servidor ahora llaman ntf-ai.app al servidor integrado."],
+            "it": ["Su macOS 27, le nuove installazioni appaiono come NTF-AI nel Finder e in Spotlight. Se la tua mostra ancora «ntfy», spostala nel Cestino e installala di nuovo; argomenti e messaggi restano.", "I consigli per configurare il tuo server ora chiamano ntf-ai.app il server integrato."],
+            "pl": ["W macOS 27 nowe instalacje widnieją jako NTF-AI w Finderze i Spotlight. Jeśli u Ciebie nadal jest „ntfy”, przenieś aplikację do Kosza i zainstaluj ją ponownie; tematy i wiadomości zostaną.", "Wskazówki konfiguracji własnego serwera podają teraz wbudowany serwer jako ntf-ai.app."],
+            "nl": ["Op macOS 27 heten nieuwe installaties NTF-AI in de Finder en Spotlight. Staat er bij jou nog ‘ntfy’, zet de app dan in de prullenmand en installeer hem opnieuw; je onderwerpen en berichten blijven bewaard.", "De installatietips voor je eigen server noemen de ingebouwde server nu ntf-ai.app."],
+            "fr": ["Sous macOS 27, les nouvelles installations s’affichent sous le nom NTF-AI dans le Finder et Spotlight. Si la vôtre affiche encore « ntfy », placez-la dans la Corbeille et réinstallez-la ; vos sujets et messages sont conservés.", "Les conseils de configuration de votre propre serveur nomment désormais le serveur intégré ntf-ai.app."]
         ]
         XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
         XCTAssertEqual(release.bullets, expected["en"])

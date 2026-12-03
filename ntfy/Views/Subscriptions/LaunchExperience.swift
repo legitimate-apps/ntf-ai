@@ -14,7 +14,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
         ReleaseNotes(version: "1.37.0", bullets: [
-            String(localized: "On a Mac, NTF-AI now shows as NTF-AI in Finder and Spotlight. On macOS 27 it showed as “ntfy”."),
+            String(localized: "On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay."),
             String(localized: "Setup tips for your own server now name the built-in server ntf-ai.app.")
         ]),
         ReleaseNotes(version: "1.36.0", bullets: [
