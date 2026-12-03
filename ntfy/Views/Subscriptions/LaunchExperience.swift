@@ -13,6 +13,10 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.37.0", bullets: [
+            String(localized: "On a Mac, NTF-AI now shows as NTF-AI in Finder and Spotlight. On macOS 27 it showed as “ntfy”."),
+            String(localized: "Setup tips for your own server now name the built-in server ntf-ai.app.")
+        ]),
         ReleaseNotes(version: "1.36.0", bullets: [
             String(localized: "Give a topic its own icon: choose Topic icon in its menu and pick a photo, a file, an emoji or an image from a web address."),
             String(localized: "Markdown files attached to a message open formatted. Switch to Raw to see the text as it was sent."),

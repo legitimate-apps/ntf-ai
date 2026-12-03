@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion137ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.37.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.37.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 2)
+        let expected: [String: [String]] = [
+            "en": ["On a Mac, NTF-AI now shows as NTF-AI in Finder and Spotlight. On macOS 27 it showed as “ntfy”.", "Setup tips for your own server now name the built-in server ntf-ai.app."],
+            "de": ["Auf dem Mac heißt NTF-AI im Finder und in Spotlight jetzt NTF-AI. Unter macOS 27 stand dort „ntfy“.", "Die Einrichtungstipps für deinen eigenen Server nennen den eingebauten Server jetzt ntf-ai.app."],
+            "es": ["En un Mac, NTF-AI ahora aparece como NTF-AI en Finder y Spotlight. En macOS 27 aparecía como «ntfy».", "Los consejos para configurar tu propio servidor ahora llaman ntf-ai.app al servidor integrado."],
+            "it": ["Su Mac, NTF-AI ora appare come NTF-AI nel Finder e in Spotlight. Su macOS 27 appariva come «ntfy».", "I consigli per configurare il tuo server ora chiamano ntf-ai.app il server integrato."],
+            "pl": ["Na Macu NTF-AI wyświetla się teraz jako NTF-AI w Finderze i Spotlight. W macOS 27 widniało jako „ntfy”.", "Wskazówki konfiguracji własnego serwera podają teraz wbudowany serwer jako ntf-ai.app."],
+            "nl": ["Op een Mac heet NTF-AI nu NTF-AI in de Finder en Spotlight. Op macOS 27 stond er ‘ntfy’.", "De installatietips voor je eigen server noemen de ingebouwde server nu ntf-ai.app."],
+            "fr": ["Sur Mac, NTF-AI s’affiche désormais sous le nom NTF-AI dans le Finder et Spotlight. Sous macOS 27, il s’affichait comme « ntfy ».", "Les conseils de configuration de votre propre serveur nomment désormais le serveur intégré ntf-ai.app."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion136ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.36.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.36.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 3)
         let expected: [String: [String]] = [
             "en": ["Give a topic its own icon: choose Topic icon in its menu and pick a photo, a file, an emoji or an image from a web address.", "Markdown files attached to a message open formatted. Switch to Raw to see the text as it was sent.", "Code blocks show in color, and diffs mark added and removed lines."],

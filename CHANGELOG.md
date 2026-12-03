@@ -6,7 +6,10 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
-- On a Mac, NTF-AI now appears as NTF-AI in Finder, Launchpad and Spotlight. On macOS 27 it showed as "ntfy".
+## 1.37.0
+
+- On a Mac, NTF-AI now shows as NTF-AI in Finder and Spotlight. On macOS 27 it showed as “ntfy”.
+- Setup tips for your own server now name the built-in server ntf-ai.app.
 
 ## 1.36.0
 
