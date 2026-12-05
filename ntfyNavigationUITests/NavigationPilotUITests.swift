@@ -1380,6 +1380,47 @@ extension NavigationPilotUITests {
 
     /// The iPad check of build 45: a tap on a waiting question's text answered it. Only a deliberate
     /// tap on an answer button may answer an agent; everywhere else in the row opens the page.
+    /// A tap on the "Marked all read" bar anywhere but Undo does nothing (in-app feedback, 2026-12-03:
+    /// tapping the bar's text opened the message under it on iOS 27). The bar sits over the last
+    /// waiting question: before the fix one tap sent its Retry answer to the agent and the next opened
+    /// its page. Two rounds, Undo between them, which must still work. Needs inbox_seed.py.
+    func testMarkedAllReadToastSwallowsTaps() {
+        continueAfterFailure = true
+        launchInbox()
+        let mark = app.buttons["inbox-toolbar-mark-all-read"].firstMatch
+        let undo = app.buttons["inbox-undo-mark-all-read"].firstMatch
+        let failed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'reach the agent'"))
+        XCTAssertTrue(mark.waitForExistence(timeout: 4), "the toolbar Mark all read button shows")
+
+        func probe(_ place: String) {
+            let waitingBefore = waitingCount(), failedBefore = failed.count
+            mark.tap()
+            XCTAssertTrue(undo.waitForExistence(timeout: 3), "Undo bar appears (\(place))")
+            shot("bar-\(place)")
+            let text = app.staticTexts["Marked all read"].firstMatch
+            let t = text.frame, u = undo.frame
+            for (name, p) in [("text-centre", CGPoint(x: t.midX, y: t.midY)),
+                              ("leading-padding", CGPoint(x: t.minX - 8, y: t.midY))] {
+                print("TOASTPROBE \(place)/\(name) text=\(t) undo=\(u) tap=\(p)")
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
+                pause(0.6)
+                let opened = app.buttons["message-actions"].exists || !app.navigationBars["Inbox"].exists
+                XCTAssertFalse(opened, "a tap on the bar (\(place)/\(name)) must not open what's under it")
+                if opened { shot("tapthrough-\(place)-\(name)"); back() }
+            }
+            // Undo inside its 6-second window: takes the bar away, opens nothing, puts the unread back.
+            if undo.exists { undo.tap() } else { XCTFail("the bar left before Undo (\(place))") }
+            pause(3)
+            XCTAssertFalse(app.buttons["inbox-undo-mark-all-read"].exists, "Undo takes the bar away (\(place))")
+            XCTAssertFalse(app.buttons["message-actions"].exists, "and Undo opens nothing (\(place))")
+            XCTAssertEqual(waitingCount(), waitingBefore, "no question was answered through the bar (\(place))")
+            XCTAssertEqual(failed.count, failedBefore, "no answer was sent through the bar (\(place))")
+        }
+
+        probe("round-1")
+        probe("round-2")
+    }
+
     func testWaitingRowOnlyTheButtonAnswers() {
         continueAfterFailure = true
         launchInbox()

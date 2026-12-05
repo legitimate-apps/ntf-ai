@@ -6,6 +6,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- Tapping the “Marked all read” or “Questions cleared” bar no longer opens or answers the message under it. Only Undo responds.
+
 ## 1.37.0
 
 - On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay.

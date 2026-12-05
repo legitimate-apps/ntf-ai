@@ -446,6 +446,7 @@ struct ClearWaitingAskBar: View {
         .padding(16)
         .frame(maxWidth: 440)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.regularMaterial))
+        .modifier(AbsorbsTaps(shape: RoundedRectangle(cornerRadius: 18, style: .continuous)))
         .shadow(color: .black.opacity(0.18), radius: 16, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -533,10 +534,24 @@ struct UndoToast: View {
         .padding(.trailing, 14)
         .padding(.vertical, 2)
         .background(Capsule().fill(Color("BrandFill")).padding(.vertical, 2))
+        .modifier(AbsorbsTaps(shape: Capsule()))
         .accessibilityElement(children: .contain)
         .onAppear {
             if announceOnAppear { UIAccessibility.post(notification: .announcement, argument: text) }
         }
+    }
+}
+
+/// A bar floating over the message list keeps every tap inside its shape. Without this, a tap on
+/// its text or padding (anything but its buttons) went through to the row underneath on iOS 27,
+/// so tapping "Marked all read" opened the message behind it (in-app feedback, 2026-12-03).
+struct AbsorbsTaps<S: Shape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(shape)
+            .onTapGesture {}
     }
 }
 
