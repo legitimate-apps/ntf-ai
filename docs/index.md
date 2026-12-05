@@ -33,9 +33,10 @@ notification" button, and many reliability fixes from ntfy's iOS issue backlog. 
 [changelog](https://github.com/legitimate-apps/ntf-ai/blob/main/CHANGELOG.md).
 
 **Does it work with ntfy.sh or my own server?**
-Any ntfy server works. Self-hosted servers get instant push by setting
-`upstream-base-url: "https://ntf-ai.app"`. Topics on ntfy.sh arrive without instant banners (ntfy.sh
-relays iOS push only to the official app), so for instant banners use ntf-ai.app or your own server.
+Any ntfy server works. From version 1.29, public ntfy.sh topics get instant banners, and so does a
+self-hosted server with its usual `upstream-base-url: "https://ntfy.sh"` (or
+`upstream-base-url: "https://ntf-ai.app"`). A topic that needs an ntfy.sh login shows its messages
+when you open the app.
 
 **Is it free? Do I need an account?**
 Yes, it's free, and no account is needed. ntf-ai.app keeps messages for 12 hours. Push notifications

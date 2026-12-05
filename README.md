@@ -49,7 +49,7 @@ The MCP tools are `notify`, `ask`, `ack`, `subscribe_link`, `status` and `withdr
 
 - **ntfy** is the server and protocol, plus the official Android, iOS and web apps, by Philipp C. Heckel. NTF-AI is an independent iOS app that speaks the same protocol. It is not affiliated with ntfy.sh or the ntfy project.
 - **Servers:** NTF-AI works with any ntfy server. Its built-in server is ntf-ai.app, also reachable as ntfy-me.com (the same server). Self-hosted servers get instant push with one config line (below).
-- **ntfy.sh topics** work too, but without instant banners. ntfy.sh relays iOS push only to the official app, so in NTF-AI those messages show up when you open or refresh the app. For instant banners, use ntf-ai.app or your own server. [Server compatibility and push delivery](https://ntf-ai.app/docs/migrate?ref=gh-readme) explains the details.
+- **ntfy.sh topics** get instant banners from version 1.29: ntf-ai.app watches public ntfy.sh topics and wakes your phone when a message arrives (you can turn this off in Settings). A topic that needs an ntfy.sh login doesn't get banners yet; its messages show when you open the app. [Server compatibility and push delivery](https://ntf-ai.app/docs/migrate?ref=gh-readme) explains the details.
 - **Android, desktop or browser:** use the official ntfy Android app or the [web app](https://ntf-ai.app/app), pointed at the same server and topic.
 
 NTF-AI began as a fork of the official [ntfy-ios](https://github.com/binwiederhier/ntfy-ios) app and keeps working through its backlog of iOS issues. What it adds so far:
@@ -92,7 +92,13 @@ Regenerate with `python3 scripts/progress_tracker.py fetch`, then `queue`, judge
 
 The app's built-in server is **ntf-ai.app**, also reachable as **ntfy-me.com**, a free public ntfy server run by the app's publisher. Both hosts reach the same topics and messages. It is not affiliated with ntfy.sh or the ntfy project. Push notifications carry no message text: Google and Apple see the topic name and a message ID, and the app fetches the message from the server. ntf-ai.app keeps messages for 12 hours and attachments for 3 hours.
 
-Any ntfy server works. If you self-host, add this to your `server.yml` for instant push to this app:
+Any ntfy server works. If you self-host, the usual setting in your `server.yml` gives instant push to this app from version 1.29:
+
+```yaml
+upstream-base-url: "https://ntfy.sh"
+```
+
+or relay straight to this app's server:
 
 ```yaml
 upstream-base-url: "https://ntf-ai.app"
@@ -100,7 +106,7 @@ upstream-base-url: "https://ntf-ai.app"
 
 (`https://ntfy-me.com` is the same server and works too.)
 
-(The ntfy docs' example uses `https://ntfy.sh`, which pushes to the official ntfy app, not this one.)
+Either way, the server's `base-url` must be exactly the address you subscribe with in the app. A server has one upstream relay: the ntfy.sh relay serves the official ntfy iOS app and NTF-AI, while the ntf-ai.app relay serves only NTF-AI, so check what your server's other users need before you change it.
 
 ## End-to-end encrypted topics
 
