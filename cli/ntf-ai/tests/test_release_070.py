@@ -137,6 +137,8 @@ class PermissionFlow(unittest.TestCase):
         self.assertTrue(any(t.startswith('exp-') for t in q['tags']), q['tags'])
         self.assertIn('rm -rf build && make', q['message'])
         self.assertEqual(q['title'], 'shop: Run a command')
+        # On the Lock Screen iOS shows the agent name, not the title: the project must be in the name.
+        self.assertIn('@Claude Code - shop', q['tags'])
         self.assertIn(n.ACK_TAG, c.calls[1]['tags'])  # the phone shows a receipt, not a live button
         self.assertEqual(c.deleted, [])
 
@@ -236,6 +238,7 @@ class HookCommand(unittest.TestCase):
                                          {'NTF_TOPIC': 'agent-x'})
             self.assertEqual((code, out), (0, ''))
             self.assertEqual(sent[0][1]['title'], 'shop: waiting for you')
+            self.assertIn('@Claude Code - shop', sent[0][1]['tags'])
             # permission_prompt is the approval hook's job, and Stop is off unless asked for.
             for ev in (dict(hook_event_name='Notification', notification_type='permission_prompt'),
                        dict(hook_event_name='Stop')):
@@ -271,6 +274,32 @@ class HookCommand(unittest.TestCase):
         self.assertTrue(kw.get('start_new_session') or kw.get('creationflags'))
 
 
+class SenderName(unittest.TestCase):
+    """NTF-AI shows an @name message as a message from that agent; on the Lock Screen iOS shows the name and not the
+    title (Test iPhone, NTF-AI 1.31, 2026-12-05). The name carries the project, and it must always be a valid name:
+    an invalid one would make the hook fail, silently, on every prompt in that folder."""
+    def test_names_the_project_and_subagent_and_is_always_valid(self):
+        cases = {'/w/shop': 'Claude Code - shop',
+                 'C:\\Users\\me\\app\\': 'Claude Code - app',
+                 '/x/Mein Projekt (\u00fc) 2026': 'Claude Code - Mein Projekt 2026',
+                 '/': 'Claude Code', '': 'Claude Code',
+                 '/w/a-very-long-project-folder-name': 'Claude Code - a-very-long-projec'}
+        for cwd, want in cases.items():
+            self.assertEqual(n.hook_sender(dict(cwd=cwd)), want)
+        self.assertEqual(n.hook_sender(dict(cwd='/w/shop', agent_type='Explore')), 'Claude Code - shop - Explore')
+        self.assertEqual(n.hook_sender(dict(cwd='/w/shop'), 'Build bot'), 'Build bot - shop')
+        for cwd in ('/\u4e2d\u6587', '/w/' + '-' * 40, '/w/..', '/w/ntfy-ios-NextGen'):
+            for agent in (None, 'general-purpose', '\U0001F600'):
+                name = n.hook_sender(dict(cwd=cwd, agent_type=agent))
+                self.assertEqual(n.agent_tags([], name)[0], '@' + name)  # raises if invalid
+
+    def test_claudes_own_question_names_the_project_too(self):
+        c = FakeClient()
+        n.claude_ping(dict(EVENT, tool_name='AskUserQuestion', tool_input=dict(questions=[dict(question='Which?')])),
+                      c, 't')
+        self.assertIn('@Claude Code - shop', c.calls[0]['tags'])
+
+
 class QuestionSize(unittest.TestCase):
     def test_worst_case_question_fits_an_encrypted_message(self):
         c = n.Client('https://ntf-ai.app')
@@ -284,7 +313,7 @@ class QuestionSize(unittest.TestCase):
                                                          agent_type='general-purpose'), True)
                 actions = n.question_actions(n.topic_url(c.server, topic + '-answers'), 'f' * 16,
                                              [('Approve', APPROVE), ('Deny', DENY)])
-                body_ = dict(topic=topic, message=body, title=title, tags=['@Claude Code', 'agent', 'exp-1800000000'],
+                body_ = dict(topic=topic, message=body, title=title, tags=['@' + 'n' * 32, 'agent', 'exp-1800000000'],
                              actions=actions, sequence_id='f' * 16)
                 size = len(json.dumps(c.encode_publish(body_)).encode())
                 self.assertLess(size, 4096, (name, size))

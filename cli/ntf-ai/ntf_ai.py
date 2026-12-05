@@ -3340,15 +3340,38 @@ def describe_tool(name, tool_input, cwd=None, mcp_server=None):
     return f"Use {name}", clip_text(compact_json(inp) if inp else "(no arguments)", HOOK_DETAIL_MAX)
 
 
+def hook_project(event):
+    """The project folder's name from the event's cwd, with / or \\ separators (Windows paths too)."""
+    return re.split(r"[/\\]", str(event.get("cwd") or "").rstrip("/\\"))[-1]
+
+
 def hook_place(event):
     """Which session this is: the project folder's name, and the subagent's type when a subagent asked."""
-    place = os.path.basename(str(event.get("cwd") or "").rstrip("/\\")) or "Claude Code"
+    place = hook_project(event) or "Claude Code"
     agent = event.get("agent_type")
     return place + (f" ({agent})" if isinstance(agent, str) and agent.strip() else "")
 
 
+def hook_sender(event, agent_name=None):
+    """The agent name the phone shows for this session: "Claude Code - shop", or "Claude Code - shop - Explore" for a
+    subagent. NTF-AI shows an @name message as a message from that agent, and on the Lock Screen iOS then puts the name
+    where the title was and shows no title (NTF-AI 1.31 on the Test iPhone, 2026-12-05). The project tells sessions
+    apart, so it goes in the name, which also gives each project its own notification thread. Names are 1-32 letters,
+    digits, spaces, . _ or -; anything else becomes a space and a long name is cut."""
+    def clean(text):
+        return re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 ._-]+", " ", str(text or ""))).strip(" -._")
+    base = clean(agent_name) or CLAUDE_NAME
+    extra = [clean(hook_project(event))]
+    agent = event.get("agent_type")
+    if isinstance(agent, str):
+        extra.append(clean(agent))
+    name = " - ".join([base] + [x for x in extra if x])
+    return name[:32].rstrip(" -._") or CLAUDE_NAME
+
+
 def permission_question(event, can_approve):
-    """Title and body of the phone question. The banner shows the title and the first lines: what Claude wants."""
+    """Title and body of the phone question. The body starts with what Claude wants, because on the Lock Screen the
+    banner shows the agent name (`hook_sender`) and the body's first lines, not the title."""
     head, detail = describe_tool(event.get("tool_name"), event.get("tool_input"), event.get("cwd"),
                                  event.get("mcp_server"))
     title = clip_text(f"{hook_place(event)}: {head}", 150).split("\n", 1)[0]
@@ -3519,7 +3542,7 @@ def claude_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fa
     try:
         res = ask(client, topic, body, title=title, buttons=buttons, accept_reply=True, timeout=wait,
                   reject_answers=[deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
-                  ack=True, linked_only=True, agent_name=agent_name or CLAUDE_NAME, poll_interval=poll_interval,
+                  ack=True, linked_only=True, agent_name=hook_sender(event, agent_name), poll_interval=poll_interval,
                   clock=clock, wall_clock=wall_clock,
                   # A wrong key, an unauthenticated reply on an encrypted topic or a stray message doesn't decide, so
                   # it must not end the wait either: whoever sent it could otherwise take the question off the phone.
@@ -3561,7 +3584,7 @@ def claude_ping(event, client, topic, on_stop=False, agent_name=None):
         title, body, priority = f"{place}: finished", "Claude Code finished a response.", 2
     else:
         return None
-    tags = agent_tags([AGENT_TAG], agent_name or CLAUDE_NAME)
+    tags = agent_tags([AGENT_TAG], hook_sender(event, agent_name))
     return client.publish(topic, clip_text(body, HOOK_DETAIL_MAX), title=title, priority=priority, tags=tags)
 
 
