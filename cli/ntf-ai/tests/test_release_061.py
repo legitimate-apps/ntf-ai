@@ -49,7 +49,7 @@ class WindowsImportTests(unittest.TestCase):
     def test_imports_and_records_an_ask_without_fcntl(self):
         fake = FakeMsvcrt()
         mod = load_without_fcntl(fake)
-        self.assertEqual(mod.VERSION, '0.6.1')
+        self.assertEqual(mod.VERSION, '0.7.0')
         self.assertIsNone(mod.fcntl)
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'asks.jsonl')

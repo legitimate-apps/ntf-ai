@@ -25,7 +25,9 @@ import mimetypes
 import os
 import re
 import secrets
+import shlex
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -38,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 LEAD = ("NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, NTF-AI or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -1772,7 +1774,7 @@ def answer_status(answer, reject_answers):
 
 def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, since, timeout, poll_interval=None,
                     cancel=None, on_tick=None, clock=time.monotonic, schema=None, strict=False, wake_at=None, on_event=None, on_answer=None,
-                    asked_at=None, require_authenticated=False):
+                    asked_at=None, require_authenticated=False, linked_only=False):
     """`require_authenticated` (E2E strict): an answer that is not authenticated never resolves the wait and does not
     stop reminders; a withdrawal still does. A dismissed receipt (NTF-AI 1.33) ends the wait as kind "dismissed"."""
     def gate(a):
@@ -1796,7 +1798,8 @@ def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, sinc
                     if on_event:
                         on_event(m)
                     a = gate(match_answer(m, topic, request_id, buttons, accept_reply, seen, schema=schema,
-                                          authenticated=authenticated, asked_at=asked_at, encrypted=encrypted))
+                                          authenticated=authenticated, asked_at=asked_at, encrypted=encrypted,
+                                          linked_only=linked_only))
                     if a and on_answer:
                         on_answer(a)
                     if a and (not strict or a.get("valid") is not False):
@@ -1819,7 +1822,8 @@ def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, sinc
                     if on_event:
                         on_event(m)
                     a = gate(match_answer(m, topic, request_id, buttons, accept_reply, seen, schema=schema,
-                                          authenticated=authenticated, asked_at=asked_at, encrypted=encrypted))
+                                          authenticated=authenticated, asked_at=asked_at, encrypted=encrypted,
+                                          linked_only=linked_only))
                     if a and on_answer:
                         on_answer(a)
                     if a and (not strict or a.get("valid") is not False):
@@ -1917,7 +1921,8 @@ def settle_question(client, topic, sent, question, line, title, tags, markdown, 
 def ask(client, topic, question, title=None, buttons=None, accept_reply=True, timeout=600, reject_answers=None,
         priority=None, tags=None, attach=None, attach_url=None, markdown=False, poll_interval=None, cancel=None,
         on_tick=None, request_id=None, settle=True, ack=True, schema=None, strict=False, remind=None,
-        escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time):
+        escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time,
+        linked_only=False):
     check_topic(topic)
     if getattr(client, "topic_password", None) and (attach or attach_url):
         raise NtfError("encrypted attachments are not supported; send text without --attach or --attach-url", EXIT_USAGE)
@@ -2072,7 +2077,8 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         answer = wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, str(max(0, asked_at-1)), timeout,
                                  poll_interval=poll_interval, cancel=cancel, on_tick=tick, clock=clock,
                                  schema=schema, strict=strict, wake_at=wake_at, on_event=observe, on_answer=answered,
-                                 asked_at=asked_at, require_authenticated=not allow_buttons)
+                                 asked_at=asked_at, require_authenticated=not allow_buttons,
+                                 linked_only=linked_only)
     except KeyboardInterrupt:
         settle_with(None, interrupted=True)
         raise
@@ -2345,7 +2351,7 @@ def qr_png(matrix, scale=8, quiet=4):
 
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: NTF-AI (ntf)\n\nNTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From NTF-AI 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`; legacy buttons have `authenticated:false`. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and plain ask exits 7 on one.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: NTF-AI (ntf)\n\nNTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From NTF-AI 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`; legacy buttons have `authenticated:false`. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and plain ask exits 7 on one.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2516,6 +2522,10 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
   (`ntf setup --agents-file AGENTS.md`), adds a short marked block to it. It shows what it will write and asks first;
   `ntf setup --remove` undoes it.
 - `ntf mcp` is a stdio MCP server with `notify`, `ask`, `read`, `ack`, `subscribe_link`, `status` and `withdraw` tools, for agents that use MCP.
+- From ntf 0.7.0, `ntf hook install claude` sends Claude Code's permission prompts to the phone with Approve and Deny
+  (it shows the plan and asks first; `ntf hook remove claude` undoes it). Only the person runs it: it changes Claude
+  Code's settings. The phone can approve only on an encrypted topic; the terminal keeps working, and no answer on the
+  phone within an hour (`--timeout`) is never an approval or a denial. Codex is not supported yet.
 - See the [agent setup guide](https://ntf-ai.app/docs/agents) for hosted and local MCP setup by tool. For local MCP,
   save a topic with `ntf topic new --save` and configure command `ntf` with one argument, `mcp`.
 
@@ -3227,6 +3237,586 @@ class McpServer:
 
 # ---------------------------------------------------------------- command line
 
+# ---------------------------------------------------------------- Claude Code hooks (ntf 0.7.0)
+#
+# `ntf hook claude` is the command Claude Code runs (settings.json "hooks"); `ntf hook install claude` writes it there.
+# PermissionRequest: the phone gets the question with Approve/Deny while the terminal dialog stays up; whichever
+# answers first wins. Claude Code 2.1.337 (measured 2026-12-05): the hook starts with the dialog; its decision JSON on
+# stdout closes the dialog; exit 0 with no output leaves the dialog alone; a terminal Deny or Esc sends the hook
+# SIGTERM and kills it about 1.3 s later; a terminal Yes sends nothing, and the transcript gets the tool's result only
+# when the tool finishes; at its `timeout` Claude Code kills the hook and ignores its output.
+
+HOOK_TIMEOUT = 3600         # seconds written as the hook's Claude Code `timeout`. The terminal prompt never times out
+                            # and people come back an hour later, so the phone question stays as long; Claude Code
+                            # 2.1.337 honours hook timeouts above its 600 s default (measured 2026-12-05 with 900 s).
+HOOK_MARGIN = 20            # the hook gives up this long before Claude Code would kill it, to withdraw the question
+HOOK_MIN_TIMEOUT = 60
+HOOK_DETAIL_MAX = 1500      # UTF-8 bytes of tool detail; keeps an encrypted question well under 4096 bytes
+HOOK_NOTE_MAX = 500         # a typed reason passed back to Claude
+HOOK_POLL = 0.5             # seconds between transcript checks
+HOOK_EVENTS = ("PermissionRequest", "Notification", "Stop")
+CLAUDE_NAME = "Claude Code"
+
+
+def hook_log(env, text):
+    """Errors go to ~/.cache/ntf-ai/hook.log, never to stdout (which Claude Code reads as the decision)."""
+    try:
+        path = os.path.join(os.path.dirname(inbox_path(env)), "hook.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + str(text)[:1000].replace("\n", " ") + "\n")
+    except OSError:
+        pass
+
+
+def clip_text(text, limit):
+    """At most `limit` UTF-8 bytes, plus a line saying how much was cut, so the person knows the rest is elsewhere."""
+    text = str(text)
+    data = text.encode("utf-8")
+    if len(data) <= limit:
+        return text
+    kept = data[:limit].decode("utf-8", "ignore").rstrip()
+    return kept + f"\n… [{len(text) - len(kept)} more characters cut; the terminal shows all of it]"
+
+
+def _rel(path, cwd):
+    path = str(path or "")
+    if not path or not cwd:
+        return path
+    try:
+        rel = os.path.relpath(path, cwd)
+    except ValueError:  # another drive on Windows
+        return path
+    return path if rel.startswith("..") else rel
+
+
+def _diff_lines(old, new, limit):
+    old = "\n".join("- " + line for line in str(old or "").splitlines()) or "- (nothing)"
+    new = "\n".join("+ " + line for line in str(new or "").splitlines()) or "+ (nothing)"
+    return clip_text(old, limit // 2) + "\n" + clip_text(new, limit // 2)
+
+
+def describe_tool(name, tool_input, cwd=None, mcp_server=None):
+    """(headline, detail) for what the tool call would do: the command, the file and a short diff, or the MCP tool
+    and its arguments. Only what the decision needs; the whole input is in the terminal."""
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    name = str(name or "tool")
+    if name == "Bash":
+        detail = "$ " + str(inp.get("command", ""))
+        if inp.get("description"):
+            detail += "\n\n" + str(inp["description"])
+        return "Run a command", clip_text(detail, HOOK_DETAIL_MAX)
+    if name == "Edit":
+        head = "Edit " + _rel(inp.get("file_path"), cwd) + (" (every match)" if inp.get("replace_all") else "")
+        return head, _diff_lines(inp.get("old_string"), inp.get("new_string"), HOOK_DETAIL_MAX)
+    if name == "MultiEdit":
+        edits = [e for e in inp.get("edits") or [] if isinstance(e, dict)]
+        head = f"Edit {_rel(inp.get('file_path'), cwd)} ({len(edits)} change{'s' if len(edits) != 1 else ''})"
+        first = edits[0] if edits else {}
+        detail = _diff_lines(first.get("old_string"), first.get("new_string"), HOOK_DETAIL_MAX)
+        return head, detail + (f"\n… and {len(edits) - 1} more" if len(edits) > 1 else "")
+    if name == "Write":
+        content = str(inp.get("content", ""))
+        lines = content.splitlines()
+        head = f"Write {_rel(inp.get('file_path'), cwd)} ({len(lines)} line{'s' if len(lines) != 1 else ''})"
+        return head, clip_text("\n".join(lines[:12]) + ("\n…" if len(lines) > 12 else ""), HOOK_DETAIL_MAX)
+    if name == "NotebookEdit":
+        head = f"Edit notebook {_rel(inp.get('notebook_path'), cwd)}"
+        return head, clip_text(str(inp.get("new_source", "")), HOOK_DETAIL_MAX)
+    if name == "WebFetch":
+        return "Fetch " + clip_text(str(inp.get("url", "")), 300), clip_text(str(inp.get("prompt", "")), HOOK_DETAIL_MAX)
+    if name == "WebSearch":
+        return "Search the web", clip_text(str(inp.get("query", "")), HOOK_DETAIL_MAX)
+    if name.startswith("mcp__"):
+        parts = name.split("__", 2)
+        server = mcp_server or (parts[1] if len(parts) > 1 else "?")
+        tool = parts[2] if len(parts) > 2 else name
+        return f"MCP {server}: {tool}", clip_text(compact_json(inp) if inp else "(no arguments)", HOOK_DETAIL_MAX)
+    return f"Use {name}", clip_text(compact_json(inp) if inp else "(no arguments)", HOOK_DETAIL_MAX)
+
+
+def hook_place(event):
+    """Which session this is: the project folder's name, and the subagent's type when a subagent asked."""
+    place = os.path.basename(str(event.get("cwd") or "").rstrip("/\\")) or "Claude Code"
+    agent = event.get("agent_type")
+    return place + (f" ({agent})" if isinstance(agent, str) and agent.strip() else "")
+
+
+def permission_question(event, can_approve):
+    """Title and body of the phone question. The banner shows the title and the first lines: what Claude wants."""
+    head, detail = describe_tool(event.get("tool_name"), event.get("tool_input"), event.get("cwd"),
+                                 event.get("mcp_server"))
+    title = clip_text(f"{hook_place(event)}: {head}", 150).split("\n", 1)[0]
+    if can_approve:
+        footer = "Approve or Deny here, or answer in the terminal. A reply here denies it and tells Claude why."
+    else:
+        footer = ("Deny here, or answer in the terminal. Approving from the phone needs an encrypted topic "
+                  "(see `ntf hook install --help`).")
+    return title, f"{detail}\n\n{footer}"
+
+
+def decision_output(behavior, message=None):
+    decision = {"behavior": behavior}
+    if message:
+        decision["message"] = message
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
+
+
+def permission_decision(answer, approve_key, deny_key, encrypted, trust_plain):
+    """Map what came back from the phone to Claude Code's PermissionRequest output, or None for "no decision", which
+    leaves the terminal dialog in charge. Only an exact Approve key allows. The keys are random per question and travel
+    only inside the question (inside the ciphertext on an encrypted topic), so an answer that knows the key came from
+    someone who could read the question. A reply on the question denies, and its text reaches Claude only when it is
+    trustworthy: authenticated on an encrypted topic, or on a plain topic the user opted into (`trust_plain`)."""
+    if not answer or not approve_key or not deny_key:
+        return None
+    kind = answer.get("kind")
+    if kind == "button":
+        if answer.get("answer") == approve_key and (encrypted or trust_plain):
+            return decision_output("allow")
+        if answer.get("answer") == deny_key:
+            return decision_output("deny", "The person denied this from their phone (NTF-AI).")
+        return None
+    if kind == "reply" and answer.get("reply_to"):
+        if encrypted and not answer.get("authenticated"):
+            return None
+        reason = "" if answer.get("default_body") else str(answer.get("answer") or "").strip()
+        message = "The person denied this from their phone (NTF-AI)."
+        if reason and (encrypted or trust_plain):
+            message += " They wrote: " + clip_text(reason, HOOK_NOTE_MAX)
+        return decision_output("deny", message)
+    return None
+
+
+class TranscriptWatch:
+    """Notices that the terminal answered a permission dialog: the tool call's result lands in the session transcript.
+
+    The hook gets no tool_use_id, so it finds the newest assistant tool_use with the same tool name and input that
+    has no result yet, then waits for that id's tool_result. A terminal Deny or Esc writes the result at once; a
+    terminal Yes writes it when the tool finishes. A subagent's calls are in <session>/subagents/agent-<id>.jsonl.
+    """
+
+    def __init__(self, event, backlog=2 * 1024 * 1024):
+        self.name, self.input = event.get("tool_name"), event.get("tool_input")
+        self.files = []
+        path = event.get("transcript_path")
+        if isinstance(path, str) and path:
+            agent_id = event.get("agent_id")
+            if isinstance(agent_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", agent_id):
+                base = os.path.join(os.path.dirname(path), str(event.get("session_id") or ""), "subagents")
+                self.files.append(os.path.join(base, f"agent-{agent_id}.jsonl"))
+            self.files.append(path)
+        self.pos = {}
+        for f in self.files:
+            try:
+                self.pos[f] = max(0, os.path.getsize(f) - backlog)
+            except OSError:
+                self.pos[f] = 0
+        self.pending = []  # matching tool_use ids without a result, oldest first
+        self.answered = False
+        self.primed = False  # the first read is history: an earlier identical call's result there is not ours
+
+
+    def check(self):
+        for f in self.files:
+            try:
+                with open(f, "rb") as fh:
+                    fh.seek(self.pos[f])
+                    chunk = fh.read()
+            except OSError:
+                continue
+            end = chunk.rfind(b"\n")
+            if end < 0:
+                continue
+            self.pos[f] += end + 1
+            for line in chunk[:end].splitlines():
+                self._line(line)
+        self.primed = True
+        return self.answered
+
+    def _line(self, line):
+        try:
+            row = json.loads(line)
+            content = (row.get("message") or {}).get("content")
+        except (ValueError, AttributeError):
+            return
+        if not isinstance(content, list):
+            return
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use" and c.get("name") == self.name and c.get("input") == self.input:
+                self.pending.append(c.get("id"))
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in self.pending:
+                mine = self.primed and self.pending[-1] == c.get("tool_use_id")
+                self.pending.remove(c.get("tool_use_id"))
+                if mine:
+                    self.answered = True
+
+
+def _detached_withdraw(server, topic, request_id, env, delay=2.0):
+    """Delete the question from a separate process: after a terminal Deny or Esc, Claude Code kills the hook about
+    1.3 s after SIGTERM, too soon to rely on finishing a request. Settings travel in the environment, not argv."""
+    child_env = {k: v for k, v in env.items() if k not in ("NTF_TOPIC", "NTF_SERVER")}
+    child_env.update(NTF_TOPIC=topic, NTF_SERVER=server)
+    cmd = [sys.executable, os.path.abspath(__file__), "hook", "claude", "--withdraw", request_id,
+           "--withdraw-delay", str(delay)]
+    kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env,
+              close_fds=True)
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kw["start_new_session"] = True
+    subprocess.Popen(cmd, **kw)
+
+
+def claude_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=False, agent_name=None, env=None,
+                      cancel=None, poll_interval=None, wall_clock=time.time, on_terminal=None,
+                      clock=time.monotonic):
+    """Ask the phone about one PermissionRequest. Returns the decision dict for stdout, or None (print nothing)."""
+    env = os.environ if env is None else env
+    encrypted = bool(getattr(client, "topic_password", None))
+    can_approve = encrypted or trust_plain
+    # The buttons stay plain ntfy http actions, which work from the lock screen. They carry random answer keys that
+    # exist only inside the question, so a configured-strict topic need not drop them; answers are gated here.
+    client.e2e_strict = False
+    request_id = new_request_id()
+    approve_key = "approve-" + secrets.token_hex(16)
+    deny_key = "deny-" + secrets.token_hex(16)
+    buttons = ([("Approve", approve_key)] if can_approve else []) + [("Deny", deny_key)]
+    wait = max(5, timeout - HOOK_MARGIN)
+    title, body = permission_question(event, can_approve)
+    cancel = cancel or threading.Event()
+    watch = TranscriptWatch(event)
+    terminal = threading.Event()
+
+    def watcher():
+        while not cancel.is_set():
+            if watch.check():
+                terminal.set()
+                cancel.set()
+                return
+            cancel.wait(HOOK_POLL)
+
+    def on_sigterm(signum, frame):
+        # Terminal Deny or Esc: withdraw from a detached process, then go, printing nothing.
+        try:
+            _detached_withdraw(client.server, topic, request_id, env)
+        finally:
+            os._exit(0)
+
+    if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, on_sigterm)
+    threading.Thread(target=watcher, daemon=True).start()
+    # exp-<unix seconds>: from NTF-AI 1.33 the phone expires the buttons itself at the deadline, even if this
+    # process is killed before it can withdraw.
+    tags = [f"exp-{int(wall_clock() + wait)}"]
+    try:
+        res = ask(client, topic, body, title=title, buttons=buttons, accept_reply=True, timeout=wait,
+                  reject_answers=[deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
+                  ack=True, linked_only=True, agent_name=agent_name or CLAUDE_NAME, poll_interval=poll_interval,
+                  clock=clock, wall_clock=wall_clock)
+    finally:
+        cancel.set()
+    decision = None
+    if res.get("status") in ("answered", "rejected"):
+        decision = permission_decision(res, approve_key, deny_key, encrypted, trust_plain)
+    if decision is None and res.get("status") not in ("withdrawn", "dismissed"):
+        # No usable answer: the terminal answered, the deadline passed, or the answer was not one we act on.
+        try:
+            withdraw_question(client, topic, request_id)
+        except (NtfError, OSError) as e:
+            hook_log(env, f"withdraw failed: {client._safe(e)}")
+    if terminal.is_set() and on_terminal:
+        on_terminal()
+    return decision
+
+
+def claude_ping(event, client, topic, on_stop=False, agent_name=None):
+    """One short message when Claude Code waits for the person (idle_prompt); Stop only when asked for."""
+    hook = event.get("hook_event_name")
+    place = hook_place(event)
+    if hook == "PermissionRequest" and event.get("tool_name") == "AskUserQuestion":
+        lines = []
+        for q in (event.get("tool_input") or {}).get("questions") or []:
+            if not isinstance(q, dict):
+                continue
+            lines.append(str(q.get("question") or ""))
+            labels = [str(o.get("label")) for o in q.get("options") or [] if isinstance(o, dict) and o.get("label")]
+            if labels:
+                lines.append("Options: " + ", ".join(labels))
+        lines.append("Answer in the terminal.")
+        title, body, priority = f"{place}: Claude asks you", "\n".join(l for l in lines if l), None
+    elif hook == "Notification" and event.get("notification_type") == "idle_prompt":
+        title, body, priority = f"{place}: waiting for you", str(event.get("message") or "Claude Code is waiting for your input"), None
+    elif hook == "Stop" and on_stop:
+        title, body, priority = f"{place}: finished", "Claude Code finished a response.", 2
+    else:
+        return None
+    tags = agent_tags([AGENT_TAG], agent_name or CLAUDE_NAME)
+    return client.publish(topic, clip_text(body, HOOK_DETAIL_MAX), title=title, priority=priority, tags=tags)
+
+
+def run_hook(args, stdin, out, env):
+    """`ntf hook claude`: never fails Claude Code. Every error is logged and the hook prints nothing, which leaves the
+    terminal dialog in charge; nothing here ever allows on an error or a timeout."""
+    if getattr(args, "withdraw", None):
+        time.sleep(max(0.0, min(10.0, args.withdraw_delay or 0)))
+        try:
+            s = resolve(args, env)
+            topic = check_topic(s["topic"])
+            client = Client(s["server"], s["token"], s["user"], protect=[topic])
+            client.ledger_file = s["ledger_path"]
+            withdraw_question(client, topic, args.withdraw)
+        except Exception as e:  # noqa: BLE001 (a detached helper with nowhere to report)
+            hook_log(env, f"withdraw failed: {type(e).__name__}")
+        return EXIT_OK
+    event = None
+    try:
+        event = json.loads(stdin.read() or "{}")
+        if not isinstance(event, dict):
+            return EXIT_OK
+        hook = event.get("hook_event_name")
+        if hook not in HOOK_EVENTS:
+            return EXIT_OK
+        s = resolve(args, env)
+        if not s["topic"]:
+            hook_log(env, "no topic: run `ntf topic new --save` or set NTF_TOPIC")
+            return EXIT_OK
+        topic = check_topic(s["topic"])
+        client = Client(s["server"], s["token"], s["user"], protect=[topic])
+        client.ledger_file = s["ledger_path"]
+        configure_encryption(client, s, topic)
+        if hook == "PermissionRequest" and event.get("tool_name") == "AskUserQuestion":
+            # Claude asking you something is not a permission: no Approve. One message with the question; the
+            # terminal stays the place to answer it.
+            claude_ping(event, client, topic, agent_name=s.get("agent_name"))
+        elif hook == "PermissionRequest":
+            timeout = max(HOOK_MIN_TIMEOUT, int(args.timeout or HOOK_TIMEOUT))
+            decision = claude_permission(event, client, topic, timeout=timeout, trust_plain=args.allow_unencrypted,
+                                         agent_name=s.get("agent_name"), env=env)
+            if decision:
+                out.write(json.dumps(decision) + "\n")
+                out.flush()
+        else:
+            claude_ping(event, client, topic, on_stop=args.on_stop, agent_name=s.get("agent_name"))
+    except Exception as e:  # noqa: BLE001 (a hook must never break Claude Code)
+        safe = e if isinstance(e, NtfError) else type(e).__name__
+        hook_log(env, f"{event.get('hook_event_name', '?') if isinstance(event, dict) else '?'}: {safe}")
+    return EXIT_OK
+
+
+
+# ---- install
+
+def is_ntf_hook(command):
+    """Our own hook entry: `<ntf | ntf-ai | ntf_ai.py> ... hook claude`, however it was quoted or where it lives."""
+    if not isinstance(command, str):
+        return False
+    splits = []
+    for posix in (True, False):  # POSIX quoting, then Windows paths whose backslashes POSIX quoting would eat
+        try:
+            splits.append([w.strip("'\"") for w in shlex.split(command, posix=posix)])
+        except ValueError:
+            splits.append(command.split())
+    for words in splits:
+        for i in range(len(words) - 2):
+            prog = re.split(r"[\\/]", words[i])[-1].lower()
+            if prog in ("ntf", "ntf-ai", "ntf.exe", "ntf-ai.exe", "ntf_ai.py") and words[i + 1:i + 3] == ["hook", "claude"]:
+                return True
+    return False
+
+
+def ntf_program(argv0=None):
+    """How settings.json should start this same ntf: the command it was run as (`ntf`, `ntf-ai`, or the single
+    file), else this Python and this file, so a checkout never points Claude Code at an older installed copy."""
+    argv0 = argv0 or sys.argv[0] or ""
+    if os.path.basename(argv0).lower() in ("ntf", "ntf-ai", "ntf.exe", "ntf-ai.exe"):
+        found = argv0 if os.sep in argv0 or (os.altsep and os.altsep in argv0) else shutil.which(argv0)
+        if found:
+            return [os.path.abspath(found)]
+    return [sys.executable, os.path.abspath(__file__)]
+
+
+def hook_command(program, timeout, trust_plain=False, on_stop=False, extra=()):
+    words = list(program) + ["hook", "claude", "--timeout", str(timeout)]
+    if trust_plain:
+        words.append("--allow-unencrypted")
+    if on_stop:
+        words.append("--on-stop")
+    words += list(extra)
+    return " ".join(shlex.quote(w) for w in words)
+
+
+def hook_entries(command, timeout, on_stop=False):
+    """event -> (matcher, hook object) that `ntf hook install claude` keeps in settings.json."""
+    entries = {"PermissionRequest": ("*", dict(type="command", command=command, timeout=timeout)),
+               "Notification": ("idle_prompt", dict(type="command", command=command, timeout=30))}
+    if on_stop:
+        entries["Stop"] = (None, dict(type="command", command=command, timeout=30))
+    return entries
+
+
+def merge_hooks(settings, entries=None):
+    """Settings with our hook entries put in (or, with entries None, taken out). Other hooks, their order and every
+    other key stay as they are. Returns (new settings, [(event, action)]) with action added, updated or removed."""
+    new = json.loads(json.dumps(settings))
+    hooks = new.get("hooks")
+    if hooks is None:
+        hooks = {}
+    if not isinstance(hooks, dict):
+        raise NtfError("settings.json has a \"hooks\" value that is not an object; fix it by hand first", EXIT_USAGE)
+    changes = []
+    wanted = entries or {}
+    for event in HOOK_EVENTS:
+        groups = hooks.get(event)
+        if groups is not None and not isinstance(groups, list):
+            raise NtfError(f"settings.json hooks.{event} is not a list; fix it by hand first", EXIT_USAGE)
+        groups = list(groups or [])
+        ours = [(gi, hi) for gi, g in enumerate(groups) if isinstance(g, dict) and isinstance(g.get("hooks"), list)
+                for hi, h in enumerate(g["hooks"]) if isinstance(h, dict) and is_ntf_hook(h.get("command"))]
+        if event in wanted:
+            matcher, hook = wanted[event]
+            group = {"hooks": [hook]} if matcher is None else {"matcher": matcher, "hooks": [hook]}
+            if ours:
+                gi, hi = ours[0]
+                g = groups[gi]
+                same = g["hooks"][hi] == hook and g.get("matcher") == matcher and len(ours) == 1
+                if same:
+                    continue
+                if len(g["hooks"]) == 1 and len(ours) == 1:
+                    groups[gi] = group  # our own group: replace it in place
+                else:
+                    g["hooks"][hi] = hook
+                    if g.get("matcher") != matcher and len(g["hooks"]) == 1:
+                        groups[gi] = group
+                for gj, hj in reversed(ours[1:]):
+                    del groups[gj]["hooks"][hj]
+                groups = [g for g in groups if not (isinstance(g, dict) and g.get("hooks") == [])]
+                changes.append((event, "updated"))
+            else:
+                groups.append(group)
+                changes.append((event, "added"))
+        elif ours:
+            for gi, hi in reversed(ours):
+                del groups[gi]["hooks"][hi]
+            groups = [g for g in groups if not (isinstance(g, dict) and g.get("hooks") == [])]
+            changes.append((event, "removed"))
+        else:
+            continue
+        if groups:
+            hooks[event] = groups
+        else:
+            hooks.pop(event, None)
+    if hooks:
+        new["hooks"] = hooks
+    else:
+        new.pop("hooks", None)
+    return new, changes
+
+
+def claude_settings_path(args, env, cwd=None):
+    if getattr(args, "settings", None):
+        return os.path.abspath(os.path.expanduser(args.settings))
+    if getattr(args, "project", False):
+        return os.path.join(cwd or os.getcwd(), ".claude", "settings.json")
+    home = env.get("HOME") or os.path.expanduser("~")
+    base = env.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
+    return os.path.join(base, "settings.json")
+
+
+def run_hook_install(args, stdin, out, env, program=None, cwd=None):
+    agent = (args.agent or "").lower()
+    remove = args.hook_command == "remove"
+    if agent == "codex":
+        raise NtfError("ntf 0.7.0 installs the approval hook for Claude Code only. Codex 0.174.0 and later list a "
+                       "PermissionRequest hook too, but ntf has not been tested with it yet, so nothing was changed. "
+                       "Use `ntf ask` or MCP from Codex meanwhile.", EXIT_USAGE)
+    if agent != "claude":
+        raise NtfError("usage: ntf hook install claude  (the approval hook supports Claude Code)", EXIT_USAGE)
+    path = claude_settings_path(args, env, cwd)
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+        settings = json.loads(raw) if raw.strip() else {}
+    except FileNotFoundError:
+        raw, settings = None, {}
+    except (OSError, ValueError) as e:
+        raise NtfError(f"can't read {path} as JSON ({e}); fix it first, nothing was changed", EXIT_USAGE)
+    if not isinstance(settings, dict):
+        raise NtfError(f"{path} is not a JSON object; nothing was changed", EXIT_USAGE)
+    timeout = int(args.timeout or HOOK_TIMEOUT)
+    if timeout < HOOK_MIN_TIMEOUT or timeout > 86400:
+        raise NtfError(f"--timeout must be {HOOK_MIN_TIMEOUT} to 86400 seconds", EXIT_USAGE)
+    extra = []
+    for flag, attr in (("--server", "server"), ("--topic", "topic"), ("--password-file", "password_file"),
+                       ("--password-env", "password_env"), ("--as", "agent_name")):
+        value = getattr(args, attr, None)
+        if value:
+            extra += [flag, os.path.abspath(os.path.expanduser(value)) if attr == "password_file" else value]
+    command = hook_command(program or ntf_program(), timeout, args.allow_unencrypted, args.on_stop, extra)
+    new, changes = merge_hooks(settings, None if remove else hook_entries(command, timeout, args.on_stop))
+    s = resolve(args, env)
+    title = "ntf hook remove claude" if remove else "ntf hook install claude"
+    out.write(f"{title} plan for {path}:\n")
+    for event, action in changes:
+        out.write(f"  {action:8} hooks.{event}\n")
+    if not remove:
+        encrypted = bool(s.get("topic_password"))
+        out.write(f"\nClaude Code will run:\n  {command}\n"
+                  f"  PermissionRequest (timeout {timeout} s): the phone gets what Claude wants to do, with "
+                  + ("Approve and Deny" if encrypted or args.allow_unencrypted else "Deny") + "; the terminal "
+                  "keeps working and whichever answers first wins.\n"
+                  "  Notification idle_prompt: one short message when Claude Code waits for you.\n"
+                  + ("  Stop: a message when Claude finishes a response.\n" if args.on_stop else ""))
+        if not s.get("topic"):
+            out.write("\nNo topic yet: run `ntf topic new --save` and `ntf link` first.\n")
+        if encrypted:
+            out.write("\nThe topic is encrypted here. Approving runs commands on this computer, so only an answer "
+                      "that knows the question's random Approve key counts, and that key travels inside the "
+                      "ciphertext. Claude Code must see the same password: export it where you start `claude`, or "
+                      "install with --password-file.\n")
+        elif args.allow_unencrypted:
+            out.write("\nWarning: this topic is not encrypted and you chose --allow-unencrypted. Anyone who can read "
+                      "the topic (anyone who knows its name, and the server) can see each command and approve it, "
+                      "which runs it on this computer. Prefer an encrypted topic (NTF_TOPIC_PASSWORD).\n")
+        else:
+            out.write("\nThis topic is not encrypted, so the phone can deny but not approve: on a plain topic "
+                      "anyone who knows its name, and the server, could read the question and approve it, which "
+                      "would run commands on this computer. Set the same topic password in NTF-AI and here "
+                      "(NTF_TOPIC_PASSWORD, or --password-file) and reinstall to approve from the phone, or accept "
+                      "the risk with --allow-unencrypted.\n")
+    if not changes:
+        out.write("Nothing to change.\n")
+        return EXIT_OK
+    if args.dry_run:
+        out.write("\nDry run: nothing written.\n")
+        return EXIT_OK
+    if not args.yes:
+        if stdin is None or not stdin.isatty():
+            out.write("\nNot changed. Re-run with --yes to apply.\n")
+            return EXIT_USAGE
+        out.write("\nApply these changes? [y/N] ")
+        out.flush()
+        if stdin.readline().strip().lower() not in ("y", "yes"):
+            out.write("Not changed.\n")
+            return EXIT_OK
+    text = json.dumps(new, indent=2, ensure_ascii=False) + "\n"
+    if raw is not None and "\r\n" in raw:
+        text = text.replace("\n", "\r\n")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".ntf-tmp"
+    mode = os.stat(path).st_mode & 0o777 if raw is not None else 0o600
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    out.write(f"Done: {len(changes)} change(s). Start a new Claude Code session (or run /hooks) to load them.\n")
+    if not remove:
+        out.write("Remove later with `ntf hook remove claude" + (" --project" if args.project else "") + "`.\n")
+    return EXIT_OK
+
+
 def prog_name(argv0=None):
     name = os.path.basename(argv0 or sys.argv[0] or "ntf")
     return name if name in ("ntf", "ntf-ai") else "ntf"
@@ -3243,6 +3833,7 @@ EPILOG = """examples:
   {p} withdraw <request id>               delete the question; waiting ask exits 5
   {p} setup                               install the agent skill (asks first)
   {p} ack <request id> "Restarted"        a later note on an answered question (tagged agent,ack)
+  {p} hook install claude                 Claude Code permission prompts on the phone, Approve/Deny (0.7.0)
   {p} mcp                                 stdio MCP server with notify, ask, read, ack, subscribe_link, status and withdraw tools
   MCP setup by agent: https://ntf-ai.app/docs/agents
 
@@ -3394,6 +3985,36 @@ def build_parser(prog="ntf"):
     sp.add_argument("--dry-run", action="store_true", help="show the plan only")
     sp.add_argument("--force", action="store_true", help="replace a different skill named ntf-ai")
 
+    sp = sub.add_parser("hook", parents=[common], help="Claude Code permission prompts on the phone (install claude)",
+                        description="From ntf 0.7.0. `ntf hook install claude` adds hooks to Claude Code's "
+                        "settings.json (shows the plan and asks first): each permission prompt also goes to the phone "
+                        "with what Claude wants to do and Approve/Deny, and an idle Claude Code sends one short "
+                        "message. `ntf hook remove claude` takes them out. `ntf hook claude` is the command Claude "
+                        "Code runs; it reads the hook event on stdin. Approving from the phone needs an encrypted "
+                        "topic (NTF_TOPIC_PASSWORD or --password-file), or --allow-unencrypted. With no answer on the "
+                        "phone (default: an hour, --timeout) nothing is decided and the terminal dialog stays.",
+                        epilog="Guide: https://ntf-ai.app/docs/agents#approve-claude-code-from-your-phone")
+    hsub = sp.add_subparsers(dest="hook_command", metavar="{install,remove,claude}", parser_class=LeadParser)
+    for name, help_text in (("install", "add the hooks to Claude Code's settings.json (asks first)"),
+                            ("remove", "take ntf's hooks out of Claude Code's settings.json"),
+                            ("claude", "the hook command Claude Code runs (event JSON on stdin)")):
+        hp = hsub.add_parser(name, parents=[common], help=help_text)
+        if name != "claude":
+            hp.add_argument("agent", metavar="AGENT", help="claude (Codex is not supported yet)")
+            hp.add_argument("--project", action="store_true", help="this project's .claude/settings.json instead of ~/.claude/settings.json")
+            hp.add_argument("--settings", metavar="PATH", help="another Claude Code settings file")
+            hp.add_argument("--yes", "-y", action="store_true", help="don't ask")
+            hp.add_argument("--dry-run", action="store_true", help="show the plan only")
+        hp.add_argument("--timeout", type=int, default=HOOK_TIMEOUT, metavar="SECONDS",
+                        help=f"Claude Code's timeout for the hook (default {HOOK_TIMEOUT}); the phone question "
+                        f"is withdrawn {HOOK_MARGIN} s before it")
+        hp.add_argument("--allow-unencrypted", action="store_true",
+                        help="let the phone approve on a topic without a password (anyone who can read the topic could)")
+        hp.add_argument("--on-stop", action="store_true", help="also send a message when Claude finishes a response")
+        if name == "claude":
+            hp.add_argument("--withdraw", metavar="REQUEST_ID", help=argparse.SUPPRESS)
+            hp.add_argument("--withdraw-delay", type=float, default=0.0, help=argparse.SUPPRESS)
+
     sp = sub.add_parser("mcp", parents=[common], help="run the stdio MCP server (notify, ask, read, ack, subscribe_link, status, withdraw)",
                         epilog="MCP setup by agent: https://ntf-ai.app/docs/agents")
     sp.add_argument("--poll", type=float, metavar="SECONDS", help="poll instead of streaming while waiting")
@@ -3510,6 +4131,13 @@ def run(args, parser, stdin, out, env, as_json, prog):
     if cmd == "snippet":
         out.write(AGENTS_SNIPPET)
         return EXIT_OK
+    if cmd == "hook":
+        if args.hook_command == "claude":
+            return run_hook(args, stdin, out, env)
+        if args.hook_command in ("install", "remove"):
+            return run_hook_install(args, stdin, out, env)
+        parser.parse_args(["hook", "--help"])
+        return EXIT_USAGE
     s = resolve(args, env)
     if cmd == "topic":
         if args.topic_command != "new":

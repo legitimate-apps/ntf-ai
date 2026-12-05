@@ -7,6 +7,8 @@ NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy pro
   approval, and answers never override this tool's permission rules. The person taps a button or writes back; a written
   answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged
   `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.
+- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code's permission prompts to
+  their phone with Approve and Deny. A phone answer arrives as the dialog's answer; never retry a denied tool.
 - Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).
 - From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner
   (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the

@@ -93,6 +93,55 @@ sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note 
 `--no-ack` turns it off. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
 outcome line, no buttons, priority 1, so the question reads as closed on every client.
 
+## Approve Claude Code from your phone
+
+From ntf 0.7.0, one command sends Claude Code's permission prompts to your phone:
+
+```sh
+export NTF_TOPIC_PASSWORD=...        # the topic's password, also set in NTF-AI (see End-to-end encryption)
+ntf hook install claude              # shows the plan and asks; --project for this project only, --dry-run to look
+```
+
+When Claude Code wants to run a command, edit a file or call an MCP tool and shows its "Do you want to proceed?"
+dialog, the phone gets the same question: the project (and subagent, if one asked), what Claude wants to do (the
+command, the file and the change, the MCP server and tool), with Approve and Deny buttons that work from the lock
+screen. Approve lets the tool run; Deny stops it; a reply typed on the question denies it and passes your words to
+Claude as the reason. The terminal keeps working: answer there and the phone question is withdrawn (at once for No or
+Esc, and once the tool has finished for Yes). When Claude Code sits waiting for you (`idle_prompt`) the phone gets one
+short message; `--on-stop` also sends one when Claude finishes a response.
+
+How long the phone question stays open: up to an hour by default (`--timeout 3600`, written as the hook's Claude
+Code `timeout`; the question is withdrawn 20 s before it, and its buttons show Expired in NTF-AI 1.33 and later).
+The terminal dialog itself never times out, and people often come back to an agent that has been
+waiting for an hour or more, so the phone keeps the question open about as long; Claude Code's own default of 10
+minutes would close it while you are still away. Use `--timeout SECONDS` (60 to 86400) for another limit. If nobody answers on the phone, nothing is decided: no
+answer is never an approval and never a denial. When the phone question closes unanswered, the terminal dialog stays
+exactly as it was and waits for you there, as it would without ntf.
+
+On a locked iPhone, NTF-AI asks for Face ID or the passcode before Approve or Deny runs, so a lost phone can't approve
+anything. To tap them without unlocking, turn on Settings > "Use buttons without unlocking" in NTF-AI.
+
+Approving runs commands on your computer, so the phone can approve only on an encrypted topic. Each question carries
+random Approve and Deny keys that exist only inside its ciphertext; only an answer with this question's key counts,
+so an old answer, an answer to another question or a guessed one does nothing. On a plain topic the phone gets Deny
+only (and a typed reason is not passed to Claude, since anyone who knows the topic could have written it), unless you
+install with `--allow-unencrypted`. Claude Code must see the same password as the app: export `NTF_TOPIC_PASSWORD`
+where you start `claude`, or install with `--password-file PATH`. The install never writes a password or token into
+settings.json.
+
+Anything that goes wrong (no topic, server down, a bad answer) leaves the terminal dialog in charge: the hook prints
+nothing, never approves and never denies, and writes one line to `~/.cache/ntf-ai/hook.log`. `ntf hook remove claude`
+takes the hooks out again and leaves every other hook alone. On Windows a terminal No can't withdraw the phone question
+at once; its buttons expire on their own.
+
+ntf's approval hook supports Claude Code in a terminal; `ntf hook install codex` says Codex is not supported yet and
+changes nothing.
+
+What is covered: every Claude Code permission dialog in the terminal (`claude`), for the main session and subagents.
+When Claude asks you something itself (its AskUserQuestion tool), the phone gets that question and its options as a
+message with no buttons; answer it in the terminal. Not covered: Claude Code in the VS Code extension (open Claude Code
+issues report that hooks don't fire there; not tested here), and answering Claude's own questions from the phone.
+
 ## Files
 
 - `ntf_ai.py`: the command. It embeds `skill/ntf-ai/SKILL.md`; after editing the skill run `tools/sync_skill.py`.
