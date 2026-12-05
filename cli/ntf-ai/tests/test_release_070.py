@@ -158,6 +158,15 @@ class PermissionFlow(unittest.TestCase):
         self.assertIsNone(run_permission(c, timeout=60))
         self.assertEqual(c.deleted, [('DELETE', 'https://ntf-ai.app/t/R')])
 
+    def test_answers_that_decide_nothing_do_not_end_the_wait(self):
+        # Someone who knows the topic but not the keys posts a forged reply and a wrong key first. Neither decides,
+        # and neither may take the question off the phone: the person's real Approve after them still counts.
+        c = FakeClient([reply('stop', mid='U1'), button(APPROVE[:-1] + 'b', mid='U2'), button(APPROVE, mid='B9')])
+        out = run_permission(c)
+        self.assertEqual(out['hookSpecificOutput']['decision'], {'behavior': 'allow'})
+        self.assertEqual(c.deleted, [])
+        self.assertEqual(len([q for q in c.calls if n.ACK_TAG in (q.get('tags') or [])]), 1)
+
     def test_plain_topic_offers_only_deny(self):
         c = FakeClient([button(APPROVE)], encrypted=False)
         self.assertIsNone(run_permission(c, timeout=60))
@@ -350,6 +359,27 @@ class Install(unittest.TestCase):
             self.assertIn('encrypted', run('install', '--dry-run')[1])
             run('remove', '--yes')
             self.assertEqual(json.loads(Path(path).read_text()), self.settings())
+
+    def test_project_install_writes_the_uncommitted_local_file_and_warns_if_git_would_track_it(self):
+        # The hook line names the topic; on a plain topic that is enough to read the Approve key. So --project writes
+        # .claude/settings.local.json, never the shared settings.json, and says so when git would still commit it.
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {'HOME': tmp, 'XDG_CONFIG_HOME': os.path.join(tmp, 'cfg'), 'NTF_TOPIC': 'agent-x'}
+            here = os.getcwd()
+            os.chdir(tmp)
+            try:
+                for tracked in (True, False):
+                    out = io.StringIO()
+                    with patch.object(n, 'ntf_program', return_value=self.PROGRAM), \
+                            patch.object(n, 'git_ignored', return_value=not tracked):
+                        code = n.main(['hook', 'install', 'claude', '--project', '--yes'], stdin=io.StringIO(''),
+                                      stdout=out, env=env)
+                    self.assertEqual(code, 0)
+                    self.assertEqual('add .claude/settings.local.json to .gitignore' in out.getvalue(), tracked)
+            finally:
+                os.chdir(here)
+            self.assertTrue(os.path.exists(os.path.join(tmp, '.claude', 'settings.local.json')))
+            self.assertFalse(os.path.exists(os.path.join(tmp, '.claude', 'settings.json')))
 
     def test_codex_and_broken_settings_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

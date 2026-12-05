@@ -99,7 +99,7 @@ From ntf 0.7.0, one command sends Claude Code's permission prompts to your phone
 
 ```sh
 export NTF_TOPIC_PASSWORD=...        # the topic's password, also set in NTF-AI (see End-to-end encryption)
-ntf hook install claude              # shows the plan and asks; --project for this project only, --dry-run to look
+ntf hook install claude              # shows the plan and asks; --project for this project only (its uncommitted settings.local.json), --dry-run to look
 ```
 
 When Claude Code wants to run a command, edit a file or call an MCP tool and shows its "Do you want to proceed?"

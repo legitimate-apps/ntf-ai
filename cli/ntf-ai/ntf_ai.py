@@ -1774,11 +1774,16 @@ def answer_status(answer, reject_answers):
 
 def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, since, timeout, poll_interval=None,
                     cancel=None, on_tick=None, clock=time.monotonic, schema=None, strict=False, wake_at=None, on_event=None, on_answer=None,
-                    asked_at=None, require_authenticated=False, linked_only=False):
+                    asked_at=None, require_authenticated=False, linked_only=False, accept=None):
     """`require_authenticated` (E2E strict): an answer that is not authenticated never resolves the wait and does not
     stop reminders; a withdrawal still does. A dismissed receipt (NTF-AI 1.33) ends the wait as kind "dismissed"."""
     def gate(a):
-        return None if a and require_authenticated and a["kind"] != "withdrawn" and not a.get("authenticated") else a
+        if a and require_authenticated and a["kind"] != "withdrawn" and not a.get("authenticated"):
+            return None
+        # `accept`: the caller's test of an answer; one it refuses is ignored (no ack, no end of the wait).
+        if a and accept and a["kind"] not in ("withdrawn", "dismissed") and not accept(a):
+            return None
+        return a
 
     encrypted = bool(getattr(client, "topic_password", None))
 
@@ -1922,7 +1927,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         priority=None, tags=None, attach=None, attach_url=None, markdown=False, poll_interval=None, cancel=None,
         on_tick=None, request_id=None, settle=True, ack=True, schema=None, strict=False, remind=None,
         escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time,
-        linked_only=False):
+        linked_only=False, accept=None):
     check_topic(topic)
     if getattr(client, "topic_password", None) and (attach or attach_url):
         raise NtfError("encrypted attachments are not supported; send text without --attach or --attach-url", EXIT_USAGE)
@@ -2078,7 +2083,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
                                  poll_interval=poll_interval, cancel=cancel, on_tick=tick, clock=clock,
                                  schema=schema, strict=strict, wake_at=wake_at, on_event=observe, on_answer=answered,
                                  asked_at=asked_at, require_authenticated=not allow_buttons,
-                                 linked_only=linked_only)
+                                 linked_only=linked_only, accept=accept)
     except KeyboardInterrupt:
         settle_with(None, interrupted=True)
         raise
@@ -3515,7 +3520,10 @@ def claude_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fa
         res = ask(client, topic, body, title=title, buttons=buttons, accept_reply=True, timeout=wait,
                   reject_answers=[deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
                   ack=True, linked_only=True, agent_name=agent_name or CLAUDE_NAME, poll_interval=poll_interval,
-                  clock=clock, wall_clock=wall_clock)
+                  clock=clock, wall_clock=wall_clock,
+                  # A wrong key, an unauthenticated reply on an encrypted topic or a stray message doesn't decide, so
+                  # it must not end the wait either: whoever sent it could otherwise take the question off the phone.
+                  accept=lambda a: permission_decision(a, approve_key, deny_key, encrypted, trust_plain) is not None)
     finally:
         cancel.set()
     decision = None
@@ -3715,11 +3723,26 @@ def merge_hooks(settings, entries=None):
     return new, changes
 
 
+def git_ignored(path):
+    """False only when `path` sits in a git work tree that would track it. No git, or not a repository: True."""
+    where = os.path.dirname(os.path.abspath(path))
+    while where and not os.path.isdir(where) and os.path.dirname(where) != where:
+        where = os.path.dirname(where)  # .claude/ may not exist yet
+    try:
+        r = subprocess.run(["git", "-C", where, "check-ignore", "-q", os.path.abspath(path)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return r.returncode != 1  # 0 ignored, 1 tracked if added, 128 not a repository
+
+
 def claude_settings_path(args, env, cwd=None):
     if getattr(args, "settings", None):
         return os.path.abspath(os.path.expanduser(args.settings))
     if getattr(args, "project", False):
-        return os.path.join(cwd or os.getcwd(), ".claude", "settings.json")
+        # settings.local.json, not settings.json: the hook line names the topic, and on a plain topic anyone who knows
+        # it can read the question's Approve key. settings.json is usually committed; the local file is personal.
+        return os.path.join(cwd or os.getcwd(), ".claude", "settings.local.json")
     home = env.get("HOME") or os.path.expanduser("~")
     base = env.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     return os.path.join(base, "settings.json")
@@ -3786,6 +3809,9 @@ def run_hook_install(args, stdin, out, env, program=None, cwd=None):
                       "would run commands on this computer. Set the same topic password in NTF-AI and here "
                       "(NTF_TOPIC_PASSWORD, or --password-file) and reinstall to approve from the phone, or accept "
                       "the risk with --allow-unencrypted.\n")
+    if not remove and getattr(args, "project", False) and not git_ignored(path):
+        out.write(f"\nNote: {path} is in a git repository and not ignored. The hook line names your topic, so add "
+                  ".claude/settings.local.json to .gitignore before you commit.\n")
     if not changes:
         out.write("Nothing to change.\n")
         return EXIT_OK
@@ -4001,7 +4027,7 @@ def build_parser(prog="ntf"):
         hp = hsub.add_parser(name, parents=[common], help=help_text)
         if name != "claude":
             hp.add_argument("agent", metavar="AGENT", help="claude (Codex is not supported yet)")
-            hp.add_argument("--project", action="store_true", help="this project's .claude/settings.json instead of ~/.claude/settings.json")
+            hp.add_argument("--project", action="store_true", help="this project's .claude/settings.local.json (personal, not committed) instead of ~/.claude/settings.json")
             hp.add_argument("--settings", metavar="PATH", help="another Claude Code settings file")
             hp.add_argument("--yes", "-y", action="store_true", help="don't ask")
             hp.add_argument("--dry-run", action="store_true", help="show the plan only")
