@@ -1,6 +1,52 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach „Alle als gelesen markieren“ oder „Alle entfernen“ öffnet ein Tippen auf die Leiste mit „Widerrufen“ nicht mehr die Nachricht dahinter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras «Marcar todo como leído» o «Quitar todas», tocar la barra de «Deshacer» ya no abre el mensaje que hay detrás."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dopo «Segna tutto come letto» o «Rimuovi tutte», toccare la barra «Annulla» non apre più il messaggio sottostante."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po „Oznacz wszystkie jako przeczytane” lub „Wyczyść wszystkie” dotknięcie paska „Cofnij” nie otwiera już wiadomości pod nim."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ‘Alles als gelezen markeren’ of ‘Alles wissen’ opent een tik op de balk met ‘Ongedaan maken’ niet meer het bericht erachter."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après « Tout marquer comme lu » ou « Tout effacer », toucher la barre « Annuler » n’ouvre plus le message situé derrière."
+          }
+        }
+      }
+    },
     "On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay.": {
       "localizations": {
         "en": {

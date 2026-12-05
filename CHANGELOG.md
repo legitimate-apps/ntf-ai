@@ -4,9 +4,9 @@ User-facing release notes for **NTF-AI** (formerly NTFY me - Next Gen). These ar
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
-## Unreleased
+## 1.38.0
 
-- Tapping the “Marked all read” or “Questions cleared” bar no longer opens or answers the message under it. Only Undo responds.
+- After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it.
 
 ## 1.37.0
 

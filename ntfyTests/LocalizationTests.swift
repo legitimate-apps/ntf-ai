@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion138ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.38.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.38.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 1)
+        let expected: [String: [String]] = [
+            "en": ["After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it."],
+            "de": ["Nach „Alle als gelesen markieren“ oder „Alle entfernen“ öffnet ein Tippen auf die Leiste mit „Widerrufen“ nicht mehr die Nachricht dahinter."],
+            "es": ["Tras «Marcar todo como leído» o «Quitar todas», tocar la barra de «Deshacer» ya no abre el mensaje que hay detrás."],
+            "it": ["Dopo «Segna tutto come letto» o «Rimuovi tutte», toccare la barra «Annulla» non apre più il messaggio sottostante."],
+            "pl": ["Po „Oznacz wszystkie jako przeczytane” lub „Wyczyść wszystkie” dotknięcie paska „Cofnij” nie otwiera już wiadomości pod nim."],
+            "nl": ["Na ‘Alles als gelezen markeren’ of ‘Alles wissen’ opent een tik op de balk met ‘Ongedaan maken’ niet meer het bericht erachter."],
+            "fr": ["Après « Tout marquer comme lu » ou « Tout effacer », toucher la barre « Annuler » n’ouvre plus le message situé derrière."],
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion137ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.37.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.37.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 2)
         let expected: [String: [String]] = [
             "en": ["On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay.", "Setup tips for your own server now name the built-in server ntf-ai.app."],
