@@ -1183,22 +1183,18 @@ final class AnswerRowTests: XCTestCase {
 /// when the topic is muted, matching the Inbox tab and app icon badge counts (#76).
 final class TopicUnreadBadgeRedTests: XCTestCase {
     func testTopicRowRendersUnreadBadgeInsteadOfOnlyADot() {
-        let store = Store(inMemory: true)
-        let sub = store.saveSubscription(baseUrl: "https://badge-red.invalid", topic: "alerts")
-        store.save(notificationsFromMessages: [
-            Message(id: "u1", time: 1_800_000_000, event: "message", topic: "alerts", message: "hello")
-        ], withSubscription: sub)
-        let summary = Store.SubscriptionSummary(total: 1, unread: 12, lastTime: 1_800_000_000, lastNotification: sub.lastNotification())
-        let row = SubscriptionItemRowView(subscription: sub, summary: summary)
-        let bodyType = String(reflecting: type(of: row.body))
+        // The row's static Body type names every view it can render, without running body. Running row.body outside
+        // a view hierarchy reads @Environment there; SwiftUI reports that as a runtime issue, and XCTest then hung
+        // symbolicating the issue's stack (0% CPU for 30 min, 2026-12-05, on main and on the #110 branch).
+        let bodyType = String(reflecting: SubscriptionItemRowView.Body.self)
         XCTAssertTrue(bodyType.contains("UnreadBadge"), "Topic row must render UnreadBadge count pill, got: \(bodyType)")
         XCTAssertFalse(bodyType.contains("SwiftUI.Circle"), "Topic row should no longer render the standalone unread dot overlay")
     }
 
     func testUnreadBadgeShowsThreeDigitCountsUpTo999() {
-        let badge = UnreadBadge(count: 150)
-        let rendered = String(describing: badge.body)
-        XCTAssertTrue(rendered.contains("150"), "UnreadBadge must show counts up to 999 without capping at 99+: \(rendered)")
+        // body shows formattedLabel(for: count); reading body outside a view hierarchy stalls XCTest (see above).
+        let rendered = UnreadBadge.formattedLabel(for: 150, locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(rendered, "150", "UnreadBadge must show counts up to 999 without capping at 99+")
     }
 
     func testUnreadBadgeFormatsBoundariesCapAndLocales() {
@@ -1219,14 +1215,47 @@ final class TopicUnreadBadgeRedTests: XCTestCase {
         XCTAssertEqual(UnreadBadge.formattedLabel(for: 1000, locale: ar), "999+")
     }
 
-    func testUnreadBadgeDistinguishesActiveAndMutedStyles() {
+    @MainActor
+    func testUnreadBadgeDistinguishesActiveAndMutedStyles() throws {
         let active = UnreadBadge(count: 7, muted: false)
         let muted = UnreadBadge(count: 7, muted: true)
         XCTAssertEqual(active.style, .active)
         XCTAssertEqual(muted.style, .muted)
-        XCTAssertTrue(String(describing: active.body).contains("UnreadBadgeTop"))
-        XCTAssertTrue(String(describing: muted.body).contains(MonogramColor.topicFill))
-        XCTAssertTrue(String(describing: muted.body).contains(MonogramColor.topicLetter))
+        // Rendered rather than read from body, so SwiftUI has a real environment (see the row test above).
+        guard #available(iOS 16.0, *) else { throw XCTSkip("ImageRenderer needs iOS 16") }
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let mutedFill = try XCTUnwrap(UIColor(named: MonogramColor.topicFill)).resolvedColor(with: light)
+        let activeTop = try XCTUnwrap(UIColor(named: "UnreadBadgeTop")).resolvedColor(with: light)
+        let mutedEdge = try XCTUnwrap(Self.badgeEdgePixel(muted))
+        let activeEdge = try XCTUnwrap(Self.badgeEdgePixel(active))
+        XCTAssertTrue(Self.close(mutedEdge, mutedFill), "muted badge fills with the topic monogram colour, got \(mutedEdge)")
+        XCTAssertFalse(Self.close(activeEdge, mutedFill), "active badge must not use the muted fill, got \(activeEdge)")
+        XCTAssertTrue(Self.close(activeEdge, activeTop, tolerance: 0.2), "active badge uses the UnreadBadge gradient, got \(activeEdge)")
+    }
+
+    /// The badge background at mid-height, 3 pt in from the leading edge (inside the capsule, left of the count).
+    @available(iOS 16.0, *)
+    @MainActor
+    private static func badgeEdgePixel(_ badge: UnreadBadge) -> UIColor? {
+        let renderer = ImageRenderer(content: badge.environment(\.colorScheme, .light))
+        renderer.scale = 1
+        guard let image = renderer.cgImage, image.height > 0,
+              let data = image.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
+        // 8-bit sRGB with alpha last and premultiplied (measured 2026-12-05); the muted fill is 16% opaque.
+        guard image.bitsPerPixel == 32, image.alphaInfo == .premultipliedLast,
+              !image.bitmapInfo.contains(.byteOrder32Little) else { return nil }
+        let offset = (image.height / 2) * image.bytesPerRow + 3 * 4
+        let alpha = CGFloat(bytes[offset + 3]) / 255
+        guard alpha > 0 else { return nil }
+        let channel = { (i: Int) in min(1, CGFloat(bytes[offset + i]) / 255 / alpha) }
+        return UIColor(red: channel(0), green: channel(1), blue: channel(2), alpha: alpha)
+    }
+
+    private static func close(_ a: UIColor, _ b: UIColor, tolerance: CGFloat = 0.06) -> Bool {
+        var (ar, ag, ab, aa): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var (br, bg, bb, ba): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        a.getRed(&ar, green: &ag, blue: &ab, alpha: &aa); b.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        return abs(ar - br) <= tolerance && abs(ag - bg) <= tolerance && abs(ab - bb) <= tolerance && abs(aa - ba) <= tolerance
     }
 
     func testTopicUnreadCountsMatchTotalUnreadCountIncludingMutedTopics() throws {
@@ -2855,7 +2884,8 @@ final class MarkAllReadUndoTests: XCTestCase {
         XCTAssertEqual(InboxToolbarMarkAllReadButton.hint, String(localized: "Marks every unread message across all topics as read"))
 
         let button = InboxToolbarMarkAllReadButton(action: {})
-        let rendered = String(describing: button.body)
+        // The static Body type, not button.body: running body outside a view hierarchy stalls XCTest (badge tests above).
+        let rendered = String(reflecting: InboxToolbarMarkAllReadButton.Body.self)
         XCTAssertTrue(rendered.contains("HelpView"), "Toolbar button must attach a Mac/iPad tooltip via .help: \(rendered)")
         XCTAssertTrue(rendered.contains("HoverEffect"), "Toolbar button must attach pointer hover effect: \(rendered)")
 
