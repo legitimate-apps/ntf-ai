@@ -8,6 +8,12 @@ struct SearchView: View {
     @StateObject private var results = NotificationsObservable(scope: .search)
     @State private var query = ""
     @State private var opened: OpenedMessage?
+    /// Set by Cmd-F: the search field takes focus, so typing searches (iOS 18 and later).
+    @Binding var focusRequested: Bool
+
+    init(focusRequested: Binding<Bool> = .constant(false)) {
+        _focusRequested = focusRequested
+    }
 
     var body: some View {
         // iOS 26/27 `Tab(role: .search)` does not hoist `.searchable` from legacy `NavigationView`,
@@ -23,6 +29,7 @@ struct SearchView: View {
                         }
                     }
                     .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
+                    .modifier(SearchFieldFocusRequest(requested: $focusRequested))
                     .onChange(of: query) { results.scheduleSearch($0) }
             }
         } else {
@@ -66,6 +73,38 @@ struct SearchView: View {
             }
             .listStyle(.plain)
             .modifier(ReadableCardWidth())
+        }
+    }
+}
+
+/// Focuses the search field when asked (Cmd-F), and only then: tapping the tab doesn't raise the keyboard.
+struct SearchFieldFocusRequest: ViewModifier {
+    @Binding var requested: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.modifier(Focus(requested: $requested))
+        } else {
+            content
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private struct Focus: ViewModifier {
+        @Binding var requested: Bool
+        @FocusState private var focused: Bool
+
+        func body(content: Content) -> some View {
+            content
+                .searchFocused($focused)
+                .onAppear(perform: take)
+                .onChange(of: requested) { _ in take() }
+        }
+
+        private func take() {
+            guard requested else { return }
+            requested = false
+            DispatchQueue.main.async { focused = true }
         }
     }
 }

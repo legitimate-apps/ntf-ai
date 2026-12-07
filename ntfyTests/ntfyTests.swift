@@ -12164,4 +12164,15 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(count("presentation = .preview(url: localFileUrl, attachment: attachment)", in: inbox), 2)
     }
 
+    /// Cmd-F opens the Search tab, from a view's key command (the Mac has no Edit > Find menu).
+    func testCommandFOpensTheSearchTab() throws {
+        let main = try source("ntfy/Views/MainView.swift")
+        XCTAssertTrue(main.contains(".background(SearchShortcut(tab: $tab, focusRequested: $searchFocusRequested))"))
+        XCTAssertTrue(main.contains("tab = .search\n            focusRequested = true\n        }\n            .keyboardShortcut(\"f\", modifiers: .command)"))
+        XCTAssertEqual(count("SearchView(focusRequested: $searchFocusRequested)", in: main), 2)
+        let search = try source("ntfy/Views/Notifications/SearchView.swift")
+        XCTAssertTrue(search.contains(".modifier(SearchFieldFocusRequest(requested: $focusRequested))"))
+        XCTAssertTrue(search.contains(".searchFocused($focused)"), "the field takes focus, so typing searches")
+    }
+
 }

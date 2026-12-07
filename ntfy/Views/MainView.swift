@@ -15,6 +15,7 @@ struct MainView: View {
     @State private var linkRequest: LinkRequest?
     /// Outside the `.id`-rebuilt tab view, so a link can choose the tab it lands on.
     @State private var tab: MainTab = .inbox
+    @State private var searchFocusRequested = false
     @ObservedObject private var launchExperience = LaunchExperience.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Topics `RetiredDefaultServerMigration` moved to ntf-ai.app that the user hasn't been told about.
@@ -61,6 +62,7 @@ struct MainView: View {
                     dismissButton: .default(Text("OK")) { dismissMovedTopicsNotice() }
                 )
             }
+            .background(SearchShortcut(tab: $tab, focusRequested: $searchFocusRequested))
             .task(id: scenePhase) {
                 guard scenePhase == .active, linkRequest == nil else { return }
                 launchExperience.prepare(hasSubscriptions: !(store.getSubscriptions() ?? []).isEmpty)
@@ -99,7 +101,7 @@ struct MainView: View {
                     .accessibilityValue(inboxBadgeAccessibilityValue)
                 Tab(String(localized: "Topics"), systemImage: "tray.full", value: MainTab.topics) { topics }
                 Tab(String(localized: "Settings"), systemImage: "gearshape", value: MainTab.settings) { SettingsView() }
-                Tab(value: MainTab.search, role: .search) { SearchView() }
+                Tab(value: MainTab.search, role: .search) { SearchView(focusRequested: $searchFocusRequested) }
             }
         } else {
             TabView(selection: $tab) {
@@ -116,7 +118,7 @@ struct MainView: View {
                 SettingsView()
                     .tabItem { Label(String(localized: "Settings"), systemImage: "gearshape") }
                     .tag(MainTab.settings)
-                SearchView()
+                SearchView(focusRequested: $searchFocusRequested)
                     .tabItem { Label(String(localized: "Search"), systemImage: "magnifyingglass") }
                     .tag(MainTab.search)
             }
@@ -171,6 +173,25 @@ private struct MinimizesTabBarOnScroll: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Cmd-F (a Mac or an iPad keyboard) opens the Search tab, ready to type, as Find does elsewhere. It is a view's
+/// key command, not a menu command: the iPad app on a Mac has no Edit > Find menu, and a Cmd-F menu
+/// command of the app's own never appeared (OBSERVED 2026-12-07).
+struct SearchShortcut: View {
+    @Binding var tab: MainTab
+    @Binding var focusRequested: Bool
+
+    var body: some View {
+        Button(String(localized: "Search")) {
+            tab = .search
+            focusRequested = true
+        }
+            .keyboardShortcut("f", modifiers: .command)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
     }
 }
 
