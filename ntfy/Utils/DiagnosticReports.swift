@@ -65,6 +65,9 @@ enum DiagnosticPrivacy {
                 if let visibility = termination.processVisibility { safe["processVisibility"] = visibility }
                 if let limit = termination.watchdogLimit { safe["watchdogLimit"] = limit }
             }
+            if let value = terminationCategory(metadata["terminationCategory"]) {
+                safe["terminationCategory"] = value
+            }
             if let reason = metadata["exceptionReason"] as? [String: Any] {
                 var identifiers: [String: String] = [:]
                 for key in ["exceptionName", "className"] {
@@ -170,6 +173,18 @@ enum DiagnosticPrivacy {
         return TerminationSummary(reason: reason, processVisibility: visibility, watchdogLimit: limit)
     }
 
+    private static let knownTerminationCategories: Set<String> = [
+        "badAccess", "abnormal", "illegalInstruction", "watchdog", "taskTimeout", "fileLock"
+    ]
+
+    /// Closed-set OS termination category (iOS 27 `CrashDiagnostic.TerminationCategory`).
+    /// Any unrecognized non-empty value becomes `"other"` so free text can never survive.
+    private static func terminationCategory(_ input: Any?) -> String? {
+        guard let value = input as? String,
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return knownTerminationCategories.contains(value) ? value : "other"
+    }
+
     private static func firstCapture(of regex: NSRegularExpression, in text: String, range: NSRange) -> String? {
         guard let match = regex.firstMatch(in: text, range: range),
               let capture = Range(match.range(at: 1), in: text) else { return nil }
@@ -213,20 +228,60 @@ final class DiagnosticReportStore {
         guard end >= now().addingTimeInterval(-Self.maximumAge), end <= now().addingTimeInterval(86400) else { return }
         for kind in DiagnosticKind.allCases {
             for diagnostic in (object[kind.payloadKey] as? [[String: Any]] ?? []).prefix(Self.maximumCount) {
-                let safe: [String: Any] = ["schemaVersion": 1, "kind": kind.rawValue,
-                                          "reportingPeriodEnd": ISO8601DateFormatter().string(from: end),
-                                          "diagnostic": DiagnosticPrivacy.project(diagnostic)]
-                let data = try JSONSerialization.data(withJSONObject: safe, options: [.sortedKeys, .prettyPrinted])
-                guard data.count <= Self.maximumReportBytes else { continue }
-                let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                let url = directory.appendingPathComponent("ntfy-\(kind.rawValue)-\(hash).json")
-                if !FileManager.default.fileExists(atPath: url.path) {
-                    try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                }
-                try prune() // Bound disk use even if one callback has many diagnostics.
+                try persistLocked(kind: kind, end: end, diagnostic: diagnostic)
             }
         }
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
+    }
+
+    private func persistLocked(kind: DiagnosticKind, end: Date, diagnostic: [String: Any]) throws {
+        let safe: [String: Any] = ["schemaVersion": 1, "kind": kind.rawValue,
+                                   "reportingPeriodEnd": ISO8601DateFormatter().string(from: end),
+                                   "diagnostic": DiagnosticPrivacy.project(diagnostic)]
+        let data = try JSONSerialization.data(withJSONObject: safe, options: [.sortedKeys, .prettyPrinted])
+        guard data.count <= Self.maximumReportBytes else { return }
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let url = directory.appendingPathComponent("ntfy-\(kind.rawValue)-\(hash).json")
+        if FileManager.default.fileExists(atPath: url.path) {
+            try prune()
+            return
+        }
+        // If the same crash arrives with and without iOS 27's terminationCategory, keep one file (preferring the richer record).
+        if kind == .crash, let fingerprint = Self.canonicalCrashFingerprint(safe) {
+            let incomingHasCategory = Self.hasTerminationCategory(safe)
+            var superseded: [URL] = []
+            for entry in try entries() where entry.report.kind == .crash {
+                guard let existingData = try? Data(contentsOf: entry.url),
+                      let existingObject = (try? JSONSerialization.jsonObject(with: existingData)) as? [String: Any],
+                      Self.canonicalCrashFingerprint(existingObject) == fingerprint else { continue }
+                if Self.hasTerminationCategory(existingObject) && !incomingHasCategory {
+                    try prune()
+                    return
+                }
+                superseded.append(entry.url)
+            }
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            for oldURL in superseded { try? FileManager.default.removeItem(at: oldURL) }
+        } else {
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+        try prune() // Bound disk use even if one callback has many diagnostics.
+    }
+
+    private static func hasTerminationCategory(_ report: [String: Any]) -> Bool {
+        let meta = (report["diagnostic"] as? [String: Any])?["diagnosticMetaData"] as? [String: Any]
+        return meta?["terminationCategory"] != nil
+    }
+
+    private static func canonicalCrashFingerprint(_ report: [String: Any]) -> Data? {
+        var stripped = report
+        if var diagnostic = stripped["diagnostic"] as? [String: Any],
+           var meta = diagnostic["diagnosticMetaData"] as? [String: Any] {
+            meta.removeValue(forKey: "terminationCategory")
+            diagnostic["diagnosticMetaData"] = meta
+            stripped["diagnostic"] = diagnostic
+        }
+        return try? JSONSerialization.data(withJSONObject: stripped, options: [.sortedKeys])
     }
 
     func reports() throws -> [DiagnosticReport] {
