@@ -47,7 +47,8 @@ enum AttachmentFileStore {
         let config = configuration ?? URLSessionConfiguration.default
         if configuration == nil {
             config.timeoutIntervalForRequest = 30
-            config.timeoutIntervalForResource = 30
+            // Keep a per-read inactivity timeout (30s) while allowing large active manual downloads to finish.
+            config.timeoutIntervalForResource = 600
         }
 
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)

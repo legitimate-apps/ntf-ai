@@ -10,13 +10,16 @@
 import Foundation
 
 /// Handles attachment downloads that need early size checks, mid download cancellation and coarse progress updates that `download(for:)` cannot provide on its own.
-final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDataDelegate {
+final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
     private let maxSize: Int64?
     private let onProgress: ((Int16) -> Void)?
     private let baseUrl: String
     private let customHeaderNames: [String]
+    private let lock = NSLock()
     private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
-    private var response: URLResponse?
+    private var downloadTask: URLSessionDownloadTask?
+    private var activeSession: URLSession?
+    private var cancelledBeforeStart = false
     private var finished = false
 
     init(maxSize: Int64?, onProgress: ((Int16) -> Void)?, baseUrl: String, customHeaderNames: [String]) {
@@ -41,21 +44,49 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDa
     }
 
     func download(using session: URLSession, request: URLRequest) async throws -> (URL, URLResponse) {
-        try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            let task = session.downloadTask(with: request)
-            task.resume()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                lock.lock()
+                if cancelledBeforeStart || Task.isCancelled {
+                    finished = true
+                    lock.unlock()
+                    session.invalidateAndCancel()
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                self.continuation = continuation
+                self.activeSession = session
+                let task = session.downloadTask(with: request)
+                self.downloadTask = task
+                lock.unlock()
+                task.resume()
+            }
+        } onCancel: {
+            self.cancelActiveDownload()
         }
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        self.response = response
-        if let maxSize, response.expectedContentLength > 0, response.expectedContentLength > maxSize {
-            finish(session: session, result: .failure(AttachmentDownloadError.tooLarge))
-            completionHandler(.cancel)
+    private func cancelActiveDownload() {
+        lock.lock()
+        cancelledBeforeStart = true
+        if finished {
+            lock.unlock()
             return
         }
-        completionHandler(.allow)
+        let task = downloadTask
+        let session = activeSession
+        guard let continuation = self.continuation else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        self.continuation = nil
+        self.downloadTask = nil
+        self.activeSession = nil
+        lock.unlock()
+        task?.cancel()
+        session?.invalidateAndCancel()
+        continuation.resume(throwing: CancellationError())
     }
 
     func urlSession(
@@ -65,22 +96,25 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDa
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        if let maxSize, totalBytesWritten > maxSize {
+        let expectedLength = totalBytesExpectedToWrite > 0
+            ? totalBytesExpectedToWrite
+            : (downloadTask.response?.expectedContentLength ?? -1)
+        if let maxSize, (expectedLength > 0 && expectedLength > maxSize) || totalBytesWritten > maxSize {
             finish(session: session, result: .failure(AttachmentDownloadError.tooLarge))
             downloadTask.cancel()
             return
         }
 
-        guard totalBytesExpectedToWrite > 0 else {
+        guard expectedLength > 0 else {
             return
         }
-        let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+        let fraction = Double(totalBytesWritten) / Double(expectedLength)
         let percent = Int16(min(99, max(0, Int(fraction * 100))))
         onProgress?(percent)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let response = response ?? downloadTask.response else {
+        guard let response = downloadTask.response else {
             finish(session: session, result: .failure(AttachmentDownloadError.badResponse))
             return
         }
@@ -93,17 +127,27 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDa
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else {
-            return
+        if let error {
+            finish(session: session, result: .failure(error))
+        } else {
+            // Defensive: if a download task completes without invoking didFinishDownloadingTo,
+            // never leave the continuation suspended indefinitely.
+            finish(session: session, result: .failure(AttachmentDownloadError.badResponse))
         }
-        finish(session: session, result: .failure(error))
     }
 
     private func finish(session: URLSession, result: Result<(URL, URLResponse), Error>) {
+        lock.lock()
         guard !finished else {
+            lock.unlock()
             return
         }
         finished = true
+        let continuation = self.continuation
+        self.continuation = nil
+        self.downloadTask = nil
+        self.activeSession = nil
+        lock.unlock()
         session.invalidateAndCancel()
         switch result {
         case .success(let value):
@@ -111,7 +155,6 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDa
         case .failure(let error):
             continuation?.resume(throwing: error)
         }
-        continuation = nil
     }
 
     private func persistDownloadedFile(at location: URL) throws -> URL {

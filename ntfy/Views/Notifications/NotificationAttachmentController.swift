@@ -13,6 +13,7 @@ import SwiftUI
 @MainActor
 final class NotificationAttachmentController: ObservableObject {
     private var downloadTask: Task<Void, Never>?
+    private var downloadToken: UUID?
     @Published private var activeNotificationObjectID: NSManagedObjectID?
     @Published private var transientProgressState: AttachmentProgressState?
 
@@ -53,10 +54,14 @@ final class NotificationAttachmentController: ObservableObject {
 
         Log.d("NotificationAttachmentController", "Starting \(logPrefix) attachment download for \(notificationID) from \(remoteUrl.absoluteString)")
         setTransientProgressState(.progress(0), for: notification)
+        let token = UUID()
+        downloadToken = token
         downloadTask = Task {
             defer {
                 Task { @MainActor in
+                    guard self.downloadToken == token else { return }
                     self.downloadTask = nil
+                    self.downloadToken = nil
                 }
             }
 
@@ -70,11 +75,13 @@ final class NotificationAttachmentController: ObservableObject {
                     maxSize: maxSize,
                     onProgress: { progress in
                         Task { @MainActor in
+                            guard self.downloadToken == token else { return }
                             self.setTransientProgressState(.progress(progress), for: notification)
                         }
                     }
                 )
                 await MainActor.run {
+                    guard self.downloadToken == token, !Task.isCancelled else { return }
                     Log.d("NotificationAttachmentController", "Completed \(logPrefix) attachment download for \(notificationID) at \(downloaded.localFileUrl.path)")
                     notification.completeAttachmentDownload(
                         localPath: downloaded.localFileUrl.path,
@@ -89,10 +96,13 @@ final class NotificationAttachmentController: ObservableObject {
                     if notification.attachmentStoredProgressState() != .canceled {
                         notification.resetAttachmentDownload()
                     }
-                    self.clearTransientProgressState(for: notification)
+                    if self.downloadToken == token {
+                        self.clearTransientProgressState(for: notification)
+                    }
                 }
             } catch AttachmentDownloadError.tooLarge {
                 await MainActor.run {
+                    guard self.downloadToken == token else { return }
                     Log.d("NotificationAttachmentController", "Rejected \(logPrefix) attachment download for \(notificationID): too large")
                     if isAutomatic {
                         notification.skipAttachmentAutoDownload()
@@ -103,6 +113,7 @@ final class NotificationAttachmentController: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    guard self.downloadToken == token else { return }
                     Log.w("NotificationAttachmentController", "Failed \(logPrefix) attachment download for \(notificationID)", error)
                     notification.failAttachmentDownload()
                     self.clearTransientProgressState(for: notification)
@@ -114,6 +125,7 @@ final class NotificationAttachmentController: ObservableObject {
     func cancelDownload(notification: Notification) {
         notification.cancelAttachmentDownload()
         clearTransientProgressState(for: notification)
+        downloadToken = nil
         downloadTask?.cancel()
         downloadTask = nil
     }
