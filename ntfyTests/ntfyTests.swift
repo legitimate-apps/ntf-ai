@@ -12013,3 +12013,26 @@ final class PasteboardPlainTextTypeTests: XCTestCase {
         XCTAssertEqual(offenders, [], "copy with `.string =` so the Mac gets public.utf8-plain-text")
     }
 }
+
+/// Keyboard and menu behaviour for the Mac (the iPad app on Apple Silicon) and iPads with a keyboard.
+/// These live in SwiftUI modifiers a unit test can't press, so most checks read the source; each was
+/// seen failing on the Mac test copy on 2026-12-07 (leg M2).
+final class MacKeyboardTests: XCTestCase {
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    private func count(_ needle: String, in text: String) -> Int {
+        text.components(separatedBy: needle).count - 1
+    }
+
+    /// `.commands` in the App body is not rebuilt when the delegate's unread count changes, so a
+    /// `.disabled` there left Mark all read dimmed, and Cmd-Shift-U dead, with 10 unread.
+    func testMenuCommandStateIsObservedByAViewNotTheAppBody() throws {
+        let text = try source("ntfy/App/AppMain.swift")
+        let appBody = text.components(separatedBy: "struct MarkAllReadCommands").first ?? text
+        XCTAssertEqual(count(".disabled(", in: appBody), 0, "enabled state in the App body goes stale on the Mac")
+        XCTAssertTrue(text.contains("@ObservedObject var delegate: AppDelegate"))
+    }
+}

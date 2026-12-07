@@ -37,12 +37,25 @@ struct AppMain: App {
                     .keyboardShortcut("r", modifiers: .command)
             }
             CommandGroup(after: .pasteboard) {
-                Button(String(localized: "Mark all read")) {
-                    withAnimation { MarkAllReadUndo.shared.markAllRead() }
-                }
-                    .keyboardShortcut("u", modifiers: [.command, .shift])
-                    .disabled(delegate.unreadCount == 0)
+                MarkAllReadCommands(delegate: delegate)
             }
         }
     }
 }
+
+/// Edit > Mark all read (Cmd-Shift-U). A view of its own, observing the delegate: `.commands` in the
+/// App body is not rebuilt when `delegate.unreadCount` changes, so a `.disabled` there kept the item
+/// dimmed (and the shortcut dead) with unread messages on the Mac (OBSERVED 2026-12-07, 10 unread).
+/// Cmd-Z after it is Edit > Undo, through `MarkAllReadUndo`'s undo manager registration.
+struct MarkAllReadCommands: View {
+    @ObservedObject var delegate: AppDelegate
+
+    var body: some View {
+        Button(String(localized: "Mark all read")) {
+            withAnimation { MarkAllReadUndo.shared.markAllRead() }
+        }
+            .keyboardShortcut("u", modifiers: [.command, .shift])
+            .disabled(delegate.unreadCount == 0)
+    }
+}
+
