@@ -2004,21 +2004,26 @@ class Store: ObservableObject {
         var opened = 0
         var removed = false
         var openedIVs = Set<String>()
+        var pendingAcks: [(key: String, record: AgentAck.Record)] = []
+        var pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)] = []
+        var pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []
+        var removals: [SequenceRemoval] = []
         context.performAndWait {
             guard let topic = subscription.topic else { return }
-            let request = Notification.fetchRequest()
-            request.predicate = NSPredicate(
-                format: "subscription == %@ AND encryption == %d",
-                subscription, NotificationEncryption.locked.rawValue
-            )
-            request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: true)] // keep the earliest copy
+            let baseUrl = subscription.baseUrl ?? ""
+            let allRequest = Notification.fetchRequest()
+            allRequest.predicate = NSPredicate(format: "subscription == %@", subscription)
+            allRequest.sortDescriptors = [NSSortDescriptor(key: "time", ascending: true)] // keep the earliest copy
             do {
-                for notification in try context.fetch(request) {
-                    guard let ciphertext = notification.ciphertext, let id = notification.id else { continue }
+                let allRows = try context.fetch(allRequest)
+                let lockedRows = allRows.filter { $0.encryption == NotificationEncryption.locked.rawValue }
+                for notification in lockedRows {
+                    guard !notification.isDeleted, let ciphertext = notification.ciphertext, let id = notification.id else { continue }
                     // Only the envelope: everything shown comes from the authenticated payload.
                     let outer = Message(
                         id: id, time: notification.time, event: "message", topic: topic,
-                        message: ciphertext
+                        message: ciphertext,
+                        sequenceID: notification.sequenceID
                     )
                     let ingested = TopicEncryption.ingest(outer, key: key)
                     guard ingested.encryption == .decrypted else { continue }
@@ -2043,9 +2048,66 @@ class Store: ObservableObject {
                     notification.encryption = NotificationEncryption.decrypted.rawValue
                     notification.ciphertext = nil
                     opened += 1
+
+                    let sequence = message.sequence
+                    if AgentAck.isAck(tags: message.tags) {
+                        if let question = allRows.first(where: {
+                            !$0.isDeleted && $0 !== notification
+                                && ($0.sequenceID.flatMap { $0.isEmpty ? nil : $0 } ?? $0.id) == sequence
+                                && !AgentAck.isAck(tags: parseAllTags($0.tags))
+                        }), let version = question.id {
+                            pendingAcks.append((AckLog.key(baseUrl: baseUrl, topic: topic, sequence: sequence),
+                                                AgentAck.Record(id: message.id, time: message.time,
+                                                                note: AgentAck.note(fromBody: message.message),
+                                                                answer: AgentAck.answer(fromBody: message.message),
+                                                                version: version)))
+                            question.read = true
+                            removals.append(SequenceRemoval(baseUrl: baseUrl, topic: topic,
+                                                            sequence: sequence, throughTime: message.time, keepingID: message.id))
+                            context.delete(notification)
+                            removed = true
+                        } else {
+                            notification.read = true
+                        }
+                    } else if let target = DismissReceipt.dismissedSequence(tags: message.tags) {
+                        if let question = questionRow(answeredBy: target, in: allRows),
+                           let version = question.id, message.time >= question.time {
+                            pendingDismissals.append((AckLog.key(baseUrl: baseUrl, topic: topic, sequence: target),
+                                                      AgentAck.SeenDismissal(id: message.id, time: message.time, version: version)))
+                            question.read = true
+                            removals.append(SequenceRemoval(baseUrl: baseUrl, topic: topic,
+                                                            sequence: target, throughTime: message.time, keepingID: message.id))
+                            context.delete(notification)
+                            removed = true
+                        } else {
+                            notification.read = true
+                        }
+                    } else if let target = AnswerMessage.answeredSequence(tags: message.tags) {
+                        if let question = questionRow(answeredBy: target, in: allRows),
+                           let version = question.id, message.time >= question.time {
+                            let words = AnswerMessage.words(body: message.message ?? "", questionActions: question.actionsList())
+                            pendingAnswers.append((AckLog.key(baseUrl: baseUrl, topic: topic, sequence: target),
+                                                   AgentAck.SeenAnswer(id: message.id, time: message.time, label: words.label,
+                                                                       written: words.written, version: version, verified: true)))
+                            question.read = true
+                            removals.append(SequenceRemoval(baseUrl: baseUrl, topic: topic,
+                                                            sequence: target, throughTime: message.time, keepingID: message.id))
+                            context.delete(notification)
+                            removed = true
+                        } else {
+                            notification.read = true
+                        }
+                    } else if let target = AnswerMessage.replySequence(tags: message.tags),
+                              questionRow(answeredBy: target, in: allRows) != nil {
+                        notification.read = true
+                    }
                 }
                 if opened > 0 || removed {
                     try context.save()
+                    for pending in pendingAcks { ackLog.save(pending.record, forKey: pending.key) }
+                    for pending in pendingAnswers { ackLog.saveAnswer(pending.answer, forKey: pending.key) }
+                    for pending in pendingDismissals { ackLog.saveDismissal(pending.dismissal, forKey: pending.key) }
+                    removals.forEach(notificationRemover)
                 }
             } catch let error {
                 Log.w(Store.tag, "Cannot retry decryption", error)
