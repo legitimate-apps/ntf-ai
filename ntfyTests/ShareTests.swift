@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
-import XCTest
+import CoreGraphics
+import ImageIO
 import UniformTypeIdentifiers
+import XCTest
 @testable import ntfy
 
 @MainActor
@@ -203,5 +205,66 @@ final class ShareBudgetNormalizationTests: XCTestCase {
         defaults.set([scope:"unknown"],forKey:"deliveryBudgetChanges118r2")
         let budget=ServerCooldown(defaults:defaults,now:{now})
         XCTAssertFalse(budget.claim(server:"https://condition.example.org",manual:true,kind:.publish))
+    }
+}
+
+final class ShareItemLoaderAuditTests: XCTestCase {
+    private func makeJpegWithGPS() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gps-photo-\(UUID().uuidString).jpg")
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmap = CGContext(
+            data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        bitmap.setFillColor(red: 0.2, green: 0.6, blue: 0.9, alpha: 1.0)
+        bitmap.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let cgImage = try XCTUnwrap(bitmap.makeImage())
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        let props: [CFString: Any] = [
+            kCGImagePropertyGPSDictionary: [
+                kCGImagePropertyGPSLatitude: 37.3349,
+                kCGImagePropertyGPSLatitudeRef: "N",
+                kCGImagePropertyGPSLongitude: 122.0090,
+                kCGImagePropertyGPSLongitudeRef: "W"
+            ]
+        ]
+        CGImageDestinationAddImage(dest, cgImage, props as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return url
+    }
+
+    func testFileURLImageStripsGPSLocationMetadata() async throws {
+        let source = try makeJpegWithGPS()
+        defer { try? FileManager.default.removeItem(at: source) }
+
+        // Sanity: source carries GPS coordinates.
+        let srcRef = try XCTUnwrap(CGImageSourceCreateWithURL(source as CFURL, nil))
+        let srcProps = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(srcRef, 0, nil) as? [CFString: Any])
+        XCTAssertNotNil(srcProps[kCGImagePropertyGPSDictionary], "sanity: source fixture must have GPS metadata")
+
+        let provider = NSItemProvider(item: source as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        let content = try await ShareItemLoader.load([provider])
+        let staged = try XCTUnwrap(content.fileURL)
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
+
+        let stagedRef = try XCTUnwrap(CGImageSourceCreateWithURL(staged as CFURL, nil))
+        let stagedProps = (CGImageSourceCopyPropertiesAtIndex(stagedRef, 0, nil) as? [CFString: Any]) ?? [:]
+        XCTAssertNil(
+            stagedProps[kCGImagePropertyGPSDictionary],
+            "sharing a photo via fileURL must strip GPS EXIF metadata"
+        )
+    }
+
+    func testAuxiliaryUnsupportedProviderDoesNotAbortValidShare() async throws {
+        let text = NSItemProvider(object: "Hello from app" as NSString)
+        let auxiliary = NSItemProvider()
+        auxiliary.registerDataRepresentation(forTypeIdentifier: "org.example.auxiliary-metadata", visibility: .all) { cb in
+            cb(Data([1, 2, 3]), nil)
+            return nil
+        }
+
+        let content = try await ShareItemLoader.load([text, auxiliary])
+        XCTAssertEqual(content.message, "Hello from app")
     }
 }
