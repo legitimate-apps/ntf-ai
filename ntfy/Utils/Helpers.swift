@@ -459,6 +459,24 @@ final class AckLog: ObservableObject {
             !sameVersion && current > time
         }
 
+        /// Puts `value` under `key` and drops the oldest past `AckLog.limit`. A new key that would be
+        /// the one dropped is not put at all, and false says nothing changed: another process's kept
+        /// list can hold an entry older than the full file for a long time, and folding it in on
+        /// every read and write must not re-sort, rewrite the file and post each time (R3b-4).
+        static func insert<V>(_ value: V, forKey key: String, into entries: inout [String: V], time: (V) -> Int64) -> Bool {
+            if entries[key] == nil, entries.count >= AckLog.limit,
+               let oldest = entries.values.lazy.map(time).min(), time(value) <= oldest {
+                return false
+            }
+            entries[key] = value
+            if entries.count > AckLog.limit {
+                for old in entries.sorted(by: { time($0.value) < time($1.value) }).prefix(entries.count - AckLog.limit) {
+                    entries.removeValue(forKey: old.key)
+                }
+            }
+            return true
+        }
+
         /// Keeps the newest ack per question version. False when an ack as new or newer is already there.
         mutating func merge(_ record: AgentAck.Record, forKey key: String) -> Bool {
             if let current = records[key], current.version == record.version,
@@ -468,13 +486,7 @@ final class AckLog: ObservableObject {
             if let current = records[key], Self.isStale(record.time, against: current.time, sameVersion: current.version == record.version) {
                 return false
             }
-            records[key] = record
-            if records.count > AckLog.limit {
-                for old in records.sorted(by: { $0.value.time < $1.value.time }).prefix(records.count - AckLog.limit) {
-                    records.removeValue(forKey: old.key)
-                }
-            }
-            return true
+            return Self.insert(record, forKey: key, into: &records, time: \.time)
         }
 
         /// For one question version an answer read from an encrypted message outranks a plain one,
@@ -489,13 +501,7 @@ final class AckLog: ObservableObject {
             if let current = answers[key], Self.isStale(answer.time, against: current.time, sameVersion: current.version == answer.version) {
                 return false
             }
-            answers[key] = answer
-            if answers.count > AckLog.limit {
-                for old in answers.sorted(by: { $0.value.time < $1.value.time }).prefix(answers.count - AckLog.limit) {
-                    answers.removeValue(forKey: old.key)
-                }
-            }
-            return true
+            return Self.insert(answer, forKey: key, into: &answers, time: \.time)
         }
 
         /// Keeps the first dismissal per question version.
@@ -504,13 +510,7 @@ final class AckLog: ObservableObject {
                 || Self.isStale(dismissal.time, against: current.time, sameVersion: false) {
                 return false
             }
-            dismissals[key] = dismissal
-            if dismissals.count > AckLog.limit {
-                for old in dismissals.sorted(by: { $0.value.time < $1.value.time }).prefix(dismissals.count - AckLog.limit) {
-                    dismissals.removeValue(forKey: old.key)
-                }
-            }
-            return true
+            return Self.insert(dismissal, forKey: key, into: &dismissals, time: \.time)
         }
 
         /// Everything `other` holds, by the same rules. True when anything changed.

@@ -1367,6 +1367,35 @@ extension DeferredLogWriteTests {
         XCTAssertEqual(log.record(forKey: key, version: "q3")?.id, "a3")
     }
 
+    /// R3b-4. Red before: an entry in another process's kept list older than the full file was put
+    /// in and dropped again on every write, which reported a change, rewrote the file and posted.
+    func testAnOldKeptAckPastTheLimitDoesNotRewriteTheFullLog() throws {
+        let shared = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let app = AckLog(directory: dir, legacyDefaults: shared, retryOwner: "app")
+        let nse = AckLog(directory: dir, legacyDefaults: shared, retryOwner: "ntfyNSE")
+        let full = (0..<AckLog.limit).map { (ackKey("q\($0)"), AgentAck.Record(id: "a\($0)", time: 2000 + Int64($0), version: "v")) }
+        XCTAssertEqual(app.apply(records: full), true)
+        let held = try holdAckLogLock()
+        XCTAssertNil(nse.apply(records: [(ackKey("old"), AgentAck.Record(id: "old", time: 1000, version: "v"))]))
+        release(held)
+        let file = dir.appendingPathComponent(AckLog.fileName)
+        let before = try Data(contentsOf: file)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1)) // the seeding's own posts
+        var posts = 0
+        let token = NotificationCenter.default.addObserver(forName: AckLog.didChange, object: nil, queue: nil) { _ in posts += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        XCTAssertEqual(app.apply(records: [full[7]]), false, "nothing changed")
+        XCTAssertEqual(try Data(contentsOf: file), before, "the file isn't rewritten")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1)) // `changed()` posts on main
+        XCTAssertEqual(posts, 0, "nothing redraws")
+        XCTAssertNil(app.record(forKey: ackKey("old"), version: "v"), "older than everything kept")
+        // A newer entry still takes the oldest one's place.
+        XCTAssertEqual(app.apply(records: [(ackKey("new"), AgentAck.Record(id: "new", time: 9000, version: "v"))]), true)
+        XCTAssertNil(app.record(forKey: ackKey("q0"), version: "v"))
+        XCTAssertEqual(try onDisk().records.count, AckLog.limit)
+    }
+
     /// B-3. Red before: both processes kept their acks in one defaults key, so the extension's kept
     /// ack, written between the app's read and write of that key, was overwritten and lost.
     func testTheAppAndTheExtensionKeepingAcksAtOnceLoseNeither() throws {
