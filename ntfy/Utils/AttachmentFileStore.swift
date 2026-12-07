@@ -191,14 +191,27 @@ enum AttachmentFileStore {
 
     /// The app and NSE share this short filesystem critical section. In particular, checking a
     /// file's age and unlinking it must not straddle an incoming download replacing that path.
-    /// One lock per attachment directory; process death releases it, without stale lock recovery.
-    static func withFileAccess<T>(at url: URL, _ body: () throws -> T) throws -> T {
+    /// Bounded non-blocking flock with EINTR retry avoids hanging indefinitely if another process
+    /// is suspended while holding the lock (0xdead10cc risk).
+    static func withFileAccess<T>(at url: URL, timeout: TimeInterval = SharedFileLock.defaultTimeout, _ body: () throws -> T) throws -> T {
         let lockPath = url.deletingLastPathComponent().appendingPathComponent(".attachments.lock").path
         let descriptor = Darwin.open(lockPath, O_CREAT | O_RDWR, mode_t(0o600))
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { Darwin.close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { flock(descriptor, LOCK_UN) }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while true {
+            if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { break }
+            let code = errno
+            if code == EINTR { continue }
+            guard code == EWOULDBLOCK || code == EAGAIN else {
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                throw POSIXError(.EWOULDBLOCK)
+            }
+            usleep(10_000)
+        }
+        defer { _ = flock(descriptor, LOCK_UN) }
         return try body()
     }
 

@@ -494,7 +494,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             finish.complete()
             return
         }
-        wake.onCancel(end)
+        // Keep the background task alive until `bridgeMaintenance` finishes (including any async
+        // URLSession cancellation callbacks that acquire SharedFileLock), bounded by the UIKit
+        // expiration handler above. Ending synchronously on `wake.onCancel` risked 0xdead10cc.
         finish.complete()
         bridgeMaintenance(wake) { end() }
     }
