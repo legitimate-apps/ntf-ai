@@ -112,7 +112,7 @@ enum AttachmentFileStore {
         authorizationHeader: String?,
         credentialStore: CredentialStoring
     ) -> (request: URLRequest, customHeaderNames: [String]) {
-        var request = URLRequest(url: NtfyShAddress.transportURL(remoteUrl))
+        var request = URLRequest(url: HostedServer.requestURL(NtfyShAddress.transportURL(remoteUrl)))
         request.setValue(ApiService.userAgent, forHTTPHeaderField: "User-Agent")
         let authorization: String?
         if let store = ServerCredentials.sharedStoreForNtfyShTransport(baseUrl: baseUrl, credentialStore: credentialStore) {

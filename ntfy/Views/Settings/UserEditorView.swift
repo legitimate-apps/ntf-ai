@@ -138,8 +138,22 @@ struct UserEditorView: View {
     }
 
     private var normalizedBaseUrl: String {
+        if let existing = selectedUser?.baseUrl, !existing.isEmpty {
+            return existing
+        }
         var url = normalizeBaseUrl(baseUrl)
-        if let scheme = url.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) {
+        if var parts = URLComponents(string: url),
+           let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+           let host = parts.host?.lowercased(), !host.isEmpty {
+            parts.scheme = scheme
+            parts.host = host
+            if parts.port == (scheme == "https" ? 443 : 80) {
+                parts.port = nil
+            }
+            if let canonical = parts.string {
+                url = normalizeBaseUrl(canonical)
+            }
+        } else if let scheme = url.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) {
             url.replaceSubrange(scheme, with: url[scheme].lowercased())
         }
         return url

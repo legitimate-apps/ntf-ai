@@ -451,9 +451,9 @@ class ApiService {
     }
     
     func newRequest(url: URL, baseUrl: String, user: ServerCredential?) -> URLRequest {
-        // Every ntfy.sh alias is fetched over https://ntfy.sh (www.ntfy.sh doesn't resolve, and
-        // http would carry credentials in the clear); stored rows keep their spelling.
-        var request = URLRequest(url: NtfyShAddress.transportURL(url))
+        // Every ntfy.sh or hosted alias is routed over its canonical HTTPS origin so credentials
+        // and custom headers still match `ServerCredentials.apply`'s same-origin check.
+        var request = URLRequest(url: HostedServer.requestURL(NtfyShAddress.transportURL(url)))
         request.setValue(ApiService.userAgent, forHTTPHeaderField: "User-Agent")
         // Apply these last: an explicit custom Authorization or User-Agent is an intentional
         // override, while all other requests retain the app's defaults above.
