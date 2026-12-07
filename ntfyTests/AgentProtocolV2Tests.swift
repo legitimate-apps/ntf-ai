@@ -1110,3 +1110,34 @@ final class ReminderLogPersistenceTests: XCTestCase {
         XCTAssertEqual(reader.cacheDecodeCountForTesting, 2)
     }
 }
+
+final class NotificationResponseRelayPersistenceTests: XCTestCase {
+    func testNotificationResponseRelayConcurrentCrossInstanceEnqueueDoesNotClobber() throws {
+        let suite = "relay-rmw-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let relayA = NotificationResponseRelay(defaults: defaults)
+        let relayB = NotificationResponseRelay(defaults: defaults)
+        let now = Date()
+        let group = DispatchGroup()
+        for i in 0..<10 {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                relayA.enqueue(RelayedNotificationResponse(notificationId: "a-\(i)", actionIdentifier: "approve",
+                                                           userInfo: ["id": "a-\(i)"], receivedAt: now))
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                relayB.enqueue(RelayedNotificationResponse(notificationId: "b-\(i)", actionIdentifier: "approve",
+                                                           userInfo: ["id": "b-\(i)"], receivedAt: now))
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 15), .success)
+
+        let drained = NotificationResponseRelay(defaults: defaults).drain(now: now)
+        XCTAssertEqual(drained.count, 20, "concurrent cross-instance relay enqueues must not clobber each other")
+    }
+}
