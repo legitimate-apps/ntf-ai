@@ -246,6 +246,7 @@
 		593100000000000000000303 /* TopicIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000003; };
 		D20000000000000000000001 /* HostileInputGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* HostileInputGenerator.swift */; };
 		D20000000000000000000003 /* HostileInputFuzzTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000004 /* HostileInputFuzzTests.swift */; };
+		D2000000000000000000B101 /* KnownBugsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000B102 /* KnownBugsTests.swift */; };
 		D20000000000000000000005 /* HostileInputRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000006 /* HostileInputRegressionTests.swift */; };
         C12200000000000000000001 /* TopicPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12200000000000000000011; };
         C12200000000000000000002 /* TopicPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12200000000000000000011; };
@@ -485,6 +486,7 @@
 		593000000000000000000003 /* TopicIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicIconTests.swift"; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000002 /* HostileInputGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/HostileInputGenerator.swift"; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000004 /* HostileInputFuzzTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/HostileInputFuzzTests.swift"; sourceTree = SOURCE_ROOT; };
+		D2000000000000000000B102 /* KnownBugsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/KnownBugsTests.swift"; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000006 /* HostileInputRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/HostileInputRegressionTests.swift"; sourceTree = SOURCE_ROOT; };
         C12200000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ntfy/Utils/TopicPublisher.swift; sourceTree = SOURCE_ROOT; };
         C12200000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ntfy/Intents/SendMessageIntent.swift; sourceTree = SOURCE_ROOT; };
@@ -807,6 +809,7 @@
 				D20000000000000000000002 /* HostileInputGenerator.swift */,
 				D20000000000000000000004 /* HostileInputFuzzTests.swift */,
 				D20000000000000000000006 /* HostileInputRegressionTests.swift */,
+				D2000000000000000000B102 /* KnownBugsTests.swift */,
 				CA1230000000000000000001 /* NetworkCatchUpTests.swift */,
 				CA1230000000000000000002 /* RecoveryPollingTests.swift */,
 				D8AE12640A793214BC049657 /* DiagnosticReportTests.swift */,
@@ -1264,6 +1267,7 @@
 				D20000000000000000000001 /* HostileInputGenerator.swift in Sources */,
 				D20000000000000000000003 /* HostileInputFuzzTests.swift in Sources */,
 				D20000000000000000000005 /* HostileInputRegressionTests.swift in Sources */,
+				D2000000000000000000B101 /* KnownBugsTests.swift in Sources */,
                 A124DA7E0000000000000004 /* SubscriptionDateTests.swift in Sources */,
 				A12700000000000000000001 /* NotificationTestBootstrap.swift in Sources */,
 				A124DA7F0000000000000004 /* NotificationSwitchesTests.swift in Sources */,

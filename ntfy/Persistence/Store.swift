@@ -113,6 +113,9 @@ class Store: ObservableObject {
     var reminderLog: ReminderLog = .shared
     var reminderDefaults: UserDefaults = AgentAck.defaults
     var reminderClock: () -> Date = Date.init
+    /// This device's clock, as ingest sees it when it checks a message time for a wrong server clock
+    /// (`correctingFutureTimes`). Replaced in tests that pin "now".
+    var ingestClock: () -> Date = Date.init
     /// The pushed message the last save took as an agent ack: it confirms a question, never alerts.
     private(set) var acknowledgedPush: (id: String, questionTitle: String?)?
     /// The pushed message the last save took as the person's own answer or reply to a question: it
@@ -2213,11 +2216,34 @@ class Store: ObservableObject {
         return opened
     }
 
+    /// How far ahead of this device's clock a message time may be before it counts as a wrong server
+    /// clock rather than ordinary skew.
+    static let futureTimeTolerance: Int64 = 60
+
+    /// ntfy servers stamp `time` with their own clock. A server whose clock runs ahead (a year, in the
+    /// L1 bug hunt) made its message sit on top of the topic and the Inbox, as the topic's preview,
+    /// above everything newer, for as long as the date stayed in the future, and retention never
+    /// expired it. When a batch holds a time more than `futureTimeTolerance` ahead, every message that
+    /// far ahead moves back by the same amount, so the newest lands at `now` (when it arrived) and the
+    /// batch keeps its order. This runs before anything is stored, so the row, the cursor, sequence
+    /// state and the banners built from the stored message all see the same time.
+    static func correctingFutureTimes(_ messages: [Message], now: Int64) -> [Message] {
+        guard let newest = messages.map(\.time).max(), newest > now + futureTimeTolerance else { return messages }
+        let shift = newest - now
+        return messages.map { message in
+            guard message.time > now + futureTimeTolerance else { return message }
+            var corrected = message
+            corrected.time = message.time - shift
+            return corrected
+        }
+    }
+
     /// Applies end-to-end decryption to messages arriving for `subscription`. The keychain is only
     /// touched when one of them actually is encrypted.
     /// Unflagged topics never touch the Keychain. Flagged ones read it once per batch, and fail closed
     /// when the key can't be read: encrypted bodies are locked, plaintext is marked.
     private func ingest(_ messages: [Message], for subscription: Subscription) -> [IngestedMessage] {
+        let messages = Store.correctingFutureTimes(messages, now: Int64(ingestClock().timeIntervalSince1970))
         let state = subscription.encrypted && messages.contains(where: { $0.event == "message" })
             ? topicKeyState(for: subscription)
             : .notEncrypted

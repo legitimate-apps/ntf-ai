@@ -537,6 +537,7 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
         store.reminderLog = ReminderLog(defaults: shared)
         store.reminderDefaults = shared
         store.reminderClock = { [unowned self] in self.clock }
+        store.ingestClock = { [unowned self] in self.clock }
         store.notificationRemover = { _ in }
         subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "approvals")
     }
@@ -960,6 +961,7 @@ final class ReminderLogPersistenceTests: XCTestCase {
         store.reminderLog = ReminderLog(defaults: defaults)
         store.reminderDefaults = defaults
         store.reminderClock = { now }
+        store.ingestClock = { now }
         store.notificationRemover = { _ in }
 
         let sub = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
@@ -1019,6 +1021,7 @@ final class ReminderLogPersistenceTests: XCTestCase {
         store.reminderLog = ReminderLog(defaults: defaults)
         store.reminderDefaults = defaults
         store.reminderClock = { now }
+        store.ingestClock = { now }
         store.notificationRemover = { _ in }
 
         let sub = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
@@ -1229,6 +1232,7 @@ final class DeferredLogWriteTests: XCTestCase {
         store.reminderLog = ReminderLog(directory: dir, legacyDefaults: defaults)
         store.reminderDefaults = defaults
         store.reminderClock = now
+        store.ingestClock = now
         store.notificationRemover = { _ in }
         return store
     }

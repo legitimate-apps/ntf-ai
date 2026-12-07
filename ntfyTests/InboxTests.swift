@@ -88,6 +88,7 @@ final class WaitingStoreTests: XCTestCase {
     override func setUp() {
         super.setUp()
         store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.ingestClock = { [now] in now }
         store.saveNotificationRetention(.forever)
         suite = "inbox-tests-\(UUID().uuidString)"
         log = AnswerLog(defaults: UserDefaults(suiteName: suite)!)
@@ -621,6 +622,7 @@ final class AgentAckTests: XCTestCase {
     override func setUp() {
         super.setUp()
         store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.ingestClock = { [now] in now }
         store.saveNotificationRetention(.forever)
         log = AnswerLog(defaults: defaults())
         acks = AckLog(defaults: defaults())
@@ -937,6 +939,7 @@ final class AnswerRowTests: XCTestCase {
         // Topic passwords in memory, not the Keychain: an unsigned test host has no Keychain access
         // (-34018), so a stored password read back as nothing and the encrypted cases failed.
         store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.ingestClock = { [now] in now }
         store.saveNotificationRetention(.forever)
         log = AnswerLog(defaults: defaults())
         acks = AckLog(defaults: defaults())
@@ -1131,6 +1134,7 @@ final class AnswerRowTests: XCTestCase {
     private func remind(_ verifiedAnswer: Bool) throws -> [Message] {
         var clock = now
         store.reminderClock = { clock }
+        store.ingestClock = { clock }
         store.reminderLog = ReminderLog(defaults: defaults())
         let reminded: [String: Any] = Self.choice.merging(["rem": 1]) { $1 }
         if verifiedAnswer {
