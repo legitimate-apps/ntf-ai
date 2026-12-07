@@ -2,7 +2,6 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 // MARK: - Markdown attachment routing policy (#92)
 
@@ -222,7 +221,7 @@ struct MarkdownAttachmentView: View {
 
                             if case .loaded(let source) = loadState {
                                 Button {
-                                    UIPasteboard.general.setValue(source, forPasteboardType: UTType.plainText.identifier)
+                                    UIPasteboard.general.string = source
                                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                                     copied()
                                 } label: {

@@ -3,7 +3,6 @@
 import ImageIO
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// Full CommonMark + GFM message body renderer backed by Apple Foundation's `AttributedString`
 /// (`PresentationIntent`) via `MarkdownDocument`. Supports iPhone, iPad, Mac (Designed for iPad),
@@ -286,7 +285,7 @@ struct MarkdownCodeBlockView: View {
 
     /// Copies the exact plain-text source code to the pasteboard (never styled/highlighted text).
     static func copyPlainText(_ code: String, pasteboard: UIPasteboard = .general) {
-        pasteboard.setValue(code, forPasteboardType: UTType.plainText.identifier)
+        pasteboard.string = code
     }
 
     var body: some View {

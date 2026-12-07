@@ -9,7 +9,6 @@
 
 import QuickLook
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct NotificationRowView: View {
     @EnvironmentObject private var store: Store
@@ -406,7 +405,7 @@ struct NotificationRowView: View {
         }
         if let title = notification.title, !title.isEmpty {
             Button {
-                UIPasteboard.general.setValue(title, forPasteboardType: UTType.plainText.identifier)
+                UIPasteboard.general.string = title
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 showCopyFeedback()
             } label: {
@@ -464,7 +463,7 @@ struct NotificationRowView: View {
     }
 
     private func copyMessage() {
-        UIPasteboard.general.setValue(notification.formatMessage(), forPasteboardType: UTType.plainText.identifier)
+        UIPasteboard.general.string = notification.formatMessage()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         showCopyFeedback()
     }

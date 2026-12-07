@@ -3,7 +3,6 @@
 import CoreData
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 // The parts every message surface shares (DIRECTIONS 1.5): Inbox rows, topic cards, the message
 // page and search results. One family, so the same question reads the same wherever it shows.
@@ -1559,7 +1558,7 @@ struct CompactAttachmentThumbnail: View {
 
         if !isExpired, let remoteUrl = notification.attachmentRemoteUrl() {
             Button(String(localized: "Copy URL")) {
-                UIPasteboard.general.setValue(remoteUrl.absoluteString, forPasteboardType: UTType.plainText.identifier)
+                UIPasteboard.general.string = remoteUrl.absoluteString
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 onCopy()
             }
@@ -1585,7 +1584,7 @@ struct MessageRowActions: ViewModifier {
             .shareSheet($shareRequest)
             .contextMenu {
                 Button {
-                    UIPasteboard.general.setValue(notification.shareText, forPasteboardType: UTType.plainText.identifier)
+                    UIPasteboard.general.string = notification.shareText
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     onCopy()
                 } label: {

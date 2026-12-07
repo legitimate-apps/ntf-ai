@@ -8,7 +8,6 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct NotificationAttachmentSectionView: View {
     @ObservedObject var notification: Notification
@@ -94,7 +93,7 @@ struct NotificationAttachmentSectionView: View {
 
         if !attachmentExpired, let remoteUrl = notification.attachmentRemoteUrl() {
             Button(String(localized: "Copy URL")) {
-                UIPasteboard.general.setValue(remoteUrl.absoluteString, forPasteboardType: UTType.plainText.identifier)
+                UIPasteboard.general.string = remoteUrl.absoluteString
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 onCopy()
             }

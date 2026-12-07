@@ -2,7 +2,6 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// One message in full (DIRECTIONS A3/A4/A5, C3/C4/C5): title, time and tags, the whole body,
 /// the picture, and the answers pinned under the thumb however long the message is.
@@ -93,7 +92,7 @@ struct MessagePageView: View {
                 }
                 Menu {
                     Button {
-                        UIPasteboard.general.setValue(notification.shareText, forPasteboardType: UTType.plainText.identifier)
+                        UIPasteboard.general.string = notification.shareText
                         copied()
                     } label: {
                         Label(String(localized: "Copy text"), systemImage: AppSymbol.copyText)

@@ -11829,3 +11829,53 @@ final class AlertOwnershipRound4Tests: XCTestCase {
         XCTAssertTrue(app.hasClaimBeforeRow(message: fresh, baseUrl: base), "stamped after the query")
     }
 }
+
+/// Copies must offer `public.utf8-plain-text`. On a Mac (the iPad app on Apple Silicon) a copy made with
+/// `setValue(_:forPasteboardType: "public.plain-text")` reaches the Mac pasteboard as that abstract type only, so
+/// Cmd-V in Mac apps and `pbpaste` find nothing (seen 2026-12-07 on macOS 27.2). These check the pasteboard's types,
+/// not a read back through `.string`, which accepts the abstract type and passed while the Mac copy was broken.
+final class PasteboardPlainTextTypeTests: XCTestCase {
+    private let utf8 = "public.utf8-plain-text"
+
+    private func namedPasteboard() -> UIPasteboard {
+        let pasteboard = UIPasteboard(name: UIPasteboard.Name("ntfy-tests-\(UUID().uuidString)"), create: true)!
+        addTeardownBlock { UIPasteboard.remove(withName: pasteboard.name) }
+        return pasteboard
+    }
+
+    func testCodeBlockCopyOffersUTF8PlainText() {
+        let pasteboard = namedPasteboard()
+        let code = "let x = \"<a & b>\"\n"
+        MarkdownCodeBlockView.copyPlainText(code, pasteboard: pasteboard)
+        XCTAssertTrue(pasteboard.types.contains(utf8), "types were \(pasteboard.types)")
+        XCTAssertEqual(pasteboard.value(forPasteboardType: utf8) as? String, code, "the exact source, unstyled")
+        XCTAssertFalse(pasteboard.hasImages)
+    }
+
+    func testSecretCopyOffersUTF8PlainText() {
+        let pasteboard = namedPasteboard()
+        SecretPasteboard.copy("pw", to: pasteboard)
+        XCTAssertTrue(pasteboard.types.contains(utf8), "types were \(pasteboard.types)")
+    }
+
+    /// The other copies sit inside menus and buttons that need a UI to reach, so check the source: no copy
+    /// in the app may write the abstract plain-text type alone.
+    func testNoCopyInTheAppWritesOnlyTheAbstractPlainTextType() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var offenders: [String] = []
+        var scanned = 0
+        for dir in ["ntfy", "ntfyNSE", "ntfyShare"] {
+            guard let files = FileManager.default.enumerator(at: root.appendingPathComponent(dir), includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in files where url.pathExtension == "swift" {
+                scanned += 1
+                let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines)
+                for (i, line) in lines.enumerated()
+                where line.contains("forPasteboardType") && (line.contains("UTType.plainText") || line.contains("\"public.plain-text\"")) {
+                    offenders.append("\(url.lastPathComponent):\(i + 1)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(scanned, 50, "the app's sources must be readable from the test run")
+        XCTAssertEqual(offenders, [], "copy with `.string =` so the Mac gets public.utf8-plain-text")
+    }
+}
