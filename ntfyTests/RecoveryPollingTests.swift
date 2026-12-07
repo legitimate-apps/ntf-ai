@@ -69,3 +69,42 @@ final class RecoveryPollingTests: XCTestCase {
         XCTAssertNil(DeliveryHealthMonitor.shared.topics[key(sub)])
     }
 }
+
+final class SilentWakeCoalescingAuditTests: XCTestCase {
+    func testPresentingPollJoiningSilentWakeReceivesNewMessages() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let baseUrl = "https://self.example"
+        let topic = "alerts"
+        let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+
+        var deferredFetch: (([Message]?, Error?) -> Void)?
+        manager.fetch = { _, done in deferredFetch = done }
+
+        let wakeDone = expectation(description: "silent wake finished")
+        let handled = manager.handleSilentWake(userInfo: [
+            "event": "message_clear",
+            "topic": firebaseTopic(baseUrl: baseUrl, topic: topic)
+        ]) { ok in
+            XCTAssertTrue(ok)
+            wakeDone.fulfill()
+        }
+        XCTAssertTrue(handled)
+        XCTAssertNotNil(deferredFetch)
+
+        var presented: [Message] = []
+        let pollDone = expectation(description: "presenting poll finished")
+        manager.pollWithOutcome(sub, presenting: true) { outcome in
+            XCTAssertTrue(outcome.succeeded)
+            presented = outcome.newMessages
+            pollDone.fulfill()
+        }
+
+        let newMsg = Message(id: "m-missed", time: 1_700_000_010, event: "message", topic: topic, message: "Hello")
+        let clear = Message(id: "c1", time: 1_700_000_011, event: "message_clear", topic: topic, sequenceID: "older")
+        deferredFetch?([newMsg, clear], nil)
+        wait(for: [wakeDone, pollDone], timeout: 5)
+
+        XCTAssertEqual(presented.map(\.id), ["m-missed"], "presenting poll coalesced onto silent wake must receive new messages to alert")
+    }
+}
