@@ -63,6 +63,8 @@ enum PushedMessageResult {
     case acknowledged(Message, questionTitle: String?)
     /// The person's own answer or reply to a question (`re-<sequence>`): recorded, never alerted.
     case answered
+    /// The subscription exists, but persisting the message failed (e.g. SQLite lock contention).
+    case saveFailed
 
     var message: Message? {
         if case .stored(let message) = self { return message }

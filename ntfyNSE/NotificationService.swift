@@ -293,13 +293,22 @@ class NotificationService: UNNotificationServiceExtension {
         // message" placeholder), so the banner never shows ciphertext and matches the in-app row.
         guard let result = store?.ingest(pushedMessage: received, baseUrl: baseUrl, topic: received.topic) else {
             Log.w(tag, "Subscription \(topicUrl(baseUrl: baseUrl, topic: received.topic)) unknown")
-            deliver(fallbackContent(request))
+            deliver(bestAttemptContent ?? fallbackContent(request))
+            return
+        }
+        if case .saveFailed = result {
+            Log.w(tag, "Store failed to save message for \(topicUrl(baseUrl: baseUrl, topic: received.topic)); delivering safe fallback")
+            deliver(bestAttemptContent ?? fallbackContent(request))
             return
         }
         if case .reconcile(let poll) = result {
             let placeholder = NotificationHealth.fetchFailureContent(request.content, topic: received.topic, baseUrl: baseUrl, event: received.event)
             bestAttemptContent = placeholder
-            ApiService.shared.poll(poll, timeout: deadline.timeout(NotificationServiceTiming.pollTimeout, reserve: 3)) { messages, _ in
+            // Bound response size inside the NSE's 24 MB Jetsam limit so `?since=all` on a busy
+            // cache cannot OOM the extension and fall back to raw APNs ciphertext.
+            let nseReconcileMaxBytes = 2 * 1024 * 1024
+            ApiService.shared.poll(poll, timeout: deadline.timeout(NotificationServiceTiming.pollTimeout, reserve: 3),
+                                   maxResponseBytes: nseReconcileMaxBytes) { messages, _ in
                 // Handed off already (expiry): no store or presentation work after it.
                 guard self.isPending else { return }
                 guard let messages else { self.deliver(placeholder); return }

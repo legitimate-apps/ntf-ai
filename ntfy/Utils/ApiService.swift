@@ -33,10 +33,10 @@ class ApiService {
     /// Polls from `request.since` using only the snapshot's values, never the managed `Subscription`,
     /// so it is safe to call and complete on any queue.
     /// - Parameter wake: in a background wake, the poll starts only with time left and is cancelled when the wake ends.
-    func poll(_ request: PollRequest, timeout: TimeInterval = 30, wake: WakeContext? = nil, completionHandler: @escaping ([Message]?, Error?) -> Void) {
+    func poll(_ request: PollRequest, timeout: TimeInterval = 30, wake: WakeContext? = nil, maxResponseBytes: Int? = nil, completionHandler: @escaping ([Message]?, Error?) -> Void) {
         let urlString = "\(request.topicUrl)/json?poll=1&since=\(request.since ?? "all")"
         Log.d(tag, "Polling from \(urlString) with user \(request.user?.username ?? "anonymous")")
-        fetchJsonData(urlString: urlString, baseUrl: request.baseUrl, user: request.user, timeout: timeout, wake: wake, completionHandler: completionHandler)
+        fetchJsonData(urlString: urlString, baseUrl: request.baseUrl, user: request.user, timeout: timeout, wake: wake, maxResponseBytes: maxResponseBytes, completionHandler: completionHandler)
     }
     
     func poll(subscription: Subscription, messageId: String, user: ServerCredential?, completionHandler: @escaping (Message?, Error?) -> Void) {
@@ -410,13 +410,13 @@ class ApiService {
         var isNtfyForbidden: Bool { http == 403 && code / 100 == 403 && !error.isEmpty }
     }
 
-    private func fetchJsonData<T: Decodable>(urlString: String, baseUrl: String, user: ServerCredential?, timeout: TimeInterval = 30, wake: WakeContext? = nil, completionHandler: @escaping ([T]?, Error?) -> ()) {
+    private func fetchJsonData<T: Decodable>(urlString: String, baseUrl: String, user: ServerCredential?, timeout: TimeInterval = 30, wake: WakeContext? = nil, maxResponseBytes: Int? = nil, completionHandler: @escaping ([T]?, Error?) -> ()) {
         guard let url = URL(string: urlString) else {
             completionHandler(nil, URLError(.badURL))
             return
         }
         let request = newRequest(url: url, baseUrl: baseUrl, user: user)
-        runOneShot(request, timeout: timeout, baseUrl: baseUrl, wake: wake) { (data, response, error) in
+        let handleResponse: (Data?, URLResponse?, Error?) -> Void = { (data, response, error) in
             if let error {
                 Log.e(self.tag, "Error fetching data", error)
                 completionHandler(nil, error)
@@ -447,6 +447,11 @@ class ApiService {
                 Log.e(self.tag, "Error fetching data", error)
                 completionHandler(nil, error)
             }
+        }
+        if let maxResponseBytes {
+            runBoundedOneShot(request, timeout: timeout, baseUrl: baseUrl, wake: wake, maxResponseBytes: maxResponseBytes, completionHandler: handleResponse)
+        } else {
+            runOneShot(request, timeout: timeout, baseUrl: baseUrl, wake: wake, completionHandler: handleResponse)
         }
     }
     
@@ -509,6 +514,39 @@ class ApiService {
         return session
     }
 
+    @discardableResult
+    func runBoundedOneShot(
+        _ request: URLRequest,
+        timeout: TimeInterval,
+        baseUrl: String,
+        wake: WakeContext? = nil,
+        maxResponseBytes: Int,
+        completionHandler: @escaping (Data?, URLResponse?, Error?) -> Void
+    ) -> URLSession {
+        let timeout = wake.map { min(timeout, max(1, $0.remaining - 0.5)) } ?? timeout
+        let sessionConfig = URLSessionConfiguration.default
+        sessionConfig.timeoutIntervalForRequest = timeout
+        sessionConfig.timeoutIntervalForResource = timeout
+        let delegate = BoundedOneShotDelegate(
+            baseUrl: baseUrl,
+            credentialStore: credentialStore,
+            maxBytes: maxResponseBytes,
+            completion: completionHandler
+        )
+        let activeSession = URLSession(configuration: sessionConfig, delegate: delegate, delegateQueue: nil)
+        let task = activeSession.dataTask(with: request)
+        if let wake {
+            if !wake.start(task, minimum: 1) {
+                Log.d(tag, "Background wake ended; request not started")
+                task.cancel()
+            }
+        } else {
+            task.resume()
+        }
+        activeSession.finishTasksAndInvalidate()
+        return activeSession
+    }
+
     /// URLSession streams the raw file from disk, including when the extension has little memory.
     private func runPublish(_ request: URLRequest, file: URL?, baseUrl: String, session: URLSession?,
                             completionHandler: @escaping (Data?, URLResponse?, Error?) -> Void) {
@@ -528,6 +566,73 @@ class ApiService {
         sessionConfig.timeoutIntervalForResource = timeout
         let redirectDelegate = ServerCredentialRedirectDelegate(baseUrl: baseUrl, credentialStore: credentialStore)
         return URLSession(configuration: sessionConfig, delegate: redirectDelegate, delegateQueue: nil)
+    }
+}
+
+/// Streams a one-shot response up to `maxBytes` while preserving cross-origin redirect sanitization,
+/// cancelling before buffering oversized payloads into the NSE's tight Jetsam memory budget.
+private final class BoundedOneShotDelegate: NSObject, URLSessionDataDelegate {
+    private let redirectDelegate: ServerCredentialRedirectDelegate
+    private let maxBytes: Int
+    private let lock = NSLock()
+    private var response: URLResponse?
+    private var data = Data()
+    private var exceeded = false
+    private var completion: ((Data?, URLResponse?, Error?) -> Void)?
+
+    init(baseUrl: String, credentialStore: CredentialStoring, maxBytes: Int,
+         completion: @escaping (Data?, URLResponse?, Error?) -> Void) {
+        self.redirectDelegate = ServerCredentialRedirectDelegate(baseUrl: baseUrl, credentialStore: credentialStore)
+        self.maxBytes = maxBytes
+        self.completion = completion
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        redirectDelegate.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                    newRequest: request, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock()
+        self.response = response
+        if response.expectedContentLength > Int64(maxBytes) {
+            exceeded = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+        lock.unlock()
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        lock.lock()
+        if exceeded { lock.unlock(); return }
+        if data.count + chunk.count > maxBytes {
+            exceeded = true
+            data.removeAll(keepingCapacity: false)
+            lock.unlock()
+            dataTask.cancel()
+            return
+        }
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        let finish = completion
+        completion = nil
+        let res = response
+        let body = exceeded ? nil : data
+        let err: Error? = exceeded ? URLError(.dataLengthExceedsMaximum) : error
+        lock.unlock()
+        finish?(err == nil ? body : nil, res, err)
     }
 }
 

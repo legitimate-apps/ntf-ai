@@ -1645,6 +1645,7 @@ class Store: ObservableObject {
             } catch let error {
                 Log.w(Store.tag, "Cannot store notifications (fromMessages)", error)
                 rollbackAndRefresh()
+                stored = .saveFailed
             }
         }
         switch stored {
