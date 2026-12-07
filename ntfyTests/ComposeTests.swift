@@ -1019,3 +1019,49 @@ final class AttachmentMimeResolutionAuditTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: downloaded.localFileUrl.path))
     }
 }
+
+final class NotificationAttachmentPathAuditTests: XCTestCase {
+    func testMissingLocalFileReportsDeletedStatusInsteadOfDone() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let notification = ntfy.Notification(context: store.context)
+        notification.id = "att-missing-1"
+        notification.attachmentUrl = "https://files.example/photo.png"
+        notification.attachmentName = "photo.png"
+        notification.attachmentSize = 4096
+        notification.attachmentLocalPath = "/nonexistent/old-container/attachments/att-missing-1-photo.png"
+        notification.attachmentProgress = 100
+
+        XCTAssertNil(notification.attachmentLocalFileUrl())
+        let status = notification.attachmentStatusDescription()
+        XCTAssertTrue(
+            status.localizedCaseInsensitiveContains("deleted") || status.localizedCaseInsensitiveContains("not downloaded"),
+            "missing local file must report Deleted/missing instead of silent done; got '\(status)'"
+        )
+    }
+
+    func testRelocatedContainerResolvesAttachmentByFilenameInCurrentDirectory() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-reloc-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let filename = "att-reloc-1-photo.png"
+        let currentFile = dir.appendingPathComponent(filename)
+        try Data("png-bytes".utf8).write(to: currentFile)
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let notification = ntfy.Notification(context: store.context)
+        notification.id = "att-reloc-1"
+        notification.attachmentUrl = "https://files.example/photo.png"
+        notification.attachmentName = "photo.png"
+        notification.attachmentLocalPath = "/private/var/mobile/Containers/Shared/AppGroup/OLD-UUID-1111/attachments/\(filename)"
+        notification.attachmentProgress = 100
+
+        let resolved = notification.attachmentLocalFileUrl()
+        XCTAssertEqual(resolved?.standardizedFileURL, currentFile.standardizedFileURL, "must resolve relocated attachment inside current attachments directory")
+    }
+}
