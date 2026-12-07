@@ -4039,3 +4039,183 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.report(wakes: nil).removing, 0)
     }
 }
+
+private final class BridgeAuditStubProtocol: URLProtocol {
+    enum Action {
+        case response(Int, [String: String], String)
+        case redirect(Int, URL)
+    }
+    struct Sent { let request: URLRequest; let body: Data? }
+    private static let lock = NSLock()
+    static var sent: [Sent] = []
+    static var handler: (URLRequest) -> Action = { _ in
+        .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+    }
+
+    static func reset(_ handler: @escaping (URLRequest) -> Action) {
+        lock.lock()
+        sent = []
+        self.handler = handler
+        lock.unlock()
+    }
+
+    static func snapshot() -> [Sent] {
+        lock.lock(); defer { lock.unlock() }
+        return sent
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let body = request.httpBody ?? Self.read(request.httpBodyStream)
+        Self.lock.lock()
+        Self.sent.append(Sent(request: request, body: body))
+        let action = Self.handler(request)
+        Self.lock.unlock()
+
+        switch action {
+        case .response(let status, let headers, let text):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(text.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        case .redirect(let status, let location):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Location": location.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: location), redirectResponse: response)
+        }
+    }
+
+    override func stopLoading() {}
+
+    private static func read(_ stream: InputStream?) -> Data? {
+        guard let stream else { return nil }
+        stream.open(); defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}
+
+final class NtfyShBridgeProbeAuditTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeProbeAuditTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testHtml200OnAuthProbeDoesNotMarkTopicOpenOrLeakTopicName() throws {
+        _ = store.saveUser(baseUrl: "https://ntfy.sh", username: "alice", password: "secret")
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "private-topic")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.path == "/private-topic/auth" {
+                return .response(200, ["Content-Type": "text/html"], "<html><body>Captive Portal Login</body></html>")
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        sync(bridge)
+
+        let watchPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        for post in watchPosts {
+            if let body = post.body, let text = String(data: body, encoding: .utf8) {
+                XCTAssertFalse(text.contains("private-topic"), "HTML 200 on /auth must not leak private-topic to bridge: \(text)")
+            }
+        }
+        let ledger = SharedStateFile<NtfyShAccessLedger>(name: NtfyShAccessLedger.fileName, directory: stateDirectory, lock: bridge.lock).read()
+        XCTAssertEqual(ledger?.answers["private-topic"]?.state, .unknown, "HTML 200 on /auth must classify as .unknown, not .open")
+    }
+
+    func testRedirectToSsoHtmlDoesNotLeakDirectWatchTopic() throws {
+        let server = "https://sso.example"
+        let row = store.saveSubscription(baseUrl: server, topic: "private-sso")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.absoluteString == "\(server)/private-sso/auth" {
+                return .redirect(302, URL(string: "\(server)/login")!)
+            }
+            if request.url?.absoluteString == "\(server)/login" {
+                return .response(200, ["Content-Type": "text/html"], "<html><body>SSO Login</body></html>")
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        bridge.setDirectWatch(baseUrl: server, enabled: true)
+        sync(bridge)
+
+        let sent = BridgeAuditStubProtocol.snapshot()
+        for post in sent where post.request.url?.path == "/v1/ntfai/watch" {
+            if let body = post.body, let text = String(data: body, encoding: .utf8) {
+                XCTAssertFalse(text.contains("private-sso"), "SSO HTML redirect on /auth must not leak private-sso to bridge: \(text)")
+            }
+        }
+        XCTAssertEqual(bridge.access["\(server)/private-sso"]?.state, .unknown)
+    }
+
+    func testHttpToHttpsRedirectReturningJsonSuccessStillWatchesDirectWatchTopic() throws {
+        let httpServer = "http://direct-redirect.example"
+        let httpsServer = "https://direct-redirect.example"
+        let row = store.saveSubscription(baseUrl: httpServer, topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.absoluteString == "\(httpServer)/alerts/auth" {
+                return .redirect(308, URL(string: "\(httpsServer)/alerts/auth")!)
+            }
+            if request.url?.absoluteString == "\(httpsServer)/alerts/auth" {
+                return .response(200, ["Content-Type": "application/json"], #"{"success":true}"#)
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        bridge.setDirectWatch(baseUrl: httpServer, enabled: true)
+        sync(bridge)
+
+        XCTAssertEqual(bridge.access["\(httpServer)/alerts"]?.state, .open,
+                       "http->https redirect returning ntfy JSON success must still classify Direct Watch topic as .open")
+    }
+}
