@@ -5906,6 +5906,18 @@ final class ntfyTests: XCTestCase {
         XCTAssertEqual(KeychainCredentialStore.topicSecretAccessibility, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
     }
 
+    func testAccessGroupProbeIsAccessibleWhileLockedAndTreatsInteractionNotAllowedAsEntitled() {
+        let attributes = KeychainCredentialStore.accessGroupProbeAttributes()
+        let accessible = attributes[kSecAttrAccessible as String] as? String
+        XCTAssertEqual(accessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
+                       "access-group probe must not default to WhenUnlocked or locked NSE/background launches fail with errSecInteractionNotAllowed")
+        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecSuccess))
+        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecDuplicateItem))
+        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecInteractionNotAllowed),
+                      "errSecInteractionNotAllowed on a locked device must not latch usesAccessGroup = false")
+        XCTAssertFalse(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecMissingEntitlement))
+    }
+
     func testPasswordsAreTrimmedOnEntry() throws {
         let (subscription, key) = try encryptedTopic("e2e-trim", password: " topic password \n")
         XCTAssertEqual(Store.shared.encryptionPasswordState(for: subscription), .on("topic password"))
