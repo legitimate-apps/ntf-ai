@@ -985,9 +985,11 @@ final class ntfyTests: XCTestCase {
         }
     }
 
-    func testHttpActionResultSuccessWhenNoHttpResponseAndNoError() {
-        // Non-HTTP response with no transport error: nothing to assess → treat as success.
-        XCTAssertEqual(ActionExecutor.httpActionResult(response: nil, error: nil), .success)
+    func testHttpActionResultFailureWhenNoHttpResponseAndNoError() {
+        // Without an HTTPURLResponse, no HTTP server confirmed 2xx — never report success.
+        XCTAssertNotEqual(ActionExecutor.httpActionResult(response: nil, error: nil), .success)
+        let nonHTTP = URLResponse(url: URL(string: "data:text/plain,ok")!, mimeType: "text/plain", expectedContentLength: 2, textEncodingName: nil)
+        XCTAssertNotEqual(ActionExecutor.httpActionResult(response: nonHTTP, error: nil), .success)
     }
 
     // MARK: Clear everywhere — wire events and store regressions

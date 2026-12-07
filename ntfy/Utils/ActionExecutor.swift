@@ -434,9 +434,7 @@ struct ActionExecutor {
             return .failure(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else {
-            // Non-HTTP (or missing) response with no transport error: nothing to
-            // assess, treat the completed request as a success.
-            return .success
+            return .failure(String(localized: "Unexpected response from server"))
         }
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 429, case .time(let seconds) = RetryDirective.parse(
