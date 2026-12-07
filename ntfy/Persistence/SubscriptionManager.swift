@@ -40,21 +40,29 @@ struct SubscriptionManager {
                 if outcome.succeeded { lock.lock(); succeeded = true; lock.unlock() }
                 group.leave()
             }) else { continue }
-            let finish: (Bool, Error?) -> Void = { saved, error in
-                polling.finish(request, outcome: PollOutcome(succeeded: saved, newMessages: [],
+            let finish: ([Message]?, [Message], Error?) -> Void = { newMessages, fetchedMessages, error in
+                let saved = newMessages != nil
+                var seenIDs = Set<String>()
+                let uniqueFetched = fetchedMessages.filter { seenIDs.insert($0.id).inserted }
+                let alerts = saved ? store.alertCandidates(from: uniqueFetched, baseUrl: request.baseUrl) : []
+                polling.finish(request, outcome: PollOutcome(succeeded: saved, newMessages: newMessages ?? [], alertMessages: alerts,
                     failure: saved ? nil : PollFailure.classify(error)), retryAfter: (error as? PollHTTPError)?.retryAfter, retryCondition: (error as? PollHTTPError)?.retryCondition)
             }
             fetch(request) { messages, error in
-                guard let messages, store.save(notificationsFromMessages: messages, polledWith: request) != nil else {
-                    finish(false, error)
+                guard let messages, let saved = store.save(notificationsFromMessages: messages, polledWith: request) else {
+                    finish(nil, [], error)
                     return
                 }
                 if request.since != nil, let ordered = store.reconciliationRequest(after: request) {
-                    fetch(ordered) { messages, error in
-                        finish(messages.map { store.save(notificationsFromMessages: $0, polledWith: ordered) != nil } ?? false, error)
+                    fetch(ordered) { orderedMessages, error in
+                        guard let orderedMessages, let reconciled = store.save(notificationsFromMessages: orderedMessages, polledWith: ordered) else {
+                            finish(nil, [], error)
+                            return
+                        }
+                        finish(saved + reconciled, messages + orderedMessages, nil)
                     }
                 } else {
-                    finish(true, nil)
+                    finish(saved, messages, nil)
                 }
             }
         }
