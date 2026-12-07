@@ -56,6 +56,56 @@ final class KnownBugsTests: XCTestCase {
         XCTAssertEqual(corrected.map(\.time), [now - 10, now, now + 5])
         XCTAssertEqual(Store.correctingFutureTimes([batch[2]], now: now).map(\.time), [now + 5])
     }
+
+    // MARK: Item 3, a server down at launch left the Inbox stale
+
+    /// The server was down when the app came to the front: the launch poll failed, and when the server
+    /// came back nothing polled until the next foreground or pull, because only a network path change
+    /// retried (L1 F4). Now, while the app is in front and a topic is unreachable, it retries with a
+    /// backoff (30 s doubling to 5 min) without re-registering push, and stops once the server answers.
+    func testServerDownAtLaunchIsRetriedWithBackoffUntilItAnswers() {
+        var clock: TimeInterval = 100
+        var jobs: [(TimeInterval, () -> Void)] = []
+        var unreachable = true
+        var calls: [String] = []
+        var done: [() -> Void] = []
+        let policy = NetworkCatchUp(hasUnreachable: { unreachable },
+                                    poll: { recovering, finish in calls.append(recovering ? "recover" : "foreground"); done.append(finish) },
+                                    retry: { finish in calls.append("retry"); done.append(finish) },
+                                    now: { clock }, schedule: { jobs.append((clock + $0, $1)) })
+        func finishNext() { if done.isEmpty { XCTFail("no poll to finish") } else { done.removeFirst()() } }
+        func advance(_ seconds: TimeInterval) {
+            let end = clock + seconds
+            while let index = jobs.indices.filter({ jobs[$0].0 <= end }).min(by: { jobs[$0].0 < jobs[$1].0 }) {
+                let job = jobs.remove(at: index); clock = job.0; job.1()
+            }
+            clock = end
+        }
+        policy.pathChanged("wifi"); policy.activate()
+        XCTAssertEqual(calls, ["foreground"]); finishNext()
+        advance(29.9); XCTAssertEqual(calls, ["foreground"])
+        advance(0.2); XCTAssertEqual(calls, ["foreground", "retry"])
+        finishNext()
+        advance(59.8); XCTAssertEqual(calls.count, 2)
+        advance(0.3); XCTAssertEqual(calls, ["foreground", "retry", "retry"], "backs off to 60 s")
+        unreachable = false; finishNext()
+        advance(3600); XCTAssertEqual(calls.count, 3, "the server answered: no more retries")
+    }
+
+    /// The launch poll can fail before the first network path is known; the retry still starts.
+    func testServerDownRetryStartsWhenThePathArrivesAfterTheLaunchPoll() {
+        var clock: TimeInterval = 100
+        var jobs: [(TimeInterval, () -> Void)] = []
+        var calls = 0
+        var done: [() -> Void] = []
+        let policy = NetworkCatchUp(hasUnreachable: { true }, poll: { _, finish in calls += 1; done.append(finish) },
+                                    now: { clock }, schedule: { jobs.append((clock + $0, $1)) })
+        policy.activate(); if done.isEmpty { XCTFail("no launch poll") } else { done.removeFirst()() }
+        policy.pathChanged("wifi")
+        clock += 31
+        jobs.filter { $0.0 <= clock }.forEach { $0.1() }
+        XCTAssertEqual(calls, 2)
+    }
 }
 
 private extension NSManagedObjectContext {

@@ -18,6 +18,7 @@ struct InboxView: View {
     @State private var showingAdd = false
     @State private var showCopied = false
     @ObservedObject private var fold = SectionFold.shared
+    @ObservedObject private var deliveryHealth = DeliveryHealthMonitor.shared
 
     /// Three questions on iPhone keep Activity in reach; iPad has room for five (DECISION change 3).
     private var waitingCap: Int { sizeClass == .regular ? 5 : 3 }
@@ -56,6 +57,11 @@ struct InboxView: View {
                                 message: String(localized: "Connect an agent and its messages and questions show up here."),
                                 actionTitle: String(localized: "Connect your first agent"),
                                 actionIdentifier: "inbox-connect-first") { showingAdd = true }
+            } else if let unreachable = InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) {
+                InboxEmptyState(symbol: "wifi.exclamationmark", title: unreachable, message: InboxUnreachable.detail)
+                    .refreshable {
+                        await SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: true)
+                    }
             } else {
                 InboxEmptyState(symbol: "tray",
                                 title: String(localized: "No messages yet"),
@@ -68,6 +74,9 @@ struct InboxView: View {
 
     private var list: some View {
         List {
+            if let unreachable = InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) {
+                InboxUnreachableRow(title: unreachable)
+            }
             if !waiting.notifications.isEmpty {
                 FoldHeader(fold: fold, id: SectionFold.waiting, title: String(localized: "Waiting on you"),
                            symbol: "hand.raised.fill", count: waiting.notifications.count, identifier: "waiting-header",
@@ -171,6 +180,48 @@ struct InboxView: View {
     private func copied() {
         withAnimation { showCopied = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { showCopied = false } }
+    }
+}
+
+/// A server the app can't reach, said in the Inbox too (K1, 2026-12-07). Before, only the Topics tab
+/// said "Can't reach the server"; the Inbox showed the old messages, or "No messages yet", as if all
+/// was well (L1 F4). Muted topics count: their messages are missing from Activity all the same.
+enum InboxUnreachable {
+    static func title(_ subscriptions: [Subscription], health: [String: TopicDeliveryHealth]) -> String? {
+        let hosts = Set(subscriptions.compactMap { subscription -> String? in
+            guard health[subscription.objectID.uriRepresentation().absoluteString]?.failure == .unreachable,
+                  let baseUrl = subscription.baseUrl else { return nil }
+            guard let url = URL(string: baseUrl), let host = url.host else { return baseUrl }
+            return url.port.map { "\(host):\($0)" } ?? host
+        })
+        switch hosts.count {
+        case 0: return nil
+        case 1: return String(localized: "Can't reach \(hosts.first!)", comment: "Inbox notice. The value is a server's host name, such as ntfy.sh.")
+        default: return String(localized: "Can't reach \(hosts.count) servers", comment: "Inbox notice when several servers are down.")
+        }
+    }
+    static let detail = String(localized: "NTF-AI keeps trying while it's open. Pull down to try now.")
+}
+
+struct InboxUnreachableRow: View {
+    let title: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "wifi.exclamationmark")
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(InboxUnreachable.detail)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("inbox-unreachable")
     }
 }
 

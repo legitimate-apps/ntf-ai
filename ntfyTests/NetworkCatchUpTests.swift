@@ -74,12 +74,21 @@ final class NetworkCatchUpTests: XCTestCase {
         advance(1); policy.pathChanged("cellular"); advance(60)
         XCTAssertEqual(polls, [false])
         policy.activate(); XCTAssertEqual(polls, [false, false])
-        completeFirst(); advance(60); XCTAssertEqual(polls, [false, false])
+        // Still unreachable after the catch-up: the next poll is the 30 s retry (K1), nothing sooner.
+        completeFirst(); advance(29.9); XCTAssertEqual(polls, [false, false])
+        advance(0.2); XCTAssertEqual(polls, [false, false, true])
     }
-    func testPersistentFailureDoesNotBecomeARetryTimer() {
+    /// A server that stays down is retried while the app is in front, backing off to five minutes
+    /// (K1, 2026-12-07; before, nothing retried without a path change, L1 F4).
+    func testPersistentFailureRetriesWithBackoffNeverFasterThanThirtySeconds() {
         activate(path: nil); policy.pathChanged("wifi"); advance(0.5)
         XCTAssertEqual(polls, [false, true]); completeFirst()
-        advance(600); XCTAssertEqual(polls, [false, true])
+        for gap in [30.0, 60, 120, 240, 300, 300] {
+            let before = polls.count
+            advance(gap - 0.1); XCTAssertEqual(polls.count, before, "not before \(gap) s")
+            advance(0.1); XCTAssertEqual(polls.count, before + 1, "at \(gap) s"); completeFirst()
+        }
+        unreachable = false; advance(600); XCTAssertEqual(polls.count, 8)
     }
     func testBackgroundWhileFetchCompletesDropsPendingPath() {
         policy.pathChanged(nil); policy.activate(); policy.pathChanged("wifi")

@@ -5,7 +5,13 @@ import Network
 import UIKit
 
 /// Main-queue lifecycle and path policy. A usable path is a retry hint, not server reachability.
+/// While the app is in front and a topic's server can't be reached, it also retries on its own,
+/// backing off from 30 s to 5 min: a server that is down (not the network) changes no path, so
+/// before 1.39 nothing polled after it came back until the next foreground or pull (L1 F4).
 final class NetworkCatchUp {
+    static let firstRetry: TimeInterval = 30
+    static let maxRetry: TimeInterval = 300
+
     static let shared = NetworkCatchUp(
         hasUnreachable: { DeliveryHealthMonitor.shared.topics.values.contains { $0.failure == .unreachable } },
         poll: { recovering, done in
@@ -14,9 +20,15 @@ final class NetworkCatchUp {
             }
             let store = Store.shared
             SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: false, recovering: recovering, completion: done)
+        },
+        retry: { done in
+            // Only the unreachable topics, and no push re-registration: nothing about the device changed.
+            let store = Store.shared
+            SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: false, recovering: true, completion: done)
         })
     private let hasUnreachable: () -> Bool
     private let poll: (Bool, @escaping () -> Void) -> Void
+    private let retry: ((@escaping () -> Void) -> Void)?
     private let now: () -> TimeInterval
     private let schedule: (TimeInterval, @escaping () -> Void) -> Void
     private var monitor: NWPathMonitor?
@@ -25,11 +37,13 @@ final class NetworkCatchUp {
     private var generation = 0
     private var scheduled: Int?
     private var nextRecovery: TimeInterval = 0
+    private var retryDelay = NetworkCatchUp.firstRetry
 
     init(hasUnreachable: @escaping () -> Bool, poll: @escaping (Bool, @escaping () -> Void) -> Void,
+         retry: ((@escaping () -> Void) -> Void)? = nil,
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }) {
-        self.hasUnreachable = hasUnreachable; self.poll = poll; self.now = now; self.schedule = schedule
+        self.hasUnreachable = hasUnreachable; self.poll = poll; self.retry = retry; self.now = now; self.schedule = schedule
     }
 
     func start() {
@@ -57,16 +71,18 @@ final class NetworkCatchUp {
     }
 
     func activate() {
-        active = true; foreground = true; pending = false; generation += 1
+        active = true; foreground = true; pending = false; generation += 1; retryDelay = Self.firstRetry
         drain()
     }
     func deactivate() {
         active = false; foreground = false; pending = false; generation += 1
     }
     func pathChanged(_ signature: String?) {
+        let first = !seenPath
         let changed = seenPath && signature != path
         seenPath = true; path = signature
-        guard changed else { return }
+        // The first path can land after the launch poll already failed; that poll's drain saw no path.
+        guard changed else { if first { drain() }; return }
         generation += 1
         if active && signature != nil { pending = true }
         drain()
@@ -74,22 +90,28 @@ final class NetworkCatchUp {
     private func drain() {
         guard active, !running else { return }
         if foreground { foreground = false; launch(recovering: false); return }
-        guard pending, path != nil, hasUnreachable(), scheduled != generation else { return }
+        guard path != nil, hasUnreachable() else { retryDelay = Self.firstRetry; return }
+        guard scheduled != generation else { return }
         let token = generation; scheduled = token
-        schedule(max(0.5, nextRecovery - now())) { [weak self] in
+        // A path change retries soon; otherwise the server itself is down, so back off.
+        let wait = pending ? max(0.5, nextRecovery - now()) : max(retryDelay, nextRecovery - now())
+        schedule(wait) { [weak self] in
             guard let self, self.generation == token else { return }
             self.scheduled = nil
-            guard self.active, !self.running, self.path != nil, self.pending, self.hasUnreachable() else { return }
+            guard self.active, !self.running, self.path != nil, self.hasUnreachable() else { return }
+            let pathRecovered = self.pending
+            if !pathRecovered { self.retryDelay = min(self.retryDelay * 2, Self.maxRetry) }
             self.pending = false; self.nextRecovery = self.now() + 30
-            self.launch(recovering: true)
+            self.launch(recovering: true, pathRecovered: pathRecovered)
         }
     }
-    private func launch(recovering: Bool) {
+    private func launch(recovering: Bool, pathRecovered: Bool = true) {
         running = true
-        poll(recovering) { [weak self] in
+        let done = { [weak self] in
             self?.running = false
             self?.drain()
         }
+        if recovering && !pathRecovered, let retry { retry(done) } else { poll(recovering, done) }
     }
 }
 
