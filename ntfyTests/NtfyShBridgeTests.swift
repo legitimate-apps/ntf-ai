@@ -4266,3 +4266,91 @@ final class NtfyShBridgeProbeAuditTests: XCTestCase {
                        "http->https redirect returning ntfy JSON success must still classify Direct Watch topic as .open")
     }
 }
+
+final class NtfyShBridgeWatchReplyAuditTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeWatchReplyAuditTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testHtml200OnWatchPostDoesNotAcceptSignatureOrSilenceRetries() {
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "text/html"], "<html><body>Portal</body></html>")
+        }
+
+        let bridge = makeBridge()
+        sync(bridge, reason: "portal")
+
+        XCTAssertNotEqual(bridge.currentRecord.lastOutcome, .ok, "HTML 200 on POST /v1/ntfai/watch must not be recorded as .ok")
+        XCTAssertNil(bridge.currentRecord.acceptedSignature, "HTML 200 must not mark the watch signature accepted")
+
+        // After short backoff (well under the 24h refresh interval), a subsequent sync must retry.
+        clock += 3600
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+        sync(bridge, reason: "retry after portal")
+
+        let retryPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        XCTAssertEqual(retryPosts.count, 1, "bridge must retry after rejecting a non-JSON 200 reply")
+        XCTAssertEqual(bridge.currentRecord.lastOutcome, .ok)
+    }
+
+    func testHtml200OnRemovalDoesNotClearPendingRemoval() {
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+        let bridge = makeBridge()
+        sync(bridge, reason: "initial")
+        XCTAssertTrue(bridge.currentRecord.mayHaveEntries)
+
+        XCTAssertTrue(store.delete(subscription: row))
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "text/html"], "<html><body>Portal</body></html>")
+        }
+        sync(bridge, reason: "removal hit portal")
+
+        XCTAssertTrue(bridge.currentRecord.mayHaveEntries, "HTML 200 on removal must not clear mayHaveEntries")
+        XCTAssertNotEqual(bridge.currentRecord.lastOutcome, .ok)
+    }
+}
