@@ -163,7 +163,7 @@ struct MarkdownAttachmentView: View {
         Group {
             switch loadState {
             case .fallbackQuickLook:
-                NotificationRowView.QuickLookPreviewView(url: url)
+                NotificationRowView.QuickLookPreviewView(url: url, title: title)
             case .loading, .loaded:
                 viewerNavigation
             }

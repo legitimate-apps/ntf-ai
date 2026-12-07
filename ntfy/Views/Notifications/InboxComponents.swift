@@ -1290,7 +1290,7 @@ struct MessageAttachmentBlock: View {
                     attachment: attachment,
                     authorizationHeader: authorizationHeader,
                     controller: controller,
-                    onOpen: { presentation = .init(url: $0, mode: .preview, attachment: attachment) },
+                    onOpen: { presentation = .preview(url: $0, attachment: attachment) },
                     onShare: { shareRequest = .file($0) },
                     onSave: { url in Task { @MainActor in NotificationRowView.AttachmentExportPresenter.shared.present(url: url) } },
                     onCopy: onCopy
@@ -1429,7 +1429,7 @@ struct CompactAttachmentThumbnail: View {
         }
         .sheet(item: $presentation) { item in
             switch item.mode {
-            case .preview: NotificationRowView.AttachmentPreviewView(url: item.url)
+            case .preview: NotificationRowView.AttachmentPreviewView(url: item.url, attachment: item.attachment)
             case .share: NotificationRowView.ActivityView(activityItems: [item.url])
             }
         }
@@ -1510,7 +1510,7 @@ struct CompactAttachmentThumbnail: View {
         if let image = resolvedImage(localFileUrl: localFileUrl) {
             fullscreenImage = PresentedCompactImage(image: image)
         } else if let localFileUrl {
-            presentation = .init(url: localFileUrl, mode: .preview)
+            presentation = .preview(url: localFileUrl, attachment: attachment)
         } else if !isExpired && !isDownloading {
             controller.startDownload(
                 notification: notification,
@@ -1542,7 +1542,7 @@ struct CompactAttachmentThumbnail: View {
                 if let image = resolvedImage(localFileUrl: localFileUrl) {
                     fullscreenImage = PresentedCompactImage(image: image)
                 } else {
-                    presentation = .init(url: localFileUrl, mode: .preview)
+                    presentation = .preview(url: localFileUrl, attachment: attachment)
                 }
             }
             Button(String(localized: "Share")) {

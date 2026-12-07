@@ -74,11 +74,7 @@ struct NotificationRowView: View {
                     authorizationHeader: attachmentAuthorizationHeader,
                     controller: attachmentController,
                     onOpen: {
-                        attachmentPresentation = AttachmentPresentation(
-                            url: $0,
-                            mode: .preview,
-                            attachment: attachment
-                        )
+                        attachmentPresentation = AttachmentPresentation.preview(url: $0, attachment: attachment)
                     },
                     onShare: { attachmentPresentation = AttachmentPresentation(url: $0, mode: .share) },
                     onSave: { url in
@@ -678,6 +674,39 @@ extension NotificationRowView {
         let url: URL
         let mode: Mode
         var attachment: MessageAttachment? = nil
+
+        /// Opens an attachment. The iPad app on a Mac shows Quick Look in a window of its own, so
+        /// a sheet around it stayed empty and black (OBSERVED 2026-12-07); there Quick Look is
+        /// presented without a sheet and this returns nil. Elsewhere it returns the sheet to show.
+        @MainActor static func preview(url: URL, attachment: MessageAttachment?) -> AttachmentPresentation? {
+            if QuickLookPresenter.presentsWithoutSheet,
+               case .quickLook = MarkdownAttachmentPolicy.route(localFileUrl: url, attachment: attachment) {
+                QuickLookPresenter.present(url: url, title: quickLookTitle(localFileUrl: url, attachment: attachment))
+                return nil
+            }
+            return AttachmentPresentation(url: url, mode: .preview, attachment: attachment)
+        }
+    }
+
+    /// Quick Look's title is the attachment's name, not the stored file's, which carries a
+    /// message-id prefix ("f1c813380fae-note.txt").
+    static func quickLookTitle(localFileUrl: URL, attachment: MessageAttachment?) -> String {
+        attachment?.displayName() ?? localFileUrl.lastPathComponent
+    }
+
+    @MainActor
+    enum QuickLookPresenter {
+        static var presentsWithoutSheet: Bool { ProcessInfo.processInfo.isiOSAppOnMac }
+
+        static func present(url: URL, title: String) {
+            let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows).first(where: \.isKeyWindow)
+            guard var top = window?.rootViewController else { return }
+            while let presented = top.presentedViewController { top = presented }
+            let controller = AttachmentPreviewController(onClose: {})
+            controller.configure(url: url, title: title)
+            top.present(controller, animated: true)
+        }
     }
 
     /// Routes Markdown attachments (up to `MarkdownAttachmentPolicy.maxFormattedBytes`) to the
@@ -691,19 +720,20 @@ extension NotificationRowView {
             case .markdownViewer(let title, let fileURL, _):
                 MarkdownAttachmentView(url: fileURL, title: title)
             case .quickLook(let fileURL, _):
-                QuickLookPreviewView(url: fileURL)
+                QuickLookPreviewView(url: fileURL, title: quickLookTitle(localFileUrl: fileURL, attachment: attachment))
             }
         }
     }
 
     struct QuickLookPreviewView: UIViewControllerRepresentable {
         let url: URL
+        let title: String
 
         func makeUIViewController(context: Context) -> UINavigationController {
             let controller = AttachmentPreviewController(onClose: {
                 context.coordinator.dismiss?()
             })
-            controller.configure(url: url)
+            controller.configure(url: url, title: title)
             let navigationController = UINavigationController(rootViewController: controller)
             navigationController.modalPresentationStyle = .pageSheet
             context.coordinator.dismiss = { [weak navigationController] in
@@ -716,7 +746,7 @@ extension NotificationRowView {
             guard let controller = uiViewController.viewControllers.first as? AttachmentPreviewController else {
                 return
             }
-            controller.configure(url: url)
+            controller.configure(url: url, title: title)
         }
 
         func makeCoordinator() -> Coordinator {
@@ -728,7 +758,7 @@ extension NotificationRowView {
         }
     }
 
-    private final class AttachmentPreviewController: QLPreviewController, QLPreviewControllerDataSource {
+    fileprivate final class AttachmentPreviewController: QLPreviewController, QLPreviewControllerDataSource {
         private let loadingView = UIActivityIndicatorView(style: .large)
         private let onClose: () -> Void
         private var previewItem: PreviewItem?
@@ -776,13 +806,13 @@ extension NotificationRowView {
             reloadPreview()
         }
 
-        func configure(url: URL) {
+        func configure(url: URL, title: String) {
             guard configuredURL != url else {
                 return
             }
             configuredURL = url
-            previewItem = PreviewItem(url: url)
-            navigationItem.title = url.lastPathComponent
+            previewItem = PreviewItem(url: url, title: title)
+            navigationItem.title = title
             hasLoadedCurrentItem = false
             if isViewLoaded {
                 loadingView.startAnimating()
@@ -798,7 +828,7 @@ extension NotificationRowView {
         }
 
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-            previewItem ?? PreviewItem(url: URL(fileURLWithPath: ""))
+            previewItem ?? PreviewItem(url: URL(fileURLWithPath: ""), title: "")
         }
 
         private func reloadPreview() {
@@ -819,9 +849,9 @@ extension NotificationRowView {
         let previewItemURL: URL?
         let previewItemTitle: String?
 
-        init(url: URL) {
+        init(url: URL, title: String) {
             self.previewItemURL = url
-            self.previewItemTitle = url.lastPathComponent
+            self.previewItemTitle = title
         }
     }
 

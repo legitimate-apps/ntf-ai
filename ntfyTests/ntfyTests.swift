@@ -12133,4 +12133,35 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(text.contains(".keyboardShortcut(.cancelAction)"))
     }
 
+    /// Quick Look's title is the attachment's name, not the stored file's message-id prefix (every platform).
+    func testQuickLookTitleIsTheAttachmentName() throws {
+        let local = URL(fileURLWithPath: "/tmp/f1c813380fae-note.txt")
+        let attachment = MessageAttachment(name: "note.txt", type: "text/plain", size: 5, expires: nil,
+                                           url: "http://127.0.0.1/file/abc-note.txt")
+        XCTAssertEqual(NotificationRowView.quickLookTitle(localFileUrl: local, attachment: attachment), "note.txt")
+        XCTAssertEqual(NotificationRowView.quickLookTitle(localFileUrl: local, attachment: nil), "f1c813380fae-note.txt")
+        let row = try source("ntfy/Views/Notifications/NotificationRowView.swift")
+        XCTAssertTrue(row.contains("self.previewItemTitle = title"))
+        XCTAssertTrue(row.contains("QuickLookPreviewView(url: fileURL, title: quickLookTitle(localFileUrl: fileURL, attachment: attachment))"))
+        let inbox = try source("ntfy/Views/Notifications/InboxComponents.swift")
+        XCTAssertFalse(inbox.contains("AttachmentPreviewView(url: item.url)\n"), "the compact thumbnail passes its attachment too")
+    }
+
+    /// On a Mac, Quick Look opens in its own window, so it is presented without the sheet that stayed
+    /// empty behind it; on iPhone and iPad the sheet stays.
+    @MainActor
+    func testQuickLookOnAMacIsPresentedWithoutASheet() throws {
+        XCTAssertFalse(NotificationRowView.QuickLookPresenter.presentsWithoutSheet, "the simulator is not a Mac")
+        let local = URL(fileURLWithPath: "/tmp/f1c813380fae-note.txt")
+        XCTAssertNotNil(NotificationRowView.AttachmentPresentation.preview(url: local, attachment: nil))
+        let row = try source("ntfy/Views/Notifications/NotificationRowView.swift")
+        XCTAssertTrue(row.contains("static var presentsWithoutSheet: Bool { ProcessInfo.processInfo.isiOSAppOnMac }"))
+        XCTAssertTrue(row.contains("if QuickLookPresenter.presentsWithoutSheet,\n               case .quickLook = MarkdownAttachmentPolicy.route"))
+        let inbox = try source("ntfy/Views/Notifications/InboxComponents.swift")
+        for text in [row, inbox] {
+            XCTAssertFalse(text.contains("mode: .preview)"), "every preview goes through AttachmentPresentation.preview")
+        }
+        XCTAssertEqual(count("presentation = .preview(url: localFileUrl, attachment: attachment)", in: inbox), 2)
+    }
+
 }
