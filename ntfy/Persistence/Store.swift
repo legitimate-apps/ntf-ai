@@ -2687,6 +2687,8 @@ class Store: ObservableObject {
         var pendingAcks: [(key: String, record: AgentAck.Record)] = []
         var pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)] = []
         var pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []
+        var pendingAlerts: [(key: String, id: String, at: Date)] = []
+        var pendingResets = Set<String>()
         var traversed = Set<String>()
         var batchIVs = Set<String>()
 
@@ -2805,11 +2807,25 @@ class Store: ObservableObject {
             } else {
                 let notification = row ?? Notification(context: context)
                 message.isUpdate = row != nil
-                if let row, reminderAlerts(message, replacing: row, subscription: subscription,
-                                           pendingAcks: pendingAcks, pendingAnswers: pendingAnswers, pendingDismissals: pendingDismissals) {
-                    // The agent's reminder on a question still waiting: it alerts again (SPEC 7).
-                    message.isUpdate = false
-                    row.read = false
+                if let row {
+                    let remKey = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: message.sequence)
+                    let msgTags = message.tags ?? []
+                    let msgActions = message.actions ?? []
+                    if let alertDate = reminderAlertTime(message, replacing: row, subscription: subscription,
+                                                         pendingAcks: pendingAcks, pendingAnswers: pendingAnswers,
+                                                         pendingDismissals: pendingDismissals,
+                                                         pendingAlerts: pendingAlerts, pendingResets: pendingResets) {
+                        // The agent's reminder on a question still waiting: it alerts again (SPEC 7).
+                        pendingAlerts.append((key: remKey, id: message.id, at: alertDate))
+                        message.isUpdate = false
+                        row.read = false
+                    } else if message.id != row.id,
+                              AgentQuestion.isAgentQuestion(tags: msgTags, actions: msgActions),
+                              AgentDeadline(tags: msgTags, actions: msgActions).reminder == nil {
+                        // A new non-reminder question reusing this sequence_id starts with a fresh reminder budget.
+                        pendingResets.insert(remKey)
+                        pendingAlerts.removeAll { $0.key == remKey }
+                    }
                 }
                 if row == nil { notification.read = false }
                 else {
@@ -2856,6 +2872,8 @@ class Store: ObservableObject {
         for pending in pendingAcks { ackLog.save(pending.record, forKey: pending.key) }
         for pending in pendingAnswers { ackLog.saveAnswer(pending.answer, forKey: pending.key) }
         for pending in pendingDismissals { ackLog.saveDismissal(pending.dismissal, forKey: pending.key) }
+        for key in pendingResets { reminderLog.reset(forKey: key) }
+        for alert in pendingAlerts { reminderLog.recordAlert(id: alert.id, key: alert.key, at: alert.at) }
         pendingFileCleanup.subtracting(retainedPaths).forEach { try? FileManager.default.removeItem(atPath: $0) }
         if !presentations.isEmpty {
             quietAlerts.received(identity: subscription.objectID.uriRepresentation().absoluteString)
@@ -2879,22 +2897,27 @@ class Store: ObservableObject {
         }
     }
 
-    /// Whether `message`, an update of the stored question `row`, is a reminder that may alert, and
-    /// if so records the alert. A version already approved (the same push and poll) stays approved.
-    private func reminderAlerts(
+    /// Returns the alert timestamp when `message`, an update of the stored question `row`, is a
+    /// reminder that may alert (without mutating `reminderLog` until `context.save()` succeeds).
+    private func reminderAlertTime(
         _ message: Message,
         replacing row: Notification,
         subscription: Subscription,
         pendingAcks: [(key: String, record: AgentAck.Record)] = [],
         pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)] = [],
-        pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []
-    ) -> Bool {
+        pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = [],
+        pendingAlerts: [(key: String, id: String, at: Date)] = [],
+        pendingResets: Set<String> = []
+    ) -> Date? {
         let key = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: message.sequence)
-        if reminderLog.isAlerting(id: message.id, key: key) { return true }
         let now = reminderClock()
+        if (!pendingResets.contains(key) && reminderLog.isAlerting(id: message.id, key: key))
+            || pendingAlerts.contains(where: { $0.key == key && $0.id == message.id }) {
+            return now
+        }
         let tags = message.tags ?? []
         // The schema's `rem`, or from 1.33 a `rem-<n>` tag on a question without one.
-        guard AgentQuestion.isAgentQuestion(tags: tags, actions: message.actions ?? []) else { return false }
+        guard AgentQuestion.isAgentQuestion(tags: tags, actions: message.actions ?? []) else { return nil }
         let next = AgentDeadline(tags: tags, actions: message.actions ?? [])
         let previousActions = row.actionsList()
         let previousTags = parseAllTags(row.tags)
@@ -2913,11 +2936,12 @@ class Store: ObservableObject {
             && !verifiedAnswer
             && !previous.isExpired(now: now)
             && now.timeIntervalSince(row.date()) < 7 * 24 * 3600 // WaitingRule.maxAge, app-only
+        let storedAlerts = pendingResets.contains(key) ? [] : (reminderLog.record(forKey: key)?.alerts ?? [])
+        let batchAlerts = pendingAlerts.filter { $0.key == key }.map(\.at)
         guard AgentReminder.alerts(next: next, previous: previous, waiting: waiting,
-                                   priorAlerts: reminderLog.record(forKey: key)?.alerts ?? [],
-                                   enabled: AgentReminder.isOn(reminderDefaults), now: now) else { return false }
-        reminderLog.recordAlert(id: message.id, key: key, at: now)
-        return true
+                                   priorAlerts: storedAlerts + batchAlerts,
+                                   enabled: AgentReminder.isOn(reminderDefaults), now: now) else { return nil }
+        return now
     }
 
     private func populate(_ notification: Notification, from item: IngestedMessage) {

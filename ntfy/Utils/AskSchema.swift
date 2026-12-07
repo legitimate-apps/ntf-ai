@@ -815,9 +815,13 @@ enum AgentReminder {
 
 /// Which reminders alerted, per question, in the app group so the app and the extension share it.
 final class ReminderLog {
-    static let shared = ReminderLog(defaults: AgentAck.defaults)
+    static let shared = ReminderLog(directory: SharedStateFile<[String: Record]>.sharedDirectory,
+                                    legacyDefaults: AgentAck.defaults)
+    static let fileName = "agent-reminders.v2.json"
     static let defaultsKey = "agentReminders.v1"
     static let limit = 500
+    /// Process-wide lock for `defaults:` test instances so separate handles to the same suite serialize.
+    private static let defaultsLock = NSRecursiveLock()
 
     struct Record: Codable, Equatable {
         var alerts: [Date]
@@ -825,38 +829,90 @@ final class ReminderLog {
         var ids: [String]
     }
 
-    private let defaults: UserDefaults
-    private let lock = NSLock()
+    private let defaults: UserDefaults?
+    private let file: SharedStateFile<[String: Record]>?
 
-    init(defaults: UserDefaults) { self.defaults = defaults }
+    #if DEBUG
+    var cacheDecodeCountForTesting: Int { file?.decodeCount ?? 0 }
+    #endif
 
-    private func all() -> [String: Record] {
-        guard let data = defaults.data(forKey: Self.defaultsKey),
+    init(directory: URL, legacyDefaults: UserDefaults? = nil) {
+        self.file = SharedStateFile<[String: Record]>(name: Self.fileName, directory: directory)
+        self.defaults = legacyDefaults
+    }
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        self.file = nil
+    }
+
+    private func legacyRecords() -> [String: Record] {
+        guard let defaults,
+              let data = defaults.data(forKey: Self.defaultsKey),
               let decoded = try? JSONDecoder().decode([String: Record].self, from: data) else { return [:] }
         return decoded
     }
 
+    private func readAll() -> [String: Record] {
+        if let file {
+            switch file.loadCached() {
+            case .value(let records): return records
+            case .missing: return legacyRecords()
+            case .unreadable: return [:]
+            }
+        }
+        Self.defaultsLock.lock()
+        defer { Self.defaultsLock.unlock() }
+        return legacyRecords()
+    }
+
+    private func mutateAll(_ mutate: (inout [String: Record]) -> Bool) {
+        if let file {
+            _ = file.update { stored -> (write: Bool, result: Void) in
+                let migrating = (stored == nil)
+                var records = stored ?? self.legacyRecords()
+                guard mutate(&records) else { return (false, ()) }
+                stored = records
+                if migrating { self.defaults?.removeObject(forKey: Self.defaultsKey) }
+                return (true, ())
+            }
+        } else {
+            Self.defaultsLock.lock()
+            var records = legacyRecords()
+            if mutate(&records), let defaults, let data = try? JSONEncoder().encode(records) {
+                defaults.set(data, forKey: Self.defaultsKey)
+            }
+            Self.defaultsLock.unlock()
+        }
+    }
+
     func record(forKey key: String) -> Record? {
-        lock.lock(); defer { lock.unlock() }
-        return all()[key]
+        readAll()[key]
     }
 
     func isAlerting(id: String, key: String) -> Bool {
         record(forKey: key)?.ids.contains(id) == true
     }
 
-    func recordAlert(id: String, key: String, at date: Date = Date()) {
-        lock.lock(); defer { lock.unlock() }
-        var records = all()
-        var record = records[key] ?? Record(alerts: [], ids: [])
-        guard !record.ids.contains(id) else { return }
-        record.alerts.append(date)
-        record.ids.append(id)
-        records[key] = record
-        if records.count > Self.limit {
-            let oldest = records.sorted { ($0.value.alerts.max() ?? .distantPast) < ($1.value.alerts.max() ?? .distantPast) }
-            oldest.prefix(records.count - Self.limit).forEach { records[$0.key] = nil }
+    func reset(forKey key: String) {
+        mutateAll { records in
+            guard records.removeValue(forKey: key) != nil else { return false }
+            return true
         }
-        if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Self.defaultsKey) }
+    }
+
+    func recordAlert(id: String, key: String, at date: Date = Date()) {
+        mutateAll { records in
+            var record = records[key] ?? Record(alerts: [], ids: [])
+            guard !record.ids.contains(id) else { return false }
+            record.alerts.append(date)
+            record.ids.append(id)
+            records[key] = record
+            if records.count > Self.limit {
+                let oldest = records.sorted { ($0.value.alerts.max() ?? .distantPast) < ($1.value.alerts.max() ?? .distantPast) }
+                oldest.prefix(records.count - Self.limit).forEach { records[$0.key] = nil }
+            }
+            return true
+        }
     }
 }

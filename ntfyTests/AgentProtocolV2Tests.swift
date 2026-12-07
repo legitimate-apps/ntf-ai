@@ -1077,4 +1077,36 @@ final class ReminderLogPersistenceTests: XCTestCase {
         }
         XCTAssertEqual(missing, 0, "concurrent cross-instance ReminderLog writes must not clobber each other")
     }
+
+    func testReminderLogFileBackedCachesReadsAndInvalidatesOnCrossInstanceWrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rem-cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let suite = "rem-legacy-\(UUID().uuidString)"
+        let legacy = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let legacyRec = ["https://agents.example|ops|leg": ReminderLog.Record(alerts: [Date(timeIntervalSince1970: 1_700_000_000)], ids: ["leg-1"])]
+        legacy.set(try JSONEncoder().encode(legacyRec), forKey: ReminderLog.defaultsKey)
+
+        let writer = ReminderLog(directory: dir, legacyDefaults: legacy)
+        for i in 0..<100 {
+            writer.recordAlert(id: "s-\(i)", key: "https://agents.example|ops|s-\(i)", at: Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + i)))
+        }
+        XCTAssertNil(legacy.data(forKey: ReminderLog.defaultsKey), "legacy UserDefaults key must be cleared once migrated")
+
+        let reader = ReminderLog(directory: dir)
+        XCTAssertTrue(reader.isAlerting(id: "leg-1", key: "https://agents.example|ops|leg"))
+        XCTAssertEqual(reader.cacheDecodeCountForTesting, 1)
+
+        for i in 0..<50 {
+            _ = reader.isAlerting(id: "s-\(i)", key: "https://agents.example|ops|s-\(i)")
+        }
+        XCTAssertEqual(reader.cacheDecodeCountForTesting, 1, "repeated ReminderLog lookups must hit stat-keyed cache (S4)")
+
+        writer.recordAlert(id: "fresh-r", key: "https://agents.example|ops|fresh", at: Date(timeIntervalSince1970: 1_900_000_000))
+        XCTAssertTrue(reader.isAlerting(id: "fresh-r", key: "https://agents.example|ops|fresh"))
+        XCTAssertEqual(reader.cacheDecodeCountForTesting, 2)
+    }
 }
