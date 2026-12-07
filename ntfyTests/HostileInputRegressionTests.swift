@@ -240,6 +240,61 @@ final class HostileInputRegressionTests: XCTestCase {
         XCTAssertEqual(tables.first?.truncatedRowCount, 0, "Real 2-row table falsely reported truncated rows from shifted tableTruncations queue!")
     }
 
+    /// Pins positive truncation-count anchoring: (a) a >200-row table directly followed by a paragraph
+    /// with no blank line, and (b) a >200-row table inside a 2-space-indented list item.
+    /// Neither may drop the truncated row count or leak a sentinel character into plainText/card output.
+    func testMarkdownTruncatedTableAnchorsCountDirectlyAndInsideList() {
+        // (a) 250-row table immediately followed by "Done." with no blank line.
+        var direct = "| H1 | H2 |\n| --- | --- |\n"
+        for r in 0..<250 { direct += "| r\(r) | v |\n" }
+        direct += "Done.\n"
+
+        let directDoc = MarkdownDocument.parse(direct)
+        XCTAssertEqual(directDoc.blocks.count, 2, "Expected truncated table + trailing paragraph, got \(directDoc.blocks.count) blocks")
+        if case .table(let table)? = directDoc.blocks.first {
+            XCTAssertEqual(table.rows.count, MarkdownSafetyLimits.maxTableRows)
+            XCTAssertEqual(table.truncatedRowCount, 50)
+            XCTAssertEqual(table.totalRowCount, 250)
+        } else {
+            XCTFail("Expected leading table block")
+        }
+        if directDoc.blocks.count >= 2, case .paragraph(let segs) = directDoc.blocks[1] {
+            XCTAssertEqual(segs.map(\.plainText).joined(), "Done.")
+        } else {
+            XCTFail("Expected trailing paragraph 'Done.'")
+        }
+        XCTAssertFalse(MarkdownDocument.plainText(direct).contains("\u{E000}"), "Truncation sentinel leaked into plainText")
+        XCTAssertFalse(String(MarkdownDocument.cardAttributedString(direct).characters).contains("\u{E000}"),
+                       "Truncation sentinel leaked into cardAttributedString")
+
+        // (b) 250-row table inside a list item at 2-space indent, followed by a second list item.
+        var inList = "- Summary\n\n  | H1 | H2 |\n  | --- | --- |\n"
+        for r in 0..<250 { inList += "  | r\(r) | v |\n" }
+        inList += "\n- Next item\n"
+
+        let listDoc = MarkdownDocument.parse(inList)
+        guard case .unorderedList(let items)? = listDoc.blocks.first else {
+            return XCTFail("Expected unordered list containing truncated table")
+        }
+        XCTAssertEqual(items.count, 2, "Truncated table must not break the enclosing list")
+        let itemTables = items[0].blocks.compactMap { b -> MarkdownTableData? in
+            if case .table(let t) = b { return t }
+            return nil
+        }
+        XCTAssertEqual(itemTables.count, 1)
+        XCTAssertEqual(itemTables.first?.rows.count, MarkdownSafetyLimits.maxTableRows)
+        XCTAssertEqual(itemTables.first?.truncatedRowCount, 50)
+        XCTAssertEqual(itemTables.first?.totalRowCount, 250)
+        if case .paragraph(let nextSegs)? = items.last?.blocks.first {
+            XCTAssertEqual(nextSegs.map(\.plainText).joined(), "Next item")
+        } else {
+            XCTFail("Expected second list item 'Next item'")
+        }
+        XCTAssertFalse(MarkdownDocument.plainText(inList).contains("\u{E000}"), "Truncation sentinel leaked into plainText")
+        XCTAssertFalse(String(MarkdownDocument.cardAttributedString(inList).characters).contains("\u{E000}"),
+                       "Truncation sentinel leaked into cardAttributedString")
+    }
+
     /// Minimal input: 2,000 vs 16,000 short bare URLs (`"http://a.co "` and unlinked `"a.co "`, both < `maxSourceBytes`),
     /// an 8x input step asserting the scaling ratio stays well under quadratic (`< 16.0`; linear is ~8x, quadratic is ~25-64x).
     /// Breaks at: ntfy/Utils/MarkdownDocument.swift (`text.distance(from: text.startIndex, to:)` inside loop was O(N^2)).
