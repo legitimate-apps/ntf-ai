@@ -413,7 +413,8 @@ struct ActionExecutor {
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               let host = url.host, !host.isEmpty else { return nil }
-        let method = action.method ?? "POST"
+        let rawMethod = (action.method ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let method = rawMethod.isEmpty ? "POST" : rawMethod
         var request = URLRequest(url: HostedServer.requestURL(url))
         request.httpMethod = method
         action.headers?.forEach { request.setValue($1, forHTTPHeaderField: $0) }
