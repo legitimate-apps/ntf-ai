@@ -12035,4 +12035,11 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(count(".disabled(", in: appBody), 0, "enabled state in the App body goes stale on the Mac")
         XCTAssertTrue(text.contains("@ObservedObject var delegate: AppDelegate"))
     }
+
+    /// Return in Add topic's topic or server field subscribes, as the Subscribe button does.
+    func testReturnInAddTopicSubscribes() throws {
+        let text = try source("ntfy/Views/Subscriptions/SubscriptionAddView.swift")
+        XCTAssertEqual(count(".onSubmit(submitFromKeyboard)", in: text), 2, "topic field and server field")
+        XCTAssertTrue(text.contains("guard !loading, isAddViewValid() else { return }"), "only a valid form subscribes")
+    }
 }

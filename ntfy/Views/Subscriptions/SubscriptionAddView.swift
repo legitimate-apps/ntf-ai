@@ -89,6 +89,14 @@ struct SubscriptionAddView: View {
         TextField(String(localized: "Topic name"), text: $topic)
             .disableAutocapitalization()
             .disableAutocorrection(true)
+            .onSubmit(submitFromKeyboard)
+    }
+
+    /// Return in the topic or server field subscribes, as the Subscribe button does, once the form is
+    /// valid. Before, Return did nothing on a Mac or a hardware keyboard (OBSERVED 2026-12-07).
+    private func submitFromKeyboard() {
+        guard !loading, isAddViewValid() else { return }
+        subscribeOrShowLoginAction()
     }
 
     // On a public server the topic name is the password, and a newcomer has no idea what makes a
@@ -152,6 +160,7 @@ struct SubscriptionAddView: View {
                             .accessibilityHint(SubscriptionAddServer.placeholder(defaultBaseUrl: store.getDefaultBaseUrl()))
                             .disableAutocapitalization()
                             .disableAutocorrection(true)
+                            .onSubmit(submitFromKeyboard)
                     }
                 }
                 if let user = store.getTransportCredential(baseUrl: selectedBaseUrl) {
