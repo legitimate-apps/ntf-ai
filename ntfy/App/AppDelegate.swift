@@ -556,6 +556,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
     var endNotificationBackgroundTask: (UIBackgroundTaskIdentifier) -> Void = {
         UIApplication.shared.endBackgroundTask($0)
     }
+    var openURL: (URL) -> Void = {
+        UIApplication.shared.open($0, options: [:], completionHandler: nil)
+    }
 
     /// Seconds the attachment download may take: 20, or within a wake what is left of it, less
     /// time to schedule the banner (review-130d D3).
@@ -828,7 +831,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             }
             ActionExecutor.execute(action, notificationId: notificationId, baseUrl: baseUrl)
         } else if let url = ClickURL.url(from: message.click) {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            openURL(url)
         }
     
         completionHandler()

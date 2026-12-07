@@ -642,6 +642,8 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
     @MainActor
     func testFuzzAppDelegateHandleNotificationResponse() {
         let delegate = AppDelegate()
+        var openedURLs: [URL] = []
+        delegate.openURL = { openedURLs.append($0) }
         var rng = SeededRNG(seed: HostileCorpus.baseSeed ^ 0x2003)
         let cases = 100
         for i in 0..<cases {
@@ -660,6 +662,15 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
             wait(for: [exp], timeout: 3)
             let elapsed = ProcessInfo.processInfo.systemUptime - start
             XCTAssertLessThan(elapsed, 0.5, "case \(i): handleNotificationResponse exceeded 0.5s")
+        }
+        for url in openedURLs {
+            let scheme = url.scheme?.lowercased() ?? ""
+            XCTAssertTrue(ClickURL.schemes.contains(scheme),
+                          "handleNotificationResponse attempted to open disallowed scheme: \(url)")
+            if scheme == "http" || scheme == "https" {
+                XCTAssertFalse(url.host?.isEmpty ?? true,
+                               "handleNotificationResponse attempted to open empty-host URL: \(url)")
+            }
         }
     }
 }
