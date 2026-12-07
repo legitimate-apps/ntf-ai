@@ -336,9 +336,16 @@ struct ActionExecutor {
     /// would leave a permanent extra row in Notification Center for them to clear by hand.
     private static let resultNotificationId = "ntfyActionResult"
 
+    #if DEBUG
+    static var onActionResultForTesting: ((Action, Bool, String?) -> Void)?
+    #endif
+
     /// Posts a local notification so the user sees whether an action succeeded — the
     /// only feedback channel that works from a banner tap, where there is no in-app UI.
     private static func notifyActionResult(_ action: Action, success: Bool, detail: String?, completion: @escaping () -> Void) {
+        #if DEBUG
+        onActionResultForTesting?(action, success, detail)
+        #endif
         let content = UNMutableNotificationContent()
         content.title = success ? "✅ \(action.label)" : String(localized: "⚠️ \(action.label) failed")
         if !success, let detail = detail {

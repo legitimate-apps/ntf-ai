@@ -413,6 +413,81 @@ final class BackgroundHTTPActionTests: XCTestCase {
         wait(for: [read], timeout: 5)
     }
 
+    @MainActor
+    func testBackgroundHTTPActionDoesNotMutateSelectedBaseUrl() throws {
+        let server = try ActionLoopbackServer()
+        defer { server.stop() }
+        let ready = expectation(description: "listener ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        let received = expectation(description: "HTTP received")
+        server.received = { received.fulfill() }
+
+        let button = action(url: "http://127.0.0.1:\(server.port)/approve")
+        let delegate = AppDelegate()
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 61) }
+        delegate.endNotificationBackgroundTask = { _ in }
+        let done = expectation(description: "HTTP action completed")
+        delegate.handleNotificationResponse(userInfo: try userInfo([button]), actionIdentifier: button.id,
+                                            notificationId: UUID().uuidString) { done.fulfill() }
+        wait(for: [received], timeout: 5)
+        server.respond(status: 200)
+        wait(for: [done], timeout: 5)
+
+        if !ProcessInfo.processInfo.isiOSAppOnMac {
+            XCTAssertNil(delegate.selectedBaseUrl, "background iOS HTTP action must not navigate or rebuild TabView")
+            XCTAssertNil(delegate.selectedMessageSequence)
+        }
+
+        // Control: tapping the banner body itself must still navigate to the topic.
+        let tapped = expectation(description: "default tap completed")
+        delegate.handleNotificationResponse(userInfo: try userInfo([button]),
+                                            actionIdentifier: UNNotificationDefaultActionIdentifier,
+                                            notificationId: UUID().uuidString) { tapped.fulfill() }
+        wait(for: [tapped], timeout: 5)
+        XCTAssertNotNil(delegate.selectedBaseUrl, "tapping the notification body should still open the topic")
+    }
+
+    func testRepeatableHTTPActionReportsFailureAfterEarlierSuccess() throws {
+        let server = try ActionLoopbackServer()
+        defer { server.stop(); ActionExecutor.onActionResultForTesting = nil }
+        let ready = expectation(description: "listener ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+
+        var results: [(Bool, String?)] = []
+        ActionExecutor.onActionResultForTesting = { _, ok, detail in results.append((ok, detail)) }
+
+        let button = action(id: "repeatable-\(UUID().uuidString)", url: "http://127.0.0.1:\(server.port)/approve")
+
+        // First press succeeds (200).
+        let req1 = expectation(description: "first request")
+        server.received = { req1.fulfill() }
+        let done1 = expectation(description: "first press done")
+        ActionExecutor.execute(button, repeatable: true) { done1.fulfill() }
+        wait(for: [req1], timeout: 5)
+        server.respond(status: 200)
+        wait(for: [done1], timeout: 5)
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.0, true)
+
+        // Wait past repeatTapWindow (2s), then press again and fail (500).
+        let pause = expectation(description: "wait past repeatTapWindow")
+        DispatchQueue.main.asyncAfter(deadline: .now() + ActionExecutor.repeatTapWindow + 0.15) { pause.fulfill() }
+        wait(for: [pause], timeout: 5)
+
+        let req2 = expectation(description: "second request")
+        server.received = { req2.fulfill() }
+        let done2 = expectation(description: "second press done")
+        ActionExecutor.execute(button, repeatable: true) { done2.fulfill() }
+        wait(for: [req2], timeout: 5)
+        server.respond(status: 500)
+        wait(for: [done2], timeout: 5)
+
+        XCTAssertEqual(results.count, 2, "repeatable HTTP button must report a later failure instead of suppressing it for 10 minutes")
+        XCTAssertEqual(results.last?.0, false)
+    }
+
 }
 
 /// Operator, 2026-11-18: a plain ntfy button ("Toggle light", "Restart service") is meant to be pressed
