@@ -641,9 +641,10 @@ struct Message: Decodable {
         let attachmentUrl = userInfo["attachment_url"] as? String
         let attachment: MessageAttachment?
         if let attachmentUrl = attachmentUrl, !attachmentUrl.isEmpty {
+            let attachmentType = (userInfo["attachment_type"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             attachment = MessageAttachment(
                 name: userInfo["attachment_name"] as? String ?? "",
-                type: userInfo["attachment_type"] as? String,
+                type: attachmentType,
                 size: Int64(userInfo["attachment_size"] as? String ?? "0").flatMap { $0 == 0 ? nil : $0 },
                 expires: Int64(userInfo["attachment_expires"] as? String ?? "0").flatMap { $0 == 0 ? nil : $0 },
                 url: attachmentUrl

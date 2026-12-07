@@ -60,7 +60,8 @@ enum AttachmentFileStore {
             throw AttachmentDownloadError.badResponse
         }
 
-        let resolvedMimeType = attachment.type ?? httpResponse.mimeType
+        let declaredType = attachment.type.flatMap { $0.isEmpty ? nil : $0 }
+        let resolvedMimeType = declaredType ?? httpResponse.mimeType
         let expectedSize = attachment.size ?? (response.expectedContentLength > 0 ? response.expectedContentLength : nil)
         if let maxSize, let expectedSize, expectedSize > maxSize {
             throw AttachmentDownloadError.tooLarge
@@ -218,17 +219,28 @@ enum AttachmentFileStore {
         }
         try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
 
-        let fileExtension = attachmentFileExtension(
+        let rawExtension = attachmentFileExtension(
             attachment: attachment,
             remoteUrl: remoteUrl,
             mimeType: mimeType
         )
+        let cleanedExtension = sanitizeAttachmentFilename(rawExtension, fallback: "bin")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let fileExtension = truncateUTF8(cleanedExtension.isEmpty ? "bin" : cleanedExtension, maxBytes: 32)
         let displayName = attachment.displayName()
         let baseNameSource = URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent
         let baseName = sanitizeAttachmentFilename(baseNameSource, fallback: "attachment")
-        let sanitizedNotificationID = sanitizeAttachmentFilename(notificationID, fallback: UUID().uuidString)
+        let sanitizedNotificationID = truncateUTF8(
+            sanitizeAttachmentFilename(notificationID, fallback: UUID().uuidString),
+            maxBytes: 64
+        )
+        // APFS/HFS+ NAME_MAX is 255 UTF-8 bytes; reserve room for "<id>-" and ".<ext>".
+        let reservedBytes = sanitizedNotificationID.utf8.count + 1 + 1 + fileExtension.utf8.count
+        let maxBaseBytes = max(1, 255 - reservedBytes)
+        let clampedBase = truncateUTF8(baseName, maxBytes: maxBaseBytes)
+        let stem = "\(sanitizedNotificationID)-\(clampedBase.isEmpty ? "a" : clampedBase)"
         return baseDir
-            .appendingPathComponent("\(sanitizedNotificationID)-\(baseName)")
+            .appendingPathComponent(stem)
             .appendingPathExtension(fileExtension)
     }
 }
@@ -291,5 +303,18 @@ extension AttachmentFileStore {
         let components = baseName.components(separatedBy: invalidCharacters)
         let sanitized = components.joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         return sanitized.isEmpty ? fallback : sanitized
+    }
+
+    static private func truncateUTF8(_ value: String, maxBytes: Int) -> String {
+        guard value.utf8.count > maxBytes else { return value }
+        var result = ""
+        var bytes = 0
+        for character in value {
+            let count = character.utf8.count
+            if bytes + count > maxBytes { break }
+            result.append(character)
+            bytes += count
+        }
+        return result
     }
 }
