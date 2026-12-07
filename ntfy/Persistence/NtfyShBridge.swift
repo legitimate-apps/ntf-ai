@@ -1559,8 +1559,13 @@ final class NtfyShBridge: ObservableObject {
         lock.withLock {
             guard let rows else { return }
             guard let ledger = loadLedger() else {
-                // No ntfy.sh name to decide: nothing to check, and the list needs no access evidence.
-                if !rows.contains(where: { NtfyShAddress.isNtfySh(normalizeBaseUrl($0.baseUrl)) }) { plan = [] }
+                // No ntfy.sh or Direct Watch name to decide: nothing to check, and the list needs no access evidence.
+                let direct = directServers
+                let needsLedger = rows.contains {
+                    let server = normalizeBaseUrl($0.baseUrl)
+                    return NtfyShAddress.isNtfySh(server) || direct.contains(server)
+                }
+                if !needsLedger { plan = [] }
                 return
             }
             let barriers = ledger.barriers(excludingRun: run)
@@ -1641,9 +1646,13 @@ final class NtfyShBridge: ObservableObject {
         var dispatched = false
         lock.withLock {
             guard let rows else { note = "subscriptions couldn't be read; leaving the server's list as it is"; return }
-            // Only ntfy.sh names need the access answers; an empty list or hashes alone don't (review-130d D2).
+            // Only ntfy.sh and Direct Watch names need the access answers; an empty list or hashes alone don't.
             let ledger = loadLedger()
-            let needsLedger = rows.contains { NtfyShAddress.isNtfySh(normalizeBaseUrl($0.baseUrl)) }
+            let direct = directServers
+            let needsLedger = rows.contains {
+                let server = normalizeBaseUrl($0.baseUrl)
+                return NtfyShAddress.isNtfySh(server) || direct.contains(server)
+            }
             guard ledger != nil || !needsLedger else { note = "access answers can't be read; sending nothing"; return }
             let record: BridgeRecord
             switch recordFile.load() {
