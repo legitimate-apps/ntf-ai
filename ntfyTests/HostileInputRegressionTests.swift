@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Foundation
+import UserNotifications
+import XCTest
+@testable import ntfy
+
+/// Minimal shrunk regression tests for every failure discovered by Leg D2 hostile-input fuzzing.
+/// Each test pins one specific broken invariant on current `origin/main` (no production fixes in this branch).
+final class HostileInputRegressionTests: XCTestCase {
+
+    // MARK: - ActionExecutor (ntfy/Utils/ActionExecutor.swift)
+
+    /// Minimal input: HTTP action with non-http(s) URL scheme ("file:///etc/passwd", "data:text/plain,ok", "javascript:alert(1)", " ").
+    /// Breaks at: ntfy/Utils/ActionExecutor.swift:285 (`makeHTTPRequest` checks only `URL(string:)`, not scheme/host).
+    func testActionExecutorHTTPRejectsDisallowedSchemes() {
+        for badURL in ["file:///etc/passwd", "data:text/plain,ok", "javascript:alert(1)", "ftp://example.invalid/a", " "] {
+            let action = Action(id: "a1", action: "http", label: "Run", url: badURL, method: "POST", headers: nil, body: nil, clear: nil)
+            XCTAssertNil(ActionExecutor.makeHTTPRequest(action, baseUrl: nil),
+                         "makeHTTPRequest must reject non-http(s) URL '\(badURL)'")
+        }
+    }
+
+    /// Minimal input: non-HTTP URLResponse (produced when URLSession executes `data:` or `file:` URLs).
+    /// Breaks at: ntfy/Utils/ActionExecutor.swift:306-309 (`httpActionResult` treats missing HTTPURLResponse as `.success`).
+    func testActionExecutorNonHTTPResponseIsNotSuccess() {
+        let response = URLResponse(url: URL(string: "data:text/plain,ok")!, mimeType: "text/plain", expectedContentLength: 2, textEncodingName: nil)
+        XCTAssertNotEqual(ActionExecutor.httpActionResult(response: response, error: nil), .success,
+                          "Non-HTTP URLResponse must not be reported as HTTP action success")
+    }
+
+    /// Minimal input: HTTP action with lowercase `method: "get"` or `"head"`.
+    /// Breaks at: ntfy/Utils/ActionExecutor.swift:286,290 (`!["GET", "HEAD"].contains(method)` is case-sensitive, attaching non-nil `httpBody` to GET/HEAD).
+    func testActionExecutorLowercaseGetAndHeadOmitBody() throws {
+        for method in ["get", "head"] {
+            let action = Action(id: "a2", action: "http", label: "Ping", url: "https://example.invalid/ping", method: method, headers: nil, body: nil, clear: nil)
+            let req = try XCTUnwrap(ActionExecutor.makeHTTPRequest(action, baseUrl: nil))
+            XCTAssertNil(req.httpBody, "HTTP \(method) request must not attach an httpBody")
+        }
+    }
+
+    // MARK: - Poll / NDJSON Parsers (ntfy/Utils/ApiService.swift)
+
+    /// Minimal input: Valid RFC 8259 JSON line whose string value contains raw UTF-8 U+2028 (Line Separator).
+    /// Breaks at: ntfy/Utils/ApiService.swift:86 (`split(whereSeparator: \.isNewline)` splits inside the JSON string on U+2028/U+2029/U+0085).
+    func testApiServiceSingleMessageHandlesJSONWithUnicodeLineSeparator() throws {
+        let ndjson = Data("{\"id\":\"m1\",\"time\":1700000001,\"event\":\"message\",\"topic\":\"t\",\"message\":\"a\u{2028}b\"}\n".utf8)
+        let msg = try ApiService.singleMessage(from: ndjson, id: "m1")
+        XCTAssertEqual(msg.message, "a\u{2028}b")
+    }
+
+    /// Minimal input: Valid NDJSON poll response containing raw UTF-8 U+2028 in one message body.
+    /// Breaks at: ntfy/Utils/ApiService.swift:437 (`fetchJsonData` splits on `\.isNewline`, breaking the whole topic poll until the message expires).
+    func testApiServicePollHandlesNDJSONWithUnicodeLineSeparator() throws {
+        let server = try HostileLoopbackServer()
+        try server.startAndWait()
+        defer { server.stop() }
+        let body = Data("{\"id\":\"m1\",\"time\":1700000001,\"event\":\"message\",\"topic\":\"t\",\"message\":\"a\u{2028}b\"}\n".utf8)
+        server.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: body) }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let sub = store.saveSubscription(baseUrl: server.baseURL, topic: "t")
+        let req = try XCTUnwrap(store.pollRequest(for: sub))
+
+        let done = expectation(description: "poll-u2028")
+        var messages: [Message]?
+        var pollError: Error?
+        ApiService.shared.poll(req, timeout: 3) { m, e in messages = m; pollError = e; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertNil(pollError, "Valid NDJSON containing U+2028 failed poll: \(String(describing: pollError))")
+        XCTAssertEqual(messages?.count, 1)
+    }
+
+    /// Minimal input: NDJSON poll response with a whitespace-only separator line (`"   \n"`).
+    /// Breaks at: ntfy/Utils/ApiService.swift:437-443 (`fetchJsonData` does not trim/skip whitespace-only lines before JSONDecoder).
+    func testApiServicePollSkipsWhitespaceOnlyNDJSONLine() throws {
+        let server = try HostileLoopbackServer()
+        try server.startAndWait()
+        defer { server.stop() }
+        let body = Data("{\"id\":\"m1\",\"time\":1700000001,\"event\":\"message\",\"topic\":\"t\",\"message\":\"hi\"}\n   \n".utf8)
+        server.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: body) }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let sub = store.saveSubscription(baseUrl: server.baseURL, topic: "t")
+        let req = try XCTUnwrap(store.pollRequest(for: sub))
+
+        let done = expectation(description: "poll-ws-line")
+        var messages: [Message]?
+        var pollError: Error?
+        ApiService.shared.poll(req, timeout: 3) { m, e in messages = m; pollError = e; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertNil(pollError, "Whitespace-only NDJSON line failed poll: \(String(describing: pollError))")
+        XCTAssertEqual(messages?.count, 1)
+    }
+
+    /// Minimal input: `poll_request` message with `poll_id: "abc&poll=0"`.
+    /// Breaks at: ntfy/Utils/ApiService.swift:49 (unencoded `messageId` interpolated into `?poll=1&id=\(messageId)` allows query-parameter injection).
+    func testNSEPollRequestPollIDCannotInjectQueryParameters() throws {
+        let server = try HostileLoopbackServer()
+        try server.startAndWait()
+        defer { server.stop() }
+        server.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: Data()) }
+
+        let done = expectation(description: "poll-id-inject")
+        ApiService.shared.poll(baseUrl: server.baseURL, topic: "t", messageId: "abc&poll=0", user: nil, timeout: 2) { _, _ in
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 4)
+        let target = try XCTUnwrap(server.requests.first?.target)
+        XCTAssertFalse(target.contains("&poll=0"), "Unencoded poll_id injected '&poll=0' into \(target)")
+    }
+
+    /// Minimal input: Server returns a message with `id: "x&poll=0"` (query injection) or `id: "bad[id"` (invalid URL).
+    /// Breaks at: ntfy/Utils/ApiService.swift:37 (`request.since` interpolated raw into `?poll=1&since=\(since)`).
+    func testApiServicePollSinceCursorCannotInjectQueryParametersOrBreakURL() throws {
+        let server = try HostileLoopbackServer()
+        try server.startAndWait()
+        defer { server.stop() }
+        server.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: Data()) }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+
+        // Case 1: query-parameter injection via cursor id
+        let sub1 = store.saveSubscription(baseUrl: server.baseURL, topic: "t1")
+        let req1a = try XCTUnwrap(store.pollRequest(for: sub1))
+        _ = store.save(notificationsFromMessages: [Message(id: "x&poll=0", time: 1_700_000_001, event: "message", topic: "t1", message: "hi")], polledWith: req1a)
+        let req1b = try XCTUnwrap(store.pollRequest(for: sub1))
+        server.resetRequests()
+        let done1 = expectation(description: "since-inject")
+        ApiService.shared.poll(req1b, timeout: 2) { _, _ in done1.fulfill() }
+        wait(for: [done1], timeout: 4)
+        let target = try XCTUnwrap(server.requests.first?.target)
+        XCTAssertFalse(target.contains("&poll=0"), "Unencoded since cursor injected '&poll=0' into \(target)")
+
+        // Case 2: unencoded bracket in cursor id breaks URL(string:) permanently
+        let sub2 = store.saveSubscription(baseUrl: server.baseURL, topic: "t2")
+        let req2a = try XCTUnwrap(store.pollRequest(for: sub2))
+        _ = store.save(notificationsFromMessages: [Message(id: "bad[id", time: 1_700_000_002, event: "message", topic: "t2", message: "hi")], polledWith: req2a)
+        let req2b = try XCTUnwrap(store.pollRequest(for: sub2))
+        let done2 = expectation(description: "since-badurl")
+        var err2: Error?
+        ApiService.shared.poll(req2b, timeout: 2) { _, e in err2 = e; done2.fulfill() }
+        wait(for: [done2], timeout: 4)
+        XCTAssertNil(err2, "Message id 'bad[id' poisoned subsequent polls with \(String(describing: err2))")
+    }
+
+    // MARK: - NSE & E2EE (ntfyNSE/NotificationService.swift, ntfy/Utils/NotificationContent.swift)
+
+    /// Minimal input: Pushed message on topic server A whose `attachment_url` points to third-party host B with `attachment_type: "image/png"`.
+    /// Breaks at: ntfy/Utils/NotificationContent.swift:334-406 (`attachImageIfNeeded` auto-fetches arbitrary third-party image URLs in NSE without user action, leaking device IP).
+    func testNSEAttachImageDoesNotContactForeignThirdPartyHost() throws {
+        let topicServer = try HostileLoopbackServer()
+        let foreignTrap = try HostileLoopbackServer()
+        try topicServer.startAndWait()
+        try foreignTrap.startAndWait()
+        defer { topicServer.stop(); foreignTrap.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+        _ = store.saveSubscription(baseUrl: topicServer.baseURL, topic: "t")
+
+        let service = NotificationService()
+        service.makeStore = { store }
+        let content = UNMutableNotificationContent()
+        content.userInfo = [
+            "id": "att-foreign-1", "time": "1700000001", "event": "message",
+            "topic": "t", "base_url": topicServer.baseURL, "message": "hi",
+            "attachment_name": "pixel.png", "attachment_type": "image/png",
+            "attachment_url": "\(foreignTrap.baseURL)/track.png"
+        ]
+        let done = expectation(description: "nse-foreign")
+        service.didReceive(UNNotificationRequest(identifier: "r-foreign", content: content, trigger: nil)) { _ in done.fulfill() }
+        wait(for: [done], timeout: 4)
+        XCTAssertTrue(foreignTrap.requests.isEmpty,
+                      "NSE auto-fetched attachment from foreign host: \(foreignTrap.requests.map(\.requestLine))")
+    }
+
+    /// Minimal input: Encrypted topic push whose `aps.alert.body` is placeholder `"New message"`, `aps.alert.subtitle` is `"Spoofed Bank"`, and `userInfo["message"]` holds the JWE.
+    /// Breaks at: ntfy/Utils/NotificationContent.swift:233-235 (`UNMutableNotificationContent.modify` only overwrites `subtitle` when `.unencrypted`, leaving unauthenticated server subtitle on `.decrypted`/`.locked` banners).
+    func testNSEEncryptedNotificationClearsOuterServerSubtitle() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+        let baseUrl = "https://e2ee-sub-min.invalid"
+        let topic = "vault"
+        let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+        let key = try XCTUnwrap(TopicEncryption.deriveKey(password: "pw-secret", topicUrl: topicUrl(baseUrl: baseUrl, topic: topic)))
+        XCTAssertNotNil(store.setEncryptionPassword("pw-secret", for: sub))
+
+        let jwe = try TopicEncryption.encrypt(EncryptedPayload(message: "real secret", title: "Real Title"), key: key)
+        let service = NotificationService()
+        service.makeStore = { store }
+        let content = UNMutableNotificationContent()
+        content.title = "Server Title"
+        content.subtitle = "Spoofed Bank Subtitle"
+        content.body = "New message"
+        content.userInfo = [
+            "id": "e2ee-sub-1", "time": "1700000010", "event": "message",
+            "topic": topic, "base_url": baseUrl, "message": jwe
+        ]
+        let done = expectation(description: "e2ee-subtitle")
+        var delivered: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: "r-sub", content: content, trigger: nil)) { out in
+            delivered = out; done.fulfill()
+        }
+        wait(for: [done], timeout: 4)
+        XCTAssertEqual(delivered?.subtitle, "", "Unauthenticated outer aps.alert.subtitle survived on decrypted E2EE banner!")
+    }
+
+    // MARK: - Markdown Renderer (ntfy/Utils/MarkdownDocument.swift)
+
+    /// Minimal input: Literal private-use sentinel `\u{E000}NTFY_MD_LIMG_0\u{E001}` or `\u{E000}NTFY_MD_HR\u{E001}` in a Markdown message.
+    /// Breaks at: ntfy/Utils/MarkdownDocument.swift:230-232,673-678 (`paragraphOrSentinel` matches raw user text against internal sentinels).
+    func testMarkdownSentinelTokenDoesNotHijackBlocks() {
+        let doc1 = MarkdownDocument.parse("\u{E000}NTFY_MD_LIMG_0\u{E001}\n\n[![alt](https://example.invalid/a.png)](https://example.invalid)")
+        let images = doc1.blocks.filter { if case .image = $0 { return true }; return false }
+        XCTAssertEqual(images.count, 1, "Literal user text '\\u{E000}NTFY_MD_LIMG_0\\u{E001}' was hijacked into a duplicate image block")
+
+        let doc2 = MarkdownDocument.parse("\u{E000}NTFY_MD_HR\u{E001}")
+        XCTAssertFalse(doc2.blocks.contains(.thematicBreak), "Literal user text '\\u{E000}NTFY_MD_HR\\u{E001}' was hijacked into a thematicBreak")
+    }
+
+    /// Minimal input: 4-space indented code block containing table-like lines (>200 rows) followed by a real 2-row GFM table.
+    /// Breaks at: ntfy/Utils/MarkdownDocument.swift:286-307,503-505 (`preprocessSource` ignores 4-space indented code blocks, truncating code lines and shifting `tableTruncations` onto the next real table).
+    func testMarkdownIndentedCodeBlockNotTruncatedAsTableAndDoesNotCorruptNextTable() {
+        var md = "    a | b\n    --- | ---\n"
+        for r in 0..<250 { md += "    r\(r) | v\n" }
+        md += "\n| H1 | H2 |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n"
+
+        let doc = MarkdownDocument.parse(md)
+        let codeBlocks = doc.blocks.compactMap { b -> String? in
+            if case .codeBlock(_, let code) = b { return code }
+            return nil
+        }
+        XCTAssertTrue(codeBlocks.first?.contains("r249") == true, "Indented code block was silently truncated by table pre-parser!")
+        let tables = doc.blocks.compactMap { b -> MarkdownTableData? in
+            if case .table(let t) = b { return t }
+            return nil
+        }
+        XCTAssertEqual(tables.first?.truncatedRowCount, 0, "Real 2-row table falsely reported truncated rows from shifted tableTruncations queue!")
+    }
+
+    /// Minimal input: 10,000 short bare URLs (`"http://a.co "`, ~120 KB, less than half of `maxSourceBytes` = 256 KB).
+    /// Breaks at: ntfy/Utils/MarkdownDocument.swift:750-756 (`text.distance(from: text.startIndex, to:)` inside loop is O(N^2), hanging rendering).
+    func testMarkdownLinkifyBareURLsDoesNotHangQuadratically() {
+        let source = String(repeating: "http://a.co ", count: 10_000)
+        XCTAssertLessThan(source.utf8.count, MarkdownSafetyLimits.maxSourceBytes)
+        let start = ProcessInfo.processInfo.systemUptime
+        _ = MarkdownDocument.parse(source)
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        XCTAssertLessThan(elapsed, 1.0, "MarkdownDocument.parse on 10,000 short bare URLs (120 KB) took \(elapsed)s (O(N^2) in linkifyBareURLs)")
+    }
+
+    // MARK: - Topic Links & QR Codes (ntfy/App/TopicLink.swift)
+
+    /// Minimal input: `"https://example.invalid:0/alerts"`.
+    /// Breaks at: ntfy/App/TopicLink.swift:61 (no `(1...65535).contains(port)` check, accepting port 0).
+    func testTopicLinkScannedRejectsPortZero() {
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid:0/alerts"),
+                     "TopicLink(scanned:) must reject port 0")
+    }
+
+    /// Minimal input: `"https://example.invalid/../../admin/alerts"`, `"https://example.invalid/a%2Fb/alerts"`, `"https://ntfy-me.com/sub/alerts"`.
+    /// Breaks at: ntfy/App/TopicLink.swift:46-64 (prefix segments allow `.`/`..`, `%2F`, and multi-segment prefixes on hosted server).
+    func testTopicLinkScannedRejectsPathTraversalAndEncodedSlashInPrefix() {
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/../../admin/alerts"),
+                     "TopicLink(scanned:) must reject '..' path traversal in server prefix")
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/%2e%2e/alerts"),
+                     "TopicLink(scanned:) must reject percent-encoded '..' in server prefix")
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/a%2Fb/alerts"),
+                     "TopicLink(scanned:) must reject percent-encoded slash '%2F' in server prefix")
+        XCTAssertNil(TopicLink(scanned: "https://ntfy-me.com/sub/alerts"),
+                     "TopicLink(scanned:) must reject path prefix on hosted server ntfy-me.com")
+    }
+
+    // MARK: - Core Data Sequence State (ntfy/Persistence/Store.swift)
+
+    /// Minimal input: Two same-second messages on one sequence where the first has a comma in its ID (`id: "a,b"`).
+    /// Breaks at: ntfy/Persistence/Store.swift:2655,2688 (`seenIDs` joins/splits on `","`, so `seen.contains("a,b")` is always false).
+    func testStoreCommaInMessageIDDoesNotBypassSeenIDs() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+        let sub = store.saveSubscription(baseUrl: "https://comma-min.invalid", topic: "t")
+        let m1 = Message(id: "a,b", time: 1_700_000_500, event: "message", topic: "t", message: "v1", sequenceID: "s1")
+        let m2 = Message(id: "c", time: 1_700_000_500, event: "message", topic: "t", message: "v2", sequenceID: "s1")
+        _ = store.save(notificationsFromMessages: [m1, m2], withSubscription: sub)
+        let result = store.ingest(pushedMessage: m1, baseUrl: "https://comma-min.invalid", topic: "t")
+        if case .reconcile? = result {
+            XCTFail("Already-seen message id 'a,b' bypassed comma-delimited SequenceState.seenIDs and triggered .reconcile")
+        }
+    }
+}
