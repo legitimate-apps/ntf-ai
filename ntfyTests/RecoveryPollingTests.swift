@@ -108,3 +108,110 @@ final class SilentWakeCoalescingAuditTests: XCTestCase {
         XCTAssertEqual(presented.map(\.id), ["m-missed"], "presenting poll coalesced onto silent wake must receive new messages to alert")
     }
 }
+
+final class PollReconciliationAuditTests: XCTestCase {
+    func testPollWithOutcomeFollowsUpOnSequenceReconcile() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let baseUrl = "https://reconcile.example"
+        let topic = "jobs"
+        let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+
+        // Seed an existing row at t=1700000100 with sequenceID="seq1" and mark it alerted.
+        let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        _ = store.save(notificationsFromMessages: [initial], withSubscription: sub)
+        store.markAlerted(message: initial, baseUrl: baseUrl)
+
+        var seenSinces: [String?] = []
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+        manager.fetch = { req, done in
+            seenSinces.append(req.since)
+            if req.since != nil {
+                // Same-second update triggers sequenceReconcile = true.
+                let b1 = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Ambiguous", sequenceID: "seq1")
+                done([b1], nil)
+            } else {
+                // Authoritative since=all order resolves to b2.
+                let b1 = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Ambiguous", sequenceID: "seq1")
+                let b2 = Message(id: "b2", time: 1_700_000_100, event: "message", topic: topic, message: "Updated", sequenceID: "seq1")
+                done([initial, b1, b2], nil)
+            }
+        }
+
+        var outcome: PollOutcome?
+        let done = expectation(description: "poll with reconcile finished")
+        manager.pollWithOutcome(sub, manual: true, presenting: true) { result in
+            outcome = result
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+
+        XCTAssertEqual(seenSinces.count, 2, "pollWithOutcome must follow up with a since=all reconciliation poll")
+        XCTAssertEqual(seenSinces.first ?? "missing", "cur0")
+        XCTAssertNil(seenSinces.last ?? "not-nil")
+        XCTAssertTrue(outcome?.succeeded == true)
+        XCTAssertEqual(outcome?.newMessages.map(\.id), ["b2"], "reconciled update must be surfaced to presenting caller")
+        var storedMessage: String?
+        store.context.performAndWait {
+            storedMessage = (sub.notifications as? Set<ntfy.Notification>)?.first(where: { $0.sequenceID == "seq1" })?.message
+        }
+        XCTAssertEqual(storedMessage, "Updated")
+    }
+
+    func testFailedReconciliationFollowUpKeepsFirstPassNewMessagesAndAlerts() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let baseUrl = "https://reconcile-fail.example"
+        let topic = "jobs"
+        let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+
+        let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        _ = store.save(notificationsFromMessages: [initial], withSubscription: sub)
+        store.markAlerted(message: initial, baseUrl: baseUrl)
+
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+        manager.fetch = { req, done in
+            if req.since != nil {
+                let normal = Message(id: "n1", time: 1_700_000_101, event: "message", topic: topic, message: "Important alert")
+                let ambiguous = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Same second", sequenceID: "seq1")
+                done([ambiguous, normal], nil)
+            } else {
+                // Follow-up since=all fails with a transient network error.
+                done(nil, URLError(.timedOut))
+            }
+        }
+
+        var outcome: PollOutcome?
+        let done = expectation(description: "poll with failed follow-up finished")
+        manager.pollWithOutcome(sub, manual: true, presenting: true) { result in
+            outcome = result
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+
+        XCTAssertTrue(outcome?.succeeded == true, "first pass already saved messages; follow-up failure must not discard them")
+        XCTAssertTrue(outcome?.newMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass messages must still be returned for local banners")
+        XCTAssertTrue(outcome?.alertMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass alert candidates must not be lost")
+        var stillReconciling = false
+        store.context.performAndWait { stillReconciling = sub.sequenceReconcile }
+        XCTAssertTrue(stillReconciling, "sequenceReconcile must remain true so the next poll retries reconciliation")
+    }
+
+    func testEmptyReconciliationPollClearsSequenceReconcile() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let sub = store.saveSubscription(baseUrl: "https://reconcile.example", topic: "empty-cache")
+        store.context.performAndWait {
+            sub.lastNotificationId = "old1"
+            sub.sequenceReconcile = true
+            try? store.context.save()
+        }
+
+        let request = try XCTUnwrap(store.pollRequest(for: sub))
+        XCTAssertNil(request.since, "sanity: sequenceReconcile forces since=all (nil)")
+
+        let saved = store.save(notificationsFromMessages: [], polledWith: request)
+        XCTAssertEqual(saved?.count, 0)
+
+        var stillReconciling = true
+        store.context.performAndWait { stillReconciling = sub.sequenceReconcile }
+        XCTAssertFalse(stillReconciling, "an empty since=all reconciliation poll must clear sequenceReconcile")
+    }
+}
