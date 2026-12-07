@@ -3455,6 +3455,53 @@
         }
       }
     },
+    "Answer is longer than the %lld-character limit. Nothing was sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer is longer than the %lld-character limit. Nothing was sent."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort ist länger als das Limit von %lld Zeichen. Es wurde nichts gesendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La respuesta supera el límite de %lld caracteres. No se envió nada."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La risposta supera il limite di %lld caratteri. Non è stato inviato nulla."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpowiedź przekracza limit %lld znaków. Niczego nie wysłano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het antwoord is langer dan de limiet van %lld tekens. Er is niets verstuurd."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La réponse dépasse la limite de %lld caractères. Rien n’a été envoyé."
+          }
+        }
+      }
+    },
     "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust.": {
       "extractionState": "manual",
       "localizations": {

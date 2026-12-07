@@ -216,7 +216,7 @@ or one `Label: value` line per field. Invalid JSON results retain `valid: false`
 `--strict` keeps waiting instead.
 From ntf 0.4.0, plain output and the MCP text print a valid typed answer the way the 1.27 answer form sends it (the choice key, keys
 comma-separated, the number, date or text, a form as compact JSON), whichever app answered. When a written reply answered a
-typed question (NTF-AI before 1.27, or another ntfy app), stderr says so and how it was read, e.g. `read '2' as 'staging'`;
+typed question (NTF-AI before 1.27, a Lock Screen or banner reply to a text question before NTF-AI 1.39, or another ntfy app), stderr says so and how it was read, e.g. `read '2' as 'staging'`;
 under `--json` that answer is `kind: reply`.
 `--no-reply` removes the fallback reply link and ignores free replies, while native structured answers still work;
 it warns for free-form kinds because older clients then have no answer path. Exit 5 means withdrawn and exit 8
