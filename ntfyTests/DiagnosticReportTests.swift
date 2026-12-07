@@ -46,7 +46,13 @@ final class DiagnosticReportTests: XCTestCase {
             XCTAssertEqual(metadata["appVersion"] as? String, "1.21.0")
             XCTAssertEqual(metadata["osVersion"] as? String, "iPhone OS 26.5 (23F77)")
             XCTAssertNil(metadata["exceptionReason"])
-            XCTAssertNil(metadata["terminationReason"])
+            if report.kind == .crash {
+                XCTAssertEqual(metadata["terminationReason"] as? String, "unparsed")
+            } else {
+                XCTAssertNil(metadata["terminationReason"])
+            }
+            XCTAssertNil(metadata["processVisibility"])
+            XCTAssertNil(metadata["watchdogLimit"])
             XCTAssertNil(metadata["virtualMemoryRegionInfo"])
             XCTAssertNil(metadata["bundleIdentifier"])
             XCTAssertNil(diagnostic["signpostData"])
@@ -116,7 +122,14 @@ final class DiagnosticReportTests: XCTestCase {
         let invalidTerminations = [" Namespace RUNNINGBOARD, Code 0xdead10cc", "prefix Namespace SIGNAL, Code 9",
                                    "Namespace runningboard, Code 9", "Namespace SIGNAL, Code 0xdead10cc/private.bundle.identifier",
                                    "Namespace SIGNAL, Code 0x12345678901234567", "Namespace SIGNAL, Code 123456789012345678901",
-                                   "Namespace SIGNAL, Code 9" + String(repeating: " ", count: 4096)]
+                                   "Namespace SIGNAL, Code 9" + String(repeating: " ", count: 16_385),
+                                   "https://private-server.invalid/<RBSTerminateContext| domain:10 code:0x8BADF00D>",
+                                   "<RBSTerminateContext| domain:abc code:0x8BADF00D>",
+                                   "<RBSTerminateContext| domain:12345678901 code:0x8BADF00D>",
+                                   "<RBSTerminateContext| domain:10 code:0x8BADF00D/private.bundle.identifier>",
+                                   "<RBSTerminateContext| domain:10 code:0x12345678901234567>",
+                                   "<RBSTerminateContext| domain:10 code:123456789012345678901>",
+                                   "<RBSTerminateContext| domain:10 code:0x8BADF00D>" + String(repeating: " ", count: 16_385)]
         for index in 0..<max(invalidNames.count, max(invalidBinaries.count, invalidTerminations.count)) {
             var payload = try fixture(.crash)
             var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
@@ -134,7 +147,9 @@ final class DiagnosticReportTests: XCTestCase {
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
             let safe = diagnostic["diagnosticMetaData"] as! [String: Any]
-            XCTAssertNil(safe["terminationReason"])
+            XCTAssertEqual(safe["terminationReason"] as? String, "unparsed")
+            XCTAssertNil(safe["processVisibility"])
+            XCTAssertNil(safe["watchdogLimit"])
             XCTAssertNil(safe["exceptionReason"])
             let tree = diagnostic["callStackTree"] as! [String: Any]
             let stacks = tree["callStacks"] as! [[String: Any]]
@@ -142,6 +157,198 @@ final class DiagnosticReportTests: XCTestCase {
             XCTAssertNil(frames[0]["binaryName"])
             try store.delete(report)
         }
+    }
+
+    func testRunningBoardAndFrontBoardTerminationReasonsExtractTokensWithoutFreeText() throws {
+        struct Case {
+            let input: String
+            let reason: String
+            let visibility: String?
+            let limit: String?
+        }
+        let verbosePadding = String(repeating: "\"Elapsed total CPU time (seconds): 1.000\",\n", count: 120)
+        let cases: [Case] = [
+            Case(
+                input: "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdog transgression: "
+                    + "app<private.bundle.identifier(67AB8E40-7196-467C-9E18-D4203CAE9C60)>:16525 exhausted real (wall clock) time allowance of 10.00 seconds\n"
+                    + "ProcessVisibility: Background\n"
+                    + "ProcessState: Running\n"
+                    + "WatchdogEvent: scene-update\n"
+                    + "WatchdogVisibility: Background\n"
+                    + "WatchdogCPUStatistics: (\n"
+                    + "\"Elapsed total CPU time (seconds): 13.750 (user 13.750, system 0.000), 67% CPU\"\n"
+                    + ") reportType:CrashLog maxTerminationResistance:Interactive>",
+                reason: "RBSTerminateContext domain:10 code:0x8BADF00D",
+                visibility: "Background",
+                limit: "wall"
+            ),
+            Case(
+                input: "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-create watchdog transgression: "
+                    + "app<private.bundle.identifier(F1198407-B5B1-447A-88D4-BD7AF0864EFF)>:2524 exhausted CPU time allowance of 9.84 seconds\n"
+                    + "ProcessVisibility: Foreground\n"
+                    + "ProcessState: Running\n"
+                    + "WatchdogEvent: scene-create\n"
+                    + "WatchdogVisibility: Background\n"
+                    + ") reportType:CrashLog>",
+                reason: "RBSTerminateContext domain:10 code:0x8BADF00D",
+                visibility: "Foreground",
+                limit: "cpu"
+            ),
+            Case(
+                input: "FRONTBOARD 2343432205 <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdog transgression: "
+                    + "app<private.bundle.identifier(0380D8F2-B88D-4075-8089-EA2A845C62D9)>:64253 exhausted real (wall clock) time allowance of 10.00 seconds\n"
+                    + "ProcessVisibility: Background\n"
+                    + "WatchdogEvent: scene-update\n"
+                    + "WatchdogVisibility: Background\n"
+                    + ") reportType:CrashLog>",
+                reason: "RBSTerminateContext domain:10 code:0x8BADF00D",
+                visibility: "Background",
+                limit: "wall"
+            ),
+            Case(
+                input: "RUNNINGBOARD 3735883980 <RBSTerminateContext| domain:15 code:0xDEAD10CC explanation:"
+                    + "[app<private.bundle.identifier>:39452] Failed to terminate gracefully after 5.0s\n"
+                    + "ProcessVisibility: Unknown\n"
+                    + "WatchdogEvent: process-exit\n"
+                    + "WatchdogVisibility: Background\n"
+                    + ") reportType:CrashLog>",
+                reason: "RBSTerminateContext domain:15 code:0xDEAD10CC",
+                visibility: nil,
+                limit: nil
+            ),
+            Case(
+                input: "<RBSTerminateContext| domain:15 code:0xDEAD10CC>",
+                reason: "RBSTerminateContext domain:15 code:0xDEAD10CC",
+                visibility: nil,
+                limit: nil
+            ),
+            Case(
+                input: "<RBSTerminateContext| domain:1 code:2>",
+                reason: "RBSTerminateContext domain:1 code:2",
+                visibility: nil,
+                limit: nil
+            ),
+            Case(
+                input: "<RBSTerminateContext| domain:10 code:0xDEAD10CC explanation:private-server.invalid/secret-topic-name "
+                    + "exhausted real (wall clock) time allowance of 10.00 seconds\n"
+                    + "ProcessVisibility: Background\n"
+                    + "WatchdogCPUStatistics: (\n" + verbosePadding + ") reportType:CrashLog>",
+                reason: "RBSTerminateContext domain:10 code:0xDEAD10CC",
+                visibility: "Background",
+                limit: "wall"
+            ),
+            Case(
+                input: "Namespace SPRINGBOARD, Code 0X8BADF00D: private.bundle.identifier",
+                reason: "Namespace SPRINGBOARD, Code 0X8BADF00D",
+                visibility: nil,
+                limit: nil
+            ),
+            Case(
+                input: "Namespace FrontBoard, Code 0x8badf00d: scene-update watchdog transgression exhausted CPU time allowance of 10.00 seconds\n"
+                    + "ProcessVisibility: Background\n",
+                reason: "Namespace FrontBoard, Code 0x8badf00d",
+                visibility: "Background",
+                limit: "cpu"
+            )
+        ]
+
+        for entry in cases {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            metadata["terminationReason"] = entry.input
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let url = try store.file(for: report)
+            let text = try XCTUnwrap(String(data: Data(contentsOf: url), encoding: .utf8))
+            for leaked in ["16525", "2524", "64253", "39452", "67AB8E40-7196-467C-9E18-D4203CAE9C60",
+                           "F1198407-B5B1-447A-88D4-BD7AF0864EFF", "0380D8F2-B88D-4075-8089-EA2A845C62D9",
+                           "WatchdogEvent", "WatchdogVisibility", "scene-update", "scene-create", "process-exit"] {
+                XCTAssertFalse(text.contains(leaked), "Leaked \(leaked) from terminationReason")
+            }
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["terminationReason"] as? String, entry.reason)
+            XCTAssertEqual(safe["processVisibility"] as? String, entry.visibility)
+            XCTAssertEqual(safe["watchdogLimit"] as? String, entry.limit)
+            try store.delete(report)
+        }
+    }
+
+    func testRunningBoardFreeTextInsideVisibilityAndAllowanceIsRejected() throws {
+        let hostileReasons = [
+            "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:app<private.bundle.identifier>:2524 "
+                + "exhausted disk time allowance of 9.84 seconds\n"
+                + "ProcessVisibility: Back ground 2524\n"
+                + "WatchdogVisibility: Background\n>",
+            "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:exhausted private-server.invalid time allowance\n"
+                + "ProcessVisibility: secret-topic-name\n>",
+            "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:exhausted secretword time allowance\n"
+                + "ProcessVisibility: secretword\n>",
+            "<RBSTerminateContext| domain:10 code:0x8BADF00D explanation:normal\n"
+                + "ProcessVisibility: Background private.bundle.identifier\n>"
+        ]
+        for reason in hostileReasons {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            metadata["terminationReason"] = reason
+            // Raw incoming keys with the same names must never bypass terminationReason parsing.
+            metadata["processVisibility"] = "private-server.invalid"
+            metadata["watchdogLimit"] = "secret-topic-name"
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["terminationReason"] as? String, "RBSTerminateContext domain:10 code:0x8BADF00D")
+            XCTAssertNil(safe["processVisibility"])
+            XCTAssertNil(safe["watchdogLimit"])
+            try store.delete(report)
+        }
+    }
+
+    func testMissingEmptyAndUnparsedTerminationReasonsAreDistinguishable() throws {
+        // Absent, empty, whitespace-only, or wrong-type reasons stay nil.
+        let missingInputs: [Any?] = [nil, "", "   \t\n ", 42]
+        for missing in missingInputs {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            if let value = missing {
+                metadata["terminationReason"] = value
+            } else {
+                metadata.removeValue(forKey: "terminationReason")
+            }
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertNil(safe["terminationReason"])
+            XCTAssertNil(safe["processVisibility"])
+            XCTAssertNil(safe["watchdogLimit"])
+            try store.delete(report)
+        }
+
+        // A present but unrecognized reason records "unparsed" and strips all free text.
+        var payload = try fixture(.crash)
+        var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+        metadata["terminationReason"] = "Unrecognized OS kill format for private.bundle.identifier\nProcessVisibility: Background\nexhausted CPU time allowance"
+        diagnostics[0]["diagnosticMetaData"] = metadata
+        payload[DiagnosticKind.crash.payloadKey] = diagnostics
+        try receive(payload)
+        let report = try XCTUnwrap(store.reports().first)
+        let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+        let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+        XCTAssertEqual(safe["terminationReason"] as? String, "unparsed")
+        XCTAssertNil(safe["processVisibility"])
+        XCTAssertNil(safe["watchdogLimit"])
     }
 
     func testUnknownNestedFieldsAndWrongTypesCannotBypassProjection() throws {

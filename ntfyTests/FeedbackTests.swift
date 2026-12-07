@@ -227,6 +227,51 @@ final class FeedbackScrubberTests: XCTestCase {
         XCTAssertFalse((logs["log"] as? [String] ?? []).isEmpty, "trims the oldest lines, keeps the newest")
     }
 
+    func testOverBudgetMetricKitTrimsOldestEntriesSoNewestCrashSurvives() throws {
+        let diagnostics: [[String: Any]] = [
+            ["kind": "crash", "period_end": "2026-11-20T09:47Z",
+             "metadata": ["terminationReason": "RBSTerminateContext domain:10 code:0xDEAD10CC",
+                          "pad": String(repeating: "a", count: 120_000)]],
+            ["kind": "crash", "period_end": "2026-11-19T09:47Z",
+             "metadata": ["terminationReason": "RBSTerminateContext domain:10 code:0x8BADF00D",
+                          "pad": String(repeating: "b", count: 120_000)]],
+            ["kind": "hang", "period_end": "2026-11-18T09:47Z",
+             "metadata": ["pad": String(repeating: "c", count: 120_000)]],
+            ["kind": "hang", "period_end": "2026-11-17T09:47Z",
+             "metadata": ["pad": String(repeating: "d", count: 120_000)]],
+            ["kind": "cpu", "period_end": "2026-11-16T09:47Z",
+             "metadata": ["pad": String(repeating: "e", count: 120_000)]]
+        ]
+        let inputs = FeedbackDiagnostics.Inputs(logLines: ["12:00:01 D App: ok"], topics: [], literals: [],
+                                                serverURLs: [], settings: [:], notificationState: [:],
+                                                pushTokenPresent: false, coreDataBytes: 0, diagnostics: diagnostics)
+        let withoutLogs = FeedbackDiagnostics.report(inputs, includeLogs: false)
+        XCTAssertLessThanOrEqual(FeedbackDiagnostics.size(of: withoutLogs.appState), FeedbackDiagnostics.maximumBytes)
+        let kept = try XCTUnwrap(withoutLogs.appState["metrickit"] as? [[String: Any]])
+        XCTAssertEqual(kept.compactMap { $0["period_end"] as? String },
+                       ["2026-11-20T09:47Z", "2026-11-19T09:47Z", "2026-11-18T09:47Z"])
+        XCTAssertEqual((kept.first?["metadata"] as? [String: Any])?["terminationReason"] as? String,
+                       "RBSTerminateContext domain:10 code:0xDEAD10CC")
+
+        let withLogs = FeedbackDiagnostics.report(inputs, includeLogs: true)
+        let logs = try XCTUnwrap(withLogs.logs)
+        XCTAssertLessThanOrEqual(FeedbackDiagnostics.size(of: withLogs.appState) + FeedbackDiagnostics.size(of: logs),
+                                 FeedbackDiagnostics.maximumBytes)
+        let keptWithLogs = try XCTUnwrap(withLogs.appState["metrickit"] as? [[String: Any]])
+        XCTAssertEqual(keptWithLogs.compactMap { $0["period_end"] as? String },
+                       ["2026-11-20T09:47Z", "2026-11-19T09:47Z", "2026-11-18T09:47Z"])
+
+        let singleOversize = FeedbackDiagnostics.Inputs(
+            logLines: [], topics: [], literals: [], serverURLs: [], settings: [:], notificationState: [:],
+            pushTokenPresent: false, coreDataBytes: 0,
+            diagnostics: [["kind": "crash", "period_end": "2026-11-20T09:47Z",
+                           "metadata": ["pad": String(repeating: "z", count: FeedbackDiagnostics.maximumBytes)]]]
+        )
+        let emptied = FeedbackDiagnostics.report(singleOversize, includeLogs: false)
+        XCTAssertLessThanOrEqual(FeedbackDiagnostics.size(of: emptied.appState), FeedbackDiagnostics.maximumBytes)
+        XCTAssertTrue((emptied.appState["metrickit"] as? [[String: Any]])?.isEmpty ?? false)
+    }
+
     func testRecentLogKeepsTheNewestLinesOnly() {
         let recent = RecentLog()
         for i in 0..<(RecentLog.capacity + 5) { recent.append("line \(i) " + String(repeating: "y", count: 400)) }
