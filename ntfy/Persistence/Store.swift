@@ -2786,6 +2786,27 @@ class Store: ObservableObject {
         return min(5, max(1, priority))
     }
 
+    /// Encodes `SequenceState.seenIDs` as a JSON string array so IDs containing commas or other
+    /// punctuation round-trip losslessly without a Core Data schema change.
+    static func encodeSeenIDs(_ ids: Set<String>) -> String {
+        guard let data = try? JSONEncoder().encode(ids.sorted()),
+              let json = String(data: data, encoding: .utf8) else {
+            return ids.sorted().joined(separator: ",")
+        }
+        return json
+    }
+
+    /// Reads both the JSON string-array encoding and the legacy comma-joined format already stored
+    /// on devices from earlier versions.
+    static func decodeSeenIDs(_ raw: String?) -> Set<String> {
+        guard let raw, !raw.isEmpty else { return [] }
+        if raw.first == "[",
+           let decoded = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) {
+            return Set(decoded)
+        }
+        return Set(raw.split(separator: ",").map(String.init))
+    }
+
     /// Apply the ordered server stream transactionally. Controls are metadata, never message rows.
     /// Seen event ids and tombstones survive row deletion, preventing overlapping polls from reviving
     /// a deleted version. States belong to the subscription and are cascaded on unsubscribe.
@@ -2840,7 +2861,7 @@ class Store: ObservableObject {
                 row?.sequenceKey = sequenceKey
             }
             let state = states[sequence]
-            let seen = Set((state?.value(forKey: "seenIDs") as? String ?? "").split(separator: ",").map(String.init))
+            let seen = Self.decodeSeenIDs(state?.value(forKey: "seenIDs") as? String)
             let lastID = state?.value(forKey: "eventID") as? String
             let lastTime = state?.value(forKey: "time") as? Int64 ?? row?.time ?? 0
             let lastEvent = state?.value(forKey: "event") as? String
@@ -2873,7 +2894,7 @@ class Store: ObservableObject {
             next.setValue(message.time, forKey: "time")
             next.setValue(Date(), forKey: "storedAt")
             next.setValue(message.event, forKey: "event")
-            next.setValue((message.time == lastTime ? seen.union([message.id]) : Set([message.id])).sorted().joined(separator: ","), forKey: "seenIDs")
+            next.setValue(Self.encodeSeenIDs(message.time == lastTime ? seen.union([message.id]) : Set([message.id])), forKey: "seenIDs")
             states[sequence] = next
 
             if message.isControl {

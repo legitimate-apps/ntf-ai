@@ -435,7 +435,15 @@ final class HostileInputRegressionTests: XCTestCase {
         _ = store.save(notificationsFromMessages: [m1, m2], withSubscription: sub)
         let result = store.ingest(pushedMessage: m1, baseUrl: "https://comma-min.invalid", topic: "t")
         if case .reconcile? = result {
-            XCTFail("Already-seen message id 'a,b' bypassed comma-delimited SequenceState.seenIDs and triggered .reconcile")
+            XCTFail("Already-seen message id 'a,b' bypassed SequenceState.seenIDs and triggered .reconcile")
         }
+
+        // Backwards compatibility: existing devices still have comma-joined `seenIDs` rows on disk.
+        XCTAssertEqual(Store.decodeSeenIDs(nil), [])
+        XCTAssertEqual(Store.decodeSeenIDs(""), [])
+        XCTAssertEqual(Store.decodeSeenIDs("m1"), Set(["m1"]))
+        XCTAssertEqual(Store.decodeSeenIDs("m1,m2,m3"), Set(["m1", "m2", "m3"]))
+        let tricky: Set<String> = ["a,b", "c", "[\"json\"]", "line\nbreak"]
+        XCTAssertEqual(Store.decodeSeenIDs(Store.encodeSeenIDs(tricky)), tricky)
     }
 }
