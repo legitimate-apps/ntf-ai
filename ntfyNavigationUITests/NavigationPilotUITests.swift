@@ -1988,15 +1988,24 @@ extension NavigationPilotUITests {
     @discardableResult
     private func scrollAndTapMenuItem(_ label: String) -> Bool {
         let item = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-        for _ in 0..<5 {
+        let candidates = ["Topic details", "End-to-end encryption", "Compact layout", "Topic icon", "Rename", "Notification sound", "Alert if quiet", "Mute topic", "Copy publish URL", "Connect an agent", "Send test"]
+        for _ in 0..<12 {
             if item.exists && item.isHittable {
                 item.tap(); pause(0.5); return true
             }
-            let anchor = app.buttons["Topic icon"].firstMatch.exists ? app.buttons["Topic icon"].firstMatch
-                : (app.buttons["Mute topic"].firstMatch.exists ? app.buttons["Mute topic"].firstMatch : app.buttons["Send test"].firstMatch)
-            let x = anchor.exists ? anchor.frame.midX : app.frame.width * 0.55
-            let startY = anchor.exists ? min(app.frame.height - 120, max(anchor.frame.midY, app.frame.height * 0.55)) : app.frame.height * 0.65
-            let endY = max(80, startY - 200)
+            var visible: [XCUIElement] = []
+            for name in candidates {
+                let b = app.buttons[name].firstMatch
+                if b.exists && b.isHittable && b.frame.midY > 120 && b.frame.midY < app.frame.height - 80 {
+                    visible.append(b)
+                }
+            }
+            visible.sort { $0.frame.midY < $1.frame.midY }
+            let anchor = visible.isEmpty ? nil : visible[visible.count / 2]
+            let x = anchor.map { $0.frame.midX } ?? app.frame.width * 0.55
+            let rawStartY = anchor.map { max($0.frame.midY, 260) } ?? app.frame.height * 0.65
+            let startY = min(app.frame.height - 120, rawStartY)
+            let endY = max(80, startY - 180)
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let start = origin.withOffset(CGVector(dx: x, dy: startY))
             let end = origin.withOffset(CGVector(dx: x, dy: endY))
@@ -2571,5 +2580,174 @@ extension NavigationPilotUITests {
                 XCTAssertFalse(app.staticTexts["Probe question 0?"].exists, "Selected message was deleted")
             }
         }
+    }
+
+    /// Samples median sRGB (0...1) from pixels inside `rect` (in screen points) of `image`.
+    /// Median rejects text glyphs and border hairlines, returning the row's fill color cleanly.
+    private func medianRGB(in rect: CGRect, of image: UIImage) -> (r: Double, g: Double, b: Double) {
+        guard let cg = image.cgImage else { return (0, 0, 0) }
+        let scale = image.scale
+        let minX = max(0, min(cg.width - 1, Int((rect.minX * scale).rounded())))
+        let maxX = max(minX + 1, min(cg.width, Int((rect.maxX * scale).rounded())))
+        let minY = max(0, min(cg.height - 1, Int((rect.minY * scale).rounded())))
+        let maxY = max(minY + 1, min(cg.height, Int((rect.maxY * scale).rounded())))
+        let w = maxX - minX
+        let h = maxY - minY
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &bytes,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let cropped = cg.cropping(to: CGRect(x: minX, y: minY, width: w, height: h)) else {
+            return (0, 0, 0)
+        }
+        ctx.draw(cropped, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var rs: [Double] = []
+        var gs: [Double] = []
+        var bs: [Double] = []
+        let stepX = max(1, w / 40)
+        let stepY = max(1, h / 20)
+        for y in stride(from: 0, to: h, by: stepY) {
+            for x in stride(from: 0, to: w, by: stepX) {
+                let off = (y * w + x) * 4
+                rs.append(Double(bytes[off]) / 255.0)
+                gs.append(Double(bytes[off + 1]) / 255.0)
+                bs.append(Double(bytes[off + 2]) / 255.0)
+            }
+        }
+        guard !rs.isEmpty else { return (0, 0, 0) }
+        rs.sort(); gs.sort(); bs.sort()
+        let mid = rs.count / 2
+        return (rs[mid], gs[mid], bs[mid])
+    }
+
+    private func relativeLuminance(_ rgb: (r: Double, g: Double, b: Double)) -> Double {
+        func linear(_ c: Double) -> Double {
+            c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(rgb.r) + 0.7152 * linear(rgb.g) + 0.0722 * linear(rgb.b)
+    }
+
+    /// Launches once to ensure Core Data creates ntfy.sqlite, then relaunches with harness sqlite seed.
+    private func launchSelfSeeded(style: String? = nil, ax5: Bool = false) {
+        app.terminate()
+        if ax5 {
+            app.launchEnvironment["NTFY_TEST_CONTENT_SIZE"] = "ax5"
+        } else {
+            app.launchEnvironment.removeValue(forKey: "NTFY_TEST_CONTENT_SIZE")
+        }
+        if let style {
+            app.launchEnvironment["NTFY_TEST_INTERFACE_STYLE"] = style
+        } else {
+            app.launchEnvironment.removeValue(forKey: "NTFY_TEST_INTERFACE_STYLE")
+        }
+        // First launch guarantees ntfy.sqlite schema exists even on a fresh simulator.
+        app.launchEnvironment["NTFY_TEST_SEED_SQLITE"] = "1"
+        launchInbox()
+        tab("Topics")
+        if !app.staticTexts["deploys"].firstMatch.waitForExistence(timeout: 2) {
+            app.terminate()
+            app.launchEnvironment["NTFY_TEST_SEED_SQLITE"] = "1"
+            launchInbox()
+            tab("Topics")
+        }
+        app.launchEnvironment.removeValue(forKey: "NTFY_TEST_SEED_SQLITE")
+    }
+
+    /// S3: Selected row in Select messages on iPad (and Mac iPad app) must use a neutral high-contrast
+    /// fill matching iPhone in both light and dark mode (not the emerald AccentColor fill behind primary text).
+    func testSelectMessagesContrastOnIPad() {
+        continueAfterFailure = true
+        for mode in ["light", "dark"] {
+            launchSelfSeeded(style: mode)
+            openText("deploys")
+            XCTAssertTrue(openTopicMenu(), "Topic actions opens on deploys (\(mode))")
+            XCTAssertTrue(scrollAndTapMenuItem("Select messages"), "Select messages opens edit mode (\(mode))")
+            let delBtn = app.buttons["select-delete"].firstMatch
+            XCTAssertTrue(delBtn.waitForExistence(timeout: 4), "Delete appears in Select mode (\(mode))")
+
+            let row0 = app.staticTexts["Probe question 0?"].firstMatch
+            let row1 = app.staticTexts["Probe question 1?"].firstMatch
+            XCTAssertTrue(row0.waitForExistence(timeout: 4), "Probe question 0? visible (\(mode))")
+            XCTAssertTrue(row1.waitForExistence(timeout: 4), "Probe question 1? visible (\(mode))")
+            row0.tap()
+            pause(0.7)
+
+            let image = XCUIScreen.main.screenshot().image
+            shot("s3-select-ipad-\(mode)")
+
+            // Sample the row strip spanning the card area around row0 (selected) and row1 (unselected).
+            let selRect = CGRect(x: row0.frame.minX, y: row0.frame.minY - 6, width: max(220, app.frame.width * 0.45), height: 70)
+            let unselRect = CGRect(x: row1.frame.minX, y: row1.frame.minY - 6, width: max(220, app.frame.width * 0.45), height: 70)
+            let selRGB = medianRGB(in: selRect, of: image)
+            let unselRGB = medianRGB(in: unselRect, of: image)
+            let selChroma = max(selRGB.r, selRGB.g, selRGB.b) - min(selRGB.r, selRGB.g, selRGB.b)
+            let selLum = relativeLuminance(selRGB)
+            let unselLum = relativeLuminance(unselRGB)
+            print(String(format: "S3_CONTRAST mode=%@ selRGB=(%.3f,%.3f,%.3f) chroma=%.3f lum=%.3f unselRGB=(%.3f,%.3f,%.3f) unselLum=%.3f",
+                         mode, selRGB.r, selRGB.g, selRGB.b, selChroma, selLum, unselRGB.r, unselRGB.g, unselRGB.b, unselLum))
+
+            XCTAssertTrue(delBtn.isEnabled, "Delete enables after selecting a row (\(mode))")
+            XCTAssertLessThan(selChroma, 0.12, "S3 (\(mode)): selected row fill must be neutral, not saturated accent tint (selRGB=\(selRGB))")
+            if mode == "light" {
+                let contrastVsBlack = (selLum + 0.05) / 0.05
+                XCTAssertGreaterThanOrEqual(contrastVsBlack, 10.0, "S3 (light): selected row needs high contrast for dark text (contrast=\(contrastVsBlack), lum=\(selLum))")
+                XCTAssertGreaterThan(unselLum, 0.85, "S3 (light): unselected row stays bright")
+                XCTAssertGreaterThan(abs(unselLum - selLum), 0.03, "S3 (light): selected row remains visually distinct from unselected row")
+            } else {
+                let contrastVsWhite = 1.05 / (selLum + 0.05)
+                XCTAssertGreaterThanOrEqual(contrastVsWhite, 5.0, "S3 (dark): selected row needs high contrast for white text (contrast=\(contrastVsWhite), lum=\(selLum))")
+                XCTAssertLessThan(unselLum, 0.08, "S3 (dark): unselected row stays dark")
+                XCTAssertGreaterThan(abs(selLum - unselLum), 0.01, "S3 (dark): selected row remains visually distinct from unselected row")
+            }
+        }
+    }
+
+    /// S4: "Copy snippet" on TopicEncryptionHelpView ("Send encrypted") must be immediately reachable
+    /// without scrolling past the ~3,000 pt wrapped code snippet at AX5 on iPhone SE, while keeping the snippet visible.
+    func testEncryptionHelpCopySnippetReachableAtAX5() {
+        continueAfterFailure = true
+        launchSelfSeeded(style: "light", ax5: true)
+        openText("e2e-vault")
+        XCTAssertTrue(openTopicMenu(), "Topic actions opens on e2e-vault at AX5")
+        XCTAssertTrue(scrollAndTapMenuItem("End-to-end encryption"), "End-to-end encryption sheet opens at AX5")
+        XCTAssertTrue(app.navigationBars["Encryption"].waitForExistence(timeout: 4), "Encryption sheet presented")
+        let helpLink = app.buttons["How to send encrypted messages"].firstMatch
+        smallScrollUntilHittable(helpLink, max: 16)
+        XCTAssertTrue(helpLink.exists && helpLink.isHittable, "How to send encrypted messages row reachable at AX5")
+        helpLink.tap()
+        pause(0.8)
+        XCTAssertTrue(app.navigationBars["Send encrypted"].waitForExistence(timeout: 4), "Send encrypted view opens")
+
+        let copyBtn = app.buttons["Copy snippet"].firstMatch
+        let frame = copyBtn.frame
+        print("S4_COPY_SNIPPET exists=\(copyBtn.exists) enabled=\(copyBtn.isEnabled) hittable=\(copyBtn.isHittable) frame=\(frame) screen=\(app.frame)")
+        shot("s4-encryption-help-se-ax5")
+
+        XCTAssertTrue(copyBtn.exists, "S4: Copy snippet button exists")
+        XCTAssertTrue(copyBtn.isEnabled, "S4: Copy snippet button is enabled")
+        XCTAssertTrue(copyBtn.isHittable, "S4: Copy snippet must be hittable without scrolling past the snippet at AX5 (frame=\(frame))")
+        XCTAssertLessThanOrEqual(frame.maxY, app.frame.height + 1, "S4: Copy snippet must sit on screen at AX5 (maxY=\(frame.maxY), screenH=\(app.frame.height))")
+
+        if copyBtn.isHittable {
+            copyBtn.tap()
+            var sawCopied = false
+            let deadline = Date().addingTimeInterval(1.5)
+            while Date() < deadline {
+                if app.buttons["Copied"].firstMatch.exists { sawCopied = true; break }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            XCTAssertTrue(sawCopied, "S4: Tapping Copy snippet confirms Copied")
+        }
+
+        // Verify the snippet itself is NOT hidden (still present and scrollable in the ScrollView).
+        let snippetText = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'NTFY_TOPIC_PASSWORD'")).firstMatch
+        smallScrollUntilHittable(snippetText, max: 12)
+        XCTAssertTrue(snippetText.exists, "S4: Code snippet remains present in Send encrypted view")
     }
 }
