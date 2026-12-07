@@ -4279,7 +4279,7 @@ final class NtfyShBridgeProbeAuditTests: XCTestCase {
         }
 
         let bridge = makeBridge()
-        bridge.setDirectWatch(baseUrl: httpServer, enabled: true)
+        bridge.setDirectWatch(httpServer, on: true)
         sync(bridge)
 
         XCTAssertEqual(bridge.access["\(httpServer)/alerts"]?.state, .open,

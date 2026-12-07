@@ -773,7 +773,7 @@ final class ApiServicePublishAuditTests: XCTestCase {
 
         let done = expectation(description: "308 publish finished")
         var succeeded = false
-        var failure: ApiService.PublishFailure?
+        var failure: String?
         api.publish(
             subscription: sub,
             user: nil,
@@ -781,7 +781,7 @@ final class ApiServicePublishAuditTests: XCTestCase {
             title: "",
             cooldown: ServerCooldown(defaults: nil),
             completionHandler: { succeeded = true; done.fulfill() },
-            failureHandler: { failure = $0; done.fulfill() }
+            failureHandler: { failure = "\($0)"; done.fulfill() }
         )
         wait(for: [done], timeout: 5)
 
