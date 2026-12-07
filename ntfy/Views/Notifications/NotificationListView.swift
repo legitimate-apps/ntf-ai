@@ -971,6 +971,7 @@ struct CopiedToast: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Capsule().fill(Color("BrandFill")))
+            .modifier(AbsorbsTaps(shape: Capsule()))
             .onAppear {
                 UIAccessibility.post(notification: .announcement, argument: String(localized: "Copied"))
             }
