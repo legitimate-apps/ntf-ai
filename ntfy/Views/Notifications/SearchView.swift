@@ -10,14 +10,31 @@ struct SearchView: View {
     @State private var opened: OpenedMessage?
 
     var body: some View {
-        NavigationView {
-            list
-                .navigationTitle(String(localized: "Search"))
-                .modifier(MessagePageLink(opened: $opened))
-                .searchable(text: $query, prompt: NotificationHistoryStrings.search)
-                .onChange(of: query) { results.scheduleSearch($0) }
+        // iOS 26/27 `Tab(role: .search)` does not hoist `.searchable` from legacy `NavigationView`,
+        // leaving the empty Search tab with no search field at all. Use `NavigationStack` on iOS 16+
+        // and keep the search field visible over the non-scrollable empty state.
+        if #available(iOS 16.0, *) {
+            NavigationStack {
+                list
+                    .navigationTitle(String(localized: "Search"))
+                    .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+                        if let opened {
+                            MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
+                        }
+                    }
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
+                    .onChange(of: query) { results.scheduleSearch($0) }
+            }
+        } else {
+            NavigationView {
+                list
+                    .navigationTitle(String(localized: "Search"))
+                    .modifier(MessagePageLink(opened: $opened))
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
+                    .onChange(of: query) { results.scheduleSearch($0) }
+            }
+            .navigationViewStyle(StackNavigationViewStyle())
         }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
 
     @ViewBuilder private var list: some View {
