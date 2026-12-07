@@ -94,20 +94,30 @@ final class HostileInputRegressionTests: XCTestCase {
     }
 
     /// Minimal input: `poll_request` message with `poll_id: "abc&poll=0"`.
-    /// Breaks at: ntfy/Utils/ApiService.swift:49 (unencoded `messageId` interpolated into `?poll=1&id=\(messageId)` allows query-parameter injection).
+    /// `ApiService.poll(baseUrl:topic:messageId:...)` validates `messageId` against `^[-_A-Za-z0-9]{1,64}$`
+    /// and rejects invalid IDs with `URLError(.badURL)` without contacting the server; valid IDs still poll.
     func testNSEPollRequestPollIDCannotInjectQueryParameters() throws {
         let server = try HostileLoopbackServer()
         try server.startAndWait()
         defer { server.stop() }
         server.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: Data()) }
 
-        let done = expectation(description: "poll-id-inject")
-        ApiService.shared.poll(baseUrl: server.baseURL, topic: "t", messageId: "abc&poll=0", user: nil, timeout: 2) { _, _ in
-            done.fulfill()
+        let badDone = expectation(description: "poll-id-inject")
+        var badError: Error?
+        ApiService.shared.poll(baseUrl: server.baseURL, topic: "t", messageId: "abc&poll=0", user: nil, timeout: 2) { _, err in
+            badError = err
+            badDone.fulfill()
         }
-        wait(for: [done], timeout: 4)
-        let target = try XCTUnwrap(server.requests.first?.target)
-        XCTAssertFalse(target.contains("&poll=0"), "Unencoded poll_id injected '&poll=0' into \(target)")
+        wait(for: [badDone], timeout: 4)
+        XCTAssertEqual((badError as? URLError)?.code, .badURL, "Hostile poll_id must fail with badURL")
+        XCTAssertTrue(server.requests.isEmpty, "Hostile poll_id must be rejected before sending a request: \(server.requests.map(\.target))")
+
+        let goodDone = expectation(description: "poll-id-valid")
+        ApiService.shared.poll(baseUrl: server.baseURL, topic: "t", messageId: "abc-123_XYZ", user: nil, timeout: 2) { _, _ in
+            goodDone.fulfill()
+        }
+        wait(for: [goodDone], timeout: 4)
+        XCTAssertEqual(server.requests.first?.target, "/t/json?poll=1&id=abc-123_XYZ")
     }
 
     /// Minimal input: Server returns a message with `id: "x&poll=0"` (query injection) or `id: "bad[id"` (invalid URL).
