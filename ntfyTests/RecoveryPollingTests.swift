@@ -116,11 +116,15 @@ final class PollReconciliationAuditTests: XCTestCase {
         let topic = "jobs"
         let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
 
-        // Seed an existing row at t=1700000100 with sequenceID="seq1" and mark it alerted.
-        let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        // Establish an earlier poll cursor (`cur0` at t=100, already alerted), then a push (`a1` at t=200).
+        let cursorMsg = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Earlier")
         let seedReq = try XCTUnwrap(store.pollRequest(for: sub))
-        XCTAssertNotNil(store.save(notificationsFromMessages: [initial], polledWith: seedReq))
-        store.recordPresentation(message: initial, baseUrl: baseUrl)
+        XCTAssertNotNil(store.save(notificationsFromMessages: [cursorMsg], polledWith: seedReq))
+        store.recordPresentation(message: cursorMsg, baseUrl: baseUrl)
+
+        let firstVersion = Message(id: "a1", time: 1_700_000_200, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        _ = store.ingest(pushedMessage: firstVersion, baseUrl: baseUrl, topic: topic)
+        let secondVersion = Message(id: "b2", time: 1_700_000_200, event: "message", topic: topic, message: "Updated", sequenceID: "seq1")
 
         var seenSinces: [String?] = []
         var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
@@ -128,13 +132,10 @@ final class PollReconciliationAuditTests: XCTestCase {
             seenSinces.append(req.since)
             if req.since != nil {
                 // Same-second update triggers sequenceReconcile = true.
-                let b1 = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Ambiguous", sequenceID: "seq1")
-                done([b1], nil)
+                done([secondVersion], nil)
             } else {
                 // Authoritative since=all order resolves to b2.
-                let b1 = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Ambiguous", sequenceID: "seq1")
-                let b2 = Message(id: "b2", time: 1_700_000_100, event: "message", topic: topic, message: "Updated", sequenceID: "seq1")
-                done([initial, b1, b2], nil)
+                done([cursorMsg, firstVersion, secondVersion], nil)
             }
         }
 
@@ -164,16 +165,19 @@ final class PollReconciliationAuditTests: XCTestCase {
         let topic = "jobs"
         let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
 
-        let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        let cursorMsg = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Earlier")
         let seedReq = try XCTUnwrap(store.pollRequest(for: sub))
-        XCTAssertNotNil(store.save(notificationsFromMessages: [initial], polledWith: seedReq))
-        store.recordPresentation(message: initial, baseUrl: baseUrl)
+        XCTAssertNotNil(store.save(notificationsFromMessages: [cursorMsg], polledWith: seedReq))
+        store.recordPresentation(message: cursorMsg, baseUrl: baseUrl)
+
+        let firstVersion = Message(id: "a1", time: 1_700_000_200, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
+        _ = store.ingest(pushedMessage: firstVersion, baseUrl: baseUrl, topic: topic)
 
         var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
         manager.fetch = { req, done in
             if req.since != nil {
-                let normal = Message(id: "n1", time: 1_700_000_101, event: "message", topic: topic, message: "Important alert")
-                let ambiguous = Message(id: "b1", time: 1_700_000_100, event: "message", topic: topic, message: "Same second", sequenceID: "seq1")
+                let normal = Message(id: "n1", time: 1_700_000_201, event: "message", topic: topic, message: "Important alert")
+                let ambiguous = Message(id: "b1", time: 1_700_000_200, event: "message", topic: topic, message: "Same second", sequenceID: "seq1")
                 done([ambiguous, normal], nil)
             } else {
                 // Follow-up since=all fails with a transient network error.

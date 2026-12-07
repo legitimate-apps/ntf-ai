@@ -4259,7 +4259,7 @@ final class NtfyShBridgeProbeAuditTests: XCTestCase {
                 XCTAssertFalse(text.contains("private-sso"), "SSO HTML redirect on /auth must not leak private-sso to bridge: \(text)")
             }
         }
-        XCTAssertEqual(bridge.access["\(server)/private-sso"]?.state, .unknown)
+        XCTAssertEqual(bridge.access[DirectWatch.accessKey(server: server, topic: "private-sso")]?.state, .unknown)
     }
 
     func testHttpToHttpsRedirectReturningJsonSuccessStillWatchesDirectWatchTopic() throws {
@@ -4282,7 +4282,7 @@ final class NtfyShBridgeProbeAuditTests: XCTestCase {
         bridge.setDirectWatch(httpServer, on: true)
         sync(bridge)
 
-        XCTAssertEqual(bridge.access["\(httpServer)/alerts"]?.state, .open,
+        XCTAssertEqual(bridge.access[DirectWatch.accessKey(server: httpServer, topic: "alerts")]?.state, .open,
                        "http->https redirect returning ntfy JSON success must still classify Direct Watch topic as .open")
     }
 }
