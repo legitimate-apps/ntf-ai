@@ -449,6 +449,64 @@ final class AckLog: ObservableObject {
         var records: [String: AgentAck.Record] = [:]
         var answers: [String: AgentAck.SeenAnswer] = [:]
         var dismissals: [String: AgentAck.SeenDismissal] = [:]
+
+        var isEmpty: Bool { records.isEmpty && answers.isEmpty && dismissals.isEmpty }
+
+        /// Keeps the newest ack per question version. False when an ack as new or newer is already there.
+        mutating func merge(_ record: AgentAck.Record, forKey key: String) -> Bool {
+            if let current = records[key], current.version == record.version,
+               current.time > record.time || current.id == record.id {
+                return false
+            }
+            records[key] = record
+            if records.count > AckLog.limit {
+                for old in records.sorted(by: { $0.value.time < $1.value.time }).prefix(records.count - AckLog.limit) {
+                    records.removeValue(forKey: old.key)
+                }
+            }
+            return true
+        }
+
+        /// For one question version an answer read from an encrypted message outranks a plain one,
+        /// which any topic writer can publish: a plain answer never replaces it, it always replaces a
+        /// plain one. Between answers of the same standing the newest wins.
+        mutating func merge(_ answer: AgentAck.SeenAnswer, forKey key: String) -> Bool {
+            if let current = answers[key], current.version == answer.version, current.id == answer.id
+                || ((current.verified == true) == (answer.verified == true) ? current.time > answer.time
+                                                                              : current.verified == true) {
+                return false
+            }
+            answers[key] = answer
+            if answers.count > AckLog.limit {
+                for old in answers.sorted(by: { $0.value.time < $1.value.time }).prefix(answers.count - AckLog.limit) {
+                    answers.removeValue(forKey: old.key)
+                }
+            }
+            return true
+        }
+
+        /// Keeps the first dismissal per question version.
+        mutating func merge(_ dismissal: AgentAck.SeenDismissal, forKey key: String) -> Bool {
+            if let current = dismissals[key], current.version == dismissal.version {
+                return false
+            }
+            dismissals[key] = dismissal
+            if dismissals.count > AckLog.limit {
+                for old in dismissals.sorted(by: { $0.value.time < $1.value.time }).prefix(dismissals.count - AckLog.limit) {
+                    dismissals.removeValue(forKey: old.key)
+                }
+            }
+            return true
+        }
+
+        /// Everything `other` holds, by the same rules. True when anything changed.
+        mutating func absorb(_ other: State) -> Bool {
+            var changed = false
+            for (key, record) in other.records { changed = merge(record, forKey: key) || changed }
+            for (key, answer) in other.answers { changed = merge(answer, forKey: key) || changed }
+            for (key, dismissal) in other.dismissals { changed = merge(dismissal, forKey: key) || changed }
+            return changed
+        }
     }
 
     static let shared = AckLog(directory: SharedStateFile<State>.sharedDirectory,
@@ -456,6 +514,12 @@ final class AckLog: ObservableObject {
                                observesOtherProcesses: true)
     static let fileName = "agent-acks.v2.json"
     static let defaultsKey = "agentAcks.v1"
+    /// Acks, answers and dismissals whose write to the shared file failed (lock held past its
+    /// timeout, an unreadable file, a failed write). The Core Data save that found them has already
+    /// committed and moved the poll cursor past them, so they are kept here, in the app group's
+    /// defaults where a write doesn't fail, read with the file, and folded into it by the next write
+    /// that succeeds (REVIEW-ROUND2 S-C). Dropping one would leave its question waiting for good.
+    static let retryKey = "agentAcks.retry.v1"
     static let didChange = Foundation.Notification.Name("ntfy.ackLogDidChange")
     /// Posted across processes after every save. The extension records an ack that arrives by push,
     /// often before the app's own poll sees it (and the app then skips it as already seen), so
@@ -470,6 +534,9 @@ final class AckLog: ObservableObject {
     @Published private(set) var revision = 0
     private let defaults: UserDefaults?
     private let file: SharedStateFile<State>?
+    /// The retry list when there are no app-group defaults to keep it in (test instances).
+    private var memoryRetry = State()
+    private let retryLock = NSLock()
 
     #if DEBUG
     var cacheDecodeCountForTesting: Int { file?.decodeCount ?? 0 }
@@ -543,33 +610,82 @@ final class AckLog: ObservableObject {
         defaults?.removeObject(forKey: Self.dismissalsKey)
     }
 
+    /// The retry list and its stored bytes (nil when empty), so a writer clears only what it folded in.
+    private func retryState() -> (state: State, data: Data?) {
+        retryLock.lock(); defer { retryLock.unlock() }
+        guard let defaults else {
+            return (memoryRetry, memoryRetry.isEmpty ? nil : try? JSONEncoder().encode(memoryRetry))
+        }
+        guard let data = defaults.data(forKey: Self.retryKey),
+              let state = try? JSONDecoder().decode(State.self, from: data) else { return (State(), nil) }
+        return (state, data)
+    }
+
+    private func storeRetry(_ mutate: (inout State) -> Bool) {
+        retryLock.lock(); defer { retryLock.unlock() }
+        guard let defaults else { _ = mutate(&memoryRetry); return }
+        var state = defaults.data(forKey: Self.retryKey).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        guard mutate(&state), let data = try? JSONEncoder().encode(state) else { return }
+        defaults.set(data, forKey: Self.retryKey)
+    }
+
+    private func clearRetry(ifStill data: Data?) {
+        guard let data else { return }
+        retryLock.lock(); defer { retryLock.unlock() }
+        guard let defaults else {
+            if (try? JSONEncoder().encode(memoryRetry)) == data { memoryRetry = State() }
+            return
+        }
+        if defaults.data(forKey: Self.retryKey) == data { defaults.removeObject(forKey: Self.retryKey) }
+    }
+
     private func readState() -> State {
         if let file {
+            var state: State
             switch file.loadCached() {
-            case .value(let state): return state
-            case .missing: return legacyState()
-            case .unreadable: return State()
+            case .value(let stored): state = stored
+            case .missing: state = legacyState()
+            case .unreadable: state = State()
             }
+            let retry = retryState().state
+            if !retry.isEmpty { _ = state.absorb(retry) }
+            return state
         }
         Self.defaultsLock.lock()
         defer { Self.defaultsLock.unlock() }
         return legacyState()
     }
 
+    /// One locked read-modify-write. True when something was written, false when nothing changed,
+    /// nil when the shared file couldn't be written: the change is then kept in the retry list,
+    /// so readers here and in the other process still see it.
     @discardableResult
-    private func mutateState(_ mutate: (inout State) -> Bool) -> Bool {
+    private func mutateState(_ mutate: (inout State) -> Bool) -> Bool? {
         let saved: Bool
         if let file {
+            let retry = retryState()
             let outcome = file.update { stored -> (write: Bool, result: Bool) in
                 let migrating = (stored == nil)
                 var state = stored ?? self.legacyState()
-                let changed = mutate(&state)
+                let folded = !retry.state.isEmpty && state.absorb(retry.state)
+                let changed = mutate(&state) || folded
                 guard changed else { return (false, false) }
                 stored = state
                 if migrating { self.clearLegacyDefaults() }
                 return (true, true)
             }
-            saved = outcome ?? false
+            guard let outcome else {
+                Log.e("AckLog", "Cannot write \(Self.fileName); keeping the change to retry on the next write")
+                var kept = false
+                storeRetry { state in
+                    kept = mutate(&state)
+                    return kept
+                }
+                if kept { notifyChanged() }
+                return nil
+            }
+            clearRetry(ifStill: retry.data)
+            saved = outcome
         } else {
             Self.defaultsLock.lock()
             var state = legacyState()
@@ -582,12 +698,30 @@ final class AckLog: ObservableObject {
             Self.defaultsLock.unlock()
             saved = changed
         }
-        if saved {
-            changed()
-            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                                 CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        }
+        if saved { notifyChanged() }
         return saved
+    }
+
+    private func notifyChanged() {
+        changed()
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(Self.darwinName as CFString), nil, nil, true)
+    }
+
+    /// Everything one save found, in one locked write (REVIEW-ROUND2 S-A): true when written, false
+    /// when there was nothing new, nil when it is kept in the retry list instead.
+    @discardableResult
+    func apply(records: [(key: String, record: AgentAck.Record)] = [],
+               answers: [(key: String, answer: AgentAck.SeenAnswer)] = [],
+               dismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []) -> Bool? {
+        guard !records.isEmpty || !answers.isEmpty || !dismissals.isEmpty else { return false }
+        return mutateState { state in
+            var changed = false
+            for item in records { changed = state.merge(item.record, forKey: item.key) || changed }
+            for item in answers { changed = state.merge(item.answer, forKey: item.key) || changed }
+            for item in dismissals { changed = state.merge(item.dismissal, forKey: item.key) || changed }
+            return changed
+        }
     }
 
     /// The ack on this version of the question, if any.
@@ -599,19 +733,7 @@ final class AckLog: ObservableObject {
     /// Keeps the newest ack per question version. False when an ack as new or newer is already there.
     @discardableResult
     func save(_ record: AgentAck.Record, forKey key: String) -> Bool {
-        mutateState { state in
-            if let current = state.records[key], current.version == record.version,
-               current.time > record.time || current.id == record.id {
-                return false
-            }
-            state.records[key] = record
-            if state.records.count > Self.limit {
-                for old in state.records.sorted(by: { $0.value.time < $1.value.time }).prefix(state.records.count - Self.limit) {
-                    state.records.removeValue(forKey: old.key)
-                }
-            }
-            return true
-        }
+        mutateState { $0.merge(record, forKey: key) } ?? false
     }
 
     /// Answers to a question seen on its topic (agent protocol v2, SPEC 2): a message tagged `ans`
@@ -629,23 +751,7 @@ final class AckLog: ObservableObject {
     /// Keeps the newest answer per question version. False when one as new or newer is already there.
     @discardableResult
     func saveAnswer(_ answer: AgentAck.SeenAnswer, forKey key: String) -> Bool {
-        mutateState { state in
-            // For one question version an answer read from an encrypted message outranks a plain one,
-            // which any topic writer can publish: a plain answer never replaces it, it always replaces a
-            // plain one. Between answers of the same standing the newest wins.
-            if let current = state.answers[key], current.version == answer.version, current.id == answer.id
-                || ((current.verified == true) == (answer.verified == true) ? current.time > answer.time
-                                                                              : current.verified == true) {
-                return false
-            }
-            state.answers[key] = answer
-            if state.answers.count > Self.limit {
-                for old in state.answers.sorted(by: { $0.value.time < $1.value.time }).prefix(state.answers.count - Self.limit) {
-                    state.answers.removeValue(forKey: old.key)
-                }
-            }
-            return true
-        }
+        mutateState { $0.merge(answer, forKey: key) } ?? false
     }
 
     /// Dismissed receipts seen on a question's topic (`DismissReceipt`, from 1.33), from this device
@@ -661,18 +767,7 @@ final class AckLog: ObservableObject {
     /// Keeps the first dismissal per question version. False when this version is already dismissed.
     @discardableResult
     func saveDismissal(_ dismissal: AgentAck.SeenDismissal, forKey key: String) -> Bool {
-        mutateState { state in
-            if let current = state.dismissals[key], current.version == dismissal.version {
-                return false
-            }
-            state.dismissals[key] = dismissal
-            if state.dismissals.count > Self.limit {
-                for old in state.dismissals.sorted(by: { $0.value.time < $1.value.time }).prefix(state.dismissals.count - Self.limit) {
-                    state.dismissals.removeValue(forKey: old.key)
-                }
-            }
-            return true
-        }
+        mutateState { $0.merge(dismissal, forKey: key) } ?? false
     }
 }
 

@@ -1199,3 +1199,114 @@ final class NotificationResponseRelayPersistenceTests: XCTestCase {
         XCTAssertTrue(NotificationResponseRelay(directory: dir, legacyDefaults: legacy).drain(now: now).isEmpty)
     }
 }
+
+/// REVIEW-ROUND2 S-A and S-C: the ack and reminder logs a poll's save writes after its Core Data
+/// commit. One locked write per batch, and a write that fails can't leave a question waiting.
+final class DeferredLogWriteTests: XCTestCase {
+    private let base = "https://agents.example"
+    private let approve = Action(id: "a1", action: "http", label: "Approve", url: "https://agents.example/answers",
+                                 method: "POST", headers: nil, body: "reply:deploy:approve", clear: true)
+    private var dir: URL!
+    private var suite: String!
+    private var defaults: UserDefaults!
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("deferred-logs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        suite = "deferred-logs-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: dir)
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    private func makeStore(now: @escaping () -> Date) -> Store {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        store.ackLog = AckLog(directory: dir, legacyDefaults: defaults)
+        store.reminderLog = ReminderLog(directory: dir, legacyDefaults: defaults)
+        store.reminderDefaults = defaults
+        store.reminderClock = now
+        store.notificationRemover = { _ in }
+        return store
+    }
+
+    private func question(_ id: String, _ sequence: String, time: Int64, tags: [String] = ["agent"]) -> Message {
+        Message(id: id, time: time, event: "message", topic: "ops", message: "Deploy \(sequence)?",
+                tags: tags, actions: [approve], sequenceID: sequence)
+    }
+
+    private func ack(_ id: String, _ sequence: String, time: Int64) -> Message {
+        Message(id: id, time: time, event: "message", topic: "ops", message: "\u{2713} Got: Approve",
+                tags: ["ack"], sequenceID: sequence)
+    }
+
+    /// S-A: a batch carrying three acks and two reminders reads and writes each shared file once.
+    func testAPollBatchWritesEachSharedLogOnce() throws {
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = makeStore { now }
+        let sub = store.saveSubscription(baseUrl: base, topic: "ops")
+        _ = store.save(notificationsFromMessages: [
+            question("q1", "s1", time: 1_800_000_000), question("q2", "s2", time: 1_800_000_000),
+            question("q3", "s3", time: 1_800_000_000), question("q4", "s4", time: 1_800_000_000),
+            question("q5", "s5", time: 1_800_000_000),
+        ], withSubscription: sub)
+        // Both files exist (as on any phone that has seen an ack), and both caches are warm, so only
+        // the batch's own writes read them.
+        store.ackLog.save(AgentAck.Record(id: "seed", time: 1_700_000_000, version: "v0"), forKey: "seed")
+        store.reminderLog.recordAlert(id: "seed", key: "seed", at: now)
+        _ = store.ackLog.record(forKey: "warm", version: nil)
+        _ = store.reminderLog.record(forKey: "warm")
+        let ackDecodes = store.ackLog.cacheDecodeCountForTesting
+        let reminderDecodes = store.reminderLog.cacheDecodeCountForTesting
+
+        now = Date(timeIntervalSince1970: 1_800_000_600)
+        _ = store.save(notificationsFromMessages: [
+            ack("a1", "s1", time: 1_800_000_600), ack("a2", "s2", time: 1_800_000_600), ack("a3", "s3", time: 1_800_000_600),
+            question("q4-r1", "s4", time: 1_800_000_600, tags: ["agent", "rem-1"]),
+            question("q5-r1", "s5", time: 1_800_000_600, tags: ["agent", "rem-1"]),
+        ], withSubscription: sub)
+
+        for sequence in ["s1", "s2", "s3"] {
+            XCTAssertNotNil(store.ackLog.record(forKey: AckLog.key(baseUrl: base, topic: "ops", sequence: sequence), version: "q" + sequence.dropFirst()))
+        }
+        XCTAssertTrue(store.reminderLog.isAlerting(id: "q4-r1", key: AckLog.key(baseUrl: base, topic: "ops", sequence: "s4")))
+        XCTAssertTrue(store.reminderLog.isAlerting(id: "q5-r1", key: AckLog.key(baseUrl: base, topic: "ops", sequence: "s5")))
+        XCTAssertEqual(store.ackLog.cacheDecodeCountForTesting - ackDecodes, 1,
+                       "three acks in one poll must cost one locked read-modify-write of the ack log, not three")
+        XCTAssertEqual(store.reminderLog.cacheDecodeCountForTesting - reminderDecodes, 1,
+                       "two reminders in one poll must cost one locked read-modify-write of the reminder log, not two")
+    }
+
+    /// S-C: the ack log can't be written after the save committed (lock timeout, unreadable file).
+    /// The question must still leave Waiting, and the ack must reach the file once it can be written.
+    func testAnAckWhoseLogWriteFailsStillTakesTheQuestionOutOfWaiting() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = makeStore { now }
+        let answers = AnswerLog(defaults: defaults)
+        let sub = store.saveSubscription(baseUrl: base, topic: "ops")
+        _ = store.save(notificationsFromMessages: [question("q1", "deploy", time: 1_800_000_000)], withSubscription: sub)
+        XCTAssertEqual(store.waitingNotifications(log: answers, now: now).map(\.id), ["q1"])
+
+        // The shared file is damaged, so the write after the committed save fails.
+        let file = dir.appendingPathComponent(AckLog.fileName)
+        try Data("not json".utf8).write(to: file)
+        _ = store.save(notificationsFromMessages: [ack("a1", "deploy", time: 1_800_000_060)], withSubscription: sub)
+
+        XCTAssertEqual(store.waitingNotifications(log: answers, now: now).map(\.id), [],
+                       "an acked question must leave Waiting even when the ack log write fails")
+        XCTAssertEqual(AckLog(directory: dir, legacyDefaults: defaults)
+                        .record(forKey: AckLog.key(baseUrl: base, topic: "ops", sequence: "deploy"), version: "q1")?.id, "a1",
+                       "another process (the extension, a relaunch) must see the kept ack too")
+
+        // Once the file can be written again, the next write carries the kept ack into it.
+        try FileManager.default.removeItem(at: file)
+        _ = store.save(notificationsFromMessages: [question("q2", "other", time: 1_800_000_120),
+                                                    ack("a2", "other", time: 1_800_000_121)], withSubscription: sub)
+        let onDisk = try JSONDecoder().decode(AckLog.State.self, from: Data(contentsOf: file))
+        XCTAssertEqual(onDisk.records[AckLog.key(baseUrl: base, topic: "ops", sequence: "deploy")]?.id, "a1",
+                       "the kept ack must be written into the shared file by the next successful write")
+    }
+}

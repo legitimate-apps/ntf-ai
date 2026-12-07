@@ -868,7 +868,7 @@ final class ReminderLog {
 
     private func mutateAll(_ mutate: (inout [String: Record]) -> Bool) {
         if let file {
-            _ = file.update { stored -> (write: Bool, result: Void) in
+            let written = file.update { stored -> (write: Bool, result: Void) in
                 let migrating = (stored == nil)
                 var records = stored ?? self.legacyRecords()
                 guard mutate(&records) else { return (false, ()) }
@@ -876,6 +876,9 @@ final class ReminderLog {
                 if migrating { self.defaults?.removeObject(forKey: Self.defaultsKey) }
                 return (true, ())
             }
+            // A lost reminder record costs at most one extra or one missing reminder alert; it never
+            // keeps a question waiting, so it isn't retried. It is logged so a pattern shows.
+            if written == nil { Log.e("ReminderLog", "Cannot write \(Self.fileName); reminder bookkeeping dropped") }
         } else {
             Self.defaultsLock.lock()
             var records = legacyRecords()
@@ -894,6 +897,31 @@ final class ReminderLog {
         record(forKey: key)?.ids.contains(id) == true
     }
 
+    /// Everything one save found, in one locked write (REVIEW-ROUND2 S-A): resets first, then the
+    /// alerts, as the save decided them in that order.
+    func apply(resets: Set<String>, alerts: [(key: String, id: String, at: Date)]) {
+        guard !resets.isEmpty || !alerts.isEmpty else { return }
+        mutateAll { records in
+            var changed = false
+            for key in resets where records.removeValue(forKey: key) != nil { changed = true }
+            for alert in alerts { changed = Self.add(alert.id, key: alert.key, at: alert.at, to: &records) || changed }
+            return changed
+        }
+    }
+
+    private static func add(_ id: String, key: String, at date: Date, to records: inout [String: Record]) -> Bool {
+        var record = records[key] ?? Record(alerts: [], ids: [])
+        guard !record.ids.contains(id) else { return false }
+        record.alerts.append(date)
+        record.ids.append(id)
+        records[key] = record
+        if records.count > limit {
+            let oldest = records.sorted { ($0.value.alerts.max() ?? .distantPast) < ($1.value.alerts.max() ?? .distantPast) }
+            oldest.prefix(records.count - limit).forEach { records[$0.key] = nil }
+        }
+        return true
+    }
+
     func reset(forKey key: String) {
         mutateAll { records in
             guard records.removeValue(forKey: key) != nil else { return false }
@@ -902,17 +930,6 @@ final class ReminderLog {
     }
 
     func recordAlert(id: String, key: String, at date: Date = Date()) {
-        mutateAll { records in
-            var record = records[key] ?? Record(alerts: [], ids: [])
-            guard !record.ids.contains(id) else { return false }
-            record.alerts.append(date)
-            record.ids.append(id)
-            records[key] = record
-            if records.count > Self.limit {
-                let oldest = records.sorted { ($0.value.alerts.max() ?? .distantPast) < ($1.value.alerts.max() ?? .distantPast) }
-                oldest.prefix(records.count - Self.limit).forEach { records[$0.key] = nil }
-            }
-            return true
-        }
+        mutateAll { Self.add(id, key: key, at: date, to: &$0) }
     }
 }

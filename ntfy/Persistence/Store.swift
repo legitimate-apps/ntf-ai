@@ -2142,9 +2142,7 @@ class Store: ObservableObject {
                 }
                 if opened > 0 || removed {
                     try context.save()
-                    for pending in pendingAcks { ackLog.save(pending.record, forKey: pending.key) }
-                    for pending in pendingAnswers { ackLog.saveAnswer(pending.answer, forKey: pending.key) }
-                    for pending in pendingDismissals { ackLog.saveDismissal(pending.dismissal, forKey: pending.key) }
+                    ackLog.apply(records: pendingAcks, answers: pendingAnswers, dismissals: pendingDismissals)
                     removals.forEach(notificationRemover)
                 }
             } catch let error {
@@ -2902,10 +2900,13 @@ class Store: ObservableObject {
             } else if AgentAck.isAck(tags: message.tags), let row, !AgentAck.isAck(tags: parseAllTags(row.tags)), let version = row.id {
                 // An ack confirms the question on its sequence; it never replaces it. The question
                 // keeps its row, leaves Waiting, and its banner goes. The ack itself is never presented.
-                pendingAcks.append((AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: sequence),
-                                    AgentAck.Record(id: message.id, time: message.time,
-                                                    note: AgentAck.note(fromBody: message.message),
-                                                    answer: AgentAck.answer(fromBody: message.message), version: version)))
+                // One the log already holds (a `since=all` re-poll) isn't queued for another write.
+                let ackKey = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: sequence)
+                if ackLog.record(forKey: ackKey, version: version)?.id != message.id {
+                    pendingAcks.append((ackKey, AgentAck.Record(id: message.id, time: message.time,
+                                                                note: AgentAck.note(fromBody: message.message),
+                                                                answer: AgentAck.answer(fromBody: message.message), version: version)))
+                }
                 row.read = true
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
                                                 sequence: sequence, throughTime: message.time, keepingID: message.id))
@@ -3006,11 +3007,10 @@ class Store: ObservableObject {
         // Capture before save invalidates deleted objects. Later events may reuse a cached path.
         let retainedPaths = Set(rows.filter { !$0.isDeleted }.compactMap(\.attachmentLocalPath))
         try context.save()
-        for pending in pendingAcks { ackLog.save(pending.record, forKey: pending.key) }
-        for pending in pendingAnswers { ackLog.saveAnswer(pending.answer, forKey: pending.key) }
-        for pending in pendingDismissals { ackLog.saveDismissal(pending.dismissal, forKey: pending.key) }
-        for key in pendingResets { reminderLog.reset(forKey: key) }
-        for alert in pendingAlerts { reminderLog.recordAlert(id: alert.id, key: alert.key, at: alert.at) }
+        // One locked write per log for the whole batch (REVIEW-ROUND2 S-A); an ack write that fails
+        // is kept in the ack log's retry list, so its question still leaves Waiting (S-C).
+        ackLog.apply(records: pendingAcks, answers: pendingAnswers, dismissals: pendingDismissals)
+        reminderLog.apply(resets: pendingResets, alerts: pendingAlerts)
         pendingFileCleanup.subtracting(retainedPaths).forEach { try? FileManager.default.removeItem(atPath: $0) }
         if !presentations.isEmpty {
             quietAlerts.received(identity: subscription.objectID.uriRepresentation().absoluteString)
