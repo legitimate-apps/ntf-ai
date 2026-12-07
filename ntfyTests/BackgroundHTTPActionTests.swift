@@ -376,6 +376,43 @@ final class BackgroundHTTPActionTests: XCTestCase {
         }
     }
 
+    func testRegisteringSecondCategoryDoesNotPruneInFlightCategory() {
+        let actionsA = [action(id: "approve-in-flight-\(UUID().uuidString)"), action(id: "deny-in-flight-\(UUID().uuidString)")]
+        let catA = UNNotificationCategory(
+            identifier: UNMutableNotificationContent.actionCategoryIdentifier(for: actionsA, onMac: false),
+            actions: UNMutableNotificationContent.notificationActions(for: actionsA, onMac: false),
+            intentIdentifiers: [], options: .customDismissAction)
+        let dismiss = UNNotificationCategory(
+            identifier: UNMutableNotificationContent.categoryPrefix + "dismiss",
+            actions: [], intentIdentifiers: [], options: .customDismissAction)
+        let actionsB = [action(id: "other-in-flight-\(UUID().uuidString)")]
+        let catB = UNNotificationCategory(
+            identifier: UNMutableNotificationContent.actionCategoryIdentifier(for: actionsB, onMac: false),
+            actions: UNMutableNotificationContent.notificationActions(for: actionsB, onMac: false),
+            intentIdentifiers: [], options: .customDismissAction)
+
+        let addedA = expectation(description: "added catA")
+        UNMutableNotificationContent.writeCategories(adding: catA) { addedA.fulfill() }
+        wait(for: [addedA], timeout: 10)
+
+        let addedDismiss = expectation(description: "added dismiss while catA in flight")
+        UNMutableNotificationContent.writeCategories(adding: dismiss) { addedDismiss.fulfill() }
+        wait(for: [addedDismiss], timeout: 10)
+
+        let addedB = expectation(description: "added catB while catA in flight")
+        UNMutableNotificationContent.writeCategories(adding: catB) { addedB.fulfill() }
+        wait(for: [addedB], timeout: 10)
+
+        let read = expectation(description: "read categories")
+        UNUserNotificationCenter.current().getNotificationCategories { categories in
+            let ids = Set(categories.map(\.identifier))
+            XCTAssertTrue(ids.contains(catA.identifier), "concurrent plain/action delivery must not prune an in-flight category")
+            XCTAssertTrue(ids.contains(catB.identifier), "second in-flight category must be registered")
+            read.fulfill()
+        }
+        wait(for: [read], timeout: 5)
+    }
+
 }
 
 /// Operator, 2026-11-18: a plain ntfy button ("Toggle light", "Restart service") is meant to be pressed
