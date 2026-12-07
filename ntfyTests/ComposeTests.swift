@@ -792,3 +792,140 @@ final class ApiServicePublishAuditTests: XCTestCase {
         XCTAssertEqual(String(decoding: delivered.body, as: UTF8.self), "Approved via 308")
     }
 }
+
+private final class HangingDownloadProtocol: URLProtocol {
+    static var onStart: (() -> Void)?
+    static var onStop: (() -> Void)?
+    static var expectedContentLength: Int64?
+    static var initialChunk: Data?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.onStart?()
+        if let length = Self.expectedContentLength {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Length": String(length), "Content-Type": "application/octet-stream"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if let chunk = Self.initialChunk {
+                client?.urlProtocol(self, didLoad: chunk)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        Self.onStop?()
+    }
+}
+
+final class DownloadDelegateAuditTests: XCTestCase {
+    func testTaskCancellationCancelsURLSessionDownloadTask() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-dl-cancel-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+            HangingDownloadProtocol.onStart = nil
+            HangingDownloadProtocol.onStop = nil
+            HangingDownloadProtocol.expectedContentLength = nil
+            HangingDownloadProtocol.initialChunk = nil
+        }
+
+        let started = expectation(description: "download started")
+        let stopped = expectation(description: "URLSession download task stopped on Task.cancel")
+        let finished = expectation(description: "download task returned cancellation error")
+        HangingDownloadProtocol.expectedContentLength = nil
+        HangingDownloadProtocol.initialChunk = nil
+        HangingDownloadProtocol.onStart = { started.fulfill() }
+        HangingDownloadProtocol.onStop = { stopped.fulfill() }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HangingDownloadProtocol.self]
+        let attachment = MessageAttachment(name: "big.bin", type: "application/octet-stream", size: nil, expires: nil, url: "https://files.example/big.bin")
+
+        var caughtCancellation = false
+        let task = Task {
+            do {
+                _ = try await AttachmentFileStore.download(
+                    notificationID: "dl-cancel-1",
+                    remoteUrl: URL(string: "https://files.example/big.bin")!,
+                    attachment: attachment,
+                    baseUrl: "https://files.example",
+                    authorizationHeader: nil,
+                    credentialStore: InMemoryCredentialStore(),
+                    configuration: config
+                )
+            } catch is CancellationError {
+                caughtCancellation = true
+            } catch {
+                // Other error
+            }
+            finished.fulfill()
+        }
+
+        wait(for: [started], timeout: 3)
+        task.cancel()
+
+        let result = XCTWaiter().wait(for: [stopped, finished], timeout: 2)
+        XCTAssertEqual(result, .completed, "cancelling the download Task must cancel the underlying URLSessionDownloadTask")
+        XCTAssertTrue(caughtCancellation, "cancelling the download Task must throw CancellationError")
+    }
+
+    func testOversizedExpectedContentLengthAbortsBeforeTransferringMaxSize() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-dl-size-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+            HangingDownloadProtocol.onStart = nil
+            HangingDownloadProtocol.onStop = nil
+            HangingDownloadProtocol.expectedContentLength = nil
+            HangingDownloadProtocol.initialChunk = nil
+        }
+
+        let finished = expectation(description: "oversized download aborted early")
+        HangingDownloadProtocol.onStart = nil
+        HangingDownloadProtocol.onStop = nil
+        HangingDownloadProtocol.expectedContentLength = 10_000
+        HangingDownloadProtocol.initialChunk = Data(repeating: 0x41, count: 100)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HangingDownloadProtocol.self]
+        let attachment = MessageAttachment(name: "huge.bin", type: "application/octet-stream", size: nil, expires: nil, url: "https://files.example/huge.bin")
+
+        var caughtTooLarge = false
+        let task = Task {
+            do {
+                _ = try await AttachmentFileStore.download(
+                    notificationID: "dl-size-1",
+                    remoteUrl: URL(string: "https://files.example/huge.bin")!,
+                    attachment: attachment,
+                    baseUrl: "https://files.example",
+                    authorizationHeader: nil,
+                    credentialStore: InMemoryCredentialStore(),
+                    maxSize: 1024,
+                    configuration: config
+                )
+            } catch AttachmentDownloadError.tooLarge {
+                caughtTooLarge = true
+            } catch {
+                // Other error
+            }
+            finished.fulfill()
+        }
+        defer { task.cancel() }
+
+        let result = XCTWaiter().wait(for: [finished], timeout: 2)
+        XCTAssertEqual(result, .completed, "expectedContentLength > maxSize must abort on the first chunk without waiting for > maxSize bytes")
+        XCTAssertTrue(caughtTooLarge, "expectedContentLength > maxSize must throw AttachmentDownloadError.tooLarge")
+    }
+}
