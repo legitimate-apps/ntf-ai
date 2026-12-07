@@ -461,7 +461,7 @@ final class RepeatableButtonTests: XCTestCase {
                        received: XCTestExpectation) {
         let key = AnswerKey(notification: row)
         let before = log.entry(for: key)?.at
-        MessageActionRunner(notification: row, openURL: { _ in }, answerLog: log).run(button)
+        MessageActionRunner(notification: row, openURL: { _ in }, answerLog: log, store: store).run(button)
         wait(for: [received], timeout: 5)
         server.respond(status: status)
         let logged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -482,12 +482,15 @@ final class RepeatableButtonTests: XCTestCase {
         defer { server.stop() }
         let ready = expectation(description: "listener ready")
         server.start { ready.fulfill() }; wait(for: [ready], timeout: 5)
+        var removedBanners: [SequenceRemoval] = []
+        store.notificationRemover = { removedBanners.append($0) }
         let first = expectation(description: "first press"), second = expectation(description: "second press")
         var requests = 0
         server.received = { requests += 1; (requests == 1 ? first : second).fulfill() }
         let (row, button) = try row(port: server.port, label: "Toggle light", tags: ["bulb"])
 
         press(button, on: row, server: server, status: 200, received: first)
+        XCTAssertTrue(removedBanners.isEmpty, "a repeatable button must not remove its delivered banner on success")
         var state = AnswerState(notification: row, log: log, acks: acks)
         XCTAssertEqual(state.sentLabel(), "Toggle light", "the press shows its check")
         XCTAssertFalse(state.showsReceipt(now: Date().addingTimeInterval(3600)), "then the buttons come back, never a receipt")
@@ -496,6 +499,7 @@ final class RepeatableButtonTests: XCTestCase {
         pause(AnswerState.hold(locks: false))
         press(button, on: row, server: server, status: 400, received: second)
         XCTAssertEqual(requests, 2, "both presses reached the server")
+        XCTAssertEqual(server.count(for: "POST /approve"), 2, "both repeatable presses must reach POST /approve")
         state = AnswerState(notification: row, log: log, acks: acks)
         XCTAssertEqual(state.failedLabel, "Toggle light", "the latest press failed, and says so")
         XCTAssertFalse(state.showsReceipt(now: Date().addingTimeInterval(3600)))
@@ -511,6 +515,7 @@ final class RepeatableButtonTests: XCTestCase {
         let (row, button) = try row(port: server.port, label: "Approve", tags: ["agent"])
 
         press(button, on: row, server: server, status: 200, received: first)
+        XCTAssertEqual(server.count(for: "POST /approve"), 1, "agent question must send exactly one answer POST")
         let state = AnswerState(notification: row, log: log, acks: acks)
         XCTAssertEqual(state.sentLabel(), "Approve")
         XCTAssertTrue(state.showsReceipt(now: Date().addingTimeInterval(AnswerState.sentHold)), "the answer takes the buttons' place")
@@ -528,9 +533,13 @@ private final class ActionLoopbackServer {
     private let lock = NSLock()
     private var responded = false
     private var stopped = false
+    private var requestCounts: [String: Int] = [:]
     var received: () -> Void = {}
     var port: UInt16 { listener.port?.rawValue ?? 0 }
     var didRespond: Bool { lock.lock(); defer { lock.unlock() }; return responded }
+    func count(for methodAndPath: String) -> Int {
+        lock.lock(); defer { lock.unlock() }; return requestCounts[methodAndPath] ?? 0
+    }
     init() throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -540,7 +549,6 @@ private final class ActionLoopbackServer {
         listener.stateUpdateHandler = { if case .ready = $0 { ready() } }
         listener.newConnectionHandler = { [weak self] connection in
             guard let self, !self.stopped else { connection.cancel(); return }
-            self.connection = connection
             connection.start(queue: self.queue)
             self.receive(connection)
         }
@@ -553,9 +561,20 @@ private final class ActionLoopbackServer {
             request.append(data ?? Data())
             if let delimiter = request.range(of: Data("\r\n".utf8)) {
                 let line = String(decoding: request[..<delimiter.lowerBound], as: UTF8.self)
-                XCTAssertEqual(line, "POST /approve HTTP/1.1")
+                let parts = line.split(separator: " ")
+                let methodAndPath = parts.count >= 2 ? "\(parts[0]) \(parts[1])" : line
+                self.lock.lock()
+                self.requestCounts[methodAndPath, default: 0] += 1
+                self.lock.unlock()
                 print("ACTION_HTTP_RECEIVED \(line)")
-                self.received()
+                if methodAndPath == "POST /approve" {
+                    self.connection = connection
+                    self.received()
+                } else {
+                    // Read-sync clear requests (PUT /<topic>/<seq>/clear) arrive alongside agent answers.
+                    connection.send(content: Data("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8),
+                                    completion: .contentProcessed { _ in connection.cancel() })
+                }
             } else if !complete, error == nil, let data, !data.isEmpty {
                 self.receive(connection, buffered: request)
             }
@@ -873,5 +892,167 @@ extension BannerReplyTests {
         XCTAssertNil(log.entry(for: v2Key), "a new question reusing sequence_id must not inherit v1's banner answer")
         XCTAssertFalse(AnswerLogReader.answered(key: v2Key.id, version: "v2", defaults: UserDefaults(suiteName: suite)!),
                        "reminders for v2 must not be silenced by v1's banner answer")
+    }
+
+    @MainActor
+    func testHandleNotificationResponseRefusesSecondAnswerOnAlreadyAnsweredAgentQuestion() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        var requests = 0
+        server.received = { _, _ in requests += 1 }
+
+        let approve = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                             url: "http://127.0.0.1:\(server.port)/answers",
+                             method: "POST", headers: nil, body: "reply:q1:approve", clear: true)
+        let deny = Action(id: UUID().uuidString, action: "http", label: "Deny",
+                          url: "http://127.0.0.1:\(server.port)/answers",
+                          method: "POST", headers: nil, body: "reply:q1:deny", clear: true)
+        let key = AnswerKey(baseUrl: "https://agents.example", topic: "deploys", sequence: "q1", version: "m1")
+        log.record(key, AnswerEntry(kind: .tap, label: "Approve", text: nil, at: Date(), ok: true))
+
+        let info: [AnyHashable: Any] = [
+            "id": "m1", "time": "1700000000", "event": "message", "topic": "deploys",
+            "base_url": "https://agents.example", "sequence_id": "q1", "tags": "agent",
+            "message": "Deploy?",
+            "actions": String(decoding: try JSONEncoder().encode([approve, deny]), as: UTF8.self),
+        ]
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 53) }
+        delegate.endNotificationBackgroundTask = { _ in }
+        let done = expectation(description: "refused duplicate banner tap completes")
+        delegate.handleNotificationResponse(userInfo: info, actionIdentifier: deny.id,
+                                            notificationId: UUID().uuidString) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+
+        XCTAssertEqual(requests, 0, "stale banner tap must not send a second/contradictory answer to an already-answered agent question")
+        XCTAssertEqual(log.entry(for: key)?.label, "Approve", "original answer must not be overwritten")
+    }
+
+    @MainActor
+    func testInAppAnswerRefusesDuplicateAndMarksReadAndRemovesDeliveredBanner() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        var requestCount = 0
+        server.received = { _, _ in requestCount += 1 }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        var removed: [SequenceRemoval] = []
+        store.notificationRemover = { removed.append($0) }
+        let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
+
+        // Part A: AgentReply.sendAnswer and AgentReply.send refuse once already answered (including during 1.3s hold).
+        let askData = try JSONSerialization.data(withJSONObject: [
+            "v": 2, "kind": "choice", "options": [["k": "y", "l": "Yes"], ["k": "n", "l": "No"]]
+        ])
+        let askCarrier = Action(id: "ask", action: "view", label: "Answer",
+                                url: "https://ntf-ai.app/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(askData),
+                                method: nil, headers: nil, body: nil, clear: nil)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "ask-1", time: 1_800_000_000, event: "message", topic: "ops", message: "Ship?",
+                    tags: ["agent"], actions: [askCarrier], sequenceID: "seq-ask")
+        ], withSubscription: subscription)
+        let askFetch = ntfy.Notification.fetchRequest()
+        askFetch.predicate = NSPredicate(format: "id == %@", "ask-1")
+        let askRow = try XCTUnwrap(try store.context.fetch(askFetch).first)
+        let askKey = try XCTUnwrap(AnswerKey(notification: askRow))
+        log.record(askKey, AnswerEntry(kind: .tap, label: "Yes", text: nil, at: Date(), ok: true))
+
+        AgentReply.sendAnswer("n", summary: "No", to: askRow, store: store, log: log)
+        XCTAssertFalse(log.isSending(askKey), "AgentReply.sendAnswer must not start a second publish once already answered")
+        AgentReply.send("actually no", to: askRow, store: store, log: log)
+        XCTAssertFalse(log.isSending(askKey), "AgentReply.send must not start a second publish once already answered")
+
+        // Part B: Answering in-app marks read, removes delivered banners by sequence, and blocks a second button tap.
+        let approve = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                             url: "http://127.0.0.1:\(server.port)/answers",
+                             method: "POST", headers: nil, body: "reply:q2:approve", clear: true)
+        let deny = Action(id: UUID().uuidString, action: "http", label: "Deny",
+                          url: "http://127.0.0.1:\(server.port)/answers",
+                          method: "POST", headers: nil, body: "reply:q2:deny", clear: true)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "m-inapp", time: 1_800_000_001, event: "message", topic: "ops", message: "Approve deploy?",
+                    tags: ["agent"], actions: [approve, deny], sequenceID: "seq-inapp")
+        ], withSubscription: subscription)
+        let inAppFetch = ntfy.Notification.fetchRequest()
+        inAppFetch.predicate = NSPredicate(format: "id == %@", "m-inapp")
+        let inAppRow = try XCTUnwrap(try store.context.fetch(inAppFetch).first)
+        let inAppKey = try XCTUnwrap(AnswerKey(notification: inAppRow))
+        XCTAssertFalse(inAppRow.read)
+
+        let runner = MessageActionRunner(notification: inAppRow, openURL: { _ in }, answerLog: log, store: store)
+        runner.run(approve)
+        let entry = try XCTUnwrap(waitForEntry(log, inAppKey))
+        XCTAssertTrue(entry.ok)
+        XCTAssertEqual(requestCount, 1)
+        XCTAssertTrue(inAppRow.read, "answering a question in-app must mark the notification read")
+        XCTAssertTrue(removed.contains { $0.topic == "ops" && $0.sequence == "seq-inapp" },
+                      "answering a question in-app must remove its delivered banners by sequence")
+
+        runner.run(deny)
+        let settle = expectation(description: "settle")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { settle.fulfill() }
+        wait(for: [settle], timeout: 2)
+        XCTAssertEqual(requestCount, 1, "tapping a second answer button during the hold window must not send a second request")
+    }
+
+    @MainActor
+    func testUnverifiedPlaintextReplyAndStaleLegacyEntryDoNotBlockNewQuestion() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        var requestCount = 0
+        server.received = { _, _ in requestCount += 1 }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
+
+        // 1. An unverified plaintext SeenAnswer on a plain topic must NOT block answering.
+        let approve1 = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                              url: "http://127.0.0.1:\(server.port)/answers",
+                              method: "POST", headers: nil, body: "reply:q-unv:approve", clear: true)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "m-unv", time: 1_800_000_010, event: "message", topic: "ops", message: "Deploy?",
+                    tags: ["agent"], actions: [approve1], sequenceID: "q-unv")
+        ], withSubscription: subscription)
+        let unvFetch = ntfy.Notification.fetchRequest()
+        unvFetch.predicate = NSPredicate(format: "id == %@", "m-unv")
+        let unvRow = try XCTUnwrap(try store.context.fetch(unvFetch).first)
+        let unvKey = try XCTUnwrap(AnswerKey(notification: unvRow))
+        store.ackLog.saveAnswer(AgentAck.SeenAnswer(id: "spoof-1", time: 1_800_000_011, label: "Spoof", written: false, version: "m-unv", verified: false),
+                                forKey: unvKey.id)
+
+        MessageActionRunner(notification: unvRow, openURL: { _ in }, answerLog: log, store: store).run(approve1)
+        let unvEntry = try XCTUnwrap(waitForEntry(log, unvKey))
+        XCTAssertTrue(unvEntry.ok)
+        XCTAssertEqual(requestCount, 1, "unverified plaintext re-<seq> must not block answering")
+
+        // 2. A legacy pre-fix AnswerEntry (messageId == nil) recorded BEFORE a newer question's time
+        // must NOT block answering a reused sequence_id.
+        let approve2 = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                              url: "http://127.0.0.1:\(server.port)/answers",
+                              method: "POST", headers: nil, body: "reply:q-legacy:approve", clear: true)
+        let legacyKey = AnswerKey(baseUrl: "https://agents.example", topic: "ops", sequence: "q-legacy", version: nil)
+        log.record(legacyKey, AnswerEntry(kind: .tap, label: "Old Approve", text: nil,
+                                          at: Date(timeIntervalSince1970: 1_700_000_000), ok: true, messageId: nil))
+        let newInfo: [AnyHashable: Any] = [
+            "id": "m-new-2", "time": "1800000020", "event": "message", "topic": "ops",
+            "base_url": "https://agents.example", "sequence_id": "q-legacy", "tags": "agent",
+            "message": "Deploy v2?",
+            "actions": String(decoding: try JSONEncoder().encode([approve2]), as: UTF8.self),
+        ]
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 54) }
+        delegate.endNotificationBackgroundTask = { _ in }
+        let done = expectation(description: "new question with legacy nil-version entry completes")
+        delegate.handleNotificationResponse(userInfo: newInfo, actionIdentifier: approve2.id,
+                                            notificationId: UUID().uuidString) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(requestCount, 2, "legacy nil-version entry older than the new question must not refuse the new question's answer")
     }
 }
