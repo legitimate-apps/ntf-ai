@@ -1657,6 +1657,20 @@ enum CardSpacing {
     static var betweenCards: CGFloat { rowEdge * 2 }
 }
 
+/// Disables the row-open tap gesture in `List(selection:)` edit mode (without introducing a
+/// `_ConditionalContent` branch that would disturb List cell sizing) so tapping a row in
+/// `Select messages` reaches UIKit's multi-selection recognizer instead of being swallowed.
+private struct CardOpenTap: ViewModifier {
+    let enabled: Bool
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .gesture(TapGesture().onEnded(open), including: enabled ? .all : .none)
+    }
+}
+
 /// A message as a card: the whole short message with its answers in place. Long text stops at
 /// eight lines with "Show more", which opens the page. With `showsTopic` (Inbox Activity, Search)
 /// a topic line on top says which agent spoke.
@@ -1747,8 +1761,7 @@ struct MessageCard: View {
                 }
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { if !editing { open(false) } }
+        .modifier(CardOpenTap(enabled: !editing) { open(false) })
         .modifier(LinkOpener(url: $browserURL))
         .accessibilityElement(children: .contain)
         .accessibilityValue(showsUnread ? String(localized: "Unread") : "")
