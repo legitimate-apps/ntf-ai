@@ -9,6 +9,9 @@ final class NetworkCatchUp {
     static let shared = NetworkCatchUp(
         hasUnreachable: { DeliveryHealthMonitor.shared.topics.values.contains { $0.failure == .unreachable } },
         poll: { recovering, done in
+            if recovering {
+                FcmSubscriptionReconciler.shared.reconcile(reason: "network path recovered")
+            }
             let store = Store.shared
             SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: false, recovering: recovering, completion: done)
         })

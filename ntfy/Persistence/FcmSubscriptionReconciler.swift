@@ -284,9 +284,9 @@ final class FcmSubscriptionReconciler {
         let recorded = defaults.string(forKey: Self.defaultsKeyBindingsAppBaseUrl).map(normalizeBaseUrl)
         guard recorded != current else { return false }
 
-        let pairs: [(baseUrl: String, topic: String)] = (store.getSubscriptions() ?? []).compactMap {
-            guard let baseUrl = $0.baseUrl, let topic = $0.topic else { return nil }
-            return (baseUrl, topic)
+        guard let pairs = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs() else {
+            Log.w(tag, "Cannot read subscriptions; app base URL rebind postponed")
+            return false
         }
         let needed = Set(pairs.map { firebaseTopic(baseUrl: $0.baseUrl, topic: $0.topic) })
         let superseded = Set(pairs.map { pair -> String in
@@ -298,7 +298,7 @@ final class FcmSubscriptionReconciler {
                  + "\(pairs.count) subscription(s), tearing down \(superseded.count) superseded name(s)")
         // Write ahead of recording the new base URL, so a killed launch still drains old names.
         for name in superseded.sorted() {
-            guard teardownLedger.record(name, obsolete: true) != nil else { return true }
+            guard teardownLedger.record(name, obsolete: true) != nil else { return false }
         }
         guard store.invalidateAllFcmSubscriptions(resettingAlso: {
             defaults.set(current, forKey: Self.defaultsKeyBindingsAppBaseUrl)

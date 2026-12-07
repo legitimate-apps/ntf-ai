@@ -270,11 +270,22 @@ class Store: ObservableObject {
                 if let token = transactions.last?.token { self.historyToken = token }
                 let changes = transactions.filter { $0.author != localAuthor }.compactMap { $0.objectIDNotification().userInfo }
                 self.context.perform {
+                    var updatedNotificationIDs = Set<NSManagedObjectID>()
                     for change in changes {
+                        if let updated = change[NSUpdatedObjectIDsKey] as? Set<NSManagedObjectID> {
+                            for id in updated where id.entity.name == "Notification" {
+                                updatedNotificationIDs.insert(id)
+                            }
+                        }
                         NSManagedObjectContext.mergeChanges(fromRemoteContextSave: change, into: [self.context])
                     }
                     self.context.processPendingChanges()
-                    if !changes.isEmpty { NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil) }
+                    if !changes.isEmpty {
+                        let userInfo: [AnyHashable: Any]? = updatedNotificationIDs.isEmpty
+                            ? nil
+                            : [Store.remoteUpdatedNotificationIDsKey: updatedNotificationIDs]
+                        NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil, userInfo: userInfo)
+                    }
                     completion?()
                 }
             } catch {
@@ -294,6 +305,9 @@ class Store: ObservableObject {
     static let didResetHistory = Foundation.Notification.Name("ntfy.storeDidResetHistory")
     /// A batch read or merged extension history changed rows outside a view-context save.
     static let didChangeRemotely = Foundation.Notification.Name("ntfy.storeDidChangeRemotely")
+    /// UserInfo key carrying `Set<NSManagedObjectID>` of Notification rows updated in another process
+    /// (e.g. NSE sequence updates / agent reminders) that may not yet be registered in `viewContext`.
+    static let remoteUpdatedNotificationIDsKey = "remoteUpdatedNotificationIDs"
 
     /// Posted when the topic sort preference changes. Deliberately distinct from
     /// `didChangeRemotely`: no row moved, only presentation order, so only the subscription list

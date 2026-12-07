@@ -88,7 +88,7 @@ final class SharedStateFile<Value: Codable> {
 
     init(name: String, directory: URL = SharedStateFile.sharedDirectory, lock: SharedFileLock? = nil) {
         url = directory.appendingPathComponent(name)
-        self.lock = lock ?? SharedFileLock(path: directory.appendingPathComponent(name + ".lock").path)
+        self.lock = lock ?? SharedFileLock.at(directory, name + ".lock")
     }
 
     /// What the file holds: nothing yet (eligible for migration from older storage), a value, or

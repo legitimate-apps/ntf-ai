@@ -176,14 +176,21 @@ final class QuietTopicAlerts {
                     }
                     self.defaults.set(state, forKey: key)
                     self.defaults.synchronize()
+                    operation.setRollback {
+                        if let previous { self.defaults.set(previous, forKey: key) }
+                        else { self.defaults.removeObject(forKey: key) }
+                        self.defaults.synchronize()
+                    }
                     if state["awaitingMessage"] as? Bool == true {
                         self.remove([key])
+                        operation.clearRollback()
                         finish(nil)
                         return
                     }
                     let interval = state["interval"] as? Double ?? 0
                     let received = state["received"] as? Double ?? Date().timeIntervalSince1970
                     if presentationOnly && received + interval <= Date().timeIntervalSince1970 {
+                        operation.clearRollback()
                         finish(nil)
                         return
                     }
@@ -200,11 +207,9 @@ final class QuietTopicAlerts {
                         self.queue.async {
                             guard !operation.isFinished else { return }
                             if let error {
-                                // Retain the prior choice if changing it failed, so the UI can retry.
-                                if let previous { self.defaults.set(previous, forKey: key) }
-                                else { self.defaults.removeObject(forKey: key) }
-                                self.defaults.synchronize()
                                 Log.w("QuietTopicAlerts", "Cannot schedule quiet topic alert", error)
+                            } else {
+                                operation.clearRollback()
                             }
                             finish(error)
                         }
@@ -229,8 +234,19 @@ private final class QuietSchedulingOperation {
     private var descriptor: Int32 = -1
     private var result: Error??
     private var callback: ((Error?) -> Void)?
+    private var rollback: (() -> Void)?
     private let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Schedule quiet topic alert")
     var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return result != nil }
+    func setRollback(_ action: @escaping () -> Void) {
+        lock.lock()
+        let alreadyFailed = result.flatMap { $0 != nil } ?? false
+        if !alreadyFailed { rollback = action }
+        lock.unlock()
+        if alreadyFailed { action() }
+    }
+    func clearRollback() {
+        lock.lock(); rollback = nil; lock.unlock()
+    }
     var onFinish: ((Error?) -> Void)? {
         get { lock.lock(); defer { lock.unlock() }; return callback }
         set {
@@ -250,6 +266,11 @@ private final class QuietSchedulingOperation {
         lock.lock()
         guard result == nil else { lock.unlock(); return }
         result = .some(error)
+        let pendingRollback = error != nil ? rollback : nil
+        rollback = nil
+        // Roll back defaults while still holding the cross-process lock if scheduling failed,
+        // timed out, or was cancelled before UNUserNotificationCenter replied.
+        pendingRollback?()
         if descriptor >= 0 { flock(descriptor, LOCK_UN); close(descriptor); descriptor = -1 }
         let finished = callback
         lock.unlock()
