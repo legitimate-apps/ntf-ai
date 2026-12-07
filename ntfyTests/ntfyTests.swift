@@ -7467,6 +7467,23 @@ final class LaunchExperiencePolicyTests: XCTestCase {
 }
 
 final class UrgentAlertsStateTests: XCTestCase {
+    private var savedStatusWarnings: Any?
+
+    override func setUp() {
+        super.setUp()
+        savedStatusWarnings = UserDefaults.standard.object(forKey: "NTFYStatusWarnings")
+        UserDefaults.standard.removeObject(forKey: "NTFYStatusWarnings")
+    }
+
+    override func tearDown() {
+        if let savedStatusWarnings {
+            UserDefaults.standard.set(savedStatusWarnings, forKey: "NTFYStatusWarnings")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "NTFYStatusWarnings")
+        }
+        super.tearDown()
+    }
+
     func testRefreshPublishesSystemNotificationSettings() {
         let finished = expectation(description: "notification settings refreshed")
         let delegate = AppDelegate()
@@ -10363,6 +10380,23 @@ final class MessageDynamicTypeTests: XCTestCase {
 /// Render the real sections rather than pinning their SwiftUI implementation.
 @MainActor
 final class UrgentAlertsPresentationTests: XCTestCase {
+    private var savedStatusWarnings: Any?
+
+    override func setUp() {
+        super.setUp()
+        savedStatusWarnings = UserDefaults.standard.object(forKey: "NTFYStatusWarnings")
+        UserDefaults.standard.removeObject(forKey: "NTFYStatusWarnings")
+    }
+
+    override func tearDown() {
+        if let savedStatusWarnings {
+            UserDefaults.standard.set(savedStatusWarnings, forKey: "NTFYStatusWarnings")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "NTFYStatusWarnings")
+        }
+        super.tearDown()
+    }
+
     private func render(urgent: Bool, banner: Bool = false,
                         authorization: UNAuthorizationStatus = .notDetermined,
                         capture: ((UIImage) -> Void)? = nil) throws -> [(String, CGRect)] {
