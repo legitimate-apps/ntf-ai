@@ -47,6 +47,98 @@
         }
       }
     },
+    "Allow notifications so each message sent to %@ shows up on your Mac, even when the app is closed. You'll be asked for permission next." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube Benachrichtigungen, damit Nachrichten an %@ auch bei geschlossener App auf deinem Mac erscheinen. Als Nächstes wirst du um Erlaubnis gebeten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications so each message sent to %@ shows up on your Mac, even when the app is closed. You'll be asked for permission next."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite las notificaciones para que cada mensaje enviado a %@ aparezca en tu Mac, incluso con la app cerrada. A continuación se te pedirá permiso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez les notifications pour voir chaque message envoyé à %@ sur votre Mac, même quand l’app est fermée. Une demande d’autorisation s’affichera ensuite."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti le notifiche per vedere ogni messaggio inviato a %@ sul tuo Mac, anche quando l'app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sta meldingen toe zodat elk bericht aan %@ op je Mac verschijnt, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na powiadomienia, aby każda wiadomość wysłana do %@ pojawiała się na Twoim Macu, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
+          }
+        }
+      }
+    },
+    "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube Mitteilungen, damit Nachrichten an die hinzugefügten Themen auf deinem Mac erscheinen, auch wenn die App geschlossen ist. Als Nächstes wirst du um Erlaubnis gebeten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite las notificaciones para que los mensajes enviados a los tópicos que has añadido aparezcan en tu Mac, incluso con la app cerrada. A continuación se te pedirá permiso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez les notifications pour que les messages envoyés aux sujets ajoutés s’affichent sur votre Mac, même lorsque l’app est fermée. Une demande d’autorisation s’affichera ensuite."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti le notifiche per mostrare sul tuo Mac i messaggi inviati agli argomenti aggiunti, anche quando l’app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sta meldingen toe zodat berichten aan de toegevoegde onderwerpen op je Mac verschijnen, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na powiadomienia, aby wiadomości wysyłane do dodanych tematów pojawiały się na Twoim Macu, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
+          }
+        }
+      }
+    },
     "On macOS 27, new installs show as NTF-AI in Finder and Spotlight. If yours still says “ntfy”, move it to the Trash and install it again; your topics and messages stay.": {
       "localizations": {
         "en": {

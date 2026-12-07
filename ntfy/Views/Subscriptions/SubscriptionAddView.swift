@@ -607,12 +607,16 @@ enum SubscriptionAddServer {
 
 /// Shared by single-topic subscribe and account imports; server-specific delivery guidance wins.
 enum SubscriptionPermissionCopy {
-    static func message(baseUrl: String, topicURL: String, topicCount: Int) -> String {
+    /// A Mac has no lock screen, so there the copy says where messages show up instead.
+    static func message(baseUrl: String, topicURL: String, topicCount: Int,
+                        onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac) -> String {
         // With the bridge on, ntfy.sh topics get lock-screen banners like any other, so ask as usual.
         if !Config.ntfyShBridgeEnabled, let hint = Config.ntfyShDeliveryHint(baseUrl: baseUrl, bridgeOn: false) { return hint }
         if topicCount > 1 {
+            if onMac { return String(localized: "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next.") }
             return String(localized: "Allow notifications so messages sent to the topics you added show up on your lock screen, even when the app is closed. You'll be asked for permission next.")
         }
+        if onMac { return String(localized: "Allow notifications so each message sent to \(shortUrl(url: topicURL)) shows up on your Mac, even when the app is closed. You'll be asked for permission next.") }
         return String(localized: "Allow notifications so each message sent to \(shortUrl(url: topicURL)) shows up on your lock screen, even when the app is closed. You'll be asked for permission next.")
     }
 }

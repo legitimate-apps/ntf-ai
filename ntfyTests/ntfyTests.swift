@@ -12175,4 +12175,16 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(search.contains(".searchFocused($focused)"), "the field takes focus, so typing searches")
     }
 
+    /// A Mac has no lock screen: the notification request there says the Mac; iPhone keeps its copy.
+    func testPermissionCopySaysMacOnAMac() {
+        let base = "https://ntfy.example.test"
+        let one = SubscriptionPermissionCopy.message(baseUrl: base, topicURL: "\(base)/alerts", topicCount: 1, onMac: true)
+        let many = SubscriptionPermissionCopy.message(baseUrl: base, topicURL: "\(base)/alerts", topicCount: 2, onMac: true)
+        for text in [one, many] {
+            XCTAssertTrue(text.contains("on your Mac"), text)
+            XCTAssertFalse(text.contains("lock screen"), text)
+        }
+        let phone = SubscriptionPermissionCopy.message(baseUrl: base, topicURL: "\(base)/alerts", topicCount: 1, onMac: false)
+        XCTAssertTrue(phone.contains("lock screen"), phone)
+    }
 }
