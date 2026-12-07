@@ -1295,3 +1295,55 @@ extension BannerReplyTests {
         XCTAssertEqual(lockedRequests, 0, "E2E banner reply with unavailable key must fail closed and send nothing")
     }
 }
+
+/// S-B (REVIEW-ROUND2): the publisher picks a reply-v1 destination, so a question on one server
+/// must not be able to steer the person's saved login for another server they subscribe to.
+extension BannerReplyTests {
+    @MainActor
+    func testBannerReplyToAnotherSubscribedServerCarriesNoSavedLogin() throws {
+        let (server, log, suite) = try answerFixture()
+        defer {
+            server.stop()
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let creds = InMemoryCredentialStore()
+        let store = Store(inMemory: true, credentialStore: creds, topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+
+        // The question arrives on a public server; the person also follows a private server with a saved token.
+        let publicBase = "http://localhost:\(server.port)"
+        let privateBase = "http://127.0.0.1:\(server.port)"
+        _ = store.saveSubscription(baseUrl: publicBase, topic: "public-questions")
+        _ = store.saveSubscription(baseUrl: privateBase, topic: "private-ops")
+        XCTAssertTrue(creds.setCredential(.accessToken("tk_private_only"), baseUrl: privateBase))
+
+        var header = ""
+        var body = Data()
+        let received = expectation(description: "cross-server reply received")
+        server.received = { h, b in header = h; body = b; received.fulfill() }
+        let done = expectation(description: "cross-server reply finished")
+        let steered = reply("\(privateBase)/private-ops")
+        let answer = AnswerKey(baseUrl: publicBase, topic: "public-questions", sequence: "req-x-1", version: "m-x-1")
+        _ = ActionExecutor.execute(steered, notificationId: "n-x-1", baseUrl: publicBase,
+                                   credentialStore: creds, replyText: "deploy now",
+                                   answer: answer, answerLog: log, store: store) { done.fulfill() }
+        wait(for: [received, done], timeout: 10)
+
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), "deploy now")
+        XCTAssertFalse(header.lowercased().contains("authorization:"),
+                       "a reply a public question steers to another subscribed server must not carry that server's login")
+
+        // The same private server's own question still gets its login on a reply.
+        var ownHeader = ""
+        let ownReceived = expectation(description: "own-server reply received")
+        server.received = { h, _ in ownHeader = h; ownReceived.fulfill() }
+        let ownDone = expectation(description: "own-server reply finished")
+        let ownAnswer = AnswerKey(baseUrl: privateBase, topic: "private-ops", sequence: "req-x-2", version: "m-x-2")
+        _ = ActionExecutor.execute(reply("\(privateBase)/private-ops"), notificationId: "n-x-2", baseUrl: privateBase,
+                                   credentialStore: creds, replyText: "ok",
+                                   answer: ownAnswer, answerLog: log, store: store) { ownDone.fulfill() }
+        wait(for: [ownReceived, ownDone], timeout: 10)
+        XCTAssertTrue(ownHeader.lowercased().contains("authorization: bearer tk_private_only"),
+                      "a reply to the question's own server keeps its saved login")
+    }
+}

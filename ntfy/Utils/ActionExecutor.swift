@@ -47,7 +47,7 @@ struct ActionExecutor {
         var action = action
         if let replyText {
             switch prepareReplyAction(for: action, text: replyText, replyToSequence: answer?.sequence,
-                                      store: store, credentialStore: credentialStore) {
+                                      questionBaseUrl: baseUrl, store: store, credentialStore: credentialStore) {
             case .success(let prepared):
                 action = prepared
             case .failure(let error):
@@ -154,12 +154,15 @@ struct ActionExecutor {
 
     /// Prepares a synthesized `reply-v1` HTTP action: encrypts with the topic key on encrypted
     /// subscriptions (failing closed if unavailable), attaches `re-<sequence>`, and scopes saved
-    /// server `Authorization` strictly to destinations on servers where the user has a subscription.
-    /// Publisher-supplied `http` buttons never go through this path and never receive saved login.
+    /// server `Authorization` strictly to a destination on the question's own server. The publisher
+    /// picks the destination, so a question on one server never carries the login of another
+    /// server the person follows (REVIEW-ROUND2 S-B). Publisher-supplied `http` buttons never go
+    /// through this path and never receive saved login.
     private static func prepareReplyAction(
         for action: Action,
         text: String,
         replyToSequence: String?,
+        questionBaseUrl: String?,
         store: Store,
         credentialStore: CredentialStoring
     ) -> Result<Action, ReplyPrepareError> {
@@ -196,7 +199,8 @@ struct ActionExecutor {
                               method: "POST", headers: headers, body: body, clear: action.clear)
         }
 
-        if let subscribedBase = store.subscribedBaseUrl(forTopicURL: url) {
+        if let subscribedBase = store.subscribedBaseUrl(forTopicURL: url), let questionBaseUrl,
+           normalizeBaseUrl(subscribedBase) == normalizeBaseUrl(questionBaseUrl) {
             let authHeader: String?
             let (storedCred, hasAccount) = store.transportLogin(baseUrl: subscribedBase)
             if let storedCred {
