@@ -297,6 +297,25 @@ final class AgentProtocolV2Tests: XCTestCase {
         XCTAssertNotNil(AskSchema.validated(.form(picked), input: .form(fields)))
     }
 
+    func testAskDatesInitialDatetimeWithNonZeroSecondMinProducesValidWireBody() throws {
+        let utc = TimeZone(identifier: "UTC")!
+        let json = #"{"v":2,"kind":"date","mode":"datetime","min":"2026-12-06T14:30:45Z"}"#
+        let schema = try XCTUnwrap(AskSchema.decode(json: Data(json.utf8)))
+        guard case .date(let spec) = schema.input else { return XCTFail("expected date schema") }
+
+        let beforeMin = try XCTUnwrap(AskDates.parse("2026-12-06T14:00:00Z", mode: .datetime))
+        let pickedBefore = AskDates.initial(spec, now: beforeMin, timeZone: utc)
+        let wireBefore = AskDates.wire(pickedBefore, mode: .datetime, timeZone: utc)
+        XCTAssertNotNil(schema.body(for: .date(wireBefore)),
+                        "initial picker date when now < min must produce a valid wire body (got \(wireBefore))")
+
+        let sameMinuteAfterMin = try XCTUnwrap(AskDates.parse("2026-12-06T14:30:50Z", mode: .datetime))
+        let pickedSame = AskDates.initial(spec, now: sameMinuteAfterMin, timeZone: utc)
+        let wireSame = AskDates.wire(pickedSame, mode: .datetime, timeZone: utc)
+        XCTAssertNotNil(schema.body(for: .date(wireSame)),
+                        "initial picker date in min's own minute must produce a valid wire body (got \(wireSame))")
+    }
+
     /// MINOR 4: a range that allows negatives gets a keyboard with a minus key.
     func testNegativeRangesGetAMinusKey() {
         XCTAssertEqual(AskNumbers.keyboard(for: .init(min: 0, max: 10, step: 1, unit: nil)), .decimalPad)
