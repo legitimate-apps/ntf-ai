@@ -929,3 +929,93 @@ final class DownloadDelegateAuditTests: XCTestCase {
         XCTAssertTrue(caughtTooLarge, "expectedContentLength > maxSize must throw AttachmentDownloadError.tooLarge")
     }
 }
+
+private final class AttachmentPngProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "image/png", "Content-Length": String(png.count)]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: png)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+final class AttachmentMimeResolutionAuditTests: XCTestCase {
+    func testEmptyAttachmentTypeInUserInfoFallsBackToHTTPMimeType() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-mime-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let userInfo: [AnyHashable: Any] = [
+            "id": "att-mime-1",
+            "time": "1700000000",
+            "event": "message",
+            "topic": "pics",
+            "message": "Look",
+            "attachment_name": "blob",
+            "attachment_type": "",
+            "attachment_size": "0",
+            "attachment_expires": "0",
+            "attachment_url": "https://files.example/blob"
+        ]
+        let parsed = try XCTUnwrap(Message.from(userInfo: userInfo))
+        let attachment = try XCTUnwrap(parsed.attachment)
+        XCTAssertNil(attachment.type, "empty attachment_type in userInfo must normalize to nil")
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AttachmentPngProtocol.self]
+        let downloaded = try await AttachmentFileStore.download(
+            notificationID: parsed.id,
+            remoteUrl: URL(string: attachment.url)!,
+            attachment: attachment,
+            baseUrl: "https://files.example",
+            authorizationHeader: nil,
+            credentialStore: InMemoryCredentialStore(),
+            configuration: config
+        )
+
+        XCTAssertEqual(downloaded.mimeType, "image/png", "must resolve MIME type from HTTP response when payload type is empty")
+        XCTAssertEqual(downloaded.localFileUrl.pathExtension, "png", "saved attachment must use .png extension, not .bin")
+    }
+
+    func testLongAttachmentFilenameTruncatesWithinNameMax() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-namemax-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let tempFile = dir.appendingPathComponent("tmp-source")
+        try Data("hello".utf8).write(to: tempFile)
+
+        let longName = String(repeating: "a", count: 300) + ".png"
+        let attachment = MessageAttachment(name: longName, type: "image/png", size: 5, expires: nil, url: "https://files.example/\(longName)")
+        let downloaded = try AttachmentFileStore.storeDownloadedTemporaryFile(
+            notificationID: "notif-1234567890",
+            remoteUrl: URL(string: "https://files.example/file")!,
+            attachment: attachment,
+            temporaryFileUrl: tempFile,
+            mimeType: "image/png"
+        )
+
+        XCTAssertLessThanOrEqual(downloaded.localFileUrl.lastPathComponent.utf8.count, 255)
+        XCTAssertEqual(downloaded.localFileUrl.pathExtension, "png")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: downloaded.localFileUrl.path))
+    }
+}
