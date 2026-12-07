@@ -30,13 +30,27 @@ class ApiService {
         self.credentialStore = credentialStore
     }
     
+    /// Builds the `/json?poll=1&since=...` URL using `URLComponents` so arbitrary cursor strings
+    /// are percent-encoded and can never inject query parameters or break `URL(string:)`.
+    static func pollURL(topicUrl: String, since: String?) -> URL? {
+        guard var components = URLComponents(string: "\(topicUrl)/json") else { return nil }
+        components.queryItems = [
+            URLQueryItem(name: "poll", value: "1"),
+            URLQueryItem(name: "since", value: since ?? "all")
+        ]
+        return components.url
+    }
+
     /// Polls from `request.since` using only the snapshot's values, never the managed `Subscription`,
     /// so it is safe to call and complete on any queue.
     /// - Parameter wake: in a background wake, the poll starts only with time left and is cancelled when the wake ends.
     func poll(_ request: PollRequest, timeout: TimeInterval = 30, wake: WakeContext? = nil, maxResponseBytes: Int? = nil, completionHandler: @escaping ([Message]?, Error?) -> Void) {
-        let urlString = "\(request.topicUrl)/json?poll=1&since=\(request.since ?? "all")"
-        Log.d(tag, "Polling from \(urlString) with user \(request.user?.username ?? "anonymous")")
-        fetchJsonData(urlString: urlString, baseUrl: request.baseUrl, user: request.user, timeout: timeout, wake: wake, maxResponseBytes: maxResponseBytes, completionHandler: completionHandler)
+        guard let url = Self.pollURL(topicUrl: request.topicUrl, since: request.since) else {
+            completionHandler(nil, URLError(.badURL))
+            return
+        }
+        Log.d(tag, "Polling from \(url.absoluteString) with user \(request.user?.username ?? "anonymous")")
+        fetchJsonData(urlString: url.absoluteString, baseUrl: request.baseUrl, user: request.user, timeout: timeout, wake: wake, maxResponseBytes: maxResponseBytes, completionHandler: completionHandler)
     }
     
     func poll(subscription: Subscription, messageId: String, user: ServerCredential?, completionHandler: @escaping (Message?, Error?) -> Void) {

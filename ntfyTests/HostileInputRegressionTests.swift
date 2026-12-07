@@ -153,6 +153,18 @@ final class HostileInputRegressionTests: XCTestCase {
         ApiService.shared.poll(req2b, timeout: 2) { _, e in err2 = e; done2.fulfill() }
         wait(for: [done2], timeout: 4)
         XCTAssertNil(err2, "Message id 'bad[id' poisoned subsequent polls with \(String(describing: err2))")
+
+        // Standard ntfy `since` values (`all`, duration, Unix timestamp, message id) stay intact.
+        XCTAssertEqual(ApiService.pollURL(topicUrl: "https://example.invalid/t", since: nil)?.absoluteString,
+                       "https://example.invalid/t/json?poll=1&since=all")
+        XCTAssertEqual(ApiService.pollURL(topicUrl: "https://example.invalid/t", since: "all")?.absoluteString,
+                       "https://example.invalid/t/json?poll=1&since=all")
+        XCTAssertEqual(ApiService.pollURL(topicUrl: "https://example.invalid/t", since: "10m")?.absoluteString,
+                       "https://example.invalid/t/json?poll=1&since=10m")
+        XCTAssertEqual(ApiService.pollURL(topicUrl: "https://example.invalid/t", since: "1700000001")?.absoluteString,
+                       "https://example.invalid/t/json?poll=1&since=1700000001")
+        XCTAssertEqual(ApiService.pollURL(topicUrl: "https://example.invalid/t", since: "abc-123_X")?.absoluteString,
+                       "https://example.invalid/t/json?poll=1&since=abc-123_X")
     }
 
     // MARK: - NSE & E2EE (ntfyNSE/NotificationService.swift, ntfy/Utils/NotificationContent.swift)
