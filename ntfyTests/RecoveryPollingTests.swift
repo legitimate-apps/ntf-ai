@@ -215,3 +215,96 @@ final class PollReconciliationAuditTests: XCTestCase {
         XCTAssertFalse(stillReconciling, "an empty since=all reconciliation poll must clear sequenceReconcile")
     }
 }
+
+private final class StubPollApiService: ApiService {
+    var requests: [URLRequest] = []
+    var stubData = Data()
+    var stubStatus = 200
+
+    override func runOneShot(
+        _ request: URLRequest,
+        timeout: TimeInterval,
+        baseUrl: String,
+        session: URLSession? = nil,
+        wake: WakeContext? = nil,
+        completionHandler: @escaping (Data?, URLResponse?, Error?) -> Void
+    ) -> URLSession {
+        requests.append(request)
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: stubStatus,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/x-ndjson"]
+        )!
+        completionHandler(stubData, response, nil)
+        return URLSession.shared
+    }
+}
+
+final class ApiServicePollAuditTests: XCTestCase {
+    func testPollSingleMessageRejectsQueryInjectionInMessageId() {
+        let api = StubPollApiService(credentialStore: InMemoryCredentialStore())
+        let done = expectation(description: "invalid messageId rejected")
+        var receivedError: Error?
+        let cancel = api.poll(
+            baseUrl: "https://poll.example",
+            topic: "alerts",
+            messageId: "abc&since=all",
+            user: nil
+        ) { _, error in
+            receivedError = error
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+
+        XCTAssertNil(cancel, "invalid messageId must be rejected before starting a network request")
+        XCTAssertTrue(api.requests.isEmpty, "must not send injected query params; sent \(api.requests.compactMap(\.url?.absoluteString))")
+        XCTAssertEqual((receivedError as? URLError)?.code, .badURL)
+    }
+
+    func testPollNDJSONTrimsWhitespaceAndStopsAtFirstMalformedLineWithoutAdvancingCursorPastIt() {
+        let api = StubPollApiService(credentialStore: InMemoryCredentialStore())
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "https://poll.example", topic: "alerts")
+        let req = PollRequest(
+            subscriptionID: sub.objectID,
+            baseUrl: "https://poll.example",
+            topicUrl: "https://poll.example/alerts",
+            since: "all",
+            user: nil
+        )
+
+        // (1) Whitespace-only lines around valid JSON decode cleanly.
+        api.stubData = Data("   \n{\"id\":\"ok1\",\"time\":1700000000,\"event\":\"message\",\"topic\":\"alerts\",\"message\":\"Hi\"}\n\t\n".utf8)
+        let wsDone = expectation(description: "whitespace ndjson")
+        var wsMessages: [Message]?
+        var wsError: Error?
+        api.poll(req) { messages, error in
+            wsMessages = messages; wsError = error; wsDone.fulfill()
+        }
+        wait(for: [wsDone], timeout: 2)
+        XCTAssertNil(wsError)
+        XCTAssertEqual(wsMessages?.map(\.id), ["ok1"])
+
+        // (2) A bad line in the middle stops decoding before it so cursor stays at m1 and never skips past it.
+        api.stubData = Data("""
+        {"id":"m1","time":1700000001,"event":"message","topic":"alerts","message":"First"}
+        {corrupt-middle-line
+        {"id":"m2","time":1700000002,"event":"message","topic":"alerts","message":"Later"}
+        """.utf8)
+        let midDone = expectation(description: "middle bad line ndjson")
+        var midMessages: [Message]?
+        var midError: Error?
+        api.poll(req) { messages, error in
+            midMessages = messages; midError = error; midDone.fulfill()
+        }
+        wait(for: [midDone], timeout: 2)
+        XCTAssertNil(midError)
+        XCTAssertEqual(midMessages?.map(\.id), ["m1"], "must stop at the first bad line so cursor does not skip past unread messages")
+
+        _ = store.save(notificationsFromMessages: midMessages ?? [], polledWith: req)
+        var cursor: String?
+        store.context.performAndWait { cursor = sub.lastNotificationId }
+        XCTAssertEqual(cursor, "m1", "cursor must stop before the bad line so later polls retry it")
+    }
+}
