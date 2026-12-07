@@ -1294,10 +1294,17 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
                     try? FileManager.default.removeItem(at: staged2.deletingLastPathComponent())
                 }
             case 5:
-                // Plain text with hostile characters
+                // Plain text with hostile characters (empty text intentionally throws `.unsupported`)
                 let text = HostileCorpus.randomString(rng: &rng, maxLen: 256)
-                let loaded = try await ShareItemLoader.load([NSItemProvider(object: text as NSString)])
-                XCTAssertEqual(loaded.message, text)
+                if text.isEmpty {
+                    do {
+                        _ = try await ShareItemLoader.load([NSItemProvider(object: text as NSString)])
+                        XCTFail("case \(i): ShareItemLoader accepted empty plain text")
+                    } catch ShareItemLoader.Failure.unsupported { /* expected */ }
+                } else {
+                    let loaded = try await ShareItemLoader.load([NSItemProvider(object: text as NSString)])
+                    XCTAssertEqual(loaded.message, text)
+                }
             case 6:
                 // PublishOptions.header CRLF / control-char safety
                 let val = HostileCorpus.randomString(rng: &rng, maxLen: 128)
