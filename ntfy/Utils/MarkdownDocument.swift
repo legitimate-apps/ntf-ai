@@ -167,6 +167,7 @@ struct MarkdownDocument: Equatable {
             from: runs,
             depth: 0,
             linkedImages: prepared.linkedImages,
+            thematicBreakSentinel: prepared.thematicBreakSentinel,
             tableTruncations: &tableTruncationQueue
         )
         return MarkdownDocument(blocks: blocks)
@@ -223,16 +224,24 @@ struct MarkdownDocument: Equatable {
         let text: String
         /// Sentinel token -> linked image metadata (Foundation drops `imageURL` inside links).
         let linkedImages: [String: MarkdownImageInfo]
+        /// Per-parse sentinel emitted for horizontal rules on iOS 15–17, or `nil` if none emitted.
+        let thematicBreakSentinel: String?
         /// Truncated row counts per table encountered, in document order.
         let tableTruncations: [Int]
     }
 
-    private static let thematicBreakSentinel = "\u{E000}NTFY_MD_HR\u{E001}"
-    private static let linkedImagePrefix = "\u{E000}NTFY_MD_LIMG_"
-    private static let linkedImageSuffix = "\u{E001}"
+    private static let sentinelSuffix = "\u{E001}"
     private static let linkedImageRegex = try? NSRegularExpression(
         pattern: #"^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$"#
     )
+
+    private static func makeSentinelPrefix(avoiding text: String) -> String {
+        var prefix: String
+        repeat {
+            prefix = "\u{E000}NTFY_MD_\(UUID().uuidString)_"
+        } while text.contains(prefix)
+        return prefix
+    }
 
     private static func preprocessSource(_ source: String) -> PreparedSource {
         let normalized = source.replacingOccurrences(of: "\r\n", with: "\n")
@@ -243,6 +252,15 @@ struct MarkdownDocument: Equatable {
 
         var linkedImages: [String: MarkdownImageInfo] = [:]
         var tableTruncations: [Int] = []
+        var sentinelPrefix: String? = nil
+        var thematicBreakSentinel: String? = nil
+
+        func activeSentinelPrefix() -> String {
+            if let existing = sentinelPrefix { return existing }
+            let created = makeSentinelPrefix(avoiding: normalized)
+            sentinelPrefix = created
+            return created
+        }
 
         var fenceChar: Character? = nil
         var fenceLen = 0
@@ -319,7 +337,7 @@ struct MarkdownDocument: Equatable {
                 let alt = String(trimmedFull[altRange]).trimmingCharacters(in: .whitespacesAndNewlines)
                 let rawImg = String(trimmedFull[imgRange])
                 let rawLink = String(trimmedFull[linkRange])
-                let token = "\(linkedImagePrefix)\(linkedImages.count)\(linkedImageSuffix)"
+                let token = "\(activeSentinelPrefix())LIMG_\(linkedImages.count)\(sentinelSuffix)"
                 linkedImages[token] = MarkdownImageInfo(
                     alt: alt,
                     url: URL(string: rawImg),
@@ -336,7 +354,9 @@ struct MarkdownDocument: Equatable {
                 // Make sure this isn't a Setext H2 underline right after a paragraph line.
                 let prevNonEmpty = output.last.map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false
                 if !prevNonEmpty || !trimmedFull.allSatisfy({ $0 == "-" || $0 == " " }) {
-                    output.append(thematicBreakSentinel)
+                    let token = thematicBreakSentinel ?? "\(activeSentinelPrefix())HR\(sentinelSuffix)"
+                    thematicBreakSentinel = token
+                    output.append(token)
                     i += 1
                     continue
                 }
@@ -349,6 +369,7 @@ struct MarkdownDocument: Equatable {
         return PreparedSource(
             text: output.joined(separator: "\n"),
             linkedImages: linkedImages,
+            thematicBreakSentinel: thematicBreakSentinel,
             tableTruncations: tableTruncations
         )
     }
@@ -402,6 +423,7 @@ struct MarkdownDocument: Equatable {
         from runs: [RunSlice],
         depth: Int,
         linkedImages: [String: MarkdownImageInfo],
+        thematicBreakSentinel: String?,
         tableTruncations: inout [Int]
     ) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
@@ -413,7 +435,9 @@ struct MarkdownDocument: Equatable {
                 var end = index + 1
                 while end < runs.count, depth >= runs[end].path.count { end += 1 }
                 let segs = inlineSegments(from: Array(runs[index..<end]))
-                if !segs.isEmpty { result.append(paragraphOrSentinel(segs, linkedImages: linkedImages)) }
+                if !segs.isEmpty {
+                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
+                }
                 index = end
                 continue
             }
@@ -438,7 +462,7 @@ struct MarkdownDocument: Equatable {
             case .paragraph:
                 let segs = inlineSegments(from: group)
                 if !segs.isEmpty {
-                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages))
+                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
                 }
 
             case .thematicBreak:
@@ -458,6 +482,7 @@ struct MarkdownDocument: Equatable {
                     from: group,
                     depth: depth + 1,
                     linkedImages: linkedImages,
+                    thematicBreakSentinel: thematicBreakSentinel,
                     tableTruncations: &tableTruncations
                 )
                 guard !inner.isEmpty else { continue }
@@ -473,6 +498,7 @@ struct MarkdownDocument: Equatable {
                     depth: depth + 1,
                     isUnordered: true,
                     linkedImages: linkedImages,
+                    thematicBreakSentinel: thematicBreakSentinel,
                     tableTruncations: &tableTruncations
                 )
                 if !items.isEmpty {
@@ -489,6 +515,7 @@ struct MarkdownDocument: Equatable {
                     depth: depth + 1,
                     isUnordered: false,
                     linkedImages: linkedImages,
+                    thematicBreakSentinel: thematicBreakSentinel,
                     tableTruncations: &tableTruncations
                 )
                 if !items.isEmpty {
@@ -511,12 +538,13 @@ struct MarkdownDocument: Equatable {
                         from: group,
                         depth: depth + 1,
                         linkedImages: linkedImages,
+                        thematicBreakSentinel: thematicBreakSentinel,
                         tableTruncations: &tableTruncations
                     ))
                 } else {
                     let segs = inlineSegments(from: group)
                     if !segs.isEmpty {
-                        result.append(paragraphOrSentinel(segs, linkedImages: linkedImages))
+                        result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
                     }
                 }
             }
@@ -529,6 +557,7 @@ struct MarkdownDocument: Equatable {
         depth: Int,
         isUnordered: Bool,
         linkedImages: [String: MarkdownImageInfo],
+        thematicBreakSentinel: String?,
         tableTruncations: inout [Int]
     ) -> [MarkdownListItem] {
         var items: [MarkdownListItem] = []
@@ -556,6 +585,7 @@ struct MarkdownDocument: Equatable {
                 from: group,
                 depth: depth + 1,
                 linkedImages: linkedImages,
+                thematicBreakSentinel: thematicBreakSentinel,
                 tableTruncations: &tableTruncations
             )
             var checkbox: Bool? = nil
@@ -662,15 +692,17 @@ struct MarkdownDocument: Equatable {
 
     private static func paragraphOrSentinel(
         _ segments: [MarkdownInlineSegment],
-        linkedImages: [String: MarkdownImageInfo]
+        linkedImages: [String: MarkdownImageInfo],
+        thematicBreakSentinel: String?
     ) -> MarkdownBlock {
         if segments.count == 1 {
             if case .image(let info) = segments[0] {
                 return .image(info)
             }
-            if case .text(let attr) = segments[0] {
+            if case .text(let attr) = segments[0],
+               thematicBreakSentinel != nil || !linkedImages.isEmpty {
                 let raw = String(attr.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                if raw == thematicBreakSentinel {
+                if let hr = thematicBreakSentinel, raw == hr {
                     return .thematicBreak
                 }
                 if let linked = linkedImages[raw] {
