@@ -5933,6 +5933,77 @@ final class ntfyTests: XCTestCase {
         XCTAssertEqual(copy.id, "e2e-act-1-e2e1")
         XCTAssertEqual(copy.value, "123456")
     }
+
+    func testRetryDecryptionProcessesLockedAnsDisAndAckProtocolMessages() throws {
+        let suite = "locked-proto-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let secrets = InMemoryTopicSecretStore()
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: secrets)
+        store.saveNotificationRetention(.forever)
+        store.ackLog = AckLog(defaults: defaults)
+        var removed: [SequenceRemoval] = []
+        store.notificationRemover = { removed.append($0) }
+        let log = AnswerLog(defaults: defaults)
+
+        let baseUrl = "https://ntfy-me.com"
+        let topic = "e2e-locked-proto"
+        let subscription = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+        let url = topicUrl(baseUrl: baseUrl, topic: topic)
+        let key = try XCTUnwrap(TopicEncryption.deriveKey(password: "topic password", topicUrl: url))
+        XCTAssertNotNil(store.setEncryptionPassword("topic password", for: subscription))
+
+        let now = Date()
+        let t = Int64(now.timeIntervalSince1970)
+        let approve = EncryptedPayload.ActionPayload(action: "http", label: "Approve", url: "https://ntfy-me.com/answers",
+                                                     method: "POST", headers: nil, body: "reply:q:approve", clear: true)
+
+        // Decrypted questions q1 & q2 are waiting.
+        let q1Cipher = try sealed(EncryptedPayload(message: "Pick env?", tags: ["agent"], actions: [approve]), key: key)
+        let q2Cipher = try sealed(EncryptedPayload(message: "Restart pod?", tags: ["agent"], actions: [approve]), key: key)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "q1v1", time: t, event: "message", topic: topic, message: q1Cipher, sequenceID: "q1"),
+            Message(id: "q2v1", time: t + 1, event: "message", topic: topic, message: q2Cipher, sequenceID: "q2"),
+        ], withSubscription: subscription)
+        XCTAssertEqual(store.waitingNotifications(log: log, now: now).count, 2)
+
+        // While locked, an E2E ans for q1, an E2E dis for q2, and a standalone E2E ack arrive.
+        secrets.failReads = errSecInteractionNotAllowed
+        let ansCipher = try sealed(EncryptedPayload(message: "prod", tags: ["re-q1", "ans"]), key: key)
+        let disCipher = try sealed(EncryptedPayload(message: "Dismissed in NTF-AI", tags: ["agent", "dis", "re-q2"]), key: key)
+        let standaloneAckCipher = try sealed(EncryptedPayload(message: "✓ Got: Approve", tags: ["agent", "ack"]), key: key)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "ans-1", time: t + 2, event: "message", topic: topic, message: ansCipher, tags: ["re-q1", "ans"]),
+            Message(id: "dis-2", time: t + 3, event: "message", topic: topic, message: disCipher, tags: ["agent", "dis", "re-q2"]),
+            Message(id: "ack-solo", time: t + 4, event: "message", topic: topic, message: standaloneAckCipher, sequenceID: "q-old"),
+        ], withSubscription: subscription)
+
+        // Unlock and recover all locked messages.
+        secrets.failReads = nil
+        store.retryLockedMessages()
+
+        let key1 = AckLog.key(baseUrl: baseUrl, topic: topic, sequence: "q1")
+        let key2 = AckLog.key(baseUrl: baseUrl, topic: topic, sequence: "q2")
+        XCTAssertEqual(store.ackLog.answer(forKey: key1, version: "q1v1")?.verified, true,
+                       "retryDecryption must record decrypted ans message in AckLog as verified")
+        XCTAssertNotNil(store.ackLog.dismissal(forKey: key2, version: "q2v1"),
+                        "retryDecryption must record decrypted dis message in AckLog")
+        XCTAssertTrue(store.waitingNotifications(log: log, now: now).isEmpty,
+                      "both questions must leave Waiting after locked ans/dis decrypt")
+        XCTAssertTrue(removed.contains { $0.topic == topic && $0.sequence == "q1" })
+        XCTAssertTrue(removed.contains { $0.topic == topic && $0.sequence == "q2" })
+
+        let allRows = try store.context.fetch(ntfy.Notification.fetchRequest())
+        XCTAssertNil(allRows.first { $0.id == "ans-1" }, "decrypted ans row must be deleted after recording in AckLog")
+        XCTAssertNil(allRows.first { $0.id == "dis-2" }, "decrypted dis row must be deleted after recording in AckLog")
+        let q1Row = try XCTUnwrap(allRows.first { $0.id == "q1v1" })
+        let q2Row = try XCTUnwrap(allRows.first { $0.id == "q2v1" })
+        XCTAssertTrue(q1Row.read, "answered question must be marked read on unlock")
+        XCTAssertTrue(q2Row.read, "dismissed question must be marked read on unlock")
+        let soloAck = try XCTUnwrap(allRows.first { $0.id == "ack-solo" })
+        XCTAssertTrue(soloAck.read, "standalone decrypted ack must be marked read")
+    }
     func testPasswordsAreTrimmedOnEntry() throws {
         let (subscription, key) = try encryptedTopic("e2e-trim", password: " topic password \n")
         XCTAssertEqual(Store.shared.encryptionPasswordState(for: subscription), .on("topic password"))
