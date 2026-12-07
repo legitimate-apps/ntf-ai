@@ -98,6 +98,9 @@ struct ComposeSheetView: View {
                     Button(String(localized: "Cancel")) {
                         if model.dirty { confirmDiscard = true } else { close() }
                     }.disabled(model.busy)
+                    // Esc: closes an empty draft, asks before discarding a written one. Without it Esc did
+                    // nothing once something was typed (the sheet refuses an interactive dismiss then).
+                    .keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
@@ -118,6 +121,8 @@ struct ComposeSheetView: View {
                     }
                         .modifier(ComposeSendLook())
                         .disabled(!model.canSend).accessibilityIdentifier("compose-send")
+                        // Cmd-Return sends, as in Mail; Return stays a new line in the message.
+                        .keyboardShortcut(.return, modifiers: .command)
                 }
             }
             .alert(String(localized: "Discard message?"), isPresented: $confirmDiscard) {

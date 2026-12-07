@@ -12054,4 +12054,11 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(ask.contains(".onSubmit(submit)"), "number answer")
         XCTAssertTrue(ask.contains("// Return in any of its text or number fields sends the form"), "form answer")
     }
+
+    /// Compose: Cmd-Return sends and Esc reaches Cancel (which asks before discarding a draft).
+    func testComposeSendsOnCommandReturnAndCancelsOnEscape() throws {
+        let text = try source("ntfy/Views/Notifications/ComposeSheetView.swift")
+        XCTAssertTrue(text.contains(".keyboardShortcut(.return, modifiers: .command)"))
+        XCTAssertTrue(text.contains(".keyboardShortcut(.cancelAction)"))
+    }
 }
