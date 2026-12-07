@@ -81,6 +81,24 @@ final class SharedStateFile<Value: Codable> {
     let url: URL
     let lock: SharedFileLock
 
+    private struct FileStamp: Equatable {
+        let inode: UInt64
+        let size: Int64
+        let mtimeSec: Int
+        let mtimeNsec: Int
+    }
+
+    private let cacheLock = NSLock()
+    private var cachedStamp: FileStamp?
+    private var cachedValue: Value?
+    #if DEBUG
+    private var _decodeCount = 0
+    var decodeCount: Int {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return _decodeCount
+    }
+    #endif
+
     static var sharedDirectory: URL {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup)
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -107,6 +125,20 @@ final class SharedStateFile<Value: Codable> {
         self.lock = lock
     }
 
+    private func fileStamp() -> FileStamp? {
+        var st = stat()
+        guard Darwin.lstat(url.path, &st) == 0 else { return nil }
+        return FileStamp(inode: st.st_ino, size: st.st_size,
+                         mtimeSec: st.st_mtimespec.tv_sec, mtimeNsec: st.st_mtimespec.tv_nsec)
+    }
+
+    func invalidateCache() {
+        cacheLock.lock()
+        cachedStamp = nil
+        cachedValue = nil
+        cacheLock.unlock()
+    }
+
     func load() -> Load {
         let data: Data
         do {
@@ -119,11 +151,48 @@ final class SharedStateFile<Value: Codable> {
             return FileManager.default.fileExists(atPath: url.path) ? .unreadable : .missing
         }
         guard let value = try? JSONDecoder().decode(Value.self, from: data) else { return .unreadable }
+        #if DEBUG
+        cacheLock.lock()
+        _decodeCount += 1
+        cacheLock.unlock()
+        #endif
         return .value(value)
+    }
+
+    /// Cached read keyed by `(inode, size, mtime)`: atomic writes always swap in a new inode, so
+    /// repeated main-thread lookups pay one `stat()` instead of reading and JSON-decoding from disk,
+    /// while any cross-process update invalidates the cache on the next read.
+    func loadCached() -> Load {
+        let stamp = fileStamp()
+        if let stamp {
+            cacheLock.lock()
+            if cachedStamp == stamp, let cached = cachedValue {
+                cacheLock.unlock()
+                return .value(cached)
+            }
+            cacheLock.unlock()
+        } else {
+            invalidateCache()
+            return .missing
+        }
+        let loaded = load()
+        if case .value(let value) = loaded {
+            let afterStamp = fileStamp() ?? stamp
+            cacheLock.lock()
+            cachedStamp = afterStamp
+            cachedValue = value
+            cacheLock.unlock()
+        } else {
+            invalidateCache()
+        }
+        return loaded
     }
 
     /// The value on disk now, nil if there is none or it can't be read.
     func read() -> Value? { load().value }
+
+    /// The cached value if unchanged on disk, otherwise decodes and caches it.
+    func readCached() -> Value? { loadCached().value }
 
     /// Read-modify-write under the lock. `change` gets the value on disk (nil if none) and returns
     /// whether to write. Returns `change`'s value only once it is committed: nil when the lock
@@ -144,8 +213,16 @@ final class SharedStateFile<Value: Codable> {
             do {
                 if let value {
                     try JSONEncoder().encode(value).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                } else if FileManager.default.fileExists(atPath: url.path) {
-                    try FileManager.default.removeItem(at: url)
+                    let newStamp = fileStamp()
+                    cacheLock.lock()
+                    cachedStamp = newStamp
+                    cachedValue = value
+                    cacheLock.unlock()
+                } else {
+                    if FileManager.default.fileExists(atPath: url.path) {
+                        try FileManager.default.removeItem(at: url)
+                    }
+                    invalidateCache()
                 }
                 return outcome.result
             } catch {

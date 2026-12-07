@@ -440,10 +440,21 @@ enum AgentAck {
     }
 }
 
-/// The acks received, in the app group's defaults so the extension and the app share them. Keyed
-/// like `AnswerKey.id`: server, topic and sequence. No Core Data entity, so no migration.
+/// The acks received, shared between the app and its extension via an atomic `SharedStateFile`
+/// guarded by `SharedFileLock` (migrating once from legacy UserDefaults). Keyed like `AnswerKey.id`:
+/// server, topic and sequence. Reads use `SharedStateFile.loadCached()` so main-thread inbox
+/// refreshes do not re-read or re-decode the file on every row lookup.
 final class AckLog: ObservableObject {
-    static let shared = AckLog(defaults: AgentAck.defaults, observesOtherProcesses: true)
+    struct State: Codable {
+        var records: [String: AgentAck.Record] = [:]
+        var answers: [String: AgentAck.SeenAnswer] = [:]
+        var dismissals: [String: AgentAck.SeenDismissal] = [:]
+    }
+
+    static let shared = AckLog(directory: SharedStateFile<State>.sharedDirectory,
+                               legacyDefaults: AgentAck.defaults,
+                               observesOtherProcesses: true)
+    static let fileName = "agent-acks.v2.json"
     static let defaultsKey = "agentAcks.v1"
     static let didChange = Foundation.Notification.Name("ntfy.ackLogDidChange")
     /// Posted across processes after every save. The extension records an ack that arrives by push,
@@ -452,23 +463,44 @@ final class AckLog: ObservableObject {
     static let darwinName = "\(Config.appGroupId).agentAcks"
     /// Old acks drop out past this many; a question is out of Waiting after seven days anyway.
     static let limit = 500
+    /// Process-wide lock for `defaults:` test instances so separate handles to the same suite serialize.
+    private static let defaultsLock = NSRecursiveLock()
 
     /// Bumped on the main queue whenever an ack lands here, or the extension may have added one.
     @Published private(set) var revision = 0
-    private let defaults: UserDefaults
-    private let lock = NSLock()
+    private let defaults: UserDefaults?
+    private let file: SharedStateFile<State>?
+
+    #if DEBUG
+    var cacheDecodeCountForTesting: Int { file?.decodeCount ?? 0 }
+    #endif
+
+    init(directory: URL, legacyDefaults: UserDefaults? = nil, observesOtherProcesses: Bool = false) {
+        self.file = SharedStateFile<State>(name: Self.fileName, directory: directory)
+        self.defaults = legacyDefaults
+        if observesOtherProcesses {
+            installDarwinObserver()
+        }
+    }
 
     init(defaults: UserDefaults, observesOtherProcesses: Bool = false) {
         self.defaults = defaults
+        self.file = nil
         if observesOtherProcesses {
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-                { _, observer, _, _, _ in
-                    guard let observer else { return }
-                    Unmanaged<AckLog>.fromOpaque(observer).takeUnretainedValue().changed()
-                },
-                Self.darwinName as CFString, nil, .deliverImmediately)
+            installDarwinObserver()
         }
+    }
+
+    private func installDarwinObserver() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let log = Unmanaged<AckLog>.fromOpaque(observer).takeUnretainedValue()
+                log.file?.invalidateCache()
+                log.changed()
+            },
+            Self.darwinName as CFString, nil, .deliverImmediately)
     }
 
     deinit {
@@ -487,41 +519,99 @@ final class AckLog: ObservableObject {
         "\(normalizeBaseUrl(baseUrl))|\(topic)|\(sequence)"
     }
 
-    private func all() -> [String: AgentAck.Record] {
-        guard let data = defaults.data(forKey: Self.defaultsKey),
-              let decoded = try? JSONDecoder().decode([String: AgentAck.Record].self, from: data) else { return [:] }
-        return decoded
+    private func legacyState() -> State {
+        guard let defaults else { return State() }
+        var state = State()
+        if let data = defaults.data(forKey: Self.defaultsKey),
+           let decoded = try? JSONDecoder().decode([String: AgentAck.Record].self, from: data) {
+            state.records = decoded
+        }
+        if let data = defaults.data(forKey: Self.answersKey),
+           let decoded = try? JSONDecoder().decode([String: AgentAck.SeenAnswer].self, from: data) {
+            state.answers = decoded
+        }
+        if let data = defaults.data(forKey: Self.dismissalsKey),
+           let decoded = try? JSONDecoder().decode([String: AgentAck.SeenDismissal].self, from: data) {
+            state.dismissals = decoded
+        }
+        return state
+    }
+
+    private func clearLegacyDefaults() {
+        defaults?.removeObject(forKey: Self.defaultsKey)
+        defaults?.removeObject(forKey: Self.answersKey)
+        defaults?.removeObject(forKey: Self.dismissalsKey)
+    }
+
+    private func readState() -> State {
+        if let file {
+            switch file.loadCached() {
+            case .value(let state): return state
+            case .missing: return legacyState()
+            case .unreadable: return State()
+            }
+        }
+        Self.defaultsLock.lock()
+        defer { Self.defaultsLock.unlock() }
+        return legacyState()
+    }
+
+    @discardableResult
+    private func mutateState(_ mutate: (inout State) -> Bool) -> Bool {
+        let saved: Bool
+        if let file {
+            let outcome = file.update { stored -> (write: Bool, result: Bool) in
+                let migrating = (stored == nil)
+                var state = stored ?? self.legacyState()
+                let changed = mutate(&state)
+                guard changed else { return (false, false) }
+                stored = state
+                if migrating { self.clearLegacyDefaults() }
+                return (true, true)
+            }
+            saved = outcome ?? false
+        } else {
+            Self.defaultsLock.lock()
+            var state = legacyState()
+            let changed = mutate(&state)
+            if changed, let defaults {
+                if let data = try? JSONEncoder().encode(state.records) { defaults.set(data, forKey: Self.defaultsKey) }
+                if let data = try? JSONEncoder().encode(state.answers) { defaults.set(data, forKey: Self.answersKey) }
+                if let data = try? JSONEncoder().encode(state.dismissals) { defaults.set(data, forKey: Self.dismissalsKey) }
+            }
+            Self.defaultsLock.unlock()
+            saved = changed
+        }
+        if saved {
+            changed()
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName(Self.darwinName as CFString), nil, nil, true)
+        }
+        return saved
     }
 
     /// The ack on this version of the question, if any.
     func record(forKey key: String, version: String?) -> AgentAck.Record? {
-        lock.lock(); defer { lock.unlock() }
-        guard let record = all()[key], version == nil || record.version == version else { return nil }
+        guard let record = readState().records[key], version == nil || record.version == version else { return nil }
         return record
     }
 
     /// Keeps the newest ack per question version. False when an ack as new or newer is already there.
     @discardableResult
     func save(_ record: AgentAck.Record, forKey key: String) -> Bool {
-        lock.lock()
-        var records = all()
-        if let current = records[key], current.version == record.version,
-           current.time > record.time || current.id == record.id {
-            lock.unlock()
-            return false
-        }
-        records[key] = record
-        if records.count > Self.limit {
-            for old in records.sorted(by: { $0.value.time < $1.value.time }).prefix(records.count - Self.limit) {
-                records.removeValue(forKey: old.key)
+        mutateState { state in
+            if let current = state.records[key], current.version == record.version,
+               current.time > record.time || current.id == record.id {
+                return false
             }
+            state.records[key] = record
+            if state.records.count > Self.limit {
+                for old in state.records.sorted(by: { $0.value.time < $1.value.time }).prefix(state.records.count - Self.limit) {
+                    state.records.removeValue(forKey: old.key)
+                }
+            }
+            return true
         }
-        if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Self.defaultsKey) }
-        lock.unlock()
-        changed()
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        return true
     }
 
     /// Answers to a question seen on its topic (agent protocol v2, SPEC 2): a message tagged `ans`
@@ -530,85 +620,59 @@ final class AckLog: ObservableObject {
     /// and the same redraw covers both.
     static let answersKey = "agentAnswers.v1"
 
-    private func answers() -> [String: AgentAck.SeenAnswer] {
-        guard let data = defaults.data(forKey: Self.answersKey),
-              let decoded = try? JSONDecoder().decode([String: AgentAck.SeenAnswer].self, from: data) else { return [:] }
-        return decoded
-    }
-
     /// The answer seen for this version of the question, if any.
     func answer(forKey key: String, version: String?) -> AgentAck.SeenAnswer? {
-        lock.lock(); defer { lock.unlock() }
-        guard let answer = answers()[key], version == nil || answer.version == version else { return nil }
+        guard let answer = readState().answers[key], version == nil || answer.version == version else { return nil }
         return answer
     }
 
     /// Keeps the newest answer per question version. False when one as new or newer is already there.
     @discardableResult
     func saveAnswer(_ answer: AgentAck.SeenAnswer, forKey key: String) -> Bool {
-        lock.lock()
-        var entries = answers()
-        // For one question version an answer read from an encrypted message outranks a plain one,
-        // which any topic writer can publish: a plain answer never replaces it, it always replaces a
-        // plain one. Between answers of the same standing the newest wins.
-        if let current = entries[key], current.version == answer.version, current.id == answer.id
-            || ((current.verified == true) == (answer.verified == true) ? current.time > answer.time
-                                                                          : current.verified == true) {
-            lock.unlock()
-            return false
-        }
-        entries[key] = answer
-        if entries.count > Self.limit {
-            for old in entries.sorted(by: { $0.value.time < $1.value.time }).prefix(entries.count - Self.limit) {
-                entries.removeValue(forKey: old.key)
+        mutateState { state in
+            // For one question version an answer read from an encrypted message outranks a plain one,
+            // which any topic writer can publish: a plain answer never replaces it, it always replaces a
+            // plain one. Between answers of the same standing the newest wins.
+            if let current = state.answers[key], current.version == answer.version, current.id == answer.id
+                || ((current.verified == true) == (answer.verified == true) ? current.time > answer.time
+                                                                              : current.verified == true) {
+                return false
             }
+            state.answers[key] = answer
+            if state.answers.count > Self.limit {
+                for old in state.answers.sorted(by: { $0.value.time < $1.value.time }).prefix(state.answers.count - Self.limit) {
+                    state.answers.removeValue(forKey: old.key)
+                }
+            }
+            return true
         }
-        if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: Self.answersKey) }
-        lock.unlock()
-        changed()
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        return true
     }
 
     /// Dismissed receipts seen on a question's topic (`DismissReceipt`, from 1.33), from this device
     /// or another one. Like answers, the store keeps no row for them.
     static let dismissalsKey = "agentDismissals.v1"
 
-    private func dismissals() -> [String: AgentAck.SeenDismissal] {
-        guard let data = defaults.data(forKey: Self.dismissalsKey),
-              let decoded = try? JSONDecoder().decode([String: AgentAck.SeenDismissal].self, from: data) else { return [:] }
-        return decoded
-    }
-
     /// The dismissal seen for this version of the question, if any.
     func dismissal(forKey key: String, version: String?) -> AgentAck.SeenDismissal? {
-        lock.lock(); defer { lock.unlock() }
-        guard let dismissal = dismissals()[key], version == nil || dismissal.version == version else { return nil }
+        guard let dismissal = readState().dismissals[key], version == nil || dismissal.version == version else { return nil }
         return dismissal
     }
 
     /// Keeps the first dismissal per question version. False when this version is already dismissed.
     @discardableResult
     func saveDismissal(_ dismissal: AgentAck.SeenDismissal, forKey key: String) -> Bool {
-        lock.lock()
-        var entries = dismissals()
-        if let current = entries[key], current.version == dismissal.version {
-            lock.unlock()
-            return false
-        }
-        entries[key] = dismissal
-        if entries.count > Self.limit {
-            for old in entries.sorted(by: { $0.value.time < $1.value.time }).prefix(entries.count - Self.limit) {
-                entries.removeValue(forKey: old.key)
+        mutateState { state in
+            if let current = state.dismissals[key], current.version == dismissal.version {
+                return false
             }
+            state.dismissals[key] = dismissal
+            if state.dismissals.count > Self.limit {
+                for old in state.dismissals.sorted(by: { $0.value.time < $1.value.time }).prefix(state.dismissals.count - Self.limit) {
+                    state.dismissals.removeValue(forKey: old.key)
+                }
+            }
+            return true
         }
-        if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: Self.dismissalsKey) }
-        lock.unlock()
-        changed()
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        return true
     }
 }
 

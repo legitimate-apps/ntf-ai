@@ -903,4 +903,46 @@ final class AckLogPersistenceTests: XCTestCase {
         }
         XCTAssertEqual(missing, 0, "concurrent cross-instance AckLog writes must not clobber each other")
     }
+
+    func testAckLogFileBackedCachesReadsAndInvalidatesOnCrossInstanceWrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ack-cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let suite = "ack-legacy-\(UUID().uuidString)"
+        let legacy = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        // Seed legacy UserDefaults entry to verify one-time migration clears legacy keys.
+        let legacyRec = ["https://agents.example|ops|legacy": AgentAck.Record(id: "leg-1", time: 1_700_000_000, version: "v0")]
+        legacy.set(try JSONEncoder().encode(legacyRec), forKey: AckLog.defaultsKey)
+
+        let writer = AckLog(directory: dir, legacyDefaults: legacy)
+        for i in 0..<200 {
+            writer.save(AgentAck.Record(id: "seed-\(i)", time: Int64(1_800_000_000 + i), version: "v1"),
+                        forKey: "https://agents.example|ops|seed-\(i)")
+        }
+        XCTAssertNil(legacy.data(forKey: AckLog.defaultsKey), "legacy UserDefaults key must be cleared once migrated")
+
+        let reader = AckLog(directory: dir)
+        XCTAssertNotNil(reader.record(forKey: "https://agents.example|ops|legacy", version: "v0"))
+        let decodesAfterFirstRead = reader.cacheDecodeCountForTesting
+        XCTAssertEqual(decodesAfterFirstRead, 1, "first lookup decodes from disk once")
+
+        // 150 repeated lookups (simulating 50 Waiting rows x 3 lookups/row) must hit the stat-keyed cache.
+        for i in 0..<50 {
+            _ = reader.record(forKey: "https://agents.example|ops|seed-\(i)", version: "v1")
+            _ = reader.answer(forKey: "https://agents.example|ops|seed-\(i)", version: "v1")
+            _ = reader.dismissal(forKey: "https://agents.example|ops|seed-\(i)", version: "v1")
+        }
+        XCTAssertEqual(reader.cacheDecodeCountForTesting, 1,
+                       "repeated lookups on an unchanged file must not re-read or JSON-decode from disk (S4)")
+
+        // Another instance (simulating the NSE) writes a new ack: reader must detect the new inode/stamp immediately.
+        writer.save(AgentAck.Record(id: "fresh-nse", time: 1_900_000_000, version: "v2"),
+                    forKey: "https://agents.example|ops|fresh")
+        XCTAssertEqual(reader.record(forKey: "https://agents.example|ops|fresh", version: "v2")?.id, "fresh-nse",
+                       "cross-instance atomic write must invalidate cached state immediately")
+        XCTAssertEqual(reader.cacheDecodeCountForTesting, 2)
+    }
 }

@@ -2684,6 +2684,9 @@ class Store: ObservableObject {
         var presentations: [Message] = []
         var pendingFileCleanup = Set<String>()
         var removals: [SequenceRemoval] = []
+        var pendingAcks: [(key: String, record: AgentAck.Record)] = []
+        var pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)] = []
+        var pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []
         var traversed = Set<String>()
         var batchIVs = Set<String>()
 
@@ -2744,9 +2747,10 @@ class Store: ObservableObject {
                         // "Withdrawn by the agent", and leaves Waiting (SPEC 7). Its banner goes.
                         // An agent that confirmed the answer and then cleaned up keeps its ack.
                         let ackKey = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: sequence)
-                        if ackLog.record(forKey: ackKey, version: version) == nil {
-                            ackLog.save(AgentAck.Record(id: message.id, time: message.time, version: version, withdrawn: true),
-                                        forKey: ackKey)
+                        let alreadyAcked = ackLog.record(forKey: ackKey, version: version) != nil
+                            || pendingAcks.contains { $0.key == ackKey && $0.record.version == version }
+                        if !alreadyAcked {
+                            pendingAcks.append((ackKey, AgentAck.Record(id: message.id, time: message.time, version: version, withdrawn: true)))
                         }
                         row.read = true
                     } else {
@@ -2759,10 +2763,10 @@ class Store: ObservableObject {
             } else if AgentAck.isAck(tags: message.tags), let row, !AgentAck.isAck(tags: parseAllTags(row.tags)), let version = row.id {
                 // An ack confirms the question on its sequence; it never replaces it. The question
                 // keeps its row, leaves Waiting, and its banner goes. The ack itself is never presented.
-                ackLog.save(AgentAck.Record(id: message.id, time: message.time,
-                                            note: AgentAck.note(fromBody: message.message),
-                                            answer: AgentAck.answer(fromBody: message.message), version: version),
-                            forKey: AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: sequence))
+                pendingAcks.append((AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: sequence),
+                                    AgentAck.Record(id: message.id, time: message.time,
+                                                    note: AgentAck.note(fromBody: message.message),
+                                                    answer: AgentAck.answer(fromBody: message.message), version: version)))
                 row.read = true
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
                                                 sequence: sequence, throughTime: message.time, keepingID: message.id))
@@ -2773,8 +2777,8 @@ class Store: ObservableObject {
                 // From 1.33: the person cleared the question from Waiting on you, on this device or
                 // another (`DismissReceipt`). Like an ack it leaves Waiting everywhere and reads as
                 // read; its buttons stay. The receipt gets no row of its own and never alerts.
-                ackLog.saveDismissal(AgentAck.SeenDismissal(id: message.id, time: message.time, version: version),
-                                     forKey: AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: target))
+                pendingDismissals.append((AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: target),
+                                          AgentAck.SeenDismissal(id: message.id, time: message.time, version: version)))
                 question.read = true
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
                                                 sequence: target, throughTime: message.time, keepingID: message.id))
@@ -2789,9 +2793,9 @@ class Store: ObservableObject {
                 // the question says "Answered", not "You answered", and keeps its banner and reminders.
                 let verified = item.encryption == .decrypted
                 let words = AnswerMessage.words(body: message.message ?? "", questionActions: question.actionsList())
-                ackLog.saveAnswer(AgentAck.SeenAnswer(id: message.id, time: message.time, label: words.label,
-                                                      written: words.written, version: version, verified: verified),
-                                  forKey: AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: target))
+                pendingAnswers.append((AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: target),
+                                       AgentAck.SeenAnswer(id: message.id, time: message.time, label: words.label,
+                                                           written: words.written, version: version, verified: verified)))
                 if verified {
                     question.read = true
                     removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
@@ -2801,7 +2805,8 @@ class Store: ObservableObject {
             } else {
                 let notification = row ?? Notification(context: context)
                 message.isUpdate = row != nil
-                if let row, reminderAlerts(message, replacing: row, subscription: subscription) {
+                if let row, reminderAlerts(message, replacing: row, subscription: subscription,
+                                           pendingAcks: pendingAcks, pendingAnswers: pendingAnswers, pendingDismissals: pendingDismissals) {
                     // The agent's reminder on a question still waiting: it alerts again (SPEC 7).
                     message.isUpdate = false
                     row.read = false
@@ -2848,6 +2853,9 @@ class Store: ObservableObject {
         // Capture before save invalidates deleted objects. Later events may reuse a cached path.
         let retainedPaths = Set(rows.filter { !$0.isDeleted }.compactMap(\.attachmentLocalPath))
         try context.save()
+        for pending in pendingAcks { ackLog.save(pending.record, forKey: pending.key) }
+        for pending in pendingAnswers { ackLog.saveAnswer(pending.answer, forKey: pending.key) }
+        for pending in pendingDismissals { ackLog.saveDismissal(pending.dismissal, forKey: pending.key) }
         pendingFileCleanup.subtracting(retainedPaths).forEach { try? FileManager.default.removeItem(atPath: $0) }
         if !presentations.isEmpty {
             quietAlerts.received(identity: subscription.objectID.uriRepresentation().absoluteString)
@@ -2873,7 +2881,14 @@ class Store: ObservableObject {
 
     /// Whether `message`, an update of the stored question `row`, is a reminder that may alert, and
     /// if so records the alert. A version already approved (the same push and poll) stays approved.
-    private func reminderAlerts(_ message: Message, replacing row: Notification, subscription: Subscription) -> Bool {
+    private func reminderAlerts(
+        _ message: Message,
+        replacing row: Notification,
+        subscription: Subscription,
+        pendingAcks: [(key: String, record: AgentAck.Record)] = [],
+        pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)] = [],
+        pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)] = []
+    ) -> Bool {
         let key = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: message.sequence)
         if reminderLog.isAlerting(id: message.id, key: key) { return true }
         let now = reminderClock()
@@ -2885,11 +2900,17 @@ class Store: ObservableObject {
         let previousTags = parseAllTags(row.tags)
         let previous = AgentDeadline(tags: previousTags, actions: previousActions)
         let version = row.id
+        let acked = ackLog.record(forKey: key, version: version) != nil
+            || pendingAcks.contains { $0.key == key && (version == nil || $0.record.version == version) }
+        let dismissed = ackLog.dismissal(forKey: key, version: version) != nil
+            || pendingDismissals.contains { $0.key == key && (version == nil || $0.dismissal.version == version) }
+        let verifiedAnswer = ackLog.answer(forKey: key, version: version)?.verified == true
+            || pendingAnswers.contains { $0.key == key && (version == nil || $0.answer.version == version) && $0.answer.verified == true }
         let waiting = !row.isDeleted && AgentQuestion.isAgentQuestion(tags: previousTags, actions: previousActions)
-            && ackLog.record(forKey: key, version: version) == nil
-            && ackLog.dismissal(forKey: key, version: version) == nil
+            && !acked
+            && !dismissed
             && !AnswerLogReader.answered(key: key, version: version, defaults: reminderDefaults)
-            && ackLog.answer(forKey: key, version: version)?.verified != true
+            && !verifiedAnswer
             && !previous.isExpired(now: now)
             && now.timeIntervalSince(row.date()) < 7 * 24 * 3600 // WaitingRule.maxAge, app-only
         guard AgentReminder.alerts(next: next, previous: previous, waiting: waiting,
