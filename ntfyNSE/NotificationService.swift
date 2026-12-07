@@ -293,7 +293,11 @@ class NotificationService: UNNotificationServiceExtension {
         // message" placeholder), so the banner never shows ciphertext and matches the in-app row.
         guard let result = store?.ingest(pushedMessage: received, baseUrl: baseUrl, topic: received.topic) else {
             Log.w(tag, "Subscription \(topicUrl(baseUrl: baseUrl, topic: received.topic)) unknown")
-            deliver(bestAttemptContent ?? fallbackContent(request))
+            // Never deliver raw `content` (e.g. an ack push with E2E ciphertext) as fallback.
+            let safeFallback = (bestAttemptContent != nil && bestAttemptContent !== content)
+                ? bestAttemptContent!
+                : fallbackContent(request)
+            deliver(safeFallback)
             return
         }
         if case .reconcile(let poll) = result {
