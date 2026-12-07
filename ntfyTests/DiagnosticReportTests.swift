@@ -798,6 +798,7 @@ final class DiagnosticReportTests: XCTestCase {
 
         let summaries = FeedbackDiagnostics.metricKitSummaries(from: store)
         XCTAssertEqual(summaries.count, 2)
+        guard summaries.count == 2 else { return }
         XCTAssertEqual(summaries[0]["kind"] as? String, "memory")
         XCTAssertEqual(summaries[1]["kind"] as? String, "crash")
         let crashMeta = try XCTUnwrap(summaries[1]["metadata"] as? [String: Any])
