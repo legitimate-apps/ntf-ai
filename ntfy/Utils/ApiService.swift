@@ -80,18 +80,32 @@ class ApiService {
         return { session.invalidateAndCancel() }
     }
 
+    /// Splits NDJSON strictly on ASCII LF (`0x0A`, accepting `\r\n`) so Unicode line separators
+    /// (`U+2028`, `U+2029`, `U+0085`) inside RFC 8259 JSON strings never break a record mid-object.
+    static func ndjsonLines(from data: Data) -> [Data] {
+        data.split(separator: 0x0A).compactMap { raw in
+            var slice = raw
+            while let first = slice.first, first == 0x20 || first == 0x09 || first == 0x0D {
+                slice = slice.dropFirst()
+            }
+            while let last = slice.last, last == 0x20 || last == 0x09 || last == 0x0D {
+                slice = slice.dropLast()
+            }
+            return slice.isEmpty ? nil : Data(slice)
+        }
+    }
+
     /// The message a `?poll=1&id=` answer holds. A 200 with no line for that id means the server
     /// hasn't stored it yet (ntfy.sh answers this way for up to about 2 s after a publish):
     /// `PollEmptyResult`, so the caller can ask again. Anything else unreadable is a decode error.
     static func singleMessage(from data: Data, id: String) throws -> Message {
-        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let lines = ndjsonLines(from: data)
         guard !lines.isEmpty else { throw PollEmptyResult() }
         var firstError: Error?
         var sawOther = false
         for line in lines {
             do {
-                let message = try JSONDecoder().decode(Message.self, from: Data(line.utf8))
+                let message = try JSONDecoder().decode(Message.self, from: line)
                 if message.id == id && message.event == "message" { return message }
                 sawOther = true
             } catch {
