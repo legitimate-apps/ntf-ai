@@ -351,6 +351,94 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertNil(safe["watchdogLimit"])
     }
 
+    func testTerminationCategoryClosedSetAndOtherFallback() throws {
+        let known = ["badAccess", "abnormal", "illegalInstruction", "watchdog", "taskTimeout", "fileLock"]
+        for category in known {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            metadata["terminationCategory"] = category
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["terminationCategory"] as? String, category)
+            try store.delete(report)
+        }
+
+        for unknown in ["futureCategory", "private-server.invalid", "secret-topic-name"] {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            metadata["terminationCategory"] = unknown
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["terminationCategory"] as? String, "other")
+            try store.delete(report)
+        }
+
+        let absent: [Any?] = [nil, "", "   \t\n", 42]
+        for value in absent {
+            var payload = try fixture(.crash)
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+            if let value { metadata["terminationCategory"] = value }
+            else { metadata.removeValue(forKey: "terminationCategory") }
+            diagnostics[0]["diagnosticMetaData"] = metadata
+            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            try receive(payload)
+            let report = try XCTUnwrap(store.reports().first)
+            let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertNil(safe["terminationCategory"])
+            try store.delete(report)
+        }
+    }
+
+    func testDuplicateCrashWithAndWithoutTerminationCategoryIsNotStoredTwice() throws {
+        // Legacy report arrives first, then richer iOS 27 report for the same crash upgrades it in place.
+        let legacyPayload = try fixture(.crash)
+        var richerPayload = legacyPayload
+        var diagnostics = richerPayload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
+        metadata["terminationCategory"] = "fileLock"
+        diagnostics[0]["diagnosticMetaData"] = metadata
+        richerPayload[DiagnosticKind.crash.payloadKey] = diagnostics
+
+        try receive(legacyPayload)
+        try receive(richerPayload)
+        var reports = try store.reports()
+        XCTAssertEqual(reports.count, 1, "Same crash with and without terminationCategory must not be stored twice")
+        var safe = try XCTUnwrap((try exported(reports[0])["diagnostic"] as? [String: Any])?["diagnosticMetaData"] as? [String: Any])
+        XCTAssertEqual(safe["terminationCategory"] as? String, "fileLock")
+
+        // Reverse order: richer iOS 27 report arrives first, legacy duplicate must not duplicate or clobber it.
+        try store.delete(reports[0])
+        try receive(richerPayload)
+        try receive(legacyPayload)
+        reports = try store.reports()
+        XCTAssertEqual(reports.count, 1, "Legacy duplicate must not create a second file")
+        safe = try XCTUnwrap((try exported(reports[0])["diagnostic"] as? [String: Any])?["diagnosticMetaData"] as? [String: Any])
+        XCTAssertEqual(safe["terminationCategory"] as? String, "fileLock", "Legacy duplicate must not erase terminationCategory")
+
+        // Distinct crash (different pid) is still stored separately.
+        var distinctPayload = richerPayload
+        var distinctDiagnostics = distinctPayload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var distinctMeta = distinctDiagnostics[0]["diagnosticMetaData"] as! [String: Any]
+        distinctMeta["pid"] = 999
+        distinctMeta["terminationCategory"] = "taskTimeout"
+        distinctDiagnostics[0]["diagnosticMetaData"] = distinctMeta
+        distinctPayload[DiagnosticKind.crash.payloadKey] = distinctDiagnostics
+        try receive(distinctPayload)
+        XCTAssertEqual(try store.reports().count, 2)
+    }
+
     func testUnknownNestedFieldsAndWrongTypesCannotBypassProjection() throws {
         var payload = try fixture(.crash)
         var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
