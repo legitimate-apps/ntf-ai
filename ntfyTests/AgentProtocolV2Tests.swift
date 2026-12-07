@@ -946,3 +946,135 @@ final class AckLogPersistenceTests: XCTestCase {
         XCTAssertEqual(reader.cacheDecodeCountForTesting, 2)
     }
 }
+
+final class ReminderLogPersistenceTests: XCTestCase {
+    func testReminderLogResetsWhenNewQuestionReusesSequenceID() throws {
+        let suite = "rem-reuse-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        store.ackLog = AckLog(defaults: defaults)
+        store.reminderLog = ReminderLog(defaults: defaults)
+        store.reminderDefaults = defaults
+        store.reminderClock = { now }
+        store.notificationRemover = { _ in }
+
+        let sub = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
+        let approve = Action(id: "a1", action: "http", label: "Approve", url: "https://agents.example/answers",
+                             method: "POST", headers: nil, body: "reply:deploy:approve", clear: true)
+        let key = AckLog.key(baseUrl: "https://agents.example", topic: "ops", sequence: "deploy")
+
+        // Question v1 exhausts all 3 reminder alerts (AgentReminder.maxAlerts == 3, spaced past minInterval).
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "v1", time: 1_800_000_000, event: "message", topic: "ops", message: "Deploy v1?",
+                    tags: ["agent"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+        now = Date(timeIntervalSince1970: 1_800_000_600)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "v1-r1", time: 1_800_000_600, event: "message", topic: "ops", message: "Deploy v1?",
+                    tags: ["agent", "rem-1"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+        now = Date(timeIntervalSince1970: 1_800_001_200)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "v1-r2", time: 1_800_001_200, event: "message", topic: "ops", message: "Deploy v1?",
+                    tags: ["agent", "rem-2"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+        now = Date(timeIntervalSince1970: 1_800_001_800)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "v1-r3", time: 1_800_001_800, event: "message", topic: "ops", message: "Deploy v1?",
+                    tags: ["agent", "rem-3"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+        XCTAssertEqual(store.reminderLog.record(forKey: key)?.alerts.count, AgentReminder.maxAlerts)
+
+        // New non-reminder question v2 reuses sequence_id "deploy": reminder budget must reset.
+        now = Date(timeIntervalSince1970: 1_800_002_400)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "v2", time: 1_800_002_400, event: "message", topic: "ops", message: "Deploy v2?",
+                    tags: ["agent"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+
+        now = Date(timeIntervalSince1970: 1_800_003_000)
+        let presented = store.save(notificationsFromMessages: [
+            Message(id: "v2-r1", time: 1_800_003_000, event: "message", topic: "ops", message: "Deploy v2?",
+                    tags: ["agent", "rem-1"], actions: [approve], sequenceID: "deploy")
+        ], withSubscription: sub)
+        XCTAssertTrue(store.reminderLog.isAlerting(id: "v2-r1", key: key),
+                      "reminder on new question reusing sequence_id must alert")
+        XCTAssertEqual(presented.first?.isUpdate, false,
+                       "reset reminder must present as an alerting notification, not a silent update")
+    }
+
+    func testReminderLogWritesAreTransactionalOnCoreDataSaveFailure() throws {
+        let suite = "rem-tx-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        store.ackLog = AckLog(defaults: defaults)
+        store.reminderLog = ReminderLog(defaults: defaults)
+        store.reminderDefaults = defaults
+        store.reminderClock = { now }
+        store.notificationRemover = { _ in }
+
+        let sub = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
+        let approve = Action(id: "a1", action: "http", label: "Approve", url: "https://agents.example/answers",
+                             method: "POST", headers: nil, body: "reply:q1:approve", clear: true)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "q1", time: 1_800_000_000, event: "message", topic: "ops", message: "Deploy?",
+                    tags: ["agent"], actions: [approve], sequenceID: "q1")
+        ], withSubscription: sub)
+
+        let invalid = ntfy.Notification(context: store.context)
+        invalid.id = "invalid-rem-row"
+        invalid.priority = 99
+
+        now = Date(timeIntervalSince1970: 1_800_000_600)
+        let poll = try XCTUnwrap(store.pollRequest(for: sub))
+        let rem = Message(id: "q1-rem1", time: 1_800_000_600, event: "message", topic: "ops", message: "Deploy?",
+                          tags: ["agent", "rem-1"], actions: [approve], sequenceID: "q1")
+        XCTAssertNil(store.save(notificationsFromMessages: [rem], polledWith: poll))
+
+        let key = AckLog.key(baseUrl: "https://agents.example", topic: "ops", sequence: "q1")
+        XCTAssertFalse(store.reminderLog.isAlerting(id: "q1-rem1", key: key),
+                       "ReminderLog must not record an alert when Core Data save rolled back")
+    }
+
+    func testReminderLogConcurrentCrossInstanceWritesDoNotClobber() throws {
+        let suite = "rem-rmw-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let writerA = ReminderLog(defaults: defaults)
+        let writerB = ReminderLog(defaults: defaults)
+        let group = DispatchGroup()
+        let count = 30
+        for i in 0..<count {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                writerA.recordAlert(id: "a-\(i)", key: "https://agents.example|ops|seq-a-\(i)",
+                                    at: Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + i)))
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                writerB.recordAlert(id: "b-\(i)", key: "https://agents.example|ops|seq-b-\(i)",
+                                    at: Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + i)))
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 15), .success)
+
+        let reader = ReminderLog(defaults: defaults)
+        var missing = 0
+        for i in 0..<count {
+            if !reader.isAlerting(id: "a-\(i)", key: "https://agents.example|ops|seq-a-\(i)") { missing += 1 }
+            if !reader.isAlerting(id: "b-\(i)", key: "https://agents.example|ops|seq-b-\(i)") { missing += 1 }
+        }
+        XCTAssertEqual(missing, 0, "concurrent cross-instance ReminderLog writes must not clobber each other")
+    }
+}
