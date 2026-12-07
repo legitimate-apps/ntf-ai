@@ -14,6 +14,7 @@ struct SubscriptionAddView: View {
     @State private var topic: String = ""
     @State private var useAnother: Bool = false
     @State private var baseUrl: String = ""
+    @FocusState private var serverFieldFocused: Bool
     
     @State private var showLogin: Bool = false
     @State private var showAccountTopics = false
@@ -66,6 +67,11 @@ struct SubscriptionAddView: View {
                     permissionPrimingView(topicUrl: primingTopicUrl)
                 } else {
                     addView
+                        // Cmd-Return subscribes from either field. It's the content's key command: in
+                        // this NavigationView a toolbar button's shortcut never fired (OBSERVED 2026-12-07).
+                        .background(Button(String(localized: "Subscribe"), action: submitFromKeyboard)
+                            .keyboardShortcut(.return, modifiers: .command)
+                            .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true))
                 }
             }
                 .background(Group {
@@ -89,11 +95,13 @@ struct SubscriptionAddView: View {
         TextField(String(localized: "Topic name"), text: $topic)
             .disableAutocapitalization()
             .disableAutocorrection(true)
-            .onSubmit(submitFromKeyboard)
+            .submitLabel(SubscriptionAddReturn.topicField(useAnother: useAnother).label)
+            .onSubmit {
+                if SubscriptionAddReturn.topicField(useAnother: useAnother) == .nextField { serverFieldFocused = true }
+            }
     }
 
-    /// Return in the topic or server field subscribes, as the Subscribe button does, once the form is
-    /// valid. Before, Return did nothing on a Mac or a hardware keyboard (OBSERVED 2026-12-07).
+    /// Return in the server field, the form's last, and Cmd-Return subscribe as the Subscribe button does.
     private func submitFromKeyboard() {
         guard !loading, isAddViewValid() else { return }
         subscribeOrShowLoginAction()
@@ -160,6 +168,8 @@ struct SubscriptionAddView: View {
                             .accessibilityHint(SubscriptionAddServer.placeholder(defaultBaseUrl: store.getDefaultBaseUrl()))
                             .disableAutocapitalization()
                             .disableAutocorrection(true)
+                            .focused($serverFieldFocused)
+                            .submitLabel(.join)
                             .onSubmit(submitFromKeyboard)
                     }
                 }
@@ -567,6 +577,19 @@ struct SubscriptionAddView_Previews: PreviewProvider {
             .environmentObject(store)
             .environmentObject(AppDelegate())
     }
+}
+
+/// What Return does in Add topic's topic field. It never subscribes: the server choice sits below
+/// it, and on a public server the topic name is the password, so a habitual Return before reaching
+/// "Use another server" would subscribe a private name on the public server. With the toggle on,
+/// Return moves to the server field, whose Return subscribes; with it off, it puts the keyboard away.
+/// Cmd-Return on Subscribe works from either field.
+enum SubscriptionAddReturn: Equatable {
+    case nextField, done
+
+    static func topicField(useAnother: Bool) -> SubscriptionAddReturn { useAnother ? .nextField : .done }
+
+    var label: SubmitLabel { self == .nextField ? .next : .done }
 }
 
 // Resolves the same address for validation, authentication and subscription creation.

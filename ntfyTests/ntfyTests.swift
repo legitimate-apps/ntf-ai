@@ -12077,11 +12077,19 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(store.totalUnreadCount(), 0)
     }
 
-    /// Return in Add topic's topic or server field subscribes, as the Subscribe button does.
-    func testReturnInAddTopicSubscribes() throws {
+    /// Return in Add topic's topic field never subscribes: the server choice sits below it, and a
+    /// private topic name subscribed on the public server is leaked. It moves on, or puts the keyboard
+    /// away; only the server field's Return and Cmd-Return on Subscribe subscribe.
+    func testReturnInAddTopicSubscribesOnlyAfterTheServerChoice() throws {
+        XCTAssertEqual(SubscriptionAddReturn.topicField(useAnother: false), .done)
+        XCTAssertEqual(SubscriptionAddReturn.topicField(useAnother: true), .nextField)
         let text = try source("ntfy/Views/Subscriptions/SubscriptionAddView.swift")
-        XCTAssertEqual(count(".onSubmit(submitFromKeyboard)", in: text), 2, "topic field and server field")
+        XCTAssertTrue(text.contains(".submitLabel(SubscriptionAddReturn.topicField(useAnother: useAnother).label)"))
+        XCTAssertTrue(text.contains("var label: SubmitLabel { self == .nextField ? .next : .done }"), "the key says what Return does")
+        XCTAssertEqual(count(".onSubmit(submitFromKeyboard)", in: text), 1, "only the server field subscribes on Return")
+        XCTAssertTrue(text.contains(".focused($serverFieldFocused)\n                            .submitLabel(.join)\n                            .onSubmit(submitFromKeyboard)"))
         XCTAssertTrue(text.contains("guard !loading, isAddViewValid() else { return }"), "only a valid form subscribes")
+        XCTAssertTrue(text.contains(".background(Button(String(localized: \"Subscribe\"), action: submitFromKeyboard)\n                            .keyboardShortcut(.return, modifiers: .command)"))
     }
 
     /// Cmd-Return sends a typed answer or reply from a hardware keyboard while its field has focus;
