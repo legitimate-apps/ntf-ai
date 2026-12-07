@@ -15,6 +15,9 @@ protocol = '--protocol' in sys.argv
 # --acks: agent confirmations (build 48) on Home, which polls the local hook. Answers and acks are
 # seeded into the app group's defaults; q-live gets its ack from the hook's poll, through the store.
 acks = '--acks' in sys.argv
+# --sweep: adds extra topic states for the controls sweep (ntfy.sh, E2E encrypted, empty topic,
+# and enough topics to fill the viewport behind bottom floating bars).
+sweep = '--sweep' in sys.argv
 replyhook = replyhook or acks
 base = pathlib.Path.home() / "Library/Developer/CoreSimulator/Devices" / udid / "data/Containers/Shared/AppGroup"
 gdir = next(d for d in base.iterdir()
@@ -59,17 +62,26 @@ with sqlite3.connect(store) as db:
     for t in ["ZNOTIFICATION", "ZSUBSCRIPTION", "ZSEQUENCESTATE"]:
         db.execute(f"DELETE FROM {t}")
     topics = [] if empty else [
-        # pk, topic, display, pinned, muted
-        (1, "claude-code", None, 1, None),
-        (2, "deploys", None, 0, None),
-        (3, "nightly-ci", None, 0, None),
-        (4, "home", "Home", 0, None),
-        (5, "research", None, 0, now + 6 * 3600),
+        # pk, topic, display, pinned, muted, base_url, encrypted
+        (1, "claude-code", None, 1, None, HOOK if replyhook else SERVER, 0),
+        (2, "deploys", None, 0, None, SERVER, 0),
+        (3, "nightly-ci", None, 0, None, SERVER, 0),
+        (4, "home", "Home", 0, None, HOOK if replyhook else SERVER, 0),
+        (5, "research", None, 0, now + 6 * 3600, SERVER, 0),
     ]
-    for pk, topic, display, pinned, muted in topics:
+    if sweep and not empty:
+        topics += [
+            (6, "ntfysh-public", None, 0, None, "https://ntfy.sh", 0),
+            (7, "e2e-vault", None, 0, None, SERVER, 1),
+            (8, "empty-box", None, 0, None, SERVER, 0),
+            (9, "ops-feed", None, 0, None, SERVER, 0),
+            (10, "billing-alerts", None, 0, None, SERVER, 0),
+            (11, "status-page", None, 0, None, SERVER, 0),
+        ]
+    for pk, topic, display, pinned, muted, base_url, encrypted in topics:
         db.execute("INSERT INTO ZSUBSCRIPTION (Z_PK,Z_ENT,Z_OPT,ZENCRYPTED,ZFCMSUBSCRIBED,ZLASTEVENTTIME,ZPINNED,ZSEQUENCERECONCILE,"
-                   "ZBASEURL,ZTOPIC,ZCUSTOMDISPLAYNAME,ZMUTEDUNTIL,ZSUBSCRIBEDAT) VALUES (?,?,1,0,1,0,?,0,?,?,?,?,?)",
-                   (pk, ent["Subscription"], pinned, HOOK if replyhook and topic == "home" else SERVER, topic, display, (muted - REF) if muted else None, now - 30 * 86400 - REF))
+                   "ZBASEURL,ZTOPIC,ZCUSTOMDISPLAYNAME,ZMUTEDUNTIL,ZSUBSCRIBEDAT) VALUES (?,?,1,?,1,0,?,0,?,?,?,?,?)",
+                   (pk, ent["Subscription"], encrypted, pinned, base_url, topic, display, (muted - REF) if muted else None, now - 30 * 86400 - REF))
     report = ("## What I found\n"
               "The flaky test is `test_upload_resumes`. It fails when the mock server closes the socket before the "
               "client reads the last chunk.\n\n"
@@ -162,18 +174,32 @@ with sqlite3.connect(store) as db:
               {"id": "view-changelog", "action": "view", "label": "Open changelog", "url": HOOK + "/changelog"}],
              "agent", None, None),
         ]
+    if sweep and not empty:
+        msgs += [
+            (49, 2, "m-copy-action", "m-copy-action", 30, 3, 1, "Release v2.14.0", "Tap Copy ref to copy the tag.",
+             [{"id": "copy-ref", "action": "copy", "label": "Copy ref", "value": "v2.14.0"}], None, None, None),
+            (50, 6, "m-ntfysh", "m-ntfysh", 15 * 60, 3, 0, "ntfy.sh heartbeat", "Public ntfy.sh topic message.", None, None, None, None),
+            (51, 7, "m-e2e-plain", "m-e2e-plain", 20 * 60, 3, 0, "Plain notice", "Sent without password to an encrypted topic.", None, None, None, None),
+            (52, 7, "m-e2e-locked", "m-e2e-locked", 22 * 60, 3, 0, None, "Encrypted message", None, None, None, None),
+            (53, 9, "m-ops", "m-ops", 24 * 60, 3, 0, "Cluster healthy", "All nodes green.", None, None, None, None),
+            (54, 10, "m-billing", "m-billing", 26 * 60, 3, 1, "Invoice paid", "Monthly invoice settled.", None, None, None, None),
+            (55, 11, "m-status", "m-status", 28 * 60, 3, 1, "Status check", "99.99% uptime.", None, None, None, None),
+        ]
     for pk, sub, mid, seq, age, prio, read, title, body, actions, tags, ctype, att in msgs:
-        topic = [t for t in topics if t[0] == sub][0][1]
+        trow = [t for t in topics if t[0] == sub][0]
+        topic = trow[1]
+        base_url = trow[5]
+        enc_state = 2 if mid == "m-e2e-locked" else (3 if mid == "m-e2e-plain" else 0)
         cols = dict(Z_PK=pk, Z_ENT=ent["Notification"], Z_OPT=1, ZPRESENTED=1, ZREAD=read, ZPRIORITY=prio, ZTIME=now - age,
-                    ZSTOREDAT=now - age - REF, ZSUBSCRIPTION=sub, ZID=mid, ZSEQUENCEID=seq, ZSEQUENCEKEY=f"{SERVER}/{topic}/{seq}",
+                    ZSTOREDAT=now - age - REF, ZSUBSCRIPTION=sub, ZID=mid, ZSEQUENCEID=seq, ZSEQUENCEKEY=f"{base_url}/{topic}/{seq}",
                     ZTITLE=title, ZMESSAGE=body, ZACTIONS=json.dumps(actions) if actions else None, ZTAGS=tags,
-                    ZCONTENTTYPE=ctype, ZENCRYPTION=0, ZALERTED=1)
+                    ZCONTENTTYPE=ctype, ZENCRYPTION=enc_state, ZALERTED=1)
         if att:
             cols.update(ZATTACHMENTNAME=att[0], ZATTACHMENTTYPE=att[1], ZATTACHMENTLOCALPATH=att[2], ZATTACHMENTSIZE=att[3],
                         ZATTACHMENTURL=SERVER + "/file/traffic.png", ZATTACHMENTEXPIRES=now + 3 * 86400)
         db.execute(f"INSERT INTO ZNOTIFICATION ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", list(cols.values()))
-    db.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME='Notification'", (len(msgs),))
-    db.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME='Subscription'", (len(topics),))
+    db.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME='Notification'", (max((m[0] for m in msgs), default=0),))
+    db.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME='Subscription'", (max((t[0] for t in topics), default=0),))
 print(f"inbox seeded: {len(topics)} topics, {len(msgs)} messages")
 
 # Answers live in the app group's defaults (AnswerLog, answerLog.v1), outside the store: clear them

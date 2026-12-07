@@ -126,5 +126,11 @@ if not args.only:
                                  "testWaitingRowOnlyTheButtonAnswers", "testTopicCardOnlyTheButtonAnswers",
                                  "testTopicMenuConfirmationsShow", "testAgentReplyCapture",
                                  "testProtocolTagsCapture", "testAgentAckCapture",
-                                 "testClearWaitingTouchAndHoldAsksFirst"]]
+                                 "testClearWaitingTouchAndHoldAsksFirst",
+                                 "testCompactLayoutTogglesInMenusAndContextMenus",
+                                 "testFloatingBarsAndToastsSwallowTaps",
+                                 "testControlsSweepTopicsAndMenus",
+                                 "testControlsSweepSheets",
+                                 "testControlsSweepSettingsAndSearch",
+                                 "testSearchTabAndSelectMessagesRegression"]]
 run(*command)
