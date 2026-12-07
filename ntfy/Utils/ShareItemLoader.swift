@@ -26,33 +26,37 @@ enum ShareItemLoader {
         var content = Content()
         do {
             for provider in providers {
-                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                    guard content.fileURL == nil else { throw Failure.multipleAttachments }
-                    let url = try await url(provider, type: UTType.fileURL.identifier)
-                    guard url.isFileURL else { throw Failure.unreadable }
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    content.fileURL = try ComposeModel.stage(url, limit: Int64.max)
-                } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                    let url = try await url(provider, type: UTType.url.identifier)
-                    guard PublishOptions.webURL(url.absoluteString) else { throw Failure.unsupported }
-                    append(url.absoluteString, to: &content.message)
-                } else if let type = provider.registeredTypeIdentifiers.first(where: {
+                if let type = provider.registeredTypeIdentifiers.first(where: {
                     UTType($0)?.conforms(to: .image) == true
                 }) {
                     guard content.fileURL == nil else { throw Failure.multipleAttachments }
                     content.fileURL = try await file(provider, type: type, image: true)
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    guard content.fileURL == nil else { throw Failure.multipleAttachments }
+                    let url = try await fileURL(provider)
+                    guard url.isFileURL else { throw Failure.unreadable }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    content.fileURL = try ComposeModel.stageImage(url, limit: Int64.max)
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                    let url = try await url(provider, type: UTType.url.identifier)
+                    guard PublishOptions.webURL(url.absoluteString) else { throw Failure.unsupported }
+                    append(url.absoluteString, to: &content.message)
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
                     let value = try await item(provider, type: UTType.plainText.identifier)
                     let text = (value as? String) ?? (value as? NSAttributedString)?.string
                         ?? (value as? Data).flatMap { String(data: $0, encoding: .utf8) }
+                        ?? (value as? URL).flatMap { $0.isFileURL ? try? String(contentsOf: $0, encoding: .utf8) : nil }
                     guard let text else { throw Failure.unreadable }
                     append(text, to: &content.message)
                 } else if let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) == true }) {
                     guard content.fileURL == nil else { throw Failure.multipleAttachments }
                     content.fileURL = try await file(provider, type: type)
-                } else { throw Failure.unsupported }
+                } else {
+                    continue
+                }
             }
+            guard !content.message.isEmpty || content.fileURL != nil else { throw Failure.unsupported }
             return content
         } catch {
             if let file = content.fileURL { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
@@ -62,6 +66,15 @@ enum ShareItemLoader {
     private static func append(_ text: String, to message: inout String) {
         if !message.isEmpty { message += "\n" }
         message += text
+    }
+    /// Loads a `public.file-url` item via `loadItem` rather than `loadObject(ofClass: NSURL.self)`,
+    /// which reconstructs a plain URL without the XPC security-scoped sandbox token on Files/iCloud shares.
+    private static func fileURL(_ provider: NSItemProvider) async throws -> URL {
+        let value = try await item(provider, type: UTType.fileURL.identifier)
+        if let url = value as? URL { return url }
+        if let data = value as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) { return url }
+        if let text = value as? String, let url = URL(string: text) { return url }
+        throw Failure.unreadable
     }
     private static func url(_ provider: NSItemProvider, type: String) async throws -> URL {
         if provider.canLoadObject(ofClass: NSURL.self) {
@@ -92,7 +105,7 @@ enum ShareItemLoader {
                 guard let url else { continuation.resume(throwing: error ?? Failure.unreadable); return }
                 do {
                     continuation.resume(returning: image ? try ComposeModel.stageImage(url, limit: Int64.max)
-                                                         : try ComposeModel.stage(url, limit: Int64.max))
+                                                         : try ComposeModel.stageFile(url, limit: Int64.max))
                 }
                 catch { continuation.resume(throwing: error) }
             }
