@@ -1847,8 +1847,10 @@ final class ntfyTests: XCTestCase {
         let sub = instantSubscription(store: store)
         store.save(notificationsFromMessages: [instantMessage("invalid-save-original", sequence: "job")], withSubscription: sub)
         // Real validation failure, not an injected success flag: required id/message are absent.
-        let invalid = ntfy.Notification(context: store.context)
-        XCTAssertNil(invalid.id)
+        store.pollContextFaultForTesting = { context in
+            let invalid = ntfy.Notification(context: context)
+            XCTAssertNil(invalid.id)
+        }
         var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
         manager.fetch = { _, done in done([self.instantMessage("invalid-save-clear", sequence: "job", event: "message_clear", time: 101)], nil) }
         let done = expectation(description: "failed persistence is not successful wake application")
@@ -8385,7 +8387,8 @@ final class DeliveryHealthRoundThreeTests: XCTestCase {
         let store = Store(inMemory: true)
         let topic = store.saveSubscription(baseUrl: "https://failed-receipt.example.org", topic: UUID().uuidString)
         let request = store.pollRequest(for: topic)!
-        _ = User(context: store.context) // A real Core Data validation failure, after ingestion.
+        // A real Core Data validation failure, after ingestion.
+        store.pollContextFaultForTesting = { _ = User(context: $0) }
         let message = Message(id: UUID().uuidString, time: 100, event: "message", topic: topic.topic!, message: "fixture")
         XCTAssertNil(store.save(notificationsFromMessages: [message], polledWith: request))
         XCTAssertNil((defaults.dictionary(forKey: DeliveryReceipt.key) as? [String: Double])?[request.topicUrl])

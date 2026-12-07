@@ -77,6 +77,9 @@ class Store: ObservableObject {
     private static let sharedDefaultsKeyCriticalAlertsAuthorized = "criticalAlertsAuthorized"
     let container: NSPersistentContainer
     let retentionContext: NSManagedObjectContext
+    /// Poll responses are saved here, off the main queue (`onPollContext`).
+    private let pollContext: NSManagedObjectContext
+    private let pollContextKey = "ntfy.Store.pollContext." + UUID().uuidString
     let retentionReadContext: NSManagedObjectContext
     let hadPersistentStore: Bool
     let retentionPolicyLock = NSLock()
@@ -140,6 +143,7 @@ class Store: ObservableObject {
     var isAppActive: () -> Bool = { true }
     private var viewContextConfigured = false // main queue only
     var context: NSManagedObjectContext {
+        if let poll = Thread.current.threadDictionary[pollContextKey] as? NSManagedObjectContext { return poll }
         let viewContext = container.viewContext
         if Thread.isMainThread { configureViewContext(viewContext) }
         return viewContext
@@ -263,6 +267,12 @@ class Store: ObservableObject {
         retentionReadContext.transactionAuthor = "ntfy.retention-policy"
 
         historyContext = container.newBackgroundContext()
+        // One serial context, so two polls of a topic can't race each other on its rows. The view
+        // context's author: this process merges these saves itself, so its history merge skips them.
+        pollContext = container.newBackgroundContext()
+        pollContext.mergePolicy = NSMergePolicy(merge: .mergeByPropertyStoreTrumpMergePolicyType)
+        pollContext.transactionAuthor = Bundle.main.bundlePath.hasSuffix(".appex") ? "ntfy.appex" : "ntfy"
+        pollContext.stalenessInterval = 0
         historyToken = container.persistentStoreCoordinator.currentPersistentHistoryToken(fromStores: nil)
 
         // Finish background first-touch without waiting for main (which may be waiting on
@@ -1330,7 +1340,7 @@ class Store: ObservableObject {
     /// current, never-alerted rows from its response; tombstones and obsolete sequence events stay out.
     func alertCandidates(from messages: [Message], baseUrl: String) -> [Message] {
         var candidates: [Message] = []
-        context.performAndWait {
+        onPollContext {
             for message in messages where !message.isControl {
                 guard let subscription = try? fetchSubscription(baseUrl: baseUrl, topic: message.topic) else { continue }
                 let request = Notification.fetchRequest()
@@ -1559,6 +1569,8 @@ class Store: ObservableObject {
             let result = try context.execute(request) as? NSBatchUpdateResult
             let ids = result?.result as? [NSManagedObjectID] ?? []
             NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: ids], into: [context])
+            // On the poll context, `onPollContext` merges them into the view context too.
+            if context !== container.viewContext { pollBatchUpdates.append(contentsOf: ids) }
         } catch { Log.w(Store.tag, "Cannot record successful alert; a later delivery may retry", error) }
     }
 
@@ -1800,7 +1812,7 @@ class Store: ObservableObject {
     /// when saving fails or that subscription no longer exists.
     func save(notificationsFromMessages messages: [Message], polledWith request: PollRequest) -> [Message]? {
         var newMessages: [Message]?
-        context.performAndWait {
+        onPollContext {
             guard let subscription = try? context.existingObject(with: request.subscriptionID) as? Subscription,
                   !subscription.isDeleted else {
                 Log.d(Store.tag, "Dropping a poll response for \(request.topicUrl): unsubscribed meanwhile")
@@ -1837,6 +1849,50 @@ class Store: ObservableObject {
         }
         return newMessages
     }
+
+    /// Runs `body` on the poll context. A busy topic's first poll (4320 messages) held the main queue
+    /// about 1.2 s there, saving and then looking up its alerts (bug hunt L1 F2, K1). Inside `body`,
+    /// `context` is the poll context, so the store's helpers work unchanged and must not hop to
+    /// another queue. What it saved is merged into the view context before this returns, so callers
+    /// and the screens see it there as before; the main queue's share is that merge.
+    private func onPollContext(_ body: () -> Void) {
+        var changes: [AnyHashable: Any] = [:]
+        pollContext.performAndWait {
+            let thread = Thread.current.threadDictionary
+            let outer = thread[pollContextKey]
+            thread[pollContextKey] = pollContext
+            // Nothing carries over: each pass reads the store as the view context last saved it.
+            pollContext.reset()
+            pollBatchUpdates = []
+            pollContextFaultForTesting?(pollContext)
+            let observer = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSaveObjectIDs,
+                                                                  object: pollContext, queue: nil) { note in
+                for key in [NSInsertedObjectIDsKey, NSUpdatedObjectIDsKey, NSDeletedObjectIDsKey] {
+                    guard let ids = note.userInfo?[key] as? Set<NSManagedObjectID>, !ids.isEmpty else { continue }
+                    let merged = key == NSInsertedObjectIDsKey ? NSInsertedObjectsKey
+                        : key == NSUpdatedObjectIDsKey ? NSUpdatedObjectsKey : NSDeletedObjectsKey
+                    changes[merged] = Array(ids) + (changes[merged] as? [NSManagedObjectID] ?? [])
+                }
+            }
+            defer {
+                NotificationCenter.default.removeObserver(observer)
+                thread[pollContextKey] = outer
+            }
+            body()
+            if !pollBatchUpdates.isEmpty {
+                changes[NSUpdatedObjectsKey] = pollBatchUpdates + (changes[NSUpdatedObjectsKey] as? [NSManagedObjectID] ?? [])
+            }
+        }
+        guard !changes.isEmpty else { return }
+        let viewContext = container.viewContext
+        viewContext.performAndWait {
+            NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [viewContext])
+        }
+    }
+    /// Tests put an invalid row here to make the poll context's save fail for real.
+    var pollContextFaultForTesting: ((NSManagedObjectContext) -> Void)?
+    /// Batch updates made on the poll context in the current `onPollContext` (poll context queue only).
+    private var pollBatchUpdates: [NSManagedObjectID] = []
 
     func delete(notification: Notification) {
         delete(notifications: [notification])

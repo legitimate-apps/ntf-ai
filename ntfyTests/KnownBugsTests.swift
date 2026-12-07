@@ -24,6 +24,49 @@ final class KnownBugsTests: XCTestCase {
         return ids
     }
 
+    // MARK: Item 1, a busy topic's first poll froze the app
+
+    /// Subscribing to a busy topic (ntfy keeps 12 h; 4320 messages is one every 10 s) froze the app for
+    /// about 1.2 s: the poll callback saved the batch, and then looked up its alerts, on the main queue
+    /// (L1 F2). Both now run on a context of their own; the main queue only merges the result, and the
+    /// result is there when the save returns, as before.
+    func testBigPollSaveLeavesTheMainQueueFree() {
+        let store = makeStore()
+        let sub = store.saveSubscription(baseUrl: "https://busy.invalid", topic: "busy")
+        guard let request = store.pollRequest(for: sub) else { return XCTFail("no poll request") }
+        let now = Int64(Date().timeIntervalSince1970)
+        let messages = (0..<4320).map {
+            Message(id: "m\($0)", time: now - 43_200 + Int64($0) * 10, event: "message", topic: "busy", message: "note \($0)")
+        }
+        var longestGap: TimeInterval = 0
+        var last = Date()
+        let ticker = Timer(timeInterval: 0.005, repeats: true) { _ in
+            let tick = Date(); longestGap = max(longestGap, tick.timeIntervalSince(last)); last = tick
+        }
+        RunLoop.main.add(ticker, forMode: .common)
+        var saved: Int?
+        var alerts = 0
+        var saveTime: TimeInterval = 0
+        var alertTime: TimeInterval = 0
+        let done = expectation(description: "poll stored")
+        DispatchQueue.global().async {
+            let started = Date()
+            saved = store.save(notificationsFromMessages: messages, polledWith: request)?.count
+            saveTime = Date().timeIntervalSince(started)
+            let looked = Date()
+            alerts = store.alertCandidates(from: messages, baseUrl: request.baseUrl).count
+            alertTime = Date().timeIntervalSince(looked)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 60)
+        ticker.invalidate()
+        print("K1-item1 save \(saveTime) s, alert lookup \(alertTime) s, longest main-queue gap \(longestGap) s")
+        XCTAssertEqual(saved, 4320)
+        XCTAssertEqual(alerts, 4320)
+        XCTAssertEqual(sub.lastNotificationId, "m4319", "the view context has the save when it returns")
+        XCTAssertLessThan(longestGap, 0.25, "the main queue was held \(longestGap) s of a \(saveTime + alertTime) s poll")
+    }
+
     // MARK: Item 2, a future-dated message pinned its topic
 
     /// A server whose clock runs a year ahead stamped its message a year ahead; the message sat on top
