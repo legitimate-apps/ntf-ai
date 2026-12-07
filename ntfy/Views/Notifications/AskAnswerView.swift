@@ -469,8 +469,8 @@ struct AskDateRow: View {
     var clearable = false
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
-    private var lower: Date? { spec.min.flatMap { AskDates.pickerDate($0, mode: spec.mode) } }
-    private var upper: Date? { spec.max.flatMap { AskDates.pickerDate($0, mode: spec.mode) } }
+    private var lower: Date? { spec.min.flatMap { AskDates.pickerLower($0, mode: spec.mode) } }
+    private var upper: Date? { spec.max.flatMap { AskDates.pickerUpper($0, mode: spec.mode) } }
     private var components: DatePickerComponents {
         switch spec.mode {
         case .date: return [.date]
@@ -508,11 +508,11 @@ struct AskDateRow: View {
     @ViewBuilder private var picker: some View {
         let date = Binding(get: { self.date ?? AskDates.initial(spec) }, set: { self.date = $0 })
         let label = Text(label)
-        if let lower, let upper {
+        if let lower, let upper, lower <= upper {
             DatePicker(selection: date, in: lower...upper, displayedComponents: components) { label }
-        } else if let lower {
+        } else if let lower, upper == nil {
             DatePicker(selection: date, in: lower..., displayedComponents: components) { label }
-        } else if let upper {
+        } else if let upper, lower == nil {
             DatePicker(selection: date, in: ...upper, displayedComponents: components) { label }
         } else {
             DatePicker(selection: date, displayedComponents: components) { label }
@@ -536,10 +536,15 @@ struct AskDateField: View {
     /// Nil until the person taps Choose: nothing is sent that nobody picked.
     @State private var date: Date?
 
+    private var valid: Bool {
+        guard let date else { return false }
+        return AskSchema.validated(.date(AskDates.wire(date, mode: spec.mode)), input: .date(spec)) != nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             AskDateRow(spec: spec, label: AskDateRow.modeLabel(spec.mode), date: $date)
-            AskSendButton(title: String(localized: "Send"), phase: phase, enabled: date != nil) {
+            AskSendButton(title: String(localized: "Send"), phase: phase, enabled: valid) {
                 if let date { send(AskDates.wire(date, mode: spec.mode)) }
             }
             .accessibilityIdentifier("ask-send")

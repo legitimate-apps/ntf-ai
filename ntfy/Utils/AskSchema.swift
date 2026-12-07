@@ -505,11 +505,31 @@ enum AskDates {
         }
     }
 
+    /// Earliest picker value whose wire format satisfies `min` (rounds `.datetime` up to the next
+    /// whole minute when `min` has non-zero seconds so `wire` never floors it below `min`).
+    static func pickerLower(_ text: String, mode: AskSchema.DateMode, timeZone: TimeZone = .current) -> Date? {
+        guard let date = pickerDate(text, mode: mode, timeZone: timeZone) else { return nil }
+        guard mode == .datetime else { return date }
+        return Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.up) * 60)
+    }
+
+    /// Latest picker value whose wire format satisfies `max`.
+    static func pickerUpper(_ text: String, mode: AskSchema.DateMode, timeZone: TimeZone = .current) -> Date? {
+        guard let date = pickerDate(text, mode: mode, timeZone: timeZone) else { return nil }
+        guard mode == .datetime else { return date }
+        return Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+    }
+
     /// Where a picker opens once the person taps Choose: now, moved inside the schema's range.
     static func initial(_ spec: AskSchema.DateSpec, now: Date = Date(), timeZone: TimeZone = .current) -> Date {
         var date = now
-        if let lower = spec.min.flatMap({ pickerDate($0, mode: spec.mode, timeZone: timeZone) }), date < lower { date = lower }
-        if let upper = spec.max.flatMap({ pickerDate($0, mode: spec.mode, timeZone: timeZone) }), date > upper { date = upper }
+        let lower = spec.min.flatMap { pickerLower($0, mode: spec.mode, timeZone: timeZone) }
+        let upper = spec.max.flatMap { pickerUpper($0, mode: spec.mode, timeZone: timeZone) }
+        if let lower, date < lower { date = lower }
+        if let upper, date > upper { date = upper }
+        if let lower, let upper, lower > upper {
+            date = spec.min.flatMap { pickerDate($0, mode: spec.mode, timeZone: timeZone) } ?? now
+        }
         return date
     }
 
