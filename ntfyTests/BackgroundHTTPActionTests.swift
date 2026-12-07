@@ -448,6 +448,29 @@ final class BackgroundHTTPActionTests: XCTestCase {
         XCTAssertNotNil(delegate.selectedBaseUrl, "tapping the notification body should still open the topic")
     }
 
+    /// L1 bug hunt: an action URL that answers and never finishes (an ntfy `/json` stream, a hung
+    /// webhook that trickles keepalives) left the button on "Sending" for as long as the server kept the
+    /// connection, because only the idle timeout applied. The whole request now has a deadline.
+    func testHTTPActionThatNeverFinishesReportsFailureAtTheDeadline() throws {
+        for baseUrl in [nil, "http://127.0.0.1"] as [String?] {
+            let server = try ActionLoopbackServer()
+            let saved = ActionExecutor.responseTimeout
+            ActionExecutor.responseTimeout = 1
+            defer { server.stop(); ActionExecutor.responseTimeout = saved; ActionExecutor.onActionResultForTesting = nil }
+            let ready = expectation(description: "listener ready")
+            server.start { ready.fulfill() }
+            wait(for: [ready], timeout: 5)
+            var results: [(Bool, String?)] = []
+            ActionExecutor.onActionResultForTesting = { _, ok, detail in results.append((ok, detail)) }
+            let button = action(url: "http://127.0.0.1:\(server.port)/approve")
+            let done = expectation(description: "a request the server never finishes ends at the deadline")
+            ActionExecutor.execute(button, baseUrl: baseUrl.map { "\($0):\(server.port)" }) { done.fulfill() }
+            wait(for: [done], timeout: 6)
+            XCTAssertEqual(results.map(\.0), [false], "baseUrl \(baseUrl ?? "nil"): reported as failed, once")
+            XCTAssertEqual(server.count(for: "POST /approve"), 1, "a timed-out action may have been delivered; never resent")
+        }
+    }
+
     func testRepeatableHTTPActionReportsFailureAfterEarlierSuccess() throws {
         let server = try ActionLoopbackServer()
         defer { server.stop(); ActionExecutor.onActionResultForTesting = nil }

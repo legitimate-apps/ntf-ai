@@ -261,13 +261,10 @@ struct ActionExecutor {
         let method = request.httpMethod ?? "POST"
         Log.d(tag, "Performing HTTP \(method) \(request.url?.absoluteString ?? "?") (attempt \(attempt))")
 
-        let session: URLSession
-        if let baseUrl {
-            let redirectDelegate = ServerCredentialRedirectDelegate(baseUrl: baseUrl, credentialStore: credentialStore)
-            session = URLSession(configuration: .default, delegate: redirectDelegate, delegateQueue: nil)
-        } else {
-            session = .shared
-        }
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForResource = responseTimeout
+        let redirectDelegate = baseUrl.map { ServerCredentialRedirectDelegate(baseUrl: $0, credentialStore: credentialStore) }
+        let session = URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
         let task = session.dataTask(with: request) { (data, response, error) in
             execution.cancellationHandler = nil
             if let http = response as? HTTPURLResponse, http.statusCode == 429,
@@ -304,10 +301,8 @@ struct ActionExecutor {
         execution.cancellationHandler = { task.cancel() }
         if execution.isCancelled { task.cancel() }
         task.resume()
-        // A per-action delegate session is retained until invalidated; let the task finish, then free it.
-        if session !== URLSession.shared {
-            session.finishTasksAndInvalidate()
-        }
+        // A per-action session is retained until invalidated; let the task finish, then free it.
+        session.finishTasksAndInvalidate()
     }
 
     // MARK: Repeat taps and retries
@@ -360,6 +355,10 @@ struct ActionExecutor {
         return lastSuccesses[actionId] == nil
     }
 
+    /// How long one `http` action request may take from start to the last byte. Without it only the
+    /// 60 s idle timeout applied, so a server that answers and keeps the connection open (an ntfy
+    /// `/json` stream URL, a hung webhook sending keepalives) left the button on "Sending" for good.
+    static var responseTimeout: TimeInterval = 30
     static let maxAttempts = 3
     static let maxRetryDelay: TimeInterval = 10
 
