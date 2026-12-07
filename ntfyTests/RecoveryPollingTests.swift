@@ -194,8 +194,8 @@ final class PollReconciliationAuditTests: XCTestCase {
         wait(for: [done], timeout: 5)
 
         XCTAssertTrue(outcome?.succeeded == true, "first pass already saved messages; follow-up failure must not discard them")
-        XCTAssertTrue(outcome?.newMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass messages must still be returned for local banners")
-        XCTAssertTrue(outcome?.alertMessages?.contains(where: { $0.id == "n1" }) == true, "saved first-pass alert candidates must not be lost")
+        // For presenting: true, PollCoordinator delivers alertCandidates in outcome.newMessages.
+        XCTAssertTrue(outcome?.newMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass alert candidates must still be returned for local banners")
         var stillReconciling = false
         store.context.performAndWait { stillReconciling = sub.sequenceReconcile }
         XCTAssertTrue(stillReconciling, "sequenceReconcile must remain true so the next poll retries reconciliation")
