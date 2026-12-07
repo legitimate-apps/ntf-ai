@@ -2,6 +2,7 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
 import ImageIO
+import Network
 import UniformTypeIdentifiers
 import CryptoKit
 import SwiftUI
@@ -590,5 +591,204 @@ final class AttachmentFinePrintTests: XCTestCase {
         notification.attachmentExpires = Int64(now.addingTimeInterval(-60).timeIntervalSince1970)
         XCTAssertTrue(try XCTUnwrap(notification.attachmentFinePrint(includeName: false, now: now, calendar: calendar))
                         .hasSuffix(String(localized: "expired")))
+    }
+}
+
+private final class PublishLoopbackServer {
+    struct Request {
+        let method: String
+        let path: String
+        let body: Data
+    }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "ntfy.tests.publish-loopback")
+    private var connections: [NWConnection] = []
+    private var stopped = false
+    private var captured: [Request] = []
+    private let respond: (Request) -> Data
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+    var requests: [Request] { queue.sync { captured } }
+
+    init(respond: @escaping (Request) -> Data) throws {
+        self.respond = respond
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: params)
+    }
+
+    func start(ready: @escaping () -> Void) {
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self, !self.stopped else { return }
+            if case .ready = state { ready() }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            guard let self, !self.stopped else { conn.cancel(); return }
+            self.connections.append(conn)
+            conn.start(queue: self.queue)
+            self.receive(on: conn, buffered: Data())
+        }
+        listener.start(queue: queue)
+    }
+
+    private func receive(on conn: NWConnection, buffered: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, _ in
+            guard !self.stopped else { return }
+            var bytes = buffered
+            if let data { bytes.append(data) }
+            if let split = bytes.range(of: Data("\r\n\r\n".utf8)) {
+                let headerText = String(decoding: bytes[..<split.lowerBound], as: UTF8.self)
+                let lines = headerText.components(separatedBy: "\r\n")
+                let firstLine = lines.first?.components(separatedBy: " ") ?? []
+                let method = firstLine.first ?? ""
+                let path = firstLine.dropFirst().first ?? ""
+                var contentLength = 0
+                for line in lines.dropFirst() {
+                    let parts = line.split(separator: ":", maxSplits: 1)
+                    if parts.count == 2, parts[0].lowercased() == "content-length" {
+                        contentLength = Int(parts[1].trimmingCharacters(in: .whitespaces)) ?? 0
+                    }
+                }
+                let body = Data(bytes[split.upperBound...])
+                if body.count >= contentLength || isComplete {
+                    let req = Request(method: method, path: path, body: body)
+                    self.captured.append(req)
+                    let reply = self.respond(req)
+                    conn.send(content: reply, completion: .contentProcessed { _ in conn.cancel() })
+                    return
+                }
+            }
+            if !isComplete {
+                self.receive(on: conn, buffered: bytes)
+            }
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            stopped = true
+            listener.cancel()
+            connections.forEach { $0.cancel() }
+            connections.removeAll()
+        }
+    }
+}
+
+final class ApiServicePublishAuditTests: XCTestCase {
+    func testPublishRejectsHtml200CaptivePortalResponse() throws {
+        let server = try PublishLoopbackServer { _ in
+            let html = "<html><body>Sign in to Wi-Fi</body></html>"
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)".utf8)
+        }
+        let ready = expectation(description: "html server ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        defer { server.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(server.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "publish finished")
+        var succeeded = false
+        var failed = false
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Deploy approved",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { _ in failed = true; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertFalse(succeeded, "HTML 200 response must not be reported as a published message")
+        XCTAssertTrue(failed, "HTML 200 response must invoke failureHandler")
+    }
+
+    func testPublishRejects301RedirectThatBecomesGetHtml200() throws {
+        let target = try PublishLoopbackServer { _ in
+            let html = "<!doctype html><html><body>ntfy web app</body></html>"
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)".utf8)
+        }
+        let targetReady = expectation(description: "target ready")
+        target.start { targetReady.fulfill() }
+        wait(for: [targetReady], timeout: 5)
+        defer { target.stop() }
+
+        let redirector = try PublishLoopbackServer { req in
+            let location = "http://127.0.0.1:\(target.port)\(req.path)"
+            return Data("HTTP/1.1 301 Moved Permanently\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        }
+        let redirReady = expectation(description: "redirector ready")
+        redirector.start { redirReady.fulfill() }
+        wait(for: [redirReady], timeout: 5)
+        defer { redirector.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(redirector.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "301 publish finished")
+        var succeeded = false
+        var failed = false
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Should fail",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { _ in failed = true; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertFalse(succeeded, "301 redirect converted to GET returning HTML 200 must not report publish success")
+        XCTAssertTrue(failed)
+    }
+
+    func testPublishFollows308PermanentRedirectAndDeliversPostBody() throws {
+        let target = try PublishLoopbackServer { req in
+            let json = #"{"id":"pub-308","time":1700000000,"event":"message","topic":"alerts","message":"ok"}"#
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(json.utf8.count)\r\nConnection: close\r\n\r\n\(json)".utf8)
+        }
+        let targetReady = expectation(description: "308 target ready")
+        target.start { targetReady.fulfill() }
+        wait(for: [targetReady], timeout: 5)
+        defer { target.stop() }
+
+        let redirector = try PublishLoopbackServer { req in
+            let location = "http://127.0.0.1:\(target.port)\(req.path)"
+            return Data("HTTP/1.1 308 Permanent Redirect\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        }
+        let redirReady = expectation(description: "308 redirector ready")
+        redirector.start { redirReady.fulfill() }
+        wait(for: [redirReady], timeout: 5)
+        defer { redirector.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(redirector.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "308 publish finished")
+        var succeeded = false
+        var failure: ApiService.PublishFailure?
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Approved via 308",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { failure = $0; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertTrue(succeeded, "308 redirect preserving POST must succeed; got failure \(String(describing: failure))")
+        let delivered = try XCTUnwrap(target.requests.first)
+        XCTAssertEqual(delivered.method, "POST")
+        XCTAssertEqual(delivered.path, "/alerts")
+        XCTAssertEqual(String(decoding: delivered.body, as: UTF8.self), "Approved via 308")
     }
 }
