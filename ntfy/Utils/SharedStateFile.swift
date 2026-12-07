@@ -34,8 +34,46 @@ final class SharedFileLock {
     /// A separate lock object on `path` contends like another process would (its own descriptor).
     init(path: String) { self.path = path }
 
-    /// How long a caller waits for the lock before skipping its operation.
-    static let defaultTimeout: TimeInterval = 2
+    /// How long a caller waits for the lock before skipping its operation: 2 s, or less on a
+    /// thread inside `waitingAtMost`.
+    static var defaultTimeout: TimeInterval { Thread.current.threadDictionary[waitLimitKey] as? TimeInterval ?? 2 }
+    private static let waitLimitKey = "SharedFileLock.waitLimit"
+
+    /// Runs `body` with every lock that doesn't name its own timeout waiting at most `limit`.
+    static func waitingAtMost<T>(_ limit: TimeInterval, _ body: () throws -> T) rethrows -> T {
+        let thread = Thread.current.threadDictionary
+        let prior = thread[waitLimitKey] as? TimeInterval
+        thread[waitLimitKey] = min(limit, prior ?? limit)
+        defer { thread[waitLimitKey] = prior }
+        return try body()
+    }
+
+    private static let cutoffKey = "SharedFileLock.cutoff"
+    private final class Cutoff { let uptime: () -> TimeInterval; init(_ uptime: @escaping () -> TimeInterval) { self.uptime = uptime } }
+
+    /// Runs `body` with every lock wait on this thread also ending at `cutoff()` (system uptime),
+    /// read while it waits, so a cutoff set after a wait began still ends it (R3c-5b).
+    static func waitingUntil<T>(_ cutoff: @escaping () -> TimeInterval, _ body: () throws -> T) rethrows -> T {
+        let thread = Thread.current.threadDictionary
+        let prior = thread[cutoffKey]
+        // Nested, the earlier of the two holds (as `waitingAtMost` keeps the smaller limit).
+        let outer = (prior as? Cutoff)?.uptime
+        thread[cutoffKey] = Cutoff { min(cutoff(), outer?() ?? .infinity) }
+        defer { thread[cutoffKey] = prior }
+        return try body()
+    }
+
+    /// The in-process lock, given up at `end` or, while waiting, at `cutoff()` (R3d-4: another
+    /// thread of this process can hold it through its own 2 s file-lock wait).
+    private func lockLocal(until end: TimeInterval, cutoff: (() -> TimeInterval)?) -> Bool {
+        guard let cutoff else { return local.lock(before: Date().addingTimeInterval(end - ProcessInfo.processInfo.systemUptime)) }
+        while true {
+            let now = ProcessInfo.processInfo.systemUptime
+            let stop = min(end, cutoff())
+            guard now < stop else { return local.try() }
+            if local.lock(before: Date().addingTimeInterval(min(0.005, stop - now))) { return true }
+        }
+    }
 
     /// Runs `body` holding the lock. Acquisition is bounded: when another process holds the lock
     /// past `timeout` (a suspended extension, say) or the lock file can't be opened, `body` doesn't
@@ -43,7 +81,8 @@ final class SharedFileLock {
     @discardableResult
     func withLock<T>(timeout: TimeInterval = SharedFileLock.defaultTimeout, _ body: () throws -> T) rethrows -> T? {
         let end = ProcessInfo.processInfo.systemUptime + timeout
-        guard local.lock(before: Date().addingTimeInterval(timeout)) else {
+        let cutoff = (Thread.current.threadDictionary[Self.cutoffKey] as? Cutoff)?.uptime
+        guard lockLocal(until: end, cutoff: cutoff) else {
             Log.w("SharedFileLock", "Lock busy in this process; skipping")
             return nil
         }
@@ -56,7 +95,8 @@ final class SharedFileLock {
             }
             while flock(fd, LOCK_EX | LOCK_NB) != 0 {
                 if errno == EINTR { continue }
-                guard errno == EWOULDBLOCK, ProcessInfo.processInfo.systemUptime < end else {
+                let now = ProcessInfo.processInfo.systemUptime
+                guard errno == EWOULDBLOCK, now < end, now < cutoff?() ?? .infinity else {
                     Darwin.close(fd)
                     Log.w("SharedFileLock", "Lock held elsewhere past \(timeout)s; skipping")
                     return nil

@@ -83,7 +83,11 @@ class NotificationService: UNNotificationServiceExtension {
         // The deadline, the one-shot gate, the fallback and the watchdog come first, before any store
         // work (review-130b #5): a slow store open can't delay the handoff past the system's limit.
         deadline = ExtensionDeadline(budget: processingBudget)
+        ExtensionHandoffGate.shared.requestStarted()
         self.deliveryGate = NotificationDeliveryGate { output in
+            // After this the extension may be suspended at once: work still holding a shared lock
+            // finishes first, and none starts after (FINDINGS-D1 Rank 5).
+            ExtensionHandoffGate.shared.requestFinished()
             // Release builds expose only presentation metadata, never message or account content.
             os_log("NSE handoff soundRequested=%{public}d interruptionLevel=%{public}ld",
                    log: OSLog(subsystem: Config.bundleIdBase, category: "NotificationPresentation"), type: .info,
@@ -506,19 +510,22 @@ class NotificationService: UNNotificationServiceExtension {
         placeholder.configureInterruption(message: pollRequest,
             soundName: store?.topicSoundName(baseUrl: subscription.baseUrl, topic: subscription.topic, library: soundLibrary))
         bestAttemptContent = placeholder
+        if normalizeBaseUrl(subscription.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) {
+            // Maintenance after the fallback is in place and before the claim, which can hand the
+            // banner off at once: after a handoff nothing here may take a shared lock (FINDINGS-D1 Rank 5).
+            // A wake-up arrived for this hash: the server is set up (clears "not set up").
+            // Under the gate: the deadline's or the expiry's handoff can come meanwhile (R3 S-1).
+            ExtensionHandoffGate.shared.perform { SelfHostedWakeCheck.shared.recordWake(hash: pollRequest.topic) }
+            // Someone who lives on banners may never open the app: renew (never replace) the
+            // bridge's registration, at most hourly and only when a week old. Its reply is recorded
+            // only while a banner is still being prepared.
+            NtfyShBridge.shared.renewFromExtensionIfStale(gate: .shared)
+        }
         // Claim the alert by message id before fetching: if the fallback is what shows (fetch
         // failure or expiry), a later ~poll that loads the message stays quiet; if the app already
         // alerted it, this push is passive.
         claimAlert {
             self.fetchPolled(request, content, pollRequest, pollId: pollId, subscription: subscription, placeholder: placeholder)
-        }
-        if normalizeBaseUrl(subscription.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) {
-            // Maintenance after the fallback is in place, never waited on.
-            // A wake-up arrived for this hash: the server is set up (clears "not set up").
-            SelfHostedWakeCheck.shared.recordWake(hash: pollRequest.topic)
-            // Someone who lives on banners may never open the app: renew (never replace) the
-            // bridge's registration, at most hourly and only when a week old.
-            NtfyShBridge.shared.renewFromExtensionIfStale()
         }
     }
 

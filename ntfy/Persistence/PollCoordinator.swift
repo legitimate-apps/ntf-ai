@@ -111,26 +111,39 @@ final class PollCoordinator {
         return true
     }
 
+    /// Ends a request whose response came after its background wake ended, touching neither the
+    /// store nor a shared file (R3 B-4): no save, no alert candidates, no wake-up check. `saved` is
+    /// what a first pass already committed. Without a response this is no attempt (no backoff, no
+    /// delivery-health failure, R3 S-4); its messages are fetched again by the next poll.
+    func finishAfterWakeEnded(_ request: PollRequest, saved: [Message]?) {
+        finish(request, outcome: PollOutcome(succeeded: saved != nil, newMessages: saved ?? [], alertMessages: [],
+                                             attempted: saved != nil), retryAfter: nil)
+    }
+
     func finish(_ request: PollRequest, outcome: PollOutcome, retryAfter: String?, retryCondition: String? = nil) {
         lock.lock()
         let key = request.subscriptionID.uriRepresentation().absoluteString
-        var policy = timing[key] ?? PollTiming()
-        // The server brake owns 429 pacing. A second topic timer must not outlive probe recovery.
-        // Keep the ordinary list minimum, and keep local backoff for non-429 failures.
-        policy.record(failure: outcome.failure == .rateLimited ? nil : outcome.failure, retryAfter: nil, now: now())
-        timing[key] = policy
+        if outcome.attempted {
+            var policy = timing[key] ?? PollTiming()
+            // The server brake owns 429 pacing. A second topic timer must not outlive probe recovery.
+            // Keep the ordinary list minimum, and keep local backoff for non-429 failures.
+            policy.record(failure: outcome.failure == .rateLimited ? nil : outcome.failure, retryAfter: nil, now: now())
+            timing[key] = policy
+        }
         let attempt = attempts.removeValue(forKey: key)
         if outcome.failure == .rateLimited { cooldown.limit(server: request.baseUrl, retryAfter: retryAfter, condition: retryCondition) }
         else if outcome.succeeded, let attempt { cooldown.succeeded(server: request.baseUrl, attempt: attempt) }
         let waiting = callbacks.removeValue(forKey: key) ?? []
         lock.unlock()
-        DeliveryHealthMonitor.shared.record(key: key, failure: outcome.failure)
+        if outcome.attempted { DeliveryHealthMonitor.shared.record(key: key, failure: outcome.failure) }
         var presentationClaimed = false
         for waiter in waiting {
             var result = outcome
             if waiter.presenting {
-                if presentationClaimed { result = PollOutcome(succeeded: outcome.succeeded, newMessages: [], failure: outcome.failure) }
-                else { result = PollOutcome(succeeded: outcome.succeeded, newMessages: outcome.alertMessages ?? outcome.newMessages, failure: outcome.failure) }
+                if presentationClaimed { result = PollOutcome(succeeded: outcome.succeeded, newMessages: [], failure: outcome.failure,
+                                                              attempted: outcome.attempted) }
+                else { result = PollOutcome(succeeded: outcome.succeeded, newMessages: outcome.alertMessages ?? outcome.newMessages,
+                                            failure: outcome.failure, attempted: outcome.attempted) }
                 presentationClaimed = true
             }
             waiter.completion(result)

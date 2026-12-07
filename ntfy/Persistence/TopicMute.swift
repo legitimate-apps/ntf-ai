@@ -205,16 +205,25 @@ extension Store {
     /// transaction, so two writers finishing out of order can't publish the older one).
     @discardableResult
     func publishNotificationPolicy(_ snapshot: NotificationPolicySnapshot) -> Bool {
+        storeNotificationPolicy(snapshot) == true
+    }
+
+    /// True when written, false when the file already holds a newer read, nil when it couldn't
+    /// be written.
+    private func storeNotificationPolicy(_ snapshot: NotificationPolicySnapshot) -> Bool? {
         let written = NotificationPolicySnapshot.file.update { stored -> (write: Bool, result: Bool) in
             guard snapshot.supersedes(stored) else { return (false, false) }
             stored = snapshot
             return (true, true)
         }
         if written == nil { Log.w(Store.tag, "Cannot write the notification policy snapshot") }
-        return written == true
+        return written
     }
 
     /// Keeps the snapshot current: written now and after every save that touches a subscription.
+    /// The write runs inside background execution (`runMaintenance`, FINDINGS-D1 Rank 1): a save in
+    /// a background wake must not leave the app suspended holding the snapshot's file lock. With no
+    /// time for it, the write waits for the next return to the app (`writeNotificationPolicyIfPending`).
     func startNotificationPolicySnapshot() -> NSObjectProtocol {
         writeNotificationPolicy()
         return NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSave, object: nil, queue: nil) { [weak self] note in
@@ -222,7 +231,84 @@ extension Store {
                   saved.persistentStoreCoordinator === self.container.persistentStoreCoordinator else { return }
             let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
             guard keys.contains(where: { ((note.userInfo?[$0] as? Set<NSManagedObject>) ?? []).contains { $0 is Subscription } }) else { return }
-            DispatchQueue.global(qos: .utility).async { self.writeNotificationPolicy() }
+            self.scheduleNotificationPolicyWrite()
         }
+    }
+
+    func scheduleNotificationPolicyWrite() {
+        // A write that hasn't read the subscriptions yet will read this change too (R3 S-2): a
+        // wake saving many topics starts one task, not one per save.
+        guard PolicyWriteBacklog.shared.mark() else { return }
+        // The subscriptions are read on main (the view context), the locked write off it, in one
+        // section: expired before the read, nothing is done and the task ends at once; once read,
+        // the task lasts until the write, whose lock waits at most 0.25 s (R3b). The change stays
+        // pending until a write covering it lands, so a failed or expired write is retried on the
+        // next return (R3 S-2).
+        let started = runMaintenance("Notification policy") { time in
+            DispatchQueue.main.async {
+                let change = PolicyWriteBacklog.shared.reading()
+                guard time.enter() else {
+                    time.done()
+                    // Its task expired before this read (R3c-2). Back in the app, a return or a
+                    // mute that ran before this block saw this write waiting and started none, so
+                    // the change starts its write now. Still in the background, nothing waits any
+                    // more: the next return or mute starts it (and no expired write loops here).
+                    if PolicyWriteBacklog.shared.isSet, self.isAppActive() { self.scheduleNotificationPolicyWrite() }
+                    return
+                }
+                let snapshot = self.readNotificationPolicy()
+                DispatchQueue.global(qos: .utility).async {
+                    if let snapshot, !time.expired(),
+                       SharedFileLock.waitingAtMost(0.25, { self.storeNotificationPolicy(snapshot) }) != nil {
+                        PolicyWriteBacklog.shared.written(change)
+                    }
+                    time.leave()
+                    time.done()
+                }
+            }
+        }
+        if !started {
+            PolicyWriteBacklog.shared.reading()
+            Log.d(Store.tag, "No background time; the notification policy is written on the next return")
+        }
+    }
+
+    /// On every return to the app: a policy change saved while there was no background time.
+    func writeNotificationPolicyIfPending() {
+        guard PolicyWriteBacklog.shared.isSet else { return }
+        scheduleNotificationPolicyWrite()
+    }
+}
+
+/// Notification policy changes not yet written (see `scheduleNotificationPolicyWrite`). Each
+/// change is numbered; a write covers the changes made before its read, and only a write that
+/// landed clears them (R3 S-2).
+final class PolicyWriteBacklog {
+    static let shared = PolicyWriteBacklog()
+    private let lock = NSLock()
+    private var changes = 0
+    private var covered = 0
+    private var queued = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return covered < changes }
+
+    /// Records a change; true when no write is waiting to read it, so one must be started.
+    func mark() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        changes += 1
+        guard !queued else { return false }
+        queued = true
+        return true
+    }
+
+    /// The waiting write reads now (or won't run): returns the changes its read covers.
+    @discardableResult
+    func reading() -> Int { lock.lock(); defer { lock.unlock() }; queued = false; return changes }
+
+    /// A write covering the changes up to `change` landed.
+    func written(_ change: Int) { lock.lock(); covered = max(covered, change); lock.unlock() }
+
+    /// Tests: pending or not, with no write waiting.
+    func set(_ value: Bool) {
+        lock.lock(); queued = false; covered = changes; if value { changes += 1 }; lock.unlock()
     }
 }

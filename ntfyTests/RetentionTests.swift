@@ -1207,3 +1207,428 @@ extension RetentionTests {
         XCTAssertEqual(launched.waitingNotifications(log: log).compactMap(\.id), [], "an orphan never waits on the person")
     }
 }
+
+/// FINDINGS-D1 Rank 1: the app's own shared-container maintenance (retention, history merges, the
+/// notification policy snapshot) runs only inside background execution. A spy stands in for UIKit's
+/// background tasks; `AppDelegate.maintenanceExecution` is what the app installs at launch.
+final class BackgroundMaintenanceTests: XCTestCase {
+    private final class TaskSpy {
+        var granted = true
+        var begun: [String] = []
+        var ended = 0
+        var expire: (() -> Void)?
+        /// Each task's expiration handler by name (the last of that name).
+        var expires: [String: () -> Void] = [:]
+        var endedNames: [String] = []
+        var onEnd: (() -> Void)?
+        lazy var runner = AppDelegate.maintenanceExecution(
+            begin: { name, handler in
+                self.begun.append(name); self.expire = handler; self.expires[name] = handler
+                return self.granted ? UIBackgroundTaskIdentifier(rawValue: 500 + self.begun.count) : .invalid
+            },
+            end: { id in
+                self.ended += 1
+                self.endedNames.append(self.begun[id.rawValue - 501])
+                self.onEnd?()
+            })
+    }
+
+    private var dir: URL!
+    private var stores: [Store] = []
+
+    override func setUp() {
+        super.setUp()
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        for store in stores {
+            store.retentionContext.performAndWait { store.retentionContext.reset() }
+            store.context.performAndWait { store.context.automaticallyMergesChangesFromParent = false; store.context.reset() }
+            let coordinator = store.container.persistentStoreCoordinator
+            for disk in coordinator.persistentStores { try? coordinator.remove(disk) }
+        }
+        stores = []
+        try? FileManager.default.removeItem(at: dir)
+        super.tearDown()
+    }
+
+    private func diskStore(_ name: String = "maintenance.sqlite") -> Store {
+        let store = Store(inMemory: true, storeURL: dir.appendingPathComponent(name))
+        stores.append(store)
+        return store
+    }
+
+    private func expiredRows(_ store: Store, count: Int, now: Date) throws {
+        store.saveNotificationRetention(.day)
+        store.retentionContext.performAndWait {}
+        let sub = store.saveSubscription(baseUrl: "https://retention.example", topic: "kills")
+        for i in 0..<count {
+            let row = ntfy.Notification(context: store.context)
+            row.id = "old-\(i)"; row.message = "old"; row.subscription = sub
+            row.time = Int64(now.timeIntervalSince1970) - 3 * 86_400
+        }
+        try store.context.save()
+    }
+
+    /// A task ended off the main thread ends on the main queue.
+    private func drainMain() {
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+    }
+
+    private func prune(_ store: Store, now: Date) -> Result<Int, Error> {
+        var outcome: Result<Int, Error>?
+        let done = expectation(description: "prune")
+        store.pruneNotifications(now: now) { outcome = $0; done.fulfill() }
+        wait(for: [done], timeout: 10)
+        return outcome!
+    }
+
+    /// Red before: retention ran with no background task at all, two seconds after any save.
+    func testRetentionRunsOnlyInsideABackgroundTaskAndEndsIt() throws {
+        let store = diskStore(), now = Date(), spy = TaskSpy()
+        try expiredRows(store, count: 3, now: now)
+        store.runMaintenance = spy.runner
+
+        spy.granted = false
+        if case .success = prune(store, now: now) { XCTFail("no background time: retention must not run") }
+        XCTAssertEqual(try store.context.count(for: ntfy.Notification.fetchRequest()), 3, "nothing deleted without time")
+
+        spy.granted = true
+        XCTAssertEqual(try prune(store, now: now).get(), 3, "with time, retention still deletes what it should")
+        drainMain()
+        XCTAssertEqual(spy.begun, ["Retention", "Retention"])
+        XCTAssertEqual(spy.ended, 1, "the granted task is ended once the pass is done")
+    }
+
+    /// Red before: an expired pass went on deleting chunk after chunk with no time left.
+    func testRetentionStopsBetweenChunksWhenTheTimeRunsOut() throws {
+        let store = diskStore(), now = Date(), spy = TaskSpy()
+        try expiredRows(store, count: 450, now: now)
+        store.runMaintenance = spy.runner
+        var chunks = 0
+        store.retentionCandidatesFetched = {
+            chunks += 1
+            if chunks == 1 { spy.expire?() } // iOS's expiration, during the first chunk
+        }
+        defer { store.retentionCandidatesFetched = nil }
+        guard case .failure(let error) = prune(store, now: now) else { return XCTFail("an expired pass must stop") }
+        XCTAssertEqual(error as? StoreMaintenanceError, .outOfBackgroundTime)
+        XCTAssertEqual(chunks, 1, "no chunk starts after the expiry")
+        XCTAssertEqual(try store.context.count(for: ntfy.Notification.fetchRequest()), 250, "the chunk in hand commits; the rest waits")
+        drainMain()
+        XCTAssertEqual(spy.ended, 1)
+
+        store.retentionCandidatesFetched = nil
+        XCTAssertEqual(try prune(store, now: now).get(), 250, "the next pass deletes the rest")
+    }
+
+    /// Red before: the 300 ms remote-change merge read the shared store with no background task.
+    func testExtensionHistoryMergesOnlyWithBackgroundTimeAndIsNotLost() throws {
+        let app = diskStore("merge.sqlite"), spy = TaskSpy()
+        app.runMaintenance = spy.runner
+        let nse = diskStore("merge.sqlite")
+        nse.context.transactionAuthor = "ntfy.appex"
+        let sub = nse.saveSubscription(baseUrl: "https://merge.example", topic: "nse")
+        _ = sub
+        var remote = 0
+        let observer = NotificationCenter.default.addObserver(forName: Store.didChangeRemotely, object: nil, queue: nil) { _ in remote += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        spy.granted = false
+        let skipped = expectation(description: "merge without time")
+        app.mergeRemoteHistory { skipped.fulfill() }
+        wait(for: [skipped], timeout: 5)
+        XCTAssertEqual(remote, 0, "no background time: the shared store isn't read")
+
+        spy.granted = true
+        let merged = expectation(description: "merge with time")
+        app.mergeRemoteHistory { merged.fulfill() }
+        wait(for: [merged], timeout: 5)
+        XCTAssertEqual(remote, 1, "the skipped change is merged on the next pass, not lost")
+        XCTAssertEqual(spy.begun, ["Merge extension history", "Merge extension history"])
+        XCTAssertEqual(spy.ended, 1)
+    }
+
+    /// R3 N-3. Red before: the attachment files were removed one after another, each waiting up to
+    /// 2 s for its lock, with no check of the time left between them.
+    func testAttachmentRemovalStopsBetweenFilesWhenTheTimeRunsOut() throws {
+        let store = diskStore(), now = Date(), spy = TaskSpy()
+        store.saveNotificationRetention(.forever)
+        store.retentionContext.performAndWait {}
+        var files: [URL] = []
+        for i in 0..<3 {
+            let file = dir.appendingPathComponent("old-attachment-\(i)")
+            try Data("old".utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-7200)], ofItemAtPath: file.path)
+            let entry = NSEntityDescription.insertNewObject(forEntityName: "PendingAttachmentDeletion", into: store.context)
+            entry.setValue(file.path, forKey: "path")
+            files.append(file)
+        }
+        try store.context.save()
+        store.runMaintenance = spy.runner
+        var started = 0
+        store.attachmentRemovalStarted = {
+            started += 1
+            if started == 2 { spy.expire?() } // iOS's expiration, after the first file
+        }
+        defer { store.attachmentRemovalStarted = nil }
+        guard case .failure(let error) = prune(store, now: now) else { return XCTFail("an expired pass must stop") }
+        XCTAssertEqual(error as? StoreMaintenanceError, .outOfBackgroundTime)
+        XCTAssertEqual(files.filter { FileManager.default.fileExists(atPath: $0.path) }.count, 2, "no file after the expiry")
+        XCTAssertEqual(try store.context.count(for: NSFetchRequest<NSManagedObject>(entityName: "PendingAttachmentDeletion")), 2,
+                       "the removed one is committed; the rest wait")
+        drainMain()
+        XCTAssertEqual(spy.ended, 1)
+    }
+
+    /// R3b-2/3. A history read before the expiry is merged on main after the handler returns, and
+    /// the task ends right after it: the handler neither waits for main nor runs the merge itself.
+    /// Red before: the handler ran the queued merge inside itself (MainHop), past the expiry.
+    func testAHistoryMergeExpiringOnItsWayToMainEndsRightAfterItsMerge() throws {
+        let app = diskStore("merge-expiry.sqlite"), spy = TaskSpy()
+        app.runMaintenance = spy.runner
+        let nse = diskStore("merge-expiry.sqlite")
+        nse.context.transactionAuthor = "ntfy.appex"
+        _ = nse.saveSubscription(baseUrl: "https://merge.example", topic: "late")
+        var merged = false, mergedAtEnd: Bool?
+        spy.onEnd = { mergedAtEnd = merged }
+        app.mergeRemoteHistory { merged = true }
+        Thread.sleep(forTimeInterval: 0.3) // the history is read meanwhile; its merge waits for main
+        let started = Date()
+        spy.expire?()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.1, "the handler doesn't wait")
+        XCTAssertFalse(merged, "the handler doesn't run the merge")
+        XCTAssertEqual(spy.ended, 0, "the merge in progress keeps its task")
+        drainMain()
+        XCTAssertTrue(merged, "a history already read is merged, not dropped with its token advanced")
+        XCTAssertEqual(spy.ended, 1)
+        XCTAssertEqual(mergedAtEnd, true, "ended once merged, not before")
+    }
+
+    /// R3b-3. Red before: the policy task's expiration handler drained every work queued for main,
+    /// so it ran another task's history merge (Core Data on main) inside its handler.
+    func testAnExpiringTaskRunsNoOtherTasksWork() throws {
+        let app = diskStore("merge-other.sqlite"), spy = TaskSpy()
+        app.runMaintenance = spy.runner
+        app.isAppActive = { false } // an expiry comes in the background (R3c-2: in front, the change restarts its write)
+        let nse = diskStore("merge-other.sqlite")
+        nse.context.transactionAuthor = "ntfy.appex"
+        _ = nse.saveSubscription(baseUrl: "https://merge.example", topic: "other")
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        var merged = false
+        app.mergeRemoteHistory { merged = true }
+        Thread.sleep(forTimeInterval: 0.3) // the history is read; its merge waits for main
+        app.scheduleNotificationPolicyWrite() // its read waits for main too
+        let policyExpired = try XCTUnwrap(spy.expires["Notification policy"])
+        let started = Date()
+        policyExpired()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.1, "the handler doesn't wait")
+        XCTAssertFalse(merged, "the merge isn't the policy task's work")
+        XCTAssertEqual(spy.endedNames, ["Notification policy"], "the idle policy task ended in its handler")
+        drainMain()
+        XCTAssertTrue(merged)
+        XCTAssertEqual(Set(spy.endedNames), ["Notification policy", "Merge extension history"])
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet, "the expired policy change waits for the return")
+    }
+
+    /// R3 B-1. Red before: the policy write read the subscriptions on main from a utility thread,
+    /// so it couldn't settle while the expiration handler waited there.
+    func testAPolicyWriteExpiringBeforeItReadsEndsBeforeTheHandlerReturns() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        store.isAppActive = { false } // an expiry comes in the background (R3c-2: in front, the change restarts its write)
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        store.scheduleNotificationPolicyWrite()
+        Thread.sleep(forTimeInterval: 0.1)
+        let started = Date()
+        spy.expire?()
+        XCTAssertEqual(spy.ended, 1, "ended before the expiration handler returned")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.1, "without waiting")
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet, "the unwritten change is kept for the return")
+        drainMain()
+        XCTAssertEqual(spy.ended, 1)
+        XCTAssertEqual(spy.begun.count, 1, "no new write started in the background")
+    }
+
+    /// Limit 2 (R3b). Red before: the policy write waited up to the default 2 s for its file lock,
+    /// held by a suspended extension say, inside a task that may have only seconds left.
+    func testAPolicyWriteWaitsBrieflyForItsLock() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        let finished = expectation(description: "write attempted")
+        store.runMaintenance = { name, work in spy.runner(name) { time in work(time.then { finished.fulfill() }) } }
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        let fd = Darwin.open(NotificationPolicySnapshot.file.lock.path, O_CREAT | O_RDWR, mode_t(0o600))
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0, "premise: the lock is held elsewhere")
+        defer { flock(fd, LOCK_UN); Darwin.close(fd) }
+        let started = Date()
+        store.scheduleNotificationPolicyWrite()
+        wait(for: [finished], timeout: 5)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1, "gave up on the lock within a quarter second or so")
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet, "nothing written: the return writes it")
+    }
+
+    /// R3c-2. Red before: a policy write whose task expired before its read on main kept the
+    /// backlog's "a write is waiting" flag, so the return (here, before that read ran) started no
+    /// write, and the stale read then gave up: the change waited for yet another return.
+    func testAPolicyWriteWhoseTaskExpiredBeforeItsReadIsStartedAgainOnReturn() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        var active = false
+        store.isAppActive = { active }
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        store.scheduleNotificationPolicyWrite()
+        spy.expire?() // before its read on main
+        XCTAssertEqual(spy.ended, 1, "premise: the idle task ended in the handler")
+        active = true
+        store.writeNotificationPolicyIfPending() // the return
+        waitUntil { !PolicyWriteBacklog.shared.isSet && spy.ended == 2 }
+        XCTAssertEqual(spy.begun, ["Notification policy", "Notification policy"], "the change got a write of its own")
+        XCTAssertFalse(PolicyWriteBacklog.shared.isSet, "written")
+        XCTAssertEqual(spy.ended, 2)
+    }
+
+    /// R3c-2, the background side: an expired write that reads while the app is still in the
+    /// background starts no new task there; the next return writes the change.
+    func testAnExpiredPolicyWriteInTheBackgroundLeavesTheChangeForTheReturn() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        var active = false
+        store.isAppActive = { active }
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        store.scheduleNotificationPolicyWrite()
+        spy.expire?()
+        drainMain()
+        XCTAssertEqual(spy.begun.count, 1, "no new task in the background")
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet)
+        active = true
+        store.writeNotificationPolicyIfPending()
+        waitUntil { !PolicyWriteBacklog.shared.isSet && spy.ended == 2 }
+        XCTAssertFalse(PolicyWriteBacklog.shared.isSet, "the return wrote it")
+    }
+
+    /// R3c-6. Red before: the history merge and the retention pass called `done` (which ends the
+    /// task) before leaving their section, so the task ended while a section was still open.
+    func testMaintenanceLeavesItsSectionBeforeItIsDone() throws {
+        let store = diskStore("order.sqlite")
+        var events: [String] = []
+        let lock = NSLock()
+        let note = { (event: String) in lock.lock(); events.append(event); lock.unlock() }
+        store.runMaintenance = { name, work in
+            work(MaintenanceTime(expired: { false }, enter: { note(name + " enter"); return true },
+                                 leave: { note(name + " leave") }, done: { note(name + " done") }))
+            return true
+        }
+        let merged = expectation(description: "merged")
+        store.mergeRemoteHistory { merged.fulfill() }
+        wait(for: [merged], timeout: 5)
+        let pruned = expectation(description: "pruned")
+        store.pruneNotifications { _ in pruned.fulfill() }
+        wait(for: [pruned], timeout: 5)
+        waitUntil { lock.lock(); defer { lock.unlock() }; return events.count == 6 }
+        lock.lock(); defer { lock.unlock() }
+        XCTAssertEqual(events, ["Merge extension history enter", "Merge extension history leave", "Merge extension history done",
+                                "Retention enter", "Retention leave", "Retention done"])
+    }
+
+    /// Limit 2 (R3b). Red before: any save started a retention pass 2 s later, in a background
+    /// wake too, with only its seconds left; in front, the pass still runs after saves.
+    func testASaveStartsRetentionOnlyInFront() throws {
+        // A store on a file observes its saves, as the app's does.
+        let store = Store(storeURL: dir.appendingPathComponent("save-retention.sqlite"), credentialStore: InMemoryCredentialStore())
+        stores.append(store)
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        var active = false
+        store.isAppActive = { active }
+        _ = store.saveSubscription(baseUrl: "https://save.example", topic: "background")
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        XCTAssertFalse(spy.begun.contains("Retention"), "no pass after a save in the background")
+        active = true
+        _ = store.saveSubscription(baseUrl: "https://save.example", topic: "front")
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        XCTAssertTrue(spy.begun.contains("Retention"), "in front a save still starts one")
+    }
+
+    /// R3 S-2. Red before: the change was marked written before the write ran, so a write that
+    /// failed left nothing for the return to retry.
+    func testAPolicyWriteThatFailsKeepsTheChangeForTheReturn() throws {
+        struct ReadFailure: Error {}
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.subscriptionSnapshotFetch = { _ in throw ReadFailure() }
+        let spy = TaskSpy()
+        let finished = expectation(description: "write attempted")
+        store.runMaintenance = { name, work in spy.runner(name) { time in work(time.then { finished.fulfill() }) } }
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        store.scheduleNotificationPolicyWrite()
+        wait(for: [finished], timeout: 5)
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet, "nothing was written: the return writes it")
+    }
+
+    /// R3 S-2. Red before: every subscription save started its own task and write.
+    func testPolicySavesBeforeTheWriteReadsShareOneTask() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+        for _ in 0..<5 { store.scheduleNotificationPolicyWrite() }
+        drainMain()
+        XCTAssertEqual(spy.begun, ["Notification policy"], "one task for the saves its read covers")
+        waitUntil { spy.ended == 1 }
+        XCTAssertFalse(PolicyWriteBacklog.shared.isSet, "the one write covers all five")
+    }
+
+    private func waitUntil(_ timeout: TimeInterval = 3, _ condition: () -> Bool) {
+        let end = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+    }
+
+    /// Red before: a subscription save in a background wake wrote the policy snapshot under its
+    /// file lock with no background task.
+    func testPolicySnapshotWaitsForBackgroundTimeAndIsWrittenOnReturn() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let spy = TaskSpy()
+        store.runMaintenance = spy.runner
+        PolicyWriteBacklog.shared.set(false)
+        defer { PolicyWriteBacklog.shared.set(false) }
+
+        spy.granted = false
+        store.scheduleNotificationPolicyWrite()
+        XCTAssertTrue(PolicyWriteBacklog.shared.isSet, "an unwritten change is kept for the return")
+
+        spy.granted = true
+        let written = expectation(description: "policy written")
+        store.runMaintenance = { name, work in
+            spy.runner(name) { time in work(time.then { written.fulfill() }) }
+        }
+        store.writeNotificationPolicyIfPending()
+        wait(for: [written], timeout: 5)
+        drainMain()
+        XCTAssertFalse(PolicyWriteBacklog.shared.isSet)
+        XCTAssertEqual(spy.ended, 1)
+        store.writeNotificationPolicyIfPending()
+        XCTAssertEqual(spy.begun.count, 2, "nothing pending: no further task")
+    }
+}
+
+extension MaintenanceTime {
+    /// The same time, calling `after` once the pass reports done.
+    func then(_ after: @escaping () -> Void) -> MaintenanceTime {
+        MaintenanceTime(expired: expired, enter: enter, leave: leave, done: { self.done(); after() })
+    }
+}

@@ -83,6 +83,8 @@ class Store: ObservableObject {
     var retentionPolicyGeneration: UInt64 = 0 // guarded by retentionPolicyLock
     /// Observes the candidate/save boundary; nil outside deterministic concurrency tests.
     var retentionCandidatesFetched: (() -> Void)?
+    /// Test hook: runs before each queued attachment file is removed.
+    var attachmentRemovalStarted: (() -> Void)?
     private let historyContext: NSManagedObjectContext
     private var historyToken: NSPersistentHistoryToken?
     /// Injected so credential and migration behavior can be tested without pretending an unsigned
@@ -121,6 +123,18 @@ class Store: ObservableObject {
     /// the next time it reads the topic, and `retryLockedMessages` then opens what arrived meanwhile.
     var allowsKeyDerivation = !Bundle.main.bundlePath.hasSuffix(".appex")
     private let observesPersistentChanges: Bool
+    /// Runs shared-container maintenance the app starts on its own (history merges, retention,
+    /// the notification policy snapshot) inside background execution (FINDINGS-D1 Rank 1): an app
+    /// suspended holding an SQLite or file lock in the app group is killed (0xdead10cc). `work` gets
+    /// whether its time has run out and must call `done` when it no longer touches the store. False,
+    /// and `work` never runs, when there is no time to run it. The app installs a UIKit background
+    /// task at launch; the extensions and tests run the work directly.
+    var runMaintenance: (_ name: String, _ work: @escaping (MaintenanceTime) -> Void) -> Bool = { _, work in
+        work(.unlimited)
+        return true
+    }
+    /// Whether the app is in front; the app sets it at launch. Extensions and tests: always.
+    var isAppActive: () -> Bool = { true }
     private var viewContextConfigured = false // main queue only
     var context: NSManagedObjectContext {
         let viewContext = container.viewContext
@@ -134,18 +148,21 @@ class Store: ObservableObject {
         viewContext.automaticallyMergesChangesFromParent = true
         viewContext.mergePolicy = NSMergePolicy(merge: .mergeByPropertyStoreTrumpMergePolicyType)
         viewContext.transactionAuthor = Bundle.main.bundlePath.hasSuffix(".appex") ? "ntfy.appex" : "ntfy"
-        if observesPersistentChanges {
+        // Not in an extension (FINDINGS-D1 Rank 5): its merge ran 300 ms after a save, often after the
+        // banner's handoff, when the extension may be suspended. The extension re-reads from the
+        // store what it uses (`refreshFromStore`, a fresh reader for mutes); the app merges on return.
+        if observesPersistentChanges && !Bundle.main.bundlePath.hasSuffix(".appex") {
             NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange,
                                                  object: container.persistentStoreCoordinator)
                 .throttle(for: .milliseconds(300), scheduler: DispatchQueue.main, latest: true)
                 .sink { [weak self] _ in self?.mergeRemoteHistory() }
                 .store(in: &cancellables)
-            if !Bundle.main.bundlePath.hasSuffix(".appex") {
-                NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: viewContext)
-                    .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
-                    .sink { [weak self] _ in self?.pruneNotifications() }
-                    .store(in: &cancellables)
-            }
+            NotificationCenter.default.publisher(for: .NSManagedObjectContextDidSave, object: viewContext)
+                .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
+                // Only in front (R3b, FINDINGS-D1): a save in a background wake would start a pass
+                // that its short time can't finish. Returning and the 15-minute timer run it too.
+                .sink { [weak self] _ in if self?.isAppActive() == true { self?.pruneNotifications() } }
+                .store(in: &cancellables)
         }
     }
     private var cancellables: Set<AnyCancellable> = []
@@ -253,16 +270,37 @@ class Store: ObservableObject {
         if !inMemory {
             // Persist adoption in whichever process opens first, including an NSE-first upgrade.
             _ = notificationRetention()
-            if Bundle.main.bundlePath.hasSuffix(".appex") { trimPersistentHistory() }
+            // The extension no longer trims history here (FINDINGS-D1 Rank 5): the trim was never
+            // waited on, so it could still be writing after the banner's handoff. The app's
+            // retention pass trims it.
         }
     }
 
     /// Merge only changed object IDs. Refreshing every registered object and fetching every row
     /// on each push makes an open topic progressively more expensive as its history grows.
     /// History is serialised on its own queue; the token only advances after a successful fetch.
+    /// In the app it runs inside background execution (`runMaintenance`); with no time for it, it
+    /// doesn't run, the token stays, and the next merge (every return to the app) takes it all.
     func mergeRemoteHistory(completion: (() -> Void)? = nil) {
         let localAuthor = context.transactionAuthor
+        let started = runMaintenance("Merge extension history") { time in
+            self.mergeRemoteHistory(localAuthor: localAuthor, time: time) { completion?() }
+        }
+        if !started {
+            Log.d(Store.tag, "No background time; extension history merges on the next return")
+            completion?()
+        }
+    }
+
+    /// Expired before the history is read, nothing is read and the token stays. Once read, the
+    /// history is merged on main before the task can end: one section spans the hop, so a token
+    /// advanced past it is never left unmerged, and the expiry doesn't wait on main for it (R3b).
+    /// The caller's completion is part of the pass: it runs inside the section, which is then
+    /// left before the pass is done, so an expired task ends once both have run (R3c-6).
+    private func mergeRemoteHistory(localAuthor: String?, time: MaintenanceTime = .unlimited,
+                                    completion: @escaping () -> Void) {
         historyContext.perform {
+            guard time.enter() else { completion(); time.done(); return }
             do {
                 let request = NSPersistentHistoryChangeRequest.fetchHistory(after: self.historyToken)
                 let result = try self.historyContext.execute(request) as? NSPersistentHistoryResult
@@ -286,7 +324,9 @@ class Store: ObservableObject {
                             : [Store.remoteUpdatedNotificationIDsKey: updatedNotificationIDs]
                         NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil, userInfo: userInfo)
                     }
-                    completion?()
+                    completion()
+                    time.leave()
+                    time.done()
                 }
             } catch {
                 Log.w(Store.tag, "Cannot merge extension history; resetting visible pages", error)
@@ -295,7 +335,9 @@ class Store: ObservableObject {
                     self.hardRefresh()
                     NotificationCenter.default.post(name: Store.didResetHistory, object: nil)
                     NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil)
-                    completion?()
+                    completion()
+                    time.leave()
+                    time.done()
                 }
             }
         }
@@ -1308,6 +1350,16 @@ class Store: ObservableObject {
     }
 
     private static let alertQueue = DispatchQueue(label: "ntfy.alert-delivery")
+    /// While a delivery's expiry waits its turn on alertQueue, every lock wait there ends within
+    /// `expiryLockTimeout` of the latest expiry, the wait in progress included (R3c-5b): the whole
+    /// queue, not each item, gives up by then, however many deliveries are queued.
+    static let alertExpiry = AlertQueueExpiry()
+    private static func onAlertQueue(_ work: @escaping () -> Void) {
+        alertQueue.async { SharedFileLock.waitingUntil({ alertExpiry.cutoff }, work) }
+    }
+    private static func onAlertQueue(after delay: TimeInterval, _ work: @escaping () -> Void) {
+        alertQueue.asyncAfter(deadline: .now() + delay) { SharedFileLock.waitingUntil({ alertExpiry.cutoff }, work) }
+    }
     /// Past this much contention on the claims lock, a delivery alerts without a reservation.
     static let alertContentionLimit: TimeInterval = 2
 
@@ -1355,12 +1407,12 @@ class Store: ObservableObject {
                 // The extension's only handoff: the app's reservation normally settles within
                 // milliseconds, delivered (passive) or released (ours). Wait for that rather than
                 // stay passive for a reservation that may still fail (review-130d D4).
-                Self.alertQueue.asyncAfter(deadline: .now() + 0.05, execute: attempt)
+                Self.onAlertQueue(after: 0.05, attempt)
                 return
             case .reservedElsewhere:
                 finish(); suppressed(); return
             case .unavailable where elapsed < Self.alertContentionLimit:
-                Self.alertQueue.asyncAfter(deadline: .now() + 0.01, execute: attempt)
+                Self.onAlertQueue(after: 0.01, attempt)
                 return
             case .unavailable:
                 Log.w(Store.tag, "Alert claims unavailable; delivering without a reservation")
@@ -1378,7 +1430,7 @@ class Store: ObservableObject {
                 if owned { delivery { _ in } } else { suppressed() }
             } else {
                 delivery { success in
-                    Self.alertQueue.async {
+                    Self.onAlertQueue {
                         guard !finished else { return }
                         if success { self.recordPresentation(message: message, baseUrl: baseUrl, by: .current, token: token) }
                         finish(release: !success)
@@ -1386,9 +1438,16 @@ class Store: ObservableObject {
                 }
             }
         }
-        Self.alertQueue.async(execute: attempt)
-        // The expiry has moments left: a release that can't have the lock at once is left to age out.
-        return { Self.alertQueue.async { finish(release: true, releaseTimeout: Self.expiryLockTimeout) } }
+        Self.onAlertQueue(attempt)
+        // The expiry has moments left: a release that can't have the lock at once is left to age
+        // out, and the deliveries queued ahead of it wait no longer than it does (R3c-5b).
+        return {
+            Self.alertExpiry.begin(window: Self.expiryLockTimeout)
+            Self.onAlertQueue {
+                finish(release: true, releaseTimeout: Self.expiryLockTimeout)
+                Self.alertExpiry.end()
+            }
+        }
     }
 
     /// The app's alert when UIKit denied it background time (review-130f F1). Only the push window
@@ -3260,4 +3319,37 @@ extension Store {
         subscription.notifications = NSSet(array: notifications)
         return subscription
     }
+}
+
+/// A maintenance pass's share of its background task (`Store.runMaintenance`, R3b). The task ends
+/// at its expiry unless the pass is inside a section, so everything that touches the store or a
+/// shared file runs between `enter` and `leave`: entered, the task lasts until `leave`; expired,
+/// `enter` is false and the pass does nothing more.
+struct MaintenanceTime {
+    /// The task's time ran out (stop at the next safe point).
+    let expired: () -> Bool
+    let enter: () -> Bool
+    let leave: () -> Void
+    /// The pass is over.
+    let done: () -> Void
+
+    static let unlimited = MaintenanceTime(expired: { false }, enter: { true }, leave: {}, done: {})
+}
+
+/// The expiries waiting on the alert queue (R3c-5b): `cutoff` is the system uptime by which lock
+/// waits there end while any waits, and infinite otherwise.
+final class AlertQueueExpiry {
+    private let lock = NSLock()
+    private var waiting = 0
+    private var until: TimeInterval = 0
+    private let uptime: () -> TimeInterval
+    init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) { self.uptime = uptime }
+
+    func begin(window: TimeInterval) {
+        lock.lock(); waiting += 1; until = max(until, uptime() + window); lock.unlock()
+    }
+
+    func end() { lock.lock(); waiting = max(0, waiting - 1); if waiting == 0 { until = 0 }; lock.unlock() }
+
+    var cutoff: TimeInterval { lock.lock(); defer { lock.unlock() }; return waiting > 0 ? until : .infinity }
 }

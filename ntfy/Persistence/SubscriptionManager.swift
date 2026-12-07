@@ -49,12 +49,14 @@ struct SubscriptionManager {
                     failure: saved ? nil : PollFailure.classify(error)), retryAfter: (error as? PollHTTPError)?.retryAfter, retryCondition: (error as? PollHTTPError)?.retryCondition)
             }
             fetch(request) { messages, error in
+                if error is BackgroundWakeEnded { polling.finishAfterWakeEnded(request, saved: nil); return }
                 guard let messages, let saved = store.save(notificationsFromMessages: messages, polledWith: request) else {
                     finish(nil, [], error)
                     return
                 }
                 if request.since != nil, let ordered = store.reconciliationRequest(after: request) {
                     fetch(ordered) { orderedMessages, error in
+                        if error is BackgroundWakeEnded { polling.finishAfterWakeEnded(request, saved: saved); return }
                         guard let orderedMessages, let reconciled = store.save(notificationsFromMessages: orderedMessages, polledWith: ordered) else {
                             // First pass already committed to Core Data; report its saved messages so
                             // banners are not lost while leaving sequenceReconcile set for the next poll.
@@ -168,6 +170,7 @@ struct SubscriptionManager {
         let tag = self.tag
         Log.d(tag, "Polling from \(request.topicUrl) with user \(request.user?.username ?? "anonymous")")
         fetch(request) { messages, error in
+            if error is BackgroundWakeEnded { polling.finishAfterWakeEnded(request, saved: nil); return }
             guard let messages = messages else {
                 Log.e(tag, "Polling failed", error)
                 polling.finish(request, outcome: PollOutcome(succeeded: false, newMessages: [], failure: PollFailure.classify(error)),
@@ -195,6 +198,7 @@ struct SubscriptionManager {
             }
             if request.since != nil, let ordered = store.reconciliationRequest(after: request) {
                 fetch(ordered) { orderedMessages, reconcileError in
+                    if reconcileError is BackgroundWakeEnded { polling.finishAfterWakeEnded(request, saved: newMessages); return }
                     guard let orderedMessages else {
                         // First pass already committed to Core Data; surface its saved messages and
                         // alerts while leaving sequenceReconcile set for the next poll.
@@ -301,6 +305,10 @@ struct SubscriptionManager {
     }
 
 }
+
+/// A background wake's poll answered after the wake ended (`AppDelegate.wakeFetch`): the response
+/// is left for the next poll, unsaved. It is not a server failure (R3 S-4).
+struct BackgroundWakeEnded: Error {}
 
 struct PollOutcome {
     let succeeded: Bool

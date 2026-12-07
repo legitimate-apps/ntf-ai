@@ -12188,3 +12188,101 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(phone.contains("lock screen"), phone)
     }
 }
+
+extension AlertedTests {
+    /// FINDINGS-D1 Rank 2. Red before: the "Schedule notification" task's expiration only queued
+    /// the release, which queued the end, so the task could outlive the release. Now the task
+    /// ends as the release finishes; the handler itself doesn't wait (R3b).
+    func testNotificationTaskExpiryEndsTheTaskOnceTheDeliveryReleases() throws {
+        let sub = subscription(), msg = message(sub)
+        store.save(notificationsFromMessages: [msg], withSubscription: sub)
+        let delegate = AppDelegate()
+        var expire: (() -> Void)?
+        var ended = 0
+        delegate.beginNotificationBackgroundTask = { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 124) }
+        delegate.endNotificationBackgroundTask = { _ in XCTAssertTrue(Thread.isMainThread); ended += 1 }
+        let scheduled = expectation(description: "scheduler pending inside the task")
+        delegate.notificationScheduler = { _, _ in scheduled.fulfill() } // iOS never answers
+        let finished = expectation(description: "presentation finished")
+        delegate.showNotification(baseUrl: sub.baseUrl!, msg) { finished.fulfill() }
+        wait(for: [scheduled], timeout: 10)
+        let started = Date()
+        expire?() // on main, as iOS calls it
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.05, "the handler doesn't wait (R3b)")
+        wait(for: [finished], timeout: 2)
+        XCTAssertEqual(ended, 1, "ended as the cancelled delivery released its claim")
+        XCTAssertFalse(try row(sub).alerted, "an expired delivery records nothing")
+    }
+}
+
+extension AlertedTests {
+    /// R3c-5b. Red before: deliveries queued on the serial alert queue each waited up to 2 s for
+    /// a contended claims lock to record their alert, so expiries arriving together ended their
+    /// tasks one after another, seconds apart. Now every wait on the queue, the one in progress
+    /// included, ends within `expiryLockTimeout` of the latest expiry.
+    func testExpiriesBoundTheWholeAlertQueueNotEachDelivery() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("queue.sqlite")
+        let disk = Store(inMemory: true, storeURL: url)
+        let sub = disk.saveSubscription(baseUrl: "https://queue-alerted.example", topic: "queue")
+        let messages = (0..<3).map { _ in message(sub) }
+        disk.save(notificationsFromMessages: messages, withSubscription: sub)
+        var answers: [(Bool) -> Void] = []
+        var cancels: [() -> Void] = []
+        var finishedAt: [Date] = []
+        let scheduled = expectation(description: "all reserved and handed to the scheduler")
+        scheduled.expectedFulfillmentCount = messages.count
+        let finished = expectation(description: "all finished")
+        finished.expectedFulfillmentCount = messages.count
+        let note = NSLock()
+        for msg in messages {
+            cancels.append(disk.deliverAlert(message: msg, baseUrl: sub.baseUrl!, delivery: { answer in
+                note.lock(); answers.append(answer); note.unlock(); scheduled.fulfill()
+            }, completion: { note.lock(); finishedAt.append(Date()); note.unlock(); finished.fulfill() }))
+        }
+        wait(for: [scheduled], timeout: 5)
+        // Another process takes the claims lock; the scheduler then reports every alert shown.
+        let fd = open(url.appendingPathExtension("alerts.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0, "premise: the lock is free to take")
+        defer { flock(fd, LOCK_UN); close(fd) }
+        note.lock(); let pending = answers; note.unlock()
+        pending.forEach { $0(true) }
+        Thread.sleep(forTimeInterval: 0.05) // the first record is waiting for the lock
+        let expired = Date()
+        cancels.forEach { $0() }
+        wait(for: [finished], timeout: 10)
+        note.lock(); defer { note.unlock() }
+        XCTAssertEqual(finishedAt.count, messages.count)
+        XCTAssertLessThan(finishedAt.map { $0.timeIntervalSince(expired) }.max() ?? 99, 0.5,
+                          "every queued delivery gave up within the expiry's window")
+    }
+}
+
+
+extension AlertedTests {
+    /// R3d-4. Red before: the cutoff ended only the wait for the file lock, not the wait for the
+    /// in-process lock, which another thread here can hold through its own 2 s file-lock wait.
+    func testACutoffAlsoEndsAWaitForTheLockInsideThisProcess() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("cutoff.lock").path
+        let fd = open(path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0, "premise: another process holds the file lock")
+        defer { flock(fd, LOCK_UN); close(fd) }
+        let lock = SharedFileLock(path: path)
+        let otherThreadDone = expectation(description: "the other thread gave up")
+        DispatchQueue.global().async { _ = lock.withLock(timeout: 2) { true }; otherThreadDone.fulfill() }
+        Thread.sleep(forTimeInterval: 0.1) // it holds the in-process lock while it waits for the file
+        let started = Date()
+        let cutoff = ProcessInfo.processInfo.systemUptime + 0.1
+        let result = SharedFileLock.waitingUntil({ cutoff }) { lock.withLock(timeout: 2) { true } }
+        XCTAssertNil(result)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "given up at the cutoff")
+        wait(for: [otherThreadDone], timeout: 5)
+    }
+}

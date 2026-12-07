@@ -98,18 +98,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         // The extension's entry fallback reads mutes and quiet-hours exceptions from this (review-130c C6).
         policySnapshot = Store.shared.startNotificationPolicySnapshot()
 
-        QuietTopicAlerts.shared.beginExecution = { cancel, start in
-            DispatchQueue.main.async {
-                var task: UIBackgroundTaskIdentifier = .invalid
-                task = UIApplication.shared.beginBackgroundTask(withName: "Schedule quiet alert", expirationHandler: cancel)
-                if task == .invalid { cancel() }
-                start {
-                    DispatchQueue.main.async {
-                        if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
-                    }
-                }
-            }
-        }
+        QuietTopicAlerts.shared.beginExecution = Self.quietAlertExecution()
+        // Shared-container maintenance (merges, retention, the policy snapshot) only with background time.
+        Store.shared.runMaintenance = Self.maintenanceExecution()
+        Store.shared.isAppActive = { UIApplication.shared.applicationState == .active }
+        NtfyShBridge.shared.runForegroundSync = Self.bridgeSyncExecution()
         QuietTopicAlerts.shared.refreshQuietHours()
         DiagnosticSubscriber.shared.start()
         #if DEBUG
@@ -185,6 +178,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         Log.d(tag, "App became active, refreshing objects")
         store.mergeRemoteHistory()
         store.pruneNotifications()
+        // A subscription change saved while there was no background time to publish it.
+        store.writeNotificationPolicyIfPending()
         // Answers outlive Waiting's 7 days so old cards keep their receipt, but not forever.
         AnswerLog.shared.prune(before: Date().addingTimeInterval(-AnswerLog.keepFor))
         // The extension may have recorded acks meanwhile; with confirmations off, its
@@ -414,7 +409,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         Log.d(tag, "Background notification received", userInfo)
         
         var wakeManager = SubscriptionManager(store: Store.shared)
-        wakeManager.fetch = { ApiService.shared.poll($0, timeout: 8, wake: finish.wake, completionHandler: $1) }
+        wakeManager.fetch = Self.wakeFetch(finish.wake)
         if wakeManager.handleSilentWake(userInfo: userInfo, completion: { succeeded in
             finish.complete(succeeded ? .newData : .failed)
         }) { return }
@@ -423,8 +418,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             let baseUrl = userInfo["base_url"] as? String ?? Config.appBaseUrl
             let result = Store.shared.ingest(pushedMessage: message, baseUrl: baseUrl, topic: message.topic)
             if case .reconcile(let request) = result {
-                ApiService.shared.poll(request, timeout: 8, wake: finish.wake) { messages, _ in
-                    guard let messages else { finish.complete(.failed); return }
+                Self.wakeFetch(finish.wake)(request) { messages, error in
+                    guard let messages else { finish.complete(error is BackgroundWakeEnded ? .noData : .failed); return }
                     let presentations = Store.shared.save(notificationsFromMessages: messages, polledWith: request) ?? []
                     self.showNotificationsSequentially(baseUrl: baseUrl, messages: presentations, wake: finish.wake) {
                         finish.complete(.newData)
@@ -448,7 +443,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         let store = Store.shared
         var subscriptionManager = SubscriptionManager(store: store)
         let wake = finish.wake
-        subscriptionManager.fetch = { ApiService.shared.poll($0, timeout: 8, wake: wake, completionHandler: $1) }
+        subscriptionManager.fetch = Self.wakeFetch(wake)
         let subscriptions = store.getSubscriptions() ?? []
 
         let group = DispatchGroup()
@@ -482,6 +477,74 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         }
     }
 
+    /// A background wake's poll: the request is bounded by the wake, and its response is handled
+    /// (saved, logged, presented) only while the wake is alive, with the wake's end waiting for it
+    /// (`WakeContext.perform`). A response that lands after the deadline is dropped unsaved; the
+    /// cursor didn't move, so the next poll fetches it again (FINDINGS-D1 Rank 1).
+    static func wakeFetch(_ wake: WakeContext,
+                          poll: @escaping (PollRequest, WakeContext, @escaping ([Message]?, Error?) -> Void) -> Void = {
+                              ApiService.shared.poll($0, timeout: 8, wake: $1, completionHandler: $2)
+                          }) -> (PollRequest, @escaping ([Message]?, Error?) -> Void) -> Void {
+        return { request, completion in
+            poll(request, wake) { messages, error in
+                if wake.perform({ completion(messages, error) }) == nil {
+                    // Nothing after this may touch the store or a shared file (R3 B-4): the
+                    // pollers finish this request without saving, alerting or counting a failure.
+                    Log.d("BackgroundWake", "Background wake ended; poll response left for the next poll")
+                    completion(nil, BackgroundWakeEnded())
+                }
+            }
+        }
+    }
+
+    /// The quiet-topic scheduler's background task (FINDINGS-D1 Rank 2): its expiry cancels the
+    /// operation, which releases its lock at once, and ends the task before the handler returns.
+    static func quietAlertExecution(
+        begin: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier = {
+            UIApplication.shared.beginBackgroundTask(withName: "Schedule quiet alert", expirationHandler: $0)
+        },
+        end: @escaping (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+    ) -> (@escaping () -> Void, @escaping (@escaping () -> Void) -> Void) -> Void {
+        return { cancel, start in
+            DispatchQueue.main.async {
+                guard let execution = BackgroundExecution.begin(begin, end: end, onExpire: cancel) else {
+                    cancel()
+                    start {}
+                    return
+                }
+                start { execution.end() }
+            }
+        }
+    }
+
+    /// `Store.runMaintenance` in the app: the work runs inside a UIKit background task, or not at all.
+    static func maintenanceExecution(
+        begin: @escaping (String, @escaping () -> Void) -> UIBackgroundTaskIdentifier = {
+            UIApplication.shared.beginBackgroundTask(withName: $0, expirationHandler: $1)
+        },
+        end: @escaping (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+    ) -> (String, @escaping (MaintenanceTime) -> Void) -> Bool {
+        return { name, work in
+            guard let execution = BackgroundExecution.begin({ begin(name, $0) }, end: end, holds: false, onExpire: {}) else {
+                return false
+            }
+            work(MaintenanceTime(expired: { execution.isExpired }, enter: execution.enter, leave: execution.leave, done: execution.end))
+            return true
+        }
+    }
+
+    /// A foreground bridge sync's own background task (R3b-1): nil when there is no time for it.
+    static func bridgeSyncExecution(
+        begin: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier = {
+            UIApplication.shared.beginBackgroundTask(withName: "bridge sync", expirationHandler: $0)
+        },
+        end: @escaping (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+    ) -> (@escaping () -> Void) -> (() -> Void)? {
+        return { stop in
+            BackgroundExecution.begin(begin, end: end, onExpire: stop).map { execution in { execution.end() } }
+        }
+    }
+
     var beginMaintenanceBackgroundTask: (@escaping () -> Void) -> UIBackgroundTaskIdentifier = {
         UIApplication.shared.beginBackgroundTask(withName: "bridge maintenance", expirationHandler: $0)
     }
@@ -495,23 +558,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
     /// must never be held by a suspended app (review-130f F1). Denied a task, it doesn't start.
     func runWakeMaintenance(finish: BackgroundWakeCompletion) {
         let wake = finish.wake
-        let ended = Once()
-        var task = UIBackgroundTaskIdentifier.invalid
-        let end = {
-            guard ended.claim() else { return }
-            DispatchQueue.main.async { if task != .invalid { self.endMaintenanceBackgroundTask(task); task = .invalid } }
-        }
-        task = beginMaintenanceBackgroundTask { wake.cancel(); end() }
-        guard task != .invalid else {
+        // Expiry cancels the wake: its requests stop, and the task ends when the bridge reports
+        // done (FINDINGS-D1 Rank 2), at once for a sync that was only queued (R3b).
+        guard let execution = BackgroundExecution.begin(beginMaintenanceBackgroundTask, end: endMaintenanceBackgroundTask,
+                                                        onExpire: { wake.cancel() }) else {
             Log.d(tag, "Background wake: no background time for bridge maintenance")
             finish.complete()
             return
         }
-        // Keep the background task alive until `bridgeMaintenance` finishes (including any async
-        // URLSession cancellation callbacks that acquire SharedFileLock), bounded by the UIKit
-        // expiration handler above. Ending synchronously on `wake.onCancel` risked 0xdead10cc.
         finish.complete()
-        bridgeMaintenance(wake) { end() }
+        bridgeMaintenance(wake) { execution.end() }
     }
     
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -593,9 +649,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
                     completionHandler?()
                     return
                 }
+                // Expiry cancels the delivery; its release takes the claims lock for at most
+                // `Store.expiryLockTimeout`, and the task ends once it has (FINDINGS-D1 Rank 2, R3b).
                 var cancel: () -> Void = {}
-                var task: UIBackgroundTaskIdentifier = .invalid
-                task = self.beginNotificationBackgroundTask { cancel() }
+                let execution = BackgroundExecution.begin(self.beginNotificationBackgroundTask, end: self.endNotificationBackgroundTask,
+                                                          onExpire: { cancel() })
                 let schedule: (@escaping (Bool) -> Void) -> Void = { finished in
                     self.notificationScheduler(request) { error in
                         if let error { Log.e(self.tag, "Unable to create notification", error) }
@@ -603,12 +661,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
                     }
                 }
                 let done = {
-                    DispatchQueue.main.async {
-                        if task != .invalid { self.endNotificationBackgroundTask(task) }
-                        completionHandler?()
-                    }
+                    execution?.end()
+                    DispatchQueue.main.async { completionHandler?() }
                 }
-                guard task != .invalid else {
+                guard execution != nil else {
                     // Denied: no claims lock and no shared write; the app may be suspended at once (review-130f F1).
                     Store.shared.presentWithoutExecutionTime(message: message, baseUrl: baseUrl, stillNeeded: stillNeeded,
                                                              delivery: schedule, completion: done)
@@ -876,6 +932,8 @@ enum FirebaseLogPolicy {
 final class BackgroundWakeCompletion {
     /// Under the 30 seconds iOS gives a background notification, with room for the handoff.
     static let budget: TimeInterval = 25
+    /// After the deadline, how long the completion waits at most for a save in progress.
+    static let settleLimit: TimeInterval = 3
     /// Bridge maintenance starts only with at least this much of the budget left.
     static let maintenanceMinimum: TimeInterval = 8
 
@@ -888,7 +946,7 @@ final class BackgroundWakeCompletion {
     private var newData = false
 
     init(deadline: TimeInterval, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         schedule: (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+         schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
              DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay, execute: work)
          },
          completion: @escaping (UIBackgroundFetchResult) -> Void) {
@@ -898,10 +956,15 @@ final class BackgroundWakeCompletion {
         self.wake = WakeContext(deadline: deadline, uptime: uptime)
         // Held strongly until the deadline: the completion must run even if nothing else does,
         // and nothing the wake started outlives it.
+        // The wake ends first: no request starts or response is saved after it. iOS is told it is
+        // done only once a response already being saved has finished (FINDINGS-D1 Rank 1, review
+        // round 2): told first, it could suspend the app inside that save. Should a save hang,
+        // the completion still runs `settleLimit` later, before iOS's 30 seconds are up.
         schedule(deadline) {
             if self.isPending { Log.w("BackgroundWake", "Deadline reached; completing the background wake") }
-            self.complete()
             self.wake.cancel()
+            self.wake.whenIdle { self.complete() }
+            schedule(Self.settleLimit) { self.complete() }
         }
     }
 
@@ -923,5 +986,100 @@ final class BackgroundWakeCompletion {
         let outcome: UIBackgroundFetchResult = result ?? (newData ? .newData : .noData)
         lock.unlock()
         completion?(outcome)
+    }
+}
+
+/// One UIKit background task (FINDINGS-D1 Rank 2), ended exactly once, from any thread. Before,
+/// every expiration handler here only dispatched the end to a queue, so it always returned with
+/// the task running.
+///
+/// The expiration handler doesn't wait (R3b): it runs on the main thread, and a wait there stalls
+/// any work that needs main. It calls `onExpire` (which stops the work and must not block) and ends
+/// the task at once unless the work is inside a section that touches the shared container; then
+/// the section's end ends it. Suspended inside one, holding a lock in the app group, the app would
+/// be killed too (0xdead10cc). A work that `holds` the task is inside one from start to `end()`;
+/// one that doesn't marks its sections with `enter`/`leave`, and once expired, enters none.
+final class BackgroundExecution {
+    private let lock = NSLock()
+    private var task: UIBackgroundTaskIdentifier = .invalid
+    private var ended = false
+    private var expired = false
+    private var sections: Int
+    private let endTask: (UIBackgroundTaskIdentifier) -> Void
+
+    private init(holds: Bool, endTask: @escaping (UIBackgroundTaskIdentifier) -> Void) {
+        self.sections = holds ? 1 : 0
+        self.endTask = endTask
+    }
+
+    var isExpired: Bool { lock.lock(); defer { lock.unlock() }; return expired }
+
+    /// Nil when iOS gives no background time; the work must not start then.
+    static func begin(_ begin: (@escaping () -> Void) -> UIBackgroundTaskIdentifier,
+                      end: @escaping (UIBackgroundTaskIdentifier) -> Void,
+                      holds: Bool = true,
+                      onExpire: @escaping () -> Void) -> BackgroundExecution? {
+        let execution = BackgroundExecution(holds: holds, endTask: end)
+        let id = begin {
+            onExpire()
+            execution.lock.lock()
+            execution.expired = true
+            let idle = execution.ended || execution.sections == 0
+            execution.lock.unlock()
+            if idle {
+                execution.endTaskNow()
+            } else {
+                Log.w("BackgroundExecution", "Expired work is inside a section; it ends the task when it leaves")
+            }
+        }
+        guard id != .invalid else { return nil }
+        execution.lock.lock()
+        execution.task = id
+        // Begun off main, the handler can run before the identifier is stored (R3c-6): it found
+        // nothing to end, so an idle expired task ends here.
+        let missed = execution.expired && (execution.ended || execution.sections == 0)
+        execution.lock.unlock()
+        if missed { execution.endOnMain() }
+        return execution
+    }
+
+    /// Starts a section that touches the shared container: false once the task expired or ended
+    /// (do nothing then). Until `leave`, an expiry doesn't end the task.
+    func enter() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !expired, !ended else { return false }
+        sections += 1
+        return true
+    }
+
+    /// Ends a section; after an expiry, the last one ends the task.
+    func leave() {
+        lock.lock()
+        sections -= 1
+        let endNow = expired && sections == 0
+        lock.unlock()
+        if endNow { endOnMain() }
+    }
+
+    /// The work is done with the shared container.
+    func end() {
+        lock.lock()
+        guard !ended else { lock.unlock(); return }
+        ended = true
+        lock.unlock()
+        endOnMain()
+    }
+
+    private func endOnMain() {
+        if Thread.isMainThread { endTaskNow() } else { DispatchQueue.main.async { self.endTaskNow() } }
+    }
+
+    /// Whoever takes the identifier first ends it; later calls do nothing.
+    private func endTaskNow() {
+        lock.lock()
+        let task = self.task
+        self.task = .invalid
+        lock.unlock()
+        if task != .invalid { endTask(task) }
     }
 }

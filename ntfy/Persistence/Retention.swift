@@ -38,6 +38,14 @@ enum NotificationHistoryStrings {
     static let saveErrorExplanation = String(localized: "Your previous retention setting is still in use. Try again.")
 }
 
+/// Why a maintenance pass (`Store.runMaintenance`) didn't run or didn't finish.
+enum StoreMaintenanceError: Error {
+    /// iOS gave the app no background time to start it.
+    case noBackgroundTime
+    /// The background time ran out; it stopped between chunks.
+    case outOfBackgroundTime
+}
+
 extension Store {
     static let retentionPreferenceKey = "notificationRetentionDays"
 
@@ -118,8 +126,30 @@ extension Store {
     /// Default error merge policy is intentional: an NSE update after the fetch must abort that
     /// chunk, not let a store-trump merge silently delete the newly updated row. Files go only
     /// after a successful commit. No directory sweep can unlink an attachment still being written.
+    ///
+    /// In the app it runs inside background execution (`runMaintenance`, FINDINGS-D1 Rank 1). With no
+    /// time for it, it doesn't start (`StoreMaintenanceError.noBackgroundTime`); when the time runs
+    /// out it stops between chunks. What it left runs on the next pass (every return to the app,
+    /// every 15 minutes while it is open, and two seconds after a save).
     func pruneNotifications(now: Date = Date(), completion: ((Result<Int, Error>) -> Void)? = nil) {
+        let started = runMaintenance("Retention") { time in
+            self.pruneNotifications(now: now, time: time) { completion?($0) }
+        }
+        if !started {
+            Log.d(Store.tag, "No background time; retention runs on the next pass")
+            completion?(.failure(StoreMaintenanceError.noBackgroundTime))
+        }
+    }
+
+    private func pruneNotifications(now: Date, time: MaintenanceTime, completion: @escaping (Result<Int, Error>) -> Void) {
+        let expired = time.expired
         retentionContext.perform {
+            // One section for the pass: it stops at its next check once expired, and that ends the task.
+            guard time.enter() else { completion(.failure(StoreMaintenanceError.outOfBackgroundTime)); time.done(); return }
+            // The caller's completion runs inside the section, which is left before the pass is
+            // done, so an expired task ends once both have run (R3c-6).
+            var outcome: Result<Int, Error> = .failure(StoreMaintenanceError.outOfBackgroundTime)
+            defer { completion(outcome); time.leave(); time.done() }
             self.retentionContext.reset()
             do {
                 let request = Notification.fetchRequest()
@@ -127,6 +157,7 @@ extension Store {
                 request.fetchBatchSize = 200
                 var count = 0
                 while true {
+                    guard !expired() else { throw StoreMaintenanceError.outOfBackgroundTime }
                     let generation = self.retentionGeneration()
                     let policy = try self.resolveRetention(in: self.retentionContext)
                     guard policy != .forever else { break }
@@ -169,6 +200,7 @@ extension Store {
                 let states = NSFetchRequest<NSManagedObject>(entityName: "SequenceState")
                 states.fetchLimit = 200
                 while true {
+                    guard !expired() else { throw StoreMaintenanceError.outOfBackgroundTime }
                     let generation = self.retentionGeneration()
                     let policy = try self.resolveRetention(in: self.retentionContext)
                     guard policy != .forever else { break }
@@ -180,22 +212,26 @@ extension Store {
                     guard try self.saveRetentionBatch(ifGeneration: generation) else { continue }
                     self.retentionContext.reset()
                 }
-                try self.removeExpiredAttachmentFiles(now: now)
+                guard !expired() else { throw StoreMaintenanceError.outOfBackgroundTime }
+                try self.removeExpiredAttachmentFiles(now: now, expired: expired)
+                guard !expired() else { throw StoreMaintenanceError.outOfBackgroundTime }
                 // History is only used by live processes; new processes start at the current token.
                 _ = try self.retentionContext.execute(NSPersistentHistoryChangeRequest.deleteHistory(before: now.addingTimeInterval(-7 * 86_400)))
-                completion?(.success(count))
+                outcome = .success(count)
             } catch {
                 self.retentionContext.rollback()
                 self.retentionContext.reset()
                 Log.w(Store.tag, "Cannot prune notification history; will retry on next maintenance", error)
-                completion?(.failure(error))
+                outcome = .failure(error)
             }
         }
     }
 
     /// Queue entries commit atomically with row deletion. A crash or failed unlink can therefore
     /// retry next time. Only exact retired paths are considered; never sweep the shared directory.
-    private func removeExpiredAttachmentFiles(now: Date) throws {
+    /// Each file can wait for its lock, so the time left is checked before every one (R3 N-3); what
+    /// was removed so far is committed and the rest waits for the next pass.
+    private func removeExpiredAttachmentFiles(now: Date, expired: () -> Bool = { false }) throws {
         let request = NSFetchRequest<NSManagedObject>(entityName: "PendingAttachmentDeletion")
         request.fetchLimit = 200
         request.sortDescriptors = [NSSortDescriptor(key: "path", ascending: true)]
@@ -205,6 +241,12 @@ extension Store {
             let entries = try retentionContext.fetch(request)
             guard !entries.isEmpty else { break }
             for entry in entries {
+                attachmentRemovalStarted?()
+                if expired() {
+                    try retentionContext.save()
+                    retentionContext.reset()
+                    throw StoreMaintenanceError.outOfBackgroundTime
+                }
                 guard let path = entry.value(forKey: "path") as? String else { continue }
                 after = path
                 do {

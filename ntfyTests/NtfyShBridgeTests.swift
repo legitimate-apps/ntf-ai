@@ -11,6 +11,15 @@ import UserNotifications
 private final class BridgeStubProtocol: URLProtocol {
     struct Sent { let request: URLRequest; let body: Data? }
     static var sent: [Sent] = []
+    /// Requests get no answer until cancelled or `releaseHeld()`.
+    static var holdRequests = false
+    private static var held: [(BridgeStubProtocol, Thread)] = []
+    /// Answers the held requests, each on the thread that loads it.
+    static func releaseHeld() {
+        let waiting = held
+        held = []
+        waiting.forEach { $0.0.perform(#selector(answer), on: $0.1, with: nil, waitUntilDone: false) }
+    }
     static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { request in
         request.url?.path.hasSuffix("/auth") == true
             ? .success((200, [:], #"{"success":true}"#))
@@ -21,6 +30,10 @@ private final class BridgeStubProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.sent.append(Sent(request: request, body: request.httpBody ?? Self.read(request.httpBodyStream)))
+        if Self.holdRequests { Self.held.append((self, Thread.current)); return }
+        answer()
+    }
+    @objc private func answer() {
         switch Self.reply(request) {
         case .failure(let error):
             client?.urlProtocol(self, didFailWithError: error)
@@ -643,12 +656,15 @@ final class NtfyShBridgeTests: XCTestCase {
 
     func testBackgroundWakeCompletesOnceAtTheDeadlineAtTheLatest() {
         var calls: [UIBackgroundFetchResult] = []
+        var delays: [TimeInterval] = []
         var fire: (() -> Void)?
         let wake = BackgroundWakeCompletion(deadline: 25, schedule: { delay, work in
-            XCTAssertEqual(delay, 25); fire = work
+            delays.append(delay); if fire == nil { fire = work }
         }) { calls.append($0) }
         fire?()
         XCTAssertEqual(calls, [.noData], "the deadline completes a wake whose work never finished")
+        // The deadline also arms the settle limit for a save in progress (none here, so it already completed).
+        XCTAssertEqual(delays, [25, BackgroundWakeCompletion.settleLimit])
         wake.noteNewData()
         wake.complete()
         XCTAssertEqual(calls.count, 1)
@@ -3204,6 +3220,75 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.currentRecord.optedOut, true)
     }
 
+    /// R3e-1. Red before: a queued opt-out whose task expired while another process held the
+    /// bridge lock waited out the full 2 s lock timeout; now it gives up 0.25 s after the expiry.
+    func testAQueuedOptOutWhoseTaskExpiresWaitsBrieflyForTheLock() throws {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var firstDone = false
+        bridge.sync(reason: "first") { firstDone = true }
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertFalse(BridgeStubProtocol.sent.isEmpty, "premise: a sync is in flight")
+        let fd = open(bridge.lock.path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0, "premise: another process holds the bridge lock")
+        let expireLock = NSLock()
+        var expire: (() -> Void)?
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { handler in
+            expireLock.lock(); expire = handler; expireLock.unlock()
+            return UIBackgroundTaskIdentifier(rawValue: 660)
+        }, end: { _ in })
+        defaults.set(false, forKey: NtfyShBridge.enabledKey)
+        let returned = expectation(description: "the queued opt-out returned")
+        var waited: TimeInterval = 0
+        DispatchQueue.global().async { [bridge] in
+            bridge!.sync(reason: "setting turned off", userInitiated: true)
+            returned.fulfill()
+        }
+        let end = Date().addingTimeInterval(1)
+        while Date() < end { expireLock.lock(); let ready = expire != nil; expireLock.unlock(); if ready { break }; Thread.sleep(forTimeInterval: 0.005) }
+        Thread.sleep(forTimeInterval: 0.1) // waiting for the lock
+        let expired = Date()
+        expireLock.lock(); let handler = expire; expireLock.unlock()
+        XCTAssertNotNil(handler, "premise: the opt-out began a task")
+        handler?()
+        wait(for: [returned], timeout: 5)
+        waited = Date().timeIntervalSince(expired)
+        XCTAssertLessThan(waited, 0.6, "gave up soon after the expiry, not at the 2 s lock timeout")
+        flock(fd, LOCK_UN); close(fd)
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { firstDone }
+    }
+
+    /// R3d-1. The same race with no background time for the opt-out when it is turned off: the
+    /// registration in flight still sends no list, since the setting it read changed. Red before:
+    /// only the record's generation was checked, and nothing had bumped it.
+    func testTurningOffDuringTheRowReadWithNoTaskForTheOptOutSendsNoList() {
+        save("https://ntfy.sh", "a")
+        sync()
+        save("https://ntfy.sh", "b")
+        var tasks = 0
+        bridge.runForegroundSync = { _ in tasks += 1; return tasks == 2 ? nil : {} } // none for the opt-out
+        var reads = 0, tasksAtOptOut = 0
+        bridge.readSubscriptions = { [unowned self] in
+            reads += 1
+            if reads == 2 { self.turnOffAsSettingsDoes(); tasksAtOptOut = tasks }
+            return self.store.getSubscriptions()
+        }
+        let before = BridgeStubProtocol.sent.count
+        let done = expectation(description: "race")
+        bridge.sync(reason: "race") { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertGreaterThanOrEqual(reads, 2)
+        XCTAssertEqual(tasksAtOptOut, 2, "premise: the opt-out asked for a task and found none")
+        waitUntil { self.watchBodies(after: before).count >= 1 }
+        spin(0.3)
+        XCTAssertEqual(watchBodies(after: before), [[]], "no stale list; the queued sync's removal only")
+        XCTAssertEqual(bridge.currentRecord.optedOut, true, "the queued sync recorded it in its task")
+    }
+
     /// Red on 81d8a8b (review-130e E4): the round kept checking after the setting was turned off.
     func testTurningOffDuringTheChecksStopsThem() {
         credentialed("t1_q7x", "t2_q7x")
@@ -4573,5 +4658,553 @@ final class WakeMaintenanceAuditTests: XCTestCase {
         let result = waiter.wait(for: [returned], timeout: 2.5)
         XCTAssertEqual(result, .completed, "AttachmentFileStore.withFileAccess must time out rather than block indefinitely")
         XCTAssertNotNil(caughtError, "timed-out withFileAccess must throw an error")
+    }
+}
+
+/// FINDINGS-D1 Ranks 1 and 2 and REVIEW-ROUND2: what the app does at the end of its background time.
+/// Spies stand in for UIKit's background tasks and iOS's fetch completion.
+final class BackgroundTimeEndTests: XCTestCase {
+    /// Red before: at the deadline iOS was told the wake was done before the wake was cancelled,
+    /// so a response being saved could still be saving when iOS suspended the app.
+    func testTheWakeEndsBeforeIOSIsToldItIsDone() {
+        var works: [(TimeInterval, () -> Void)] = []
+        var cancelledAtCompletion: Bool?
+        var finish: BackgroundWakeCompletion!
+        finish = BackgroundWakeCompletion(deadline: 25, schedule: { works.append(($0, $1)) }) { _ in
+            cancelledAtCompletion = finish.wake.isCancelled
+        }
+        works.first { $0.0 == 25 }?.1()
+        XCTAssertEqual(cancelledAtCompletion, true, "the wake is cancelled before the completion runs")
+    }
+
+    /// Red before: the completion ran while a poll response was still being saved.
+    func testTheDeadlineWaitsForASaveInProgress() throws {
+        var works: [(TimeInterval, () -> Void)] = []
+        let lock = NSLock()
+        var completed = 0
+        let finish = BackgroundWakeCompletion(deadline: 25, schedule: { delay, work in lock.lock(); works.append((delay, work)); lock.unlock() }) { _ in
+            lock.lock(); completed += 1; lock.unlock()
+        }
+        let saving = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        let saved = expectation(description: "save finished")
+        let fetch = AppDelegate.wakeFetch(finish.wake) { _, _, completion in
+            DispatchQueue.global().async { completion([], nil) }
+        }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let request = try XCTUnwrap(store.pollRequest(for: store.saveSubscription(baseUrl: "https://wake.example", topic: "t")))
+        fetch(request) { _, _ in saving.signal(); release.wait(); saved.fulfill() } // the save in progress
+        saving.wait()
+        lock.lock(); let deadline = works.first { $0.0 == 25 }?.1; lock.unlock()
+        deadline?()
+        lock.lock(); XCTAssertEqual(completed, 0, "not done while the save runs"); lock.unlock()
+        release.signal()
+        wait(for: [saved], timeout: 2)
+        lock.lock(); XCTAssertEqual(completed, 1, "done as soon as the save finishes"); lock.unlock()
+    }
+
+    /// Red before: a response that landed after the deadline was saved anyway.
+    func testAPollResponseAfterTheWakeEndedIsNotSaved() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let sub = store.saveSubscription(baseUrl: "https://wake.example", topic: "late")
+        let wake = WakeContext(deadline: 25)
+        var reply: (([Message]?, Error?) -> Void)?
+        var manager = SubscriptionManager(store: store)
+        manager.polling = PollCoordinator(defaults: nil)
+        manager.fetch = AppDelegate.wakeFetch(wake) { _, _, completion in reply = completion }
+        let done = expectation(description: "poll finished")
+        manager.pollWithOutcome(sub) { _ in done.fulfill() }
+        let late = Message(id: "late-1", time: Int64(Date().timeIntervalSince1970), event: "message", topic: "late", message: "after the deadline")
+        wake.cancel()
+        reply?([late], nil)
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(try store.context.count(for: ntfy.Notification.fetchRequest()), 0, "nothing saved after the wake ended")
+        XCTAssertNil(sub.lastNotificationId, "the cursor stays, so the next poll fetches it again")
+    }
+
+    /// R3 B-4. Red before: a reconciliation pass answered after the wake ended still ran the
+    /// first pass's alert lookup (claims, Core Data) and handed those alerts to the presenting caller.
+    func testAReconciliationAnsweredAfterTheWakeEndedAlertsNothingMore() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let baseUrl = "https://late-reconcile.example", topic = "jobs"
+        let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
+        let cursor = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Earlier")
+        XCTAssertNotNil(store.save(notificationsFromMessages: [cursor], polledWith: try XCTUnwrap(store.pollRequest(for: sub))))
+        store.recordPresentation(message: cursor, baseUrl: baseUrl)
+        _ = store.ingest(pushedMessage: Message(id: "a1", time: 1_700_000_200, event: "message", topic: topic, message: "Initial",
+                                                sequenceID: "seq1"), baseUrl: baseUrl, topic: topic)
+        let wake = WakeContext(deadline: 25)
+        var secondPass: (([Message]?, Error?) -> Void)?
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+        manager.fetch = AppDelegate.wakeFetch(wake) { request, _, completion in
+            if request.since != nil {
+                completion([Message(id: "b1", time: 1_700_000_200, event: "message", topic: topic, message: "Same second", sequenceID: "seq1"),
+                            Message(id: "n1", time: 1_700_000_201, event: "message", topic: topic, message: "Important")], nil)
+            } else {
+                secondPass = completion // since=all, answered after the deadline
+            }
+        }
+        var outcome: PollOutcome?
+        manager.pollWithOutcome(sub, manual: true, presenting: true) { outcome = $0 }
+        XCTAssertNotNil(secondPass, "premise: the first pass saved and asked for the reconciliation")
+        wake.cancel()
+        secondPass?(nil, URLError(.timedOut))
+        let result = try XCTUnwrap(outcome)
+        XCTAssertTrue(result.succeeded, "the first pass's messages are saved")
+        XCTAssertEqual(result.newMessages.map(\.id), [], "no alert after the wake ended")
+        var reconciling = false
+        store.context.performAndWait { reconciling = sub.sequenceReconcile }
+        XCTAssertTrue(reconciling, "the next poll reconciles")
+    }
+
+    /// R3 S-4. Red before: a response dropped because the wake ended counted as a failed poll:
+    /// backoff for the topic and a delivery-health failure.
+    func testAPollDroppedAfterTheWakeEndedIsNoFailure() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "https://late-drop.example", topic: "t")
+        let wake = WakeContext(deadline: 25)
+        var reply: (([Message]?, Error?) -> Void)?
+        let polling = PollCoordinator(defaults: nil)
+        var manager = SubscriptionManager(store: store, polling: polling)
+        manager.fetch = AppDelegate.wakeFetch(wake) { _, _, completion in reply = completion }
+        var outcome: PollOutcome?
+        manager.pollWithOutcome(sub) { outcome = $0 }
+        wake.cancel()
+        reply?([], nil)
+        let request = try XCTUnwrap(store.pollRequest(for: sub))
+        XCTAssertEqual(outcome?.attempted, false, "no attempt, neither success nor failure")
+        XCTAssertNil(outcome?.failure)
+        let key = request.subscriptionID.uriRepresentation().absoluteString
+        XCTAssertNil(DeliveryHealthMonitor.shared.topics[key], "no delivery-health failure")
+        var listPoll: PollOutcome?
+        let started = polling.begin(request, manual: false, automaticList: true) { listPoll = $0 }
+        XCTAssertTrue(started, "no backoff: the list's next poll runs (\(String(describing: listPoll)))")
+        if started { polling.finish(request, outcome: PollOutcome(succeeded: true, newMessages: []), retryAfter: nil) }
+    }
+
+    /// Red before: the bridge maintenance task's expiration only dispatched its end to the main
+    /// queue, so the handler returned with the task still running.
+    func testWakeMaintenanceExpiryEndsTheTaskBeforeTheHandlerReturns() {
+        let delegate = AppDelegate()
+        var expire: (() -> Void)?
+        var ended = 0
+        delegate.beginMaintenanceBackgroundTask = { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 81) }
+        delegate.endMaintenanceBackgroundTask = { _ in ended += 1 }
+        delegate.bridgeMaintenance = { wake, done in wake.onCancel { done() } } // a cancelled sync reports done
+        delegate.runWakeMaintenance(finish: BackgroundWakeCompletion(deadline: BackgroundWakeCompletion.budget) { _ in })
+        expire?()
+        XCTAssertEqual(ended, 1, "ended before the expiration handler returned")
+    }
+
+    /// Red before: the same for the quiet-topic scheduler's task.
+    func testQuietAlertExpiryEndsTheTaskBeforeTheHandlerReturns() {
+        var expire: (() -> Void)?
+        var ended = 0
+        let execution = AppDelegate.quietAlertExecution(begin: { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 82) },
+                                                        end: { _ in ended += 1 })
+        var endExecution: (() -> Void)?
+        let started = expectation(description: "started")
+        // QuietTopicAlerts' cancel finishes the operation, which releases its lock and calls endExecution.
+        execution({ endExecution?() }) { endExecution = $0; started.fulfill() }
+        wait(for: [started], timeout: 2)
+        expire?()
+        XCTAssertEqual(ended, 1, "ended before the expiration handler returned")
+        endExecution?()
+        XCTAssertEqual(ended, 1, "ended once")
+    }
+
+    /// R3c-6. Red before: begun off main, the expiry handler could run before the identifier was
+    /// stored; it found nothing to end, and the idle task was never ended.
+    func testAnExpiryBeforeTheIdentifierIsStoredStillEndsAnIdleTask() {
+        var ended: [UIBackgroundTaskIdentifier] = []
+        let execution = BackgroundExecution.begin({ expire in
+            expire() // iOS's handler, ahead of the return
+            return UIBackgroundTaskIdentifier(rawValue: 640)
+        }, end: { ended.append($0) }, holds: false, onExpire: {})
+        XCTAssertNotNil(execution)
+        XCTAssertEqual(ended, [UIBackgroundTaskIdentifier(rawValue: 640)])
+        execution?.end()
+        XCTAssertEqual(ended.count, 1, "once")
+    }
+
+    /// R3b-2. A work outside its sections when the task expires ends it in the handler; one inside
+    /// a section ends it when it leaves, and enters none after. Red before: the handler waited
+    /// (on main) for the work, and a lock wait in any other task cut every task's wait short.
+    func testAnIdleExpiryEndsInTheHandlerAndASectionEndsItOnLeave() {
+        var expire: (() -> Void)?
+        var ended = 0
+        let idle = BackgroundExecution.begin({ expire = $0; return UIBackgroundTaskIdentifier(rawValue: 86) },
+                                             end: { _ in ended += 1 }, holds: false, onExpire: {})
+        expire?()
+        XCTAssertEqual(ended, 1, "idle: ended in the handler")
+        XCTAssertEqual(idle?.enter(), false, "nothing starts after the expiry")
+
+        ended = 0
+        let busy = BackgroundExecution.begin({ expire = $0; return UIBackgroundTaskIdentifier(rawValue: 87) },
+                                             end: { _ in ended += 1 }, holds: false, onExpire: {})
+        XCTAssertEqual(busy?.enter(), true)
+        let started = Date()
+        expire?()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.05, "the handler doesn't wait")
+        XCTAssertEqual(ended, 0, "inside a section: not cut off in its lock")
+        XCTAssertEqual(busy?.enter(), false)
+        busy?.leave()
+        XCTAssertEqual(ended, 1, "ended as the section left")
+        busy?.end()
+        XCTAssertEqual(ended, 1, "once")
+    }
+
+    /// A work that holds its task and is still running at the expiry (here it never reports)
+    /// keeps its task: it is never cut off inside a lock. Its own end ends it.
+    func testAnExpiredWorkStillRunningEndsItsTaskWhenItLeaves() {
+        var expire: (() -> Void)?
+        var ended = 0
+        let execution = BackgroundExecution.begin({ expire = $0; return UIBackgroundTaskIdentifier(rawValue: 83) },
+                                                  end: { _ in ended += 1 }, onExpire: {})
+        expire?()
+        XCTAssertEqual(ended, 0)
+        execution?.end()
+        execution?.end()
+        XCTAssertEqual(ended, 1)
+    }
+}
+
+extension NtfyShBridgeTests {
+    /// The expiry cancels the wake's real sync; its cancelled request is recorded on main after the
+    /// handler returns, and that ends the task. Nothing is sent after the task ends.
+    func testWakeMaintenanceExpiryWithARealSyncEndsTheTaskWhenTheSyncStops() {
+        save("https://ntfy.sh", "a")
+        save("https://ntfy.sh", "b")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false }
+        let delegate = AppDelegate()
+        var expire: (() -> Void)?
+        var ended = 0, sentAtEnd = 0
+        delegate.beginMaintenanceBackgroundTask = { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 84) }
+        delegate.endMaintenanceBackgroundTask = { _ in ended += 1; sentAtEnd = BridgeStubProtocol.sent.count }
+        delegate.bridgeMaintenance = { [bridge] wake, done in bridge!.sync(reason: "background wake", wake: wake, completion: done) }
+        delegate.runWakeMaintenance(finish: BackgroundWakeCompletion(deadline: BackgroundWakeCompletion.budget) { _ in })
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertFalse(BridgeStubProtocol.sent.isEmpty, "premise: a request is in flight")
+        let started = Date()
+        expire?()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.05, "the handler doesn't wait")
+        waitUntil(1) { ended == 1 }
+        XCTAssertEqual(ended, 1, "ended as soon as the cancelled request was recorded")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(BridgeStubProtocol.sent.count, sentAtEnd, "nothing sent after the task ended")
+    }
+
+    /// R3b-1. Red before: the wake's sync ended its task (the completion) and then ran the
+    /// foreground sync queued behind it with no background task, so it could be suspended in it.
+    func testAForegroundSyncQueuedBehindAnExpiredWakeRunsInItsOwnTask() {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false }
+        var events: [String] = []
+        var sentAt: [String: Int] = [:]
+        let note: (String) -> Void = { events.append($0); sentAt[$0] = BridgeStubProtocol.sent.count }
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { _ in note("sync begun"); return UIBackgroundTaskIdentifier(rawValue: 88) },
+                                                                   end: { _ in note("sync ended") })
+        let delegate = AppDelegate()
+        var expire: (() -> Void)?
+        delegate.beginMaintenanceBackgroundTask = { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 89) }
+        delegate.endMaintenanceBackgroundTask = { _ in note("wake ended") }
+        delegate.bridgeMaintenance = { [bridge] wake, done in bridge!.sync(reason: "background wake", wake: wake, completion: done) }
+        delegate.runWakeMaintenance(finish: BackgroundWakeCompletion(deadline: BackgroundWakeCompletion.budget) { _ in })
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertFalse(BridgeStubProtocol.sent.isEmpty, "premise: the wake's request is in flight")
+        var foregroundDone = false
+        bridge.sync(reason: "foreground") { foregroundDone = true } // queued behind the wake's
+        expire?()
+        waitUntil { events.contains("sync begun") }
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { foregroundDone && events.contains("sync ended") }
+        XCTAssertEqual(events, ["wake ended", "sync begun", "sync ended"], "the queued sync ran in a task of its own")
+        XCTAssertEqual(sentAt["sync begun"], sentAt["wake ended"], "nothing sent between the wake's end and the new task")
+        XCTAssertEqual(sentAt["sync ended"], BridgeStubProtocol.sent.count, "nothing sent after its task ended")
+    }
+
+    /// R3b limit 1. Red before: a wake's sync queued behind a foreground sync in flight held the
+    /// wake's task until that sync (and its rerun) finished, so the expiry couldn't end it.
+    func testAWakeQueuedBehindAForegroundSyncEndsAtItsExpiry() {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var foregroundDone = false
+        bridge.sync(reason: "foreground") { foregroundDone = true }
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertFalse(BridgeStubProtocol.sent.isEmpty, "premise: the foreground request is in flight")
+        let delegate = AppDelegate()
+        var expire: (() -> Void)?
+        var ended = 0
+        delegate.beginMaintenanceBackgroundTask = { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 91) }
+        delegate.endMaintenanceBackgroundTask = { _ in ended += 1 }
+        delegate.bridgeMaintenance = { [bridge] wake, done in bridge!.sync(reason: "background wake", wake: wake, completion: done) }
+        delegate.runWakeMaintenance(finish: BackgroundWakeCompletion(deadline: BackgroundWakeCompletion.budget) { _ in })
+        expire?()
+        XCTAssertEqual(ended, 1, "ended in the handler: the wake had no work of its own running")
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { foregroundDone }
+        XCTAssertTrue(foregroundDone, "the foreground sync is unaffected")
+        XCTAssertEqual(ended, 1)
+    }
+
+    /// R3c-1. Red before: a foreground sync's `done` ran `finish`, which started the sync queued
+    /// behind it, and only then ended its own expired task, so the rerun's reads and lock waits
+    /// ran in that task. Its task now ends before the rerun begins one of its own.
+    func testAnExpiredForegroundSyncEndsItsTaskBeforeTheRerunStarts() {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var events: [String] = []
+        var sentAt: [String: Int] = [:]
+        var expires: [() -> Void] = []
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { expire in
+            expires.append(expire)
+            let name = "f\(expires.count)"
+            events.append(name + " begun"); sentAt[name + " begun"] = BridgeStubProtocol.sent.count
+            return UIBackgroundTaskIdentifier(rawValue: 600 + expires.count)
+        }, end: { id in
+            let name = "f\(id.rawValue - 600)"
+            events.append(name + " ended"); sentAt[name + " ended"] = BridgeStubProtocol.sent.count
+        })
+        var firstDone = false, secondDone = false
+        bridge.sync(reason: "first") { firstDone = true }
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertFalse(BridgeStubProtocol.sent.isEmpty, "premise: the first request is in flight")
+        save("https://ntfy.sh", "b")
+        bridge.sync(reason: "second") { secondDone = true } // queued behind the first
+        XCTAssertEqual(expires.count, 1)
+        expires.first?()
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { firstDone && secondDone && events.contains("f2 ended") }
+        XCTAssertEqual(events, ["f1 begun", "f1 ended", "f2 begun", "f2 ended"], "the expired task ended before the rerun began")
+        XCTAssertEqual(sentAt["f2 begun"], sentAt["f1 ended"], "nothing sent between the two tasks")
+    }
+
+    /// R3c-4. Red before: the queued wake with the least time left was kept as the rerun's even
+    /// after it ended (an ended wake reports 0 s, so no live one ever replaced it), and the rerun
+    /// it was handed synced nothing: the live wake queued with it got no sync.
+    func testAWakeThatEndsWhileQueuedDoesntTakeTheRerunFromALiveOne() {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var foregroundDone = false
+        bridge.sync(reason: "foreground") { foregroundDone = true }
+        // No name here needs an access check (no saved login), so the first request is the list,
+        // held until the end (R3d-3: releasing it here left the sync in flight only by chance).
+        waitUntil { self.watchPosts == 1 }
+        XCTAssertEqual(watchPosts, 1, "premise: the foreground list is in flight")
+        save("https://ntfy.sh", "b")
+        let short = WakeContext(deadline: 10), long = WakeContext(deadline: 25)
+        var shortDone = false, longDone = false, postsWhenLongDone = -1
+        bridge.sync(reason: "short wake", wake: short) { shortDone = true }
+        bridge.sync(reason: "long wake", wake: long) { longDone = true; postsWhenLongDone = self.watchPosts }
+        short.cancel()
+        XCTAssertTrue(shortDone, "an ended wake waits no longer")
+        let postsBefore = watchPosts
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { foregroundDone && longDone }
+        XCTAssertTrue(longDone)
+        XCTAssertEqual(postsWhenLongDone, postsBefore + 1, "the rerun sent the new list in the live wake, before releasing it")
+        XCTAssertEqual((try lastBody()["ntfy_sh_topics"] as? [String])?.sorted(), ["a", "b"])
+    }
+
+    /// R3c-3. Red before: an expired foreground sync's stop has no deadline, so the access checks
+    /// went on after it: the cancelled check committed "unknown" under the ledger lock and the
+    /// next topic was read and marked, each in a task that was ending.
+    func testAccessChecksStopAtTheSyncsExpiry() {
+        credentialed("t1_q7x", "t2_q7x") // names with a saved login are checked anonymously first
+        authReplies { _ in 200 }
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var expire: (() -> Void)?
+        var ended = 0
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { expire = $0; return UIBackgroundTaskIdentifier(rawValue: 620) },
+                                                                   end: { _ in ended += 1 })
+        var marks: [String] = []
+        bridge.afterProbeMarkForTesting = { marks.append($0) }
+        var done = false
+        bridge.sync(reason: "foreground") { done = true }
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertEqual(BridgeStubProtocol.sent.map { $0.request.url?.path.hasSuffix("/auth") }, [true], "premise: the first check is out")
+        XCTAssertEqual(marks.count, 1)
+        expire?()
+        waitUntil { done && ended == 1 }
+        XCTAssertTrue(done)
+        XCTAssertEqual(ended, 1)
+        XCTAssertEqual(marks.count, 1, "no other topic read or marked after the expiry")
+        XCTAssertEqual(BridgeStubProtocol.sent.count, 1, "nothing else sent")
+        let ledger = SharedStateFile<NtfyShAccessLedger>(name: NtfyShAccessLedger.fileName, directory: stateDirectory, lock: bridge.lock).read()
+        XCTAssertEqual(ledger?.answers.isEmpty ?? true, true, "a check our expiry cancelled commits no evidence")
+    }
+
+    /// R3c-5a. Red before: turned off, every sync wrote the opt-out under the bridge lock first,
+    /// before it had a task, with no time for one, and in a wake that had already ended.
+    func testTheOptOutIsRecordedOnlyInsideASyncsTask() {
+        save("https://ntfy.sh", "a")
+        defaults.set(false, forKey: NtfyShBridge.enabledKey)
+        let ended = WakeContext(deadline: 25)
+        ended.cancel()
+        var wakeDone = false
+        bridge.sync(reason: "ended wake", wake: ended) { wakeDone = true }
+        XCTAssertTrue(wakeDone)
+        XCTAssertNotEqual(bridge.currentRecord.optedOut, true, "nothing written for a wake that ended")
+        bridge.runForegroundSync = { _ in nil } // no background time
+        var deniedDone = false
+        bridge.sync(reason: "no time") { deniedDone = true }
+        XCTAssertTrue(deniedDone)
+        XCTAssertNotEqual(bridge.currentRecord.optedOut, true, "nothing written without a task")
+        var optedOutAtBegin: Bool?
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { [unowned self] _ in
+            optedOutAtBegin = self.bridge.currentRecord.optedOut
+            return UIBackgroundTaskIdentifier(rawValue: 630)
+        }, end: { _ in })
+        sync()
+        XCTAssertNotEqual(optedOutAtBegin, true, "the task began first")
+        XCTAssertEqual(bridge.currentRecord.optedOut, true, "recorded in its task")
+    }
+
+    /// R3c-5a with review-130e E4: turned off behind a sync in flight, the opt-out is still
+    /// recorded at once (so the stale list never goes), inside a task begun for it and ended after.
+    /// Red before: it was written with no task.
+    func testAnOptOutQueuedBehindASyncIsRecordedAtOnceInItsOwnTask() {
+        save("https://ntfy.sh", "a")
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false; BridgeStubProtocol.releaseHeld() }
+        var tasks: [(begun: Bool?, ended: Bool?)] = []
+        bridge.runForegroundSync = AppDelegate.bridgeSyncExecution(begin: { [unowned self] _ in
+            tasks.append((self.bridge.currentRecord.optedOut, nil))
+            return UIBackgroundTaskIdentifier(rawValue: 650 + tasks.count)
+        }, end: { [unowned self] id in tasks[id.rawValue - 651].ended = self.bridge.currentRecord.optedOut })
+        var firstDone = false
+        bridge.sync(reason: "first") { firstDone = true }
+        waitUntil { !BridgeStubProtocol.sent.isEmpty }
+        XCTAssertEqual(tasks.count, 1, "premise: the first sync is in flight in its task")
+        defaults.set(false, forKey: NtfyShBridge.enabledKey)
+        bridge.sync(reason: "setting turned off", userInitiated: true)
+        XCTAssertEqual(bridge.currentRecord.optedOut, true, "recorded at once, not after the sync in flight")
+        XCTAssertEqual(tasks.count, 2, "in a task of its own")
+        XCTAssertNotEqual(tasks.last?.begun ?? nil, true, "begun before the write")
+        XCTAssertEqual(tasks.last?.ended ?? nil, true, "ended after it")
+        BridgeStubProtocol.holdRequests = false
+        BridgeStubProtocol.releaseHeld()
+        waitUntil { firstDone }
+    }
+
+    /// FINDINGS-D1 Rank 5. Red before: the extension's renewal reply wrote the bridge record under
+    /// its file lock whenever it landed, after the banner's handoff too.
+    func testExtensionRenewalReplyIsRecordedOnlyWhileABannerIsBeingPrepared() throws {
+        save("https://ntfy.sh", "a")
+        sync()
+        let nse = extensionBridge()
+        let gate = ExtensionHandoffGate()
+        clock += 7 * 24 * 3600 + 1
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"expires":1950000000}"#)) }
+        BridgeStubProtocol.holdRequests = true
+        defer { BridgeStubProtocol.holdRequests = false }
+        let afterHandoff = expectation(description: "renewal after the handoff")
+        gate.requestStarted()
+        nse.renewFromExtensionIfStale(gate: gate) { afterHandoff.fulfill() }
+        waitUntil { BridgeStubProtocol.sent.last?.request.url?.path == "/v1/ntfai/watch/renew" }
+        gate.requestFinished()
+        BridgeStubProtocol.releaseHeld()
+        wait(for: [afterHandoff], timeout: 5)
+        XCTAssertEqual(BridgeStubProtocol.sent.last?.request.url?.path, "/v1/ntfai/watch/renew", "premise: it renewed")
+        XCTAssertNotEqual(bridge.currentRecord.expires, Date(timeIntervalSince1970: 1_950_000_000), "nothing written after the handoff")
+
+        BridgeStubProtocol.holdRequests = false
+        clock += 3601
+        gate.requestStarted()
+        let preparing = expectation(description: "renewal while preparing")
+        nse.renewFromExtensionIfStale(gate: gate) { preparing.fulfill() }
+        wait(for: [preparing], timeout: 5)
+        gate.requestFinished()
+        XCTAssertEqual(bridge.currentRecord.expires, Date(timeIntervalSince1970: 1_950_000_000), "recorded while a banner is prepared")
+    }
+
+    /// R3 S-1. Red before: the claim took the bridge lock with no banner being prepared, so it
+    /// could hold that lock after the last handoff.
+    func testNoRenewalIsClaimedOnceNoBannerIsBeingPrepared() {
+        save("https://ntfy.sh", "a")
+        sync()
+        let nse = extensionBridge()
+        clock += 7 * 24 * 3600 + 1
+        let sent = BridgeStubProtocol.sent.count
+        let done = expectation(description: "renewal skipped")
+        nse.renewFromExtensionIfStale(gate: ExtensionHandoffGate()) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        XCTAssertEqual(BridgeStubProtocol.sent.count, sent, "nothing claimed or sent after the handoff")
+    }
+
+    /// R3b-5. Red before: the claim (bridge lock, a renewal stamp) ran before the check that the
+    /// extension can send a renewal at all.
+    func testAnExtensionThatCantSendClaimsNoRenewal() {
+        save("https://ntfy.sh", "a")
+        sync()
+        let before = bridge.currentRecord.lastRenewAttempt
+        let nse = NtfyShBridge(store: store, defaults: defaults, network: false, appBaseUrl: "https://ntfy-me.com",
+                               now: { [unowned self] in self.clock }, stateDirectory: stateDirectory, isExtension: true)
+        clock += 7 * 24 * 3600 + 1
+        let gate = ExtensionHandoffGate()
+        gate.requestStarted()
+        let done = expectation(description: "renewal skipped")
+        nse.renewFromExtensionIfStale(gate: gate) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        gate.requestFinished()
+        XCTAssertEqual(bridge.currentRecord.lastRenewAttempt, before, "no renewal stamped without a way to send it")
+    }
+
+    /// R3b-5. Red before: a new banner's start didn't wake the last handoff waiting for gated work,
+    /// so that handoff waited out the work although the extension now stays up for the new banner.
+    func testANewBannerReleasesAHandoffWaitingForGatedWork() {
+        let gate = ExtensionHandoffGate()
+        gate.requestStarted()
+        let working = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { _ = gate.perform { working.signal(); release.wait() } }
+        working.wait()
+        defer { release.signal() }
+        let handedOff = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { gate.requestFinished(); handedOff.signal() }
+        Thread.sleep(forTimeInterval: 0.1) // the handoff waits for the work
+        let started = Date()
+        gate.requestStarted() // a second banner
+        XCTAssertEqual(handedOff.wait(timeout: .now() + 1), .success)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.2, "the first banner went at once")
+    }
+
+    /// R3 S-1. Red before: the gate held its own lock while a work waited up to 2 s for a shared
+    /// lock, so a new banner's start blocked behind it, and the work waited the full 2 s.
+    func testAGatedWorkWaitsBrieflyForASharedLockAndNeverBlocksANewBanner() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("gate-\(UUID()).lock").path
+        let holder = SharedFileLock(path: path)
+        let holding = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { holder.withLock { holding.signal(); release.wait() } }
+        holding.wait()
+        defer { release.signal() }
+        let gate = ExtensionHandoffGate()
+        gate.requestStarted()
+        let ran = expectation(description: "gated work returned")
+        var got: Bool?? = nil
+        var took: TimeInterval = 0
+        DispatchQueue.global().async {
+            let started = Date()
+            got = gate.perform { SharedFileLock(path: path).withLock { true } }
+            took = Date().timeIntervalSince(started)
+            ran.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+        let starting = Date()
+        gate.requestStarted()
+        XCTAssertLessThan(Date().timeIntervalSince(starting), 0.05, "a new banner never waits for gated work")
+        wait(for: [ran], timeout: 3)
+        XCTAssertEqual(got, .some(nil), "the busy lock was skipped")
+        XCTAssertLessThan(took, 1, "within the gate's short wait, not the 2 s default")
+        gate.requestFinished(); gate.requestFinished()
     }
 }

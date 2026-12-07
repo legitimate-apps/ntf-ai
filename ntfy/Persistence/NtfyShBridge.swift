@@ -959,11 +959,29 @@ final class NtfyShBridge: ObservableObject {
 
     private var inFlight = false
     private var rerunRequested = false
-    private var pendingCompletions: [() -> Void] = []
+    private var pendingCompletions: [Waiter] = []
+    /// A foreground sync's own UIKit background task in the app (R3b-1): called with the sync's
+    /// stop, which the task's expiry calls; returns the task's end, or nil with no time for it (the
+    /// sync doesn't run then; the next return to the app syncs). Tests and extensions: no task.
+    var runForegroundSync: (_ stop: @escaping () -> Void) -> (() -> Void)? = { _ in {} }
+
+    /// A caller waiting for a sync queued behind the one in flight. One that came with a wake is
+    /// released when its wake ends, unless the sync carrying it runs in that wake (R3b): its task
+    /// then never waits for a sync it doesn't own.
+    private final class Waiter {
+        let wake: WakeContext?
+        var ownWake = false // guarded by processLock
+        private let once = Once()
+        private let completion: () -> Void
+        init(wake: WakeContext?, completion: @escaping () -> Void) { self.wake = wake; self.completion = completion }
+        func run() { if once.claim() { completion() } }
+    }
     /// The earliest deadline among syncs queued behind the one in flight (review-130b #2), and
     /// whether any of them came from the user.
     private var pendingDeadline: Date?
-    private var pendingWake: WakeContext?
+    /// The wakes queued behind it; the rerun runs in the live one with the least time left,
+    /// chosen when it starts: a wake that ended while queued is never chosen (R3c-4).
+    private var pendingWakes: [WakeContext] = []
     private var pendingForeground = false
     private var pendingUserInitiated = false
     /// The access ledger's own app-group file, under the same lock as the record.
@@ -1310,6 +1328,13 @@ final class NtfyShBridge: ObservableObject {
         return commitEvidence([:], clearing: nil)
     }
 
+    /// Evidence held in force in this process only, saved first by the next sync.
+    private func keepUnsaved(_ update: [String: NtfyShAccess]) {
+        unsavedLock.lock()
+        unsavedAccess = Self.merge(unsavedAccess, update)
+        unsavedLock.unlock()
+    }
+
     /// Commits answers (with any earlier ones that couldn't be saved) and clears a request's
     /// barrier, in one write. Returns false when it couldn't be written; the answers then stay in
     /// force in this process and the barrier stays on disk.
@@ -1378,9 +1403,16 @@ final class NtfyShBridge: ObservableObject {
         let budget = remainingTime(deadline, wake) - Self.registrationReserve
         let cutoff = budget.isFinite ? uptime() + budget : nil
         let left = { cutoff.map { $0 - self.uptime() } ?? .infinity }
+        // The wake (or a foreground sync's stop) ended: its task is ending, so no more reads or
+        // ledger writes (R3c-3). A foreground stop has no deadline, so `left()` never says so.
+        let stopped = { wake?.isCancelled == true }
         var queue = topics
         func next() {
             guard !queue.isEmpty else { completion(true); return }
+            guard !stopped() else {
+                Log.d(Self.tag, "Access checks: the wake ended; \(queue.count) wait for the next")
+                completion(true); return
+            }
             guard left() >= Self.minimumRequestTime else {
                 Log.d(Self.tag, "Access checks: the rest of this wake is kept for the list; \(queue.count) wait for the next")
                 completion(true); return
@@ -1413,6 +1445,11 @@ final class NtfyShBridge: ObservableObject {
                 if ledger.answers[topic] != nil { ledger.answers[topic]?.rechecking = started }
             }) else { completion(false); return }
             afterProbeMarkForTesting?(topic)
+            if stopped() {
+                // Ended while marking: the mark stays (as after a kill, the name waits for a fresh
+                // 200) rather than take the lock again in an ending task.
+                completion(true); return
+            }
             let remaining = left()
             guard remaining >= Self.minimumRequestTime else {
                 // Nothing was sent, so nothing can come back: the name keeps its standing.
@@ -1433,6 +1470,16 @@ final class NtfyShBridge: ObservableObject {
                 let http = response as? HTTPURLResponse
                 let status = error == nil ? http?.statusCode : nil
                 Log.d(Self.tag, "Access check: HTTP \(status.map(String.init) ?? "none")")
+                if stopped() {
+                    // Our own expiry (R3c-3): a check it cancelled says nothing about the topic, so
+                    // nothing is committed; its mark keeps the name waiting for a fresh 200. An
+                    // answer that did land is kept in this process, for the next sync to save
+                    // first (`flushUnsavedAccess`), not written under the lock now.
+                    if let status, status != 429 {
+                        self.keepUnsaved([topic: NtfyShAccess(state: NtfyShAccess.classify(status: status, data: data), checked: started)])
+                    }
+                    completion(true); return
+                }
                 if status == 429, target != nil {
                     // The user's own server is busy: a failed check, and no pause for ntfy.sh's.
                     guard self.commitEvidence([topic: NtfyShAccess(state: .unknown, checked: started)], clearing: nil) else {
@@ -1459,7 +1506,8 @@ final class NtfyShBridge: ObservableObject {
                 // The wake ended between the check above and the start: nothing was sent.
                 once.claim()
                 setIssued(topic, false)
-                unmark(topic, started: started, prior: prior)
+                // Ended (R3c-3): the mark stays rather than take the lock in an ending task.
+                if !stopped() { unmark(topic, started: started, prior: prior) }
                 BridgeStateSignal.announce()
                 completion(true); return
             }
@@ -1527,27 +1575,58 @@ final class NtfyShBridge: ObservableObject {
             completion?()
             return
         }
-        // Turned off: the extension stops renewing at once, before any gate can delay the
-        // removal itself (review-130d D2).
-        if !isEnabled { recordOptOut() }
         processLock.lock()
         if inFlight {
             rerunRequested = true
-            if let completion { pendingCompletions.append(completion) }
+            let waiter = completion.map { Waiter(wake: wake, completion: $0) }
+            if let waiter { pendingCompletions.append(waiter) }
             if deadline == nil && wake == nil {
                 pendingForeground = true
             } else {
                 if let deadline { pendingDeadline = min(pendingDeadline ?? deadline, deadline) }
-                if let wake, pendingWake == nil || wake.remaining < (pendingWake?.remaining ?? .infinity) { pendingWake = wake }
+                if let wake, !wake.isCancelled, !pendingWakes.contains(where: { $0 === wake }) { pendingWakes.append(wake) }
             }
             pendingUserInitiated = pendingUserInitiated || userInitiated
             processLock.unlock()
+            // Turned off behind a sync in flight: the opt-out is recorded now, so that sync's list,
+            // read with the setting on, never goes out (review-130e E4), but in a task: this
+            // caller's live wake (its waiter isn't released before this) or a task of its own
+            // (R3c-5a). With neither, the queued sync records it when it runs.
+            if !isEnabled { recordQueuedOptOut(wake: wake) }
+            // Outside the lock: a wake already ended releases its caller at once.
+            if let waiter, let wake { _ = wake.onCancel { [weak self] in self?.release(waiter) } }
             Log.d(Self.tag, "sync(\(reason)) queued behind a registration in flight")
             return
         }
         inFlight = true
         processLock.unlock()
-        let done = { self.finish(completion) }
+        // A wake that ended (one this sync was queued for) reads and locks nothing.
+        if let wake, wake.isCancelled {
+            Log.d(Self.tag, "sync(\(reason)): the wake ended; not syncing now")
+            finish(completion)
+            return
+        }
+        // Outside a wake the sync runs in its own background task (R3b-1), and that task's expiry
+        // stops its requests through `wake`, a stop with no deadline.
+        var wake = wake
+        var endTask: () -> Void = {}
+        if wake == nil {
+            let stop = WakeContext(deadline: .infinity)
+            guard let end = runForegroundSync({ stop.cancel() }) else {
+                Log.d(Self.tag, "sync(\(reason)): no background time; the next return to the app syncs")
+                finish(completion)
+                return
+            }
+            wake = stop
+            endTask = end
+        }
+        // Turned off: the extension stops renewing at once, before any gate can delay the
+        // removal itself (review-130d D2). Recorded inside this sync's task or live wake, never
+        // before one or after its wake ended (R3c-5a); a sync queued behind another records it
+        // when it runs, right after that one.
+        if !isEnabled { recordOptOut() }
+        // The task ends before a queued rerun starts: the rerun takes a task of its own (R3c-1).
+        let done = { self.finish(completion, endTask: endTask) }
         // Read before the setting, so a change committed after this read makes this sync stale.
         let generation = enablement
 
@@ -1628,6 +1707,22 @@ final class NtfyShBridge: ObservableObject {
         }
     }
 
+    /// The opt-out of a sync queued behind another (see `sync`): written only inside a live wake
+    /// or a background task of its own.
+    private func recordQueuedOptOut(wake: WakeContext?) {
+        guard currentRecord.optedOut != true else { return }
+        if let wake {
+            if !wake.isCancelled { recordOptOut() }
+        } else {
+            // Expired while the lock is contended, the write waits at most 0.25 s more, as the
+            // other expired bridge writes do (R3e-1).
+            let expiry = AlertQueueExpiry()
+            guard let end = runForegroundSync({ expiry.begin(window: 0.25) }) else { return }
+            SharedFileLock.waitingUntil({ expiry.cutoff }) { recordOptOut() }
+            end()
+        }
+    }
+
     /// Commits the opt-out the extension reads (`optedOut`), so no renewal extends the list while
     /// the empty one waits for a gate (review-130d D2). Turning on clears it with the next POST.
     private func recordOptOut() {
@@ -1653,6 +1748,12 @@ final class NtfyShBridge: ObservableObject {
             done()
             return
         }
+        // An ended wake sends nothing, so it reads nothing.
+        if let wake, wake.isCancelled {
+            Log.d(Self.tag, "sync(\(reason)): the wake ended; not registering now")
+            done()
+            return
+        }
         let enabled = isEnabled
         let rows = enabled ? readRows() : []
         var note = "shared state busy; not registering now"
@@ -1675,6 +1776,11 @@ final class NtfyShBridge: ObservableObject {
             }
             guard (record.enablement ?? 0) == generation else {
                 note = "the setting changed since this sync began; the sync it queued sends the list"; return
+            }
+            // Turned off while the rows were read, with no task for the opt-out to be recorded in
+            // at once (R3d-1): the setting itself makes this list stale; the queued sync sends it.
+            guard isEnabled == enabled else {
+                note = "the setting changed while the subscriptions were read; the sync it queued sends the list"; return
             }
             let barriers = ledger?.barriers(excludingRun: run)
             var computed = enabled
@@ -1739,8 +1845,12 @@ final class NtfyShBridge: ObservableObject {
                 guard once.claim() else { return }
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.handle(desired: desired, revision: revision, started: started, barrier: barrier,
-                                priorUnconfirmed: priorUnconfirmed, data: data, response: response as? HTTPURLResponse, error: error)
+                    let record = {
+                        self.handle(desired: desired, revision: revision, started: started, barrier: barrier,
+                                    priorUnconfirmed: priorUnconfirmed, data: data, response: response as? HTTPURLResponse, error: error)
+                    }
+                    // After the wake's end its task waits for this: each lock waits briefly (R3b-1).
+                    if wake?.isCancelled == true { SharedFileLock.waitingAtMost(0.25, record) } else { record() }
                     done()
                 }
             }
@@ -1950,7 +2060,9 @@ final class NtfyShBridge: ObservableObject {
         }
     }
 
-    private func finish(_ completion: (() -> Void)?) {
+    /// - Parameter endTask: ends the finishing sync's own background task, after its completion and
+    ///   before any rerun starts, so no rerun's reads or lock waits run in an expired task (R3c-1).
+    private func finish(_ completion: (() -> Void)?, endTask: () -> Void = {}) {
         processLock.lock()
         inFlight = false
         let rerun = rerunRequested
@@ -1960,19 +2072,36 @@ final class NtfyShBridge: ObservableObject {
         // A foreground request queued behind a wake runs in the foreground (review-130c C4).
         let foreground = pendingForeground
         let deadline = foreground ? nil : pendingDeadline
-        let wake = foreground ? nil : pendingWake
+        // With every queued wake ended (or a retry no caller queued, `refuseDirectServers`), the
+        // rerun is a foreground one: it runs in a task of its own or, with none, waits for the app.
+        let wake = foreground ? nil : pendingWakes.filter { !$0.isCancelled }.min { $0.remaining < $1.remaining }
+        // The rerun is the own work of the wake it runs in: that wake's callers wait for it.
+        if rerun, let wake { queued.filter { $0.wake === wake }.forEach { $0.ownWake = true } }
         pendingDeadline = nil
-        pendingWake = nil
+        pendingWakes = []
         pendingForeground = false
         let userInitiated = pendingUserInitiated
         pendingUserInitiated = false
         processLock.unlock()
         completion?()
+        endTask()
         if rerun {
-            sync(reason: "queued while a registration was in flight", userInitiated: userInitiated, deadline: deadline, wake: wake) { queued.forEach { $0() } }
+            // A foreground rerun has its own task (R3b-1); a wake that queued for it isn't held.
+            if foreground { queued.filter { $0.wake != nil }.forEach { $0.run() } }
+            sync(reason: "queued while a registration was in flight", userInitiated: userInitiated, deadline: deadline, wake: wake) { queued.forEach { $0.run() } }
         } else {
-            queued.forEach { $0() }
+            queued.forEach { $0.run() }
         }
+    }
+
+    /// A queued caller's wake ended: it waits no longer, unless the sync running for it is its wake's own.
+    private func release(_ waiter: Waiter) {
+        processLock.lock()
+        pendingCompletions.removeAll { $0 === waiter }
+        if let wake = waiter.wake { pendingWakes.removeAll { $0 === wake } }
+        let own = waiter.ownWake
+        processLock.unlock()
+        if !own { waiter.run() }
     }
 
     /// For feedback reports: counts, outcome and age, nothing that identifies a topic or the device.
@@ -2358,8 +2487,15 @@ final class NtfyShBridge: ObservableObject {
     /// once a day. 200 inside the server's hourly interval returns the current expiry; 429 and 503
     /// feed the shared cooldown; anything else changes nothing. An answer for a registration the
     /// app has since replaced is dropped (`applyRenewal`).
-    func renewFromExtensionIfStale(completion: (() -> Void)? = nil) {
-        guard let session, let url = renewEndpoint, let claim = claimRenewal() else { completion?(); return }
+    ///
+    /// In the extension (`gate`), the reply's writes run only while a banner is still being prepared
+    /// (FINDINGS-D1 Rank 5): after the handoff the extension may be suspended at once, and suspended
+    /// holding the bridge's file lock it is killed. A reply that lands after the handoff is dropped;
+    /// the claim allows another try within the hour.
+    func renewFromExtensionIfStale(gate: ExtensionHandoffGate? = nil, completion: (() -> Void)? = nil) {
+        // The claim takes the bridge lock too: under the gate, so an expiry's handoff waits for it (R3 S-1).
+        guard let session, let url = renewEndpoint else { completion?(); return }
+        guard let claim = gate.map({ $0.perform(claimRenewal) ?? nil }) ?? claimRenewal() else { completion?(); return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 10
@@ -2368,6 +2504,14 @@ final class NtfyShBridge: ObservableObject {
         request.httpBody = try? JSONEncoder().encode(["device": claim.device])
         Log.i(Self.tag, "Renewing this device's registration")
         session.dataTask(with: request) { data, response, error in
+            let apply = { self.applyRenewalReply(claim, data: data, response: response, error: error) }
+            let handled: Void? = gate.map { $0.perform(apply) } ?? apply()
+            if handled == nil { Log.d(Self.tag, "Renewal reply after the banner's handoff; not recorded") }
+            completion?()
+        }.resume()
+    }
+
+    private func applyRenewalReply(_ claim: RenewClaim, data: Data?, response: URLResponse?, error: Error?) {
             let http = response as? HTTPURLResponse
             let status = error == nil ? http?.statusCode : nil
             NtfyMeHostCooldown.note(status: status, retryAfter: http?.value(forHTTPHeaderField: "Retry-After"),
@@ -2393,8 +2537,6 @@ final class NtfyShBridge: ObservableObject {
                 break
             }
             Log.d(Self.tag, "Renewal: HTTP \(status.map(String.init) ?? "none")" + (applied ? "" : ", dropped (registration changed meanwhile)"))
-            completion?()
-        }.resume()
     }
 
     // MARK: Status
@@ -2810,3 +2952,38 @@ enum NtfyShBridgeCopy {
     }
 }
 
+
+/// The notification service extension's banners in preparation (FINDINGS-D1 Rank 5). Work that may
+/// land after a handoff (a network reply) or race one (the expiry's) takes shared locks only through
+/// `perform`, which runs it while some request is still being prepared; the last handoff
+/// (`requestFinished`) waits for work already running. Once nothing is being prepared, the
+/// extension may be suspended at any moment. The gate's own lock is never held while work runs, and
+/// a gated work waits at most `lockWait` for each shared lock, so a handoff waits briefly at most
+/// and a new banner never waits (R3 S-1).
+final class ExtensionHandoffGate {
+    static let shared = ExtensionHandoffGate()
+    static let lockWait: TimeInterval = 0.25
+    private let condition = NSCondition()
+    private var preparing = 0
+    private var running = 0
+
+    func requestStarted() { condition.lock(); preparing += 1; condition.broadcast(); condition.unlock() }
+
+    /// Called immediately before the content goes to iOS. The last one waits for work in `perform`.
+    func requestFinished() {
+        condition.lock()
+        preparing = max(0, preparing - 1)
+        while preparing == 0, running > 0 { condition.wait() }
+        condition.unlock()
+    }
+
+    /// Runs `work` if a banner is still being prepared, holding off the last handoff meanwhile. Nil otherwise.
+    func perform<T>(_ work: () -> T) -> T? {
+        condition.lock()
+        guard preparing > 0 else { condition.unlock(); return nil }
+        running += 1
+        condition.unlock()
+        defer { condition.lock(); running -= 1; condition.broadcast(); condition.unlock() }
+        return SharedFileLock.waitingAtMost(Self.lockWait, work)
+    }
+}

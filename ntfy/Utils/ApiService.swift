@@ -936,6 +936,8 @@ final class Once {
         claimed = true
         return true
     }
+
+    var isClaimed: Bool { lock.lock(); defer { lock.unlock() }; return claimed }
 }
 
 /// One background wake's budget: a monotonic deadline and a cancellation token, passed to every
@@ -948,6 +950,9 @@ final class WakeContext {
     private let lock = NSLock()
     private var cancelled = false
     private var handlers: [UUID: () -> Void] = [:]
+    /// Work running through `perform`, and what waits for it to end (`whenIdle`).
+    private var active = 0
+    private var idleWaiters: [() -> Void] = []
 
     init(deadline: TimeInterval, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.uptime = uptime
@@ -987,6 +992,33 @@ final class WakeContext {
     func remove(_ id: UUID?) {
         guard let id else { return }
         lock.lock(); handlers[id] = nil; lock.unlock()
+    }
+
+    /// Runs `work` only while the wake is alive, and the wake's end waits for it (`whenIdle`): a
+    /// response that lands after the deadline isn't saved, and one being saved at the deadline is
+    /// finished before iOS is told the wake is done (FINDINGS-D1 Rank 1). Nil when the wake ended.
+    func perform<T>(_ work: () -> T) -> T? {
+        lock.lock()
+        guard !cancelled else { lock.unlock(); return nil }
+        active += 1
+        lock.unlock()
+        defer {
+            lock.lock()
+            active -= 1
+            let waiters = active == 0 && cancelled ? idleWaiters : []
+            if !waiters.isEmpty { idleWaiters = [] }
+            lock.unlock()
+            waiters.forEach { $0() }
+        }
+        return work()
+    }
+
+    /// Runs `then` once the wake has ended and no `perform` is running (at once if so already).
+    func whenIdle(_ then: @escaping () -> Void) {
+        lock.lock()
+        guard cancelled, active > 0 else { lock.unlock(); then(); return }
+        idleWaiters.append(then)
+        lock.unlock()
     }
 
     /// Resumes `task` only if at least `minimum` seconds are left, with its cancellation already
