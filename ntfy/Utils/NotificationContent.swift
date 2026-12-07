@@ -572,11 +572,36 @@ extension UNMutableNotificationContent {
     /// Every category write in this process, one at a time. Settings' lock-screen toggle passes no
     /// category and only rewrites what is registered.
     private static let categoryWrites = DispatchQueue(label: "ntfy.notificationCategoryWrites")
+    /// Keep recently registered categories alive long enough for an in-flight delivery (attachment
+    /// download, avatar fetch, quiet-alert flush) to hand off to iOS before garbage collection.
+    static let inFlightCategoryGrace: TimeInterval = 60
+    private static let maxRecentCategories = 32
+    private static let recentCategoriesFile = SharedStateFile<[String: Date]>(name: "recent-notification-categories.v1.json")
+
+    private static func recordAndReadRecentCategories(adding identifier: String?, now: Date = Date()) -> Set<String> {
+        let cutoff = now.addingTimeInterval(-inFlightCategoryGrace)
+        return recentCategoriesFile.update { stored in
+            var map = (stored ?? [:]).filter { $0.value >= cutoff }
+            if let identifier, identifier.hasPrefix(categoryPrefix) {
+                map[identifier] = now
+            }
+            if map.count > maxRecentCategories {
+                let oldest = map.sorted { $0.value < $1.value }.prefix(map.count - maxRecentCategories)
+                oldest.forEach { map.removeValue(forKey: $0.key) }
+            }
+            let changed = map != (stored ?? [:])
+            stored = map.isEmpty ? nil : map
+            return (changed, Set(map.keys))
+        } ?? Set(identifier.map { [$0] } ?? [])
+    }
 
     static func writeCategories(adding category: UNNotificationCategory?, center: UNUserNotificationCenter = .current(),
                                 completion: @escaping () -> Void = {}) {
         categoryWrites.async {
             let finished = DispatchSemaphore(value: 0)
+            let dismissId = categoryPrefix + "dismiss"
+            let recent = recordAndReadRecentCategories(adding: category?.identifier)
+            let addedActionIds: [String]? = category.flatMap { $0.actions.isEmpty ? nil : $0.actions.map(\.identifier) }
             var attempts = 0
             func write() {
                 attempts += 1
@@ -585,19 +610,33 @@ extension UNMutableNotificationContent {
                 // live server), so `actionCategoryIdentifier` is effectively unique per notification
                 // and a purely additive registration would grow without bound — re-serializing an
                 // ever-larger set to the notification center on every single delivery, on the NSE's
-                // critical path. A category is only needed while its notification is still on
-                // screen, so keep exactly those (plus the one being registered) and drop the rest.
-                // Categories that aren't ours are never touched.
+                // critical path. Keep categories that are already delivered OR still inside the
+                // in-flight grace window (unless superseded by a newer registration for the exact
+                // same action ids, such as legacy-category migration).
                 center.getDeliveredNotifications { delivered in
                     let live = Set(delivered.map { $0.request.content.categoryIdentifier })
                     center.getNotificationCategories { existing in
-                        let kept = existing.filter {
-                            $0.identifier != category?.identifier
-                                && (!$0.identifier.hasPrefix(categoryPrefix) || live.contains($0.identifier))
+                        let withoutUnlock = LockScreenButtons.enabled()
+                        if category?.identifier == dismissId,
+                           existing.contains(where: { $0.identifier == dismissId }),
+                           LockScreenButtons.matches(existing, withoutUnlock: withoutUnlock) {
+                            finished.signal()
+                            return
+                        }
+                        let kept = existing.filter { existingCategory in
+                            guard existingCategory.identifier != category?.identifier else { return false }
+                            if let addedActionIds, existingCategory.identifier.hasPrefix(categoryPrefix),
+                               existingCategory.actions.map(\.identifier) == addedActionIds {
+                                return false
+                            }
+                            return !existingCategory.identifier.hasPrefix(categoryPrefix)
+                                || existingCategory.identifier == dismissId
+                                || live.contains(existingCategory.identifier)
+                                || recent.contains(existingCategory.identifier)
                         }
                         // Every write carries the saved lock-screen setting into all our categories.
                         let wanted = LockScreenButtons.rewrite(kept.union(category.map { [$0] } ?? []),
-                                                               withoutUnlock: LockScreenButtons.enabled())
+                                                               withoutUnlock: withoutUnlock)
                         center.setNotificationCategories(Set(wanted))
                         // Read back: the write landed, and nothing written since by the extension or
                         // the app (a toggle, a delivery) left a category off the current setting.
