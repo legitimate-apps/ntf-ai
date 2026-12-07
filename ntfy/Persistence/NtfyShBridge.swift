@@ -1723,6 +1723,7 @@ final class NtfyShBridge: ObservableObject {
                 }
             }
             let task = session.dataTask(with: request) { respond($0, $1, $2) }
+            task.delegate = ServerExtensionTransport.shared
             if !start(task, deadline: deadline, wake: wake) {
                 // Not sent after all (the wake ended): resolve the attempt as a network failure.
                 respond(nil, nil, URLError(.cancelled))
@@ -1807,17 +1808,21 @@ final class NtfyShBridge: ObservableObject {
         let status = error == nil ? response?.statusCode : nil
         struct Reply: Decodable { let watching: Int?; let expires: Double?; let unwatchable: [String]?; let error: String?; let code: Int? }
         let reply = data.flatMap { try? JSONDecoder().decode(Reply.self, from: $0) }
+        // Accept 200 only when the bridge's own JSON reply decoded (watching is always present;
+        // non-empty watches also carry expires). Captive-portal HTML or truncated bodies fail and back off.
+        let valid200 = status == 200 && reply?.watching != nil && (desired.isEmpty || reply?.expires != nil)
         // Refusals are about the names, not the list: committed first, dated by the request's
         // start, and kept even for a reply to an older registration. This also clears the barrier.
-        if barrier != nil || reply?.unwatchable?.isEmpty == false {
-            recordRefusals(status == 200 ? reply?.unwatchable : nil, asked: started, clearing: barrier)
+        if barrier != nil || (valid200 && reply?.unwatchable?.isEmpty == false) {
+            recordRefusals(valid200 ? reply?.unwatchable : nil, asked: started, clearing: barrier)
         }
         let retryAfter = response?.value(forHTTPHeaderField: "Retry-After")
         // 42912 is about this network's share of watch entries, not the request budget: it pauses
         // adding entries only, not every request to the server (review-130b #9).
         let admission = status == 429 && reply?.code == 42912
         if !admission {
-            NtfyMeHostCooldown.note(status: status, retryAfter: retryAfter, lock: lock, now: now())
+            let cooldownStatus = (status == 200 && !valid200) ? nil : status
+            NtfyMeHostCooldown.note(status: cooldownStatus, retryAfter: retryAfter, lock: lock, now: now())
         }
         var obsolete = false
         var acceptedBefore: Set<String>?
@@ -1833,7 +1838,7 @@ final class NtfyShBridge: ObservableObject {
                 return
             }
             switch status {
-            case 200:
+            case 200 where valid200:
                 next.unwatchable = reply?.unwatchable
                 next.lastOutcome = .ok
                 // A repaired device or a lapsed watch is a new watch for every entry.
