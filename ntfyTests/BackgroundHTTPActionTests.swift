@@ -842,4 +842,36 @@ extension BannerReplyTests {
             XCTAssertEqual(entry.ok, ok)
         }
     }
+    @MainActor
+    func testBannerAnswerRecordsMessageVersionSoReusedSequenceWaitsAgain() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        let button = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                            url: "http://127.0.0.1:\(server.port)/answers",
+                            method: "POST", headers: nil, body: "reply:deploy:approve", clear: true)
+        let info: [AnyHashable: Any] = [
+            "id": "v1", "time": "1700000000", "event": "message", "topic": "deploys",
+            "base_url": "https://agents.example", "sequence_id": "deploy-gate", "tags": "agent",
+            "message": "Deploy v1?",
+            "actions": String(decoding: try JSONEncoder().encode([button]), as: UTF8.self),
+        ]
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 52) }
+        delegate.endNotificationBackgroundTask = { _ in }
+        let done = expectation(description: "banner answer completed")
+        delegate.handleNotificationResponse(userInfo: info, actionIdentifier: button.id,
+                                            notificationId: UUID().uuidString) { done.fulfill() }
+        wait(for: [done], timeout: 10)
+
+        let v1Key = AnswerKey(baseUrl: "https://agents.example", topic: "deploys", sequence: "deploy-gate", version: "v1")
+        let v1Entry = try XCTUnwrap(waitForEntry(log, v1Key))
+        XCTAssertEqual(v1Entry.messageId, "v1", "banner answer must record the answered message id")
+
+        let v2Key = AnswerKey(baseUrl: "https://agents.example", topic: "deploys", sequence: "deploy-gate", version: "v2")
+        XCTAssertNil(log.entry(for: v2Key), "a new question reusing sequence_id must not inherit v1's banner answer")
+        XCTAssertFalse(AnswerLogReader.answered(key: v2Key.id, version: "v2", defaults: UserDefaults(suiteName: suite)!),
+                       "reminders for v2 must not be silenced by v1's banner answer")
+    }
 }
