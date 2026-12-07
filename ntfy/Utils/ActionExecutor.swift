@@ -407,7 +407,12 @@ struct ActionExecutor {
         baseUrl: String?,
         credentialStore: CredentialStoring = KeychainCredentialStore.shared
     ) -> URLRequest? {
-        guard let actionUrl = action.url, let url = URL(string: actionUrl) else { return nil }
+        guard let actionUrl = action.url?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !actionUrl.isEmpty,
+              let url = URL(string: actionUrl),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
         let method = action.method ?? "POST"
         var request = URLRequest(url: HostedServer.requestURL(url))
         request.httpMethod = method
