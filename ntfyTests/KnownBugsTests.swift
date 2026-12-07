@@ -106,6 +106,91 @@ final class KnownBugsTests: XCTestCase {
         jobs.filter { $0.0 <= clock }.forEach { $0.1() }
         XCTAssertEqual(calls, 2)
     }
+
+    // MARK: Item 4, a trickling download waited 600 s
+
+    /// A tapped download whose server sent a byte now and then showed "Downloading 0%" until the 600 s
+    /// resource limit; the 30 s idle timeout never fired (L1 round 2). Now too few bytes in a window
+    /// fail it as a timeout, while a slow but steady download longer than the window still finishes.
+    /// The window is 1 s here (30 s in the app).
+    func testTricklingDownloadFailsAsStalledButASlowSteadyOneFinishes() async throws {
+        let trickle = try PacedServer(total: 100_000, chunk: 1, every: 0.2)
+        defer { trickle.stop() }
+        let started = Date()
+        do {
+            _ = try await stallCheckedDownload(trickle.url)
+            XCTFail("a trickle must not count as a download")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "stopped at the stall window, not the resource limit")
+
+        let steady = try PacedServer(total: 120_000, chunk: 8_000, every: 0.2) // 40 KB/s for 3 s
+        defer { steady.stop() }
+        let (file, _) = try await stallCheckedDownload(steady.url)
+        let size = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int
+        XCTAssertEqual(size, 120_000)
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    private func stallCheckedDownload(_ url: URL) async throws -> (URL, URLResponse) {
+        let delegate = DownloadDelegate(maxSize: nil, onProgress: nil, baseUrl: url.absoluteString, customHeaderNames: [],
+                                        stallWindow: 1, stallMinimumBytes: 4_096)
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 600
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return try await delegate.download(using: session, request: URLRequest(url: url))
+    }
+}
+
+
+/// Answers every request with `total` bytes, `chunk` bytes every `every` seconds.
+private final class PacedServer {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "PacedServer")
+    let url: URL
+
+    init(total: Int, chunk: Int, every: TimeInterval) throws {
+        listener = try NWListener(using: .tcp, on: .any)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+        let queue = self.queue
+        var accepted: [NWConnection] = []
+        listener.newConnectionHandler = { conn in
+            accepted.append(conn)
+            conn.start(queue: queue)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(total)\r\nConnection: close\r\n\r\n"
+                conn.send(content: Data(head.utf8), completion: .idempotent)
+                var sent = 0
+                func next() {
+                    guard sent < total else { return }
+                    let size = min(chunk, total - sent)
+                    sent += size
+                    conn.send(content: Data(count: size), completion: .contentProcessed { error in
+                        guard error == nil else { return }
+                        queue.asyncAfter(deadline: .now() + every, execute: next)
+                    })
+                }
+                next()
+            }
+        }
+        listener.start(queue: queue)
+        guard ready.wait(timeout: .now() + 5) == .success, let port = listener.port?.rawValue else {
+            throw URLError(.cannotConnectToHost)
+        }
+        url = URL(string: "http://127.0.0.1:\(port)/file.bin")!
+        connectionsSnapshot = { queue.sync { accepted } }
+    }
+
+    private var connectionsSnapshot: () -> [NWConnection] = { [] }
+
+    func stop() {
+        listener.cancel()
+        connectionsSnapshot().forEach { $0.cancel() }
+    }
 }
 
 private extension NSManagedObjectContext {

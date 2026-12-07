@@ -10,7 +10,19 @@
 import Foundation
 
 /// Handles attachment downloads that need early size checks, mid download cancellation and coarse progress updates that `download(for:)` cannot provide on its own.
+///
+/// A download that keeps the connection alive but sends almost nothing is stalled: fewer than
+/// `stallMinimumBytes` in any `stallWindow` fails it with a timeout. The session's 30 s idle timeout
+/// never fired on a server sending a byte now and then, so a tapped download sat at "Downloading 0%"
+/// until the 600 s resource limit (L1 bug hunt, 2026-12-07). A slow but real download (8 KB in 30 s
+/// is about 0.3 KB/s, far below any working mobile link) still finishes, however long it takes.
 final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
+    static let stallWindow: TimeInterval = 30
+    static let stallMinimumBytes: Int64 = 8 * 1024
+    private let stallWindow: TimeInterval
+    private let stallMinimumBytes: Int64
+    private var bytesInWindow: Int64 = 0
+    private var stallTimer: DispatchSourceTimer?
     private let maxSize: Int64?
     private let onProgress: ((Int16) -> Void)?
     private let baseUrl: String
@@ -22,7 +34,10 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
     private var cancelledBeforeStart = false
     private var finished = false
 
-    init(maxSize: Int64?, onProgress: ((Int16) -> Void)?, baseUrl: String, customHeaderNames: [String]) {
+    init(maxSize: Int64?, onProgress: ((Int16) -> Void)?, baseUrl: String, customHeaderNames: [String],
+         stallWindow: TimeInterval = DownloadDelegate.stallWindow, stallMinimumBytes: Int64 = DownloadDelegate.stallMinimumBytes) {
+        self.stallWindow = stallWindow
+        self.stallMinimumBytes = stallMinimumBytes
         self.maxSize = maxSize
         self.onProgress = onProgress
         self.baseUrl = baseUrl
@@ -58,12 +73,28 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
                 self.activeSession = session
                 let task = session.downloadTask(with: request)
                 self.downloadTask = task
+                let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+                timer.schedule(deadline: .now() + stallWindow, repeating: stallWindow)
+                timer.setEventHandler { [weak self] in self?.checkStall(session: session, task: task) }
+                self.stallTimer = timer
                 lock.unlock()
+                timer.resume()
                 task.resume()
             }
         } onCancel: {
             self.cancelActiveDownload()
         }
+    }
+
+    private func checkStall(session: URLSession, task: URLSessionDownloadTask) {
+        lock.lock()
+        let received = bytesInWindow
+        bytesInWindow = 0
+        let done = finished
+        lock.unlock()
+        guard !done, received < stallMinimumBytes else { return }
+        finish(session: session, result: .failure(URLError(.timedOut)))
+        task.cancel()
     }
 
     private func cancelActiveDownload() {
@@ -83,6 +114,8 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         self.continuation = nil
         self.downloadTask = nil
         self.activeSession = nil
+        stallTimer?.cancel()
+        stallTimer = nil
         lock.unlock()
         task?.cancel()
         session?.invalidateAndCancel()
@@ -96,6 +129,9 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
+        lock.lock()
+        bytesInWindow += bytesWritten
+        lock.unlock()
         let expectedLength = totalBytesExpectedToWrite > 0
             ? totalBytesExpectedToWrite
             : (downloadTask.response?.expectedContentLength ?? -1)
@@ -147,6 +183,8 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         self.continuation = nil
         self.downloadTask = nil
         self.activeSession = nil
+        stallTimer?.cancel()
+        stallTimer = nil
         lock.unlock()
         session.invalidateAndCancel()
         switch result {
