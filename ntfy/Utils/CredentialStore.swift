@@ -269,12 +269,17 @@ final class KeychainCredentialStore: CredentialStoring, TopicSecretStoring {
             kSecAttrService as String: passwordService,
             kSecAttrAccount as String: "__entitlement_probe__",
             kSecAttrAccessGroup as String: accessGroup,
+            // Available after first unlock, matching the real secrets so locked NSE and
+            // background launches don't fail the probe with errSecInteractionNotAllowed.
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: Data("probe".utf8),
         ]
     }
 
     static func isAccessGroupAvailable(probeStatus status: OSStatus) -> Bool {
-        status == errSecSuccess || status == errSecDuplicateItem
+        // Before first unlock, even an AfterFirstUnlock probe returns errSecInteractionNotAllowed;
+        // only errSecMissingEntitlement (or another non-lock error) means the group is unavailable.
+        status == errSecSuccess || status == errSecDuplicateItem || status == errSecInteractionNotAllowed
     }
 
     private static let usesAccessGroup: Bool = {
@@ -282,6 +287,7 @@ final class KeychainCredentialStore: CredentialStoring, TopicSecretStoring {
         let status = SecItemAdd(probe as CFDictionary, nil)
         if status == errSecSuccess || status == errSecDuplicateItem {
             probe.removeValue(forKey: kSecValueData as String)
+            probe.removeValue(forKey: kSecAttrAccessible as String)
             SecItemDelete(probe as CFDictionary)
             return true
         }
