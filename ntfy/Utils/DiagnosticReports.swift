@@ -60,7 +60,11 @@ enum DiagnosticPrivacy {
             for (key, pattern) in patterns {
                 if let value = matched(metadata[key], pattern) { safe[key] = value }
             }
-            if let value = terminationPrefix(metadata["terminationReason"]) { safe["terminationReason"] = value }
+            if let termination = terminationDetails(metadata["terminationReason"]) {
+                safe["terminationReason"] = termination.reason
+                if let visibility = termination.processVisibility { safe["processVisibility"] = visibility }
+                if let limit = termination.watchdogLimit { safe["watchdogLimit"] = limit }
+            }
             if let reason = metadata["exceptionReason"] as? [String: Any] {
                 var identifiers: [String: String] = [:]
                 for key in ["exceptionName", "className"] {
@@ -114,12 +118,62 @@ enum DiagnosticPrivacy {
         }
     }
 
-    private static func terminationPrefix(_ input: Any?) -> String? {
-        guard let value = input as? String, value.utf8.count <= 4096,
-              let range = value.range(of: #"\ANamespace [A-Z][A-Z0-9_]{0,63}, Code (?:0x[0-9A-Fa-f]{1,16}|[0-9]{1,20})(?=$|[ \t\r\n,;])"#,
-                                      options: .regularExpression) else { return nil }
-        // The bounded prefix identifies the system kill; its process/bundle details never leave memory.
-        return String(value[range])
+    private struct TerminationSummary {
+        let reason: String
+        let processVisibility: String?
+        let watchdogLimit: String?
+    }
+
+    private static let maximumTerminationReasonBytes = 16_384
+    private static let legacyTerminationRegex = try! NSRegularExpression(
+        pattern: #"\ANamespace ([A-Z][A-Za-z0-9_]{0,63}), Code (0[xX][0-9A-Fa-f]{1,16}|[0-9]{1,20})(?=$|[ \t\r\n,;:])"#
+    )
+    private static let runningBoardTerminationRegex = try! NSRegularExpression(
+        pattern: #"\A(?:[A-Z][A-Z0-9_]{0,63}[ \t]+(?:0[xX][0-9A-Fa-f]{1,16}|[0-9]{1,20})[ \t]+)?<RBSTerminateContext\|[ \t]*domain:([0-9]{1,10})[ \t]+code:(0[xX][0-9A-Fa-f]{1,16}|[0-9]{1,20})(?=$|[ \t\r\n,;:>])"#
+    )
+    private static let processVisibilityRegex = try! NSRegularExpression(
+        pattern: #"^ProcessVisibility:[ \t]*(Background|Foreground)[ \t]*\r?$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let watchdogLimitRegex = try! NSRegularExpression(
+        pattern: #"\bexhausted (real \(wall clock\)|CPU) time allowance\b"#
+    )
+
+    /// Keeps only bounded OS kill tokens (namespace/domain + code, plus Background/Foreground visibility and
+    /// wall/cpu watchdog allowance). Free text, bundle IDs, PIDs and paths never leave memory. A present but
+    /// unrecognized string becomes `"unparsed"` so a dropped format looks different from a missing reason.
+    private static func terminationDetails(_ input: Any?) -> TerminationSummary? {
+        guard let value = input as? String,
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard value.utf8.count <= maximumTerminationReasonBytes else {
+            return TerminationSummary(reason: "unparsed", processVisibility: nil, watchdogLimit: nil)
+        }
+        let fullRange = NSRange(value.startIndex..., in: value)
+        let reason: String
+        if let match = legacyTerminationRegex.firstMatch(in: value, range: fullRange),
+           let namespaceRange = Range(match.range(at: 1), in: value),
+           let codeRange = Range(match.range(at: 2), in: value) {
+            reason = "Namespace \(value[namespaceRange]), Code \(value[codeRange])"
+        } else if let match = runningBoardTerminationRegex.firstMatch(in: value, range: fullRange),
+                  let domainRange = Range(match.range(at: 1), in: value),
+                  let codeRange = Range(match.range(at: 2), in: value) {
+            reason = "RBSTerminateContext domain:\(value[domainRange]) code:\(value[codeRange])"
+        } else {
+            return TerminationSummary(reason: "unparsed", processVisibility: nil, watchdogLimit: nil)
+        }
+        let visibility = firstCapture(of: processVisibilityRegex, in: value, range: fullRange)
+        let limit: String? = switch firstCapture(of: watchdogLimitRegex, in: value, range: fullRange) {
+        case "real (wall clock)": "wall"
+        case "CPU": "cpu"
+        default: nil
+        }
+        return TerminationSummary(reason: reason, processVisibility: visibility, watchdogLimit: limit)
+    }
+
+    private static func firstCapture(of regex: NSRegularExpression, in text: String, range: NSRange) -> String? {
+        guard let match = regex.firstMatch(in: text, range: range),
+              let capture = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[capture])
     }
 
     private static func matched(_ input: Any?, _ pattern: String) -> String? {
