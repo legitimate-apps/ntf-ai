@@ -4428,13 +4428,17 @@ final class NtfyShBridgeDirectWatchLedgerTests: XCTestCase {
         }
 
         let bridge = makeBridge()
-        bridge.setDirectWatch(server, on: true)
+        // Turn on Direct Watch in defaults directly (same persisted state, without spawning background
+        // followDirectStatus() timers that race with test-controlled file corruption).
+        defaults.set([server], forKey: DirectWatch.settingKey)
         sync(bridge, reason: "initial direct watch")
         XCTAssertTrue(bridge.currentRecord.mayHold.contains { $0.hasPrefix("s:") }, "sanity: direct watch registered")
 
-        // Corrupt ntfai-bridge-access.json so loadLedger() returns nil (.unreadable).
+        // Corrupt ntfai-bridge-access.json under the bridge lock so loadLedger() returns nil (.unreadable).
         let accessURL = stateDirectory.appendingPathComponent(NtfyShAccessLedger.fileName)
-        try Data("{corrupted-json".utf8).write(to: accessURL)
+        try bridge.lock.withLock {
+            try Data("{corrupted-json".utf8).write(to: accessURL)
+        }
         XCTAssertNil(bridge.accessFile.read(), "sanity: access ledger must be unreadable")
 
         BridgeAuditStubProtocol.reset { _ in
