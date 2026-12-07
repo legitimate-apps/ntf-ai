@@ -76,6 +76,11 @@ struct SubscriptionManager {
     }
 
     func subscribe(baseUrl: String, topic: String) {
+        let topic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !topic.isEmpty else {
+            Log.w(tag, "Refusing to subscribe to empty topic on \(baseUrl)")
+            return
+        }
         // Every new ntfy.sh subscription is stored as https://ntfy.sh, whichever path adds it.
         let normalizedBaseUrl = normalizeBaseUrl(NtfyShAddress.ingress(baseUrl))
         Log.d(tag, "Subscribing to \(topicUrl(baseUrl: normalizedBaseUrl, topic: topic))")
