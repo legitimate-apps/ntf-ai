@@ -616,6 +616,11 @@ final class MarkAllReadUndo: ObservableObject {
 
     @Published private(set) var activeBatchID: UUID?
     private(set) var activeStarted: Date?
+    /// Where Edit > Undo (Cmd-Z) finds this batch while the Undo bar shows: the key window's undo
+    /// manager. On the Mac, Edit > Undo stayed dimmed after Mark all read before (OBSERVED 2026-12-07);
+    /// the menu can't carry a Cmd-Z of the app's own, UIKit drops a command that repeats a system one.
+    var undoManager: () -> UndoManager? = MarkAllReadUndo.keyWindowUndoManager
+    private weak var registeredUndoManager: UndoManager?
 
     private var activeBatch: Store.MarkAllReadBatch?
     private var undoTimer: DispatchWorkItem?
@@ -711,6 +716,7 @@ final class MarkAllReadUndo: ObservableObject {
         activeStarted = batch.started
         activeBatchID = batch.id
         announce(String(localized: "Marked all read"))
+        registerSystemUndo()
         undoTimer?.cancel()
         let batchID = batch.id
         undoTimer = schedule(Self.undoWindow) { [weak self] in
@@ -728,8 +734,30 @@ final class MarkAllReadUndo: ObservableObject {
         activeBatch = nil
         activeStarted = nil
         activeBatchID = nil
+        clearSystemUndo()
         removePersisted(id: batch.id)
         store.undoMarkAllRead(batch)
+    }
+
+    private func registerSystemUndo() {
+        clearSystemUndo()
+        guard let manager = undoManager() else { return }
+        manager.beginUndoGrouping()
+        manager.registerUndo(withTarget: self) { $0.undo() }
+        manager.setActionName(String(localized: "Mark all read"))
+        manager.endUndoGrouping()
+        registeredUndoManager = manager
+    }
+
+    /// Once the window closes (Undo, commit, a new batch) Edit > Undo has nothing of ours left to undo.
+    private func clearSystemUndo() {
+        registeredUndoManager?.removeAllActions(withTarget: self)
+        registeredUndoManager = nil
+    }
+
+    static func keyWindowUndoManager() -> UndoManager? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)?.undoManager
     }
 
     private func commitIfActive(id: UUID) {
@@ -746,6 +774,7 @@ final class MarkAllReadUndo: ObservableObject {
         activeBatch = nil
         activeStarted = nil
         activeBatchID = nil
+        clearSystemUndo()
         inFlightCommitIDs.insert(batch.id)
         if inBackground {
             var taskID = UIBackgroundTaskIdentifier.invalid

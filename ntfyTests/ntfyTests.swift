@@ -12036,6 +12036,47 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(text.contains("@ObservedObject var delegate: AppDelegate"))
     }
 
+    /// Cmd-Z after Mark all read is Edit > Undo: the batch registers with the window's undo manager
+    /// while the Undo bar shows and leaves it when the window closes.
+    @MainActor
+    func testMarkAllReadRegistersWithTheUndoManagerUntilItsWindowCloses() throws {
+        let store = Store(inMemory: true)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "mac-undo-\(UUID().uuidString)"))
+        let sub = store.saveSubscription(baseUrl: "https://mac-undo.invalid", topic: "deploys")
+        let now = Int64(Date().timeIntervalSince1970)
+        store.save(notificationsFromMessages: [
+            Message(id: "u-1", time: now - 20, event: "message", topic: "deploys", message: "one"),
+            Message(id: "u-2", time: now - 10, event: "message", topic: "deploys", message: "two"),
+        ], withSubscription: sub)
+        store.clearPublisher = { _, done in done(.sent) }
+        store.wakePublisher = { _, done in done() }
+        store.clearPacer = ClearPacer()
+        // Paced clears never run here: a synchronous scheduler with a real clock re-pumps until the stack overflows.
+        store.clearPacer.schedule = { _, _ in }
+        var scheduled: DispatchWorkItem?
+        let undo = MarkAllReadUndo(store: store, defaults: defaults, center: NotificationCenter(), observeLifecycle: false,
+                                   schedule: { _, work in let item = DispatchWorkItem(block: work); scheduled = item; return item },
+                                   announce: { _ in })
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        undo.undoManager = { manager }
+
+        undo.markAllRead()
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+        XCTAssertTrue(manager.canUndo, "Edit > Undo is on while the Undo bar shows")
+        XCTAssertEqual(manager.undoActionName, String(localized: "Mark all read"))
+
+        manager.undo()
+        XCTAssertEqual(store.totalUnreadCount(), 2, "Cmd-Z restores the unread messages")
+        XCTAssertNil(undo.activeBatchID)
+
+        undo.markAllRead()
+        XCTAssertTrue(manager.canUndo)
+        scheduled?.perform()
+        XCTAssertFalse(manager.canUndo, "once committed there is nothing left to undo")
+        XCTAssertEqual(store.totalUnreadCount(), 0)
+    }
+
     /// Return in Add topic's topic or server field subscribes, as the Subscribe button does.
     func testReturnInAddTopicSubscribes() throws {
         let text = try source("ntfy/Views/Subscriptions/SubscriptionAddView.swift")
