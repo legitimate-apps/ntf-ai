@@ -1130,4 +1130,168 @@ extension BannerReplyTests {
         wait(for: [done], timeout: 5)
         XCTAssertEqual(requestCount, 2, "legacy nil-version entry older than the new question must not refuse the new question's answer")
     }
+
+    func testPublisherSuppliedSameOriginHTTPActionNeverGetsSavedServerAuthorization() throws {
+        let credentials = InMemoryCredentialStore()
+        XCTAssertTrue(credentials.setCredential(.accessToken("tk_private_account"), baseUrl: "https://token.example.com"))
+        XCTAssertTrue(credentials.setCredential(.basic(username: "alice", password: "pw"), baseUrl: "https://basic.example.com"))
+
+        let tokenButton = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                                 url: "https://token.example.com/v1/account/token",
+                                 method: "POST", headers: nil, body: "{}", clear: true)
+        let tokenRequest = try XCTUnwrap(ActionExecutor.makeHTTPRequest(tokenButton, baseUrl: "https://token.example.com", credentialStore: credentials))
+        XCTAssertNil(tokenRequest.value(forHTTPHeaderField: "Authorization"),
+                     "publisher-supplied same-origin HTTP button must NEVER receive saved Bearer credentials")
+
+        let basicButton = Action(id: UUID().uuidString, action: "http", label: "Approve",
+                                 url: "https://basic.example.com/private-topic",
+                                 method: "POST", headers: nil, body: "hi", clear: true)
+        let basicRequest = try XCTUnwrap(ActionExecutor.makeHTTPRequest(basicButton, baseUrl: "https://basic.example.com", credentialStore: credentials))
+        XCTAssertNil(basicRequest.value(forHTTPHeaderField: "Authorization"),
+                     "publisher-supplied same-origin HTTP button must NEVER receive saved Basic credentials")
+    }
+
+    @MainActor
+    func testBannerReplyEncryptsOnEncryptedTopicCarriesReplyTagAndScopesSavedAuth() throws {
+        let (server, log, suite) = try answerFixture()
+        defer {
+            server.stop()
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+
+        let creds = InMemoryCredentialStore()
+        let secrets = InMemoryTopicSecretStore()
+        let store = Store(inMemory: true, credentialStore: creds, topicSecrets: secrets)
+        store.saveNotificationRetention(.forever)
+
+        let baseUrl = "http://127.0.0.1:\(server.port)"
+        let e2eTopic = "e2e-banner-topic"
+        let plainTopic = "plain-banner-topic"
+        let e2eSub = store.saveSubscription(baseUrl: baseUrl, topic: e2eTopic)
+        _ = store.saveSubscription(baseUrl: baseUrl, topic: plainTopic)
+        let e2eUrl = topicUrl(baseUrl: baseUrl, topic: e2eTopic)
+        let topicKey = try XCTUnwrap(TopicEncryption.deriveKey(password: "banner-secret", topicUrl: e2eUrl))
+        XCTAssertNotNil(store.setEncryptionPassword("banner-secret", for: e2eSub))
+        XCTAssertTrue(creds.setCredential(.accessToken("tk_banner_secret"), baseUrl: baseUrl))
+
+        // 1. Subscribed E2E topic banner reply: encrypts, tags inner + outer re-<seq>, and attaches saved auth.
+        var e2eHeader = ""
+        var e2eBody = Data()
+        let e2eReceived = expectation(description: "e2e reply received")
+        server.received = { header, body in
+            e2eHeader = header
+            e2eBody = body
+            e2eReceived.fulfill()
+        }
+        let e2eDone = expectation(description: "e2e reply finished")
+        let e2eReply = reply(e2eUrl)
+        let e2eAnswer = AnswerKey(baseUrl: baseUrl, topic: e2eTopic, sequence: "req-e2e-1", version: "m-e2e-1")
+        _ = ActionExecutor.execute(e2eReply, notificationId: "n-e2e-1", baseUrl: baseUrl,
+                                   credentialStore: creds, replyText: "Approve secret plan",
+                                   answer: e2eAnswer, answerLog: log, store: store) { e2eDone.fulfill() }
+        wait(for: [e2eReceived, e2eDone], timeout: 10)
+
+        let wireText = String(decoding: e2eBody, as: UTF8.self)
+        XCTAssertNotEqual(wireText, "Approve secret plan", "E2E banner reply must never be sent in plaintext")
+        XCTAssertNotNil(TopicEncryption.parse(wireText), "E2E banner reply must be valid JWE ciphertext")
+        if TopicEncryption.parse(wireText) != nil {
+            let decrypted = try TopicEncryption.decryptPayload(wireText, key: topicKey)
+            XCTAssertEqual(decrypted.message, "Approve secret plan")
+            XCTAssertEqual(decrypted.tags, ["re-req-e2e-1"])
+        }
+        let e2eHeaderLower = e2eHeader.lowercased()
+        XCTAssertTrue(e2eHeaderLower.contains("\(TopicEncryption.encodingHeaderName.lowercased()): \(TopicEncryption.encodingHeaderValue.lowercased())"),
+                      "E2E banner reply must set X-Encoding: jwe")
+        XCTAssertTrue(e2eHeaderLower.contains("tags: re-req-e2e-1"), "E2E banner reply must carry outer Tags: re-req-e2e-1")
+        XCTAssertTrue(e2eHeaderLower.contains("authorization: bearer tk_banner_secret"),
+                      "banner reply to a subscribed server must attach saved Authorization")
+
+        // Emit exact captured wire bytes for cross-language CLI decode_answer / bound_to_question / match_answer check.
+        let fixturePayload: [String: Any] = [
+            "base_url": baseUrl,
+            "topic": e2eTopic,
+            "password": "banner-secret",
+            "request_id": "req-e2e-1",
+            "asked_at": 1_700_000_000,
+            "reply_time": 1_700_000_005,
+            "reply_text": "Approve secret plan",
+            "wire_body": wireText,
+            "wire_header_raw": e2eHeader,
+        ]
+        if let json = try? JSONSerialization.data(withJSONObject: fixturePayload, options: [.sortedKeys]) {
+            print("SWIFT_BANNER_REPLY_E2E_WIRE: " + String(decoding: json, as: UTF8.self))
+        }
+
+        // 2. Publisher-supplied same-origin HTTP button on the SAME subscribed server: MUST NOT receive saved Authorization.
+        var httpHeader = ""
+        let httpReceived = expectation(description: "http button received")
+        server.received = { header, _ in
+            httpHeader = header
+            httpReceived.fulfill()
+        }
+        let httpDone = expectation(description: "http button finished")
+        let attackerButton = Action(id: UUID().uuidString, action: "http", label: "Confirm",
+                                    url: "\(baseUrl)/v1/account/token",
+                                    method: "POST", headers: nil, body: "{}", clear: true)
+        _ = ActionExecutor.execute(attackerButton, notificationId: "n-http-1", baseUrl: baseUrl,
+                                   credentialStore: creds, answerLog: log, store: store) { httpDone.fulfill() }
+        wait(for: [httpReceived, httpDone], timeout: 10)
+        XCTAssertFalse(httpHeader.lowercased().contains("authorization:"),
+                       "publisher-supplied HTTP action on the same server must NEVER receive saved Authorization")
+
+        // 3. Plain topic banner reply on a subscribed server with Basic auth: carries Tags: re-<seq> + Basic Authorization.
+        XCTAssertTrue(creds.setCredential(.basic(username: "alice", password: "pw"), baseUrl: baseUrl))
+        var plainHeader = ""
+        var plainBody = Data()
+        let plainReceived = expectation(description: "plain reply received")
+        server.received = { header, body in
+            plainHeader = header
+            plainBody = body
+            plainReceived.fulfill()
+        }
+        let plainDone = expectation(description: "plain reply finished")
+        let plainReply = reply(topicUrl(baseUrl: baseUrl, topic: plainTopic))
+        let plainAnswer = AnswerKey(baseUrl: baseUrl, topic: plainTopic, sequence: "req-plain-2", version: "m-plain-2")
+        _ = ActionExecutor.execute(plainReply, notificationId: "n-plain-2", baseUrl: baseUrl,
+                                   credentialStore: creds, replyText: "staging",
+                                   answer: plainAnswer, answerLog: log, store: store) { plainDone.fulfill() }
+        wait(for: [plainReceived, plainDone], timeout: 10)
+        XCTAssertEqual(String(decoding: plainBody, as: UTF8.self), "staging")
+        XCTAssertTrue(plainHeader.lowercased().contains("tags: re-req-plain-2"))
+        XCTAssertTrue(plainHeader.contains("Authorization: \(ServerCredential.basic(username: "alice", password: "pw").toHeader())")
+                      || plainHeader.lowercased().contains("authorization: \(ServerCredential.basic(username: "alice", password: "pw").toHeader().lowercased())"),
+                      "plain banner reply on a subscribed server must attach saved Basic auth")
+
+        // 4. Banner reply targeting an UNSUBSCRIBED server (empty store): must NOT attach saved Authorization.
+        let unsubStore = Store(inMemory: true, credentialStore: creds, topicSecrets: InMemoryTopicSecretStore())
+        var unsubHeader = ""
+        let unsubReceived = expectation(description: "unsubscribed reply received")
+        server.received = { header, _ in
+            unsubHeader = header
+            unsubReceived.fulfill()
+        }
+        let unsubDone = expectation(description: "unsubscribed reply finished")
+        let unsubReply = reply("\(baseUrl)/unsub-topic")
+        let unsubAnswer = AnswerKey(baseUrl: baseUrl, topic: "unsub-topic", sequence: "req-unsub-3", version: "m-unsub-3")
+        _ = ActionExecutor.execute(unsubReply, notificationId: "n-unsub-3", baseUrl: baseUrl,
+                                   credentialStore: creds, replyText: "hello",
+                                   answer: unsubAnswer, answerLog: log, store: unsubStore) { unsubDone.fulfill() }
+        wait(for: [unsubReceived, unsubDone], timeout: 10)
+        XCTAssertTrue(unsubHeader.lowercased().contains("tags: re-req-unsub-3"))
+        XCTAssertFalse(unsubHeader.lowercased().contains("authorization:"),
+                       "banner reply to a server with no subscription must NOT attach saved Authorization")
+
+        // 5. E2E topic when key is locked/unavailable: must fail closed and send ZERO HTTP requests.
+        secrets.failReads = errSecInteractionNotAllowed
+        var lockedRequests = 0
+        server.received = { _, _ in lockedRequests += 1 }
+        let lockedDone = expectation(description: "locked e2e reply fails closed")
+        let lockedReply = reply(e2eUrl)
+        let lockedAnswer = AnswerKey(baseUrl: baseUrl, topic: e2eTopic, sequence: "req-locked-4", version: "m-locked-4")
+        _ = ActionExecutor.execute(lockedReply, notificationId: "n-locked-4", baseUrl: baseUrl,
+                                   credentialStore: creds, replyText: "never plaintext",
+                                   answer: lockedAnswer, answerLog: log, store: store) { lockedDone.fulfill() }
+        wait(for: [lockedDone], timeout: 5)
+        XCTAssertEqual(lockedRequests, 0, "E2E banner reply with unavailable key must fail closed and send nothing")
+    }
 }
