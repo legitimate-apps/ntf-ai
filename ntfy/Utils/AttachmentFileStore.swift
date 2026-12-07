@@ -202,20 +202,23 @@ enum AttachmentFileStore {
         return try body()
     }
 
-    private static func localFileUrl(notificationID: String, attachment: MessageAttachment, remoteUrl: URL, mimeType: String?) throws -> URL {
-        let baseDir: URL
+    static func attachmentsDirectory() -> URL? {
         if let override = attachmentsDirectoryOverride {
-            baseDir = override
-        } else {
-            // Throw rather than force-unwrap: the app-group container is absent whenever the group
-            // entitlement isn't applied to the running process, and callers already treat a failure here
-            // as "no local file" instead of crashing the app or the notification service extension.
-            guard let containerUrl = FileManager.default
-                .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
-                throw AttachmentDownloadError.containerUnavailable
-            }
-            baseDir = containerUrl
-                .appendingPathComponent(attachmentsDir, isDirectory: true)
+            return override
+        }
+        guard let containerUrl = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
+            return nil
+        }
+        return containerUrl.appendingPathComponent(attachmentsDir, isDirectory: true)
+    }
+
+    private static func localFileUrl(notificationID: String, attachment: MessageAttachment, remoteUrl: URL, mimeType: String?) throws -> URL {
+        // Throw rather than force-unwrap: the app-group container is absent whenever the group
+        // entitlement isn't applied to the running process, and callers already treat a failure here
+        // as "no local file" instead of crashing the app or the notification service extension.
+        guard let baseDir = attachmentsDirectory() else {
+            throw AttachmentDownloadError.containerUnavailable
         }
         try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
 
