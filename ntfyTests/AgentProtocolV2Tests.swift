@@ -1310,3 +1310,87 @@ final class DeferredLogWriteTests: XCTestCase {
                        "the kept ack must be written into the shared file by the next successful write")
     }
 }
+
+/// Defaults that run `beforeSet` just before the next write lands: another process writing the
+/// same suite between this one's read and its write.
+final class InterleavingDefaults: UserDefaults {
+    var beforeSet: ((String) -> Void)?
+    override func set(_ value: Any?, forKey defaultName: String) {
+        if let hook = beforeSet { beforeSet = nil; hook(defaultName) }
+        super.set(value, forKey: defaultName)
+    }
+}
+
+/// REVIEW-R3-E1 B-2, B-3: the ack log's retry list, across question versions and processes.
+extension DeferredLogWriteTests {
+    private func ackKey(_ sequence: String) -> String { AckLog.key(baseUrl: base, topic: "ops", sequence: sequence) }
+
+    /// Holds the ack log's file lock as the other process would, so writes here time out.
+    private func holdAckLogLock() throws -> Int32 {
+        let fd = open(dir.appendingPathComponent(AckLog.fileName + ".lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
+        return fd
+    }
+
+    private func release(_ fd: Int32) { flock(fd, LOCK_UN); close(fd) }
+
+    private func onDisk() throws -> AckLog.State {
+        try JSONDecoder().decode(AckLog.State.self, from: Data(contentsOf: dir.appendingPathComponent(AckLog.fileName)))
+    }
+
+    /// B-2. Red before: the kept ack for q1 replaced q2's ack on the same sequence, on read and then
+    /// on disk, so the acked q2 went back to Waiting for good.
+    func testAKeptAckForAnOlderQuestionNeverReplacesANewerQuestionsAck() throws {
+        let log = AckLog(directory: dir, legacyDefaults: defaults)
+        let key = ackKey("deploy")
+        // q2 reuses the sequence and its ack is in the file.
+        XCTAssertEqual(log.apply(records: [(key, AgentAck.Record(id: "a2", time: 2010, version: "q2"))]), true)
+        // q1's older ack (and an answer and dismissal for it) couldn't be written: kept to retry.
+        let held = try holdAckLogLock()
+        XCTAssertNil(log.apply(records: [(key, AgentAck.Record(id: "a1", time: 1010, version: "q1"))],
+                               answers: [(key, AgentAck.SeenAnswer(id: "n1", time: 1005, label: "Approve", written: false, version: "q1"))],
+                               dismissals: [(key, AgentAck.SeenDismissal(id: "d1", time: 1006, version: "q1"))]))
+        release(held)
+        XCTAssertEqual(log.apply(answers: [(key, AgentAck.SeenAnswer(id: "n2", time: 2005, label: "Deny", written: false, version: "q2"))],
+                                 dismissals: [(key, AgentAck.SeenDismissal(id: "d2", time: 2006, version: "q2"))]), true)
+
+        XCTAssertEqual(log.record(forKey: key, version: "q2")?.id, "a2", "q2 stays acked")
+        XCTAssertEqual(log.answer(forKey: key, version: "q2")?.id, "n2")
+        XCTAssertEqual(log.dismissal(forKey: key, version: "q2")?.id, "d2")
+        let stored = try onDisk()
+        XCTAssertEqual(stored.records[key]?.id, "a2", "the next write doesn't put the stale ack on disk")
+        XCTAssertEqual(stored.answers[key]?.id, "n2")
+        XCTAssertEqual(stored.dismissals[key]?.id, "d2")
+        // The rule still lets a newer question's entry replace an older one's.
+        XCTAssertEqual(log.apply(records: [(key, AgentAck.Record(id: "a3", time: 3010, version: "q3"))]), true)
+        XCTAssertEqual(log.record(forKey: key, version: "q3")?.id, "a3")
+    }
+
+    /// B-3. Red before: both processes kept their acks in one defaults key, so the extension's kept
+    /// ack, written between the app's read and write of that key, was overwritten and lost.
+    func testTheAppAndTheExtensionKeepingAcksAtOnceLoseNeither() throws {
+        let shared = try XCTUnwrap(InterleavingDefaults(suiteName: suite))
+        let app = AckLog(directory: dir, legacyDefaults: shared, retryOwner: "app")
+        let nse = AckLog(directory: dir, legacyDefaults: shared, retryOwner: "ntfyNSE")
+        let held = try holdAckLogLock()
+        shared.beforeSet = { _ in
+            XCTAssertNil(nse.apply(records: [(self.ackKey("three"), AgentAck.Record(id: "a3", time: 3, version: "q3"))]))
+        }
+        XCTAssertNil(app.apply(records: [(ackKey("one"), AgentAck.Record(id: "a1", time: 1, version: "q1"))]))
+        release(held)
+
+        let reader = AckLog(directory: dir, legacyDefaults: shared, retryOwner: "ntfyShare")
+        XCTAssertEqual(reader.record(forKey: ackKey("one"), version: "q1")?.id, "a1")
+        XCTAssertEqual(reader.record(forKey: ackKey("three"), version: "q3")?.id, "a3", "the extension's kept ack survives")
+
+        // The app's next write folds both in and clears only its own list.
+        XCTAssertEqual(app.apply(records: [(ackKey("two"), AgentAck.Record(id: "a2", time: 2, version: "q2"))]), true)
+        let stored = try onDisk()
+        XCTAssertEqual(Set(stored.records.keys), Set([ackKey("one"), ackKey("two"), ackKey("three")]))
+        try FileManager.default.removeItem(at: dir.appendingPathComponent(AckLog.fileName))
+        XCTAssertEqual(reader.record(forKey: ackKey("three"), version: "q3")?.id, "a3",
+                       "only the extension clears the extension's list, on its own next write")
+        XCTAssertNil(reader.record(forKey: ackKey("one"), version: "q1"), "the app cleared its own")
+    }
+}

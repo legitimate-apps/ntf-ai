@@ -452,10 +452,20 @@ final class AckLog: ObservableObject {
 
         var isEmpty: Bool { records.isEmpty && answers.isEmpty && dismissals.isEmpty }
 
+        /// One entry per sequence: an entry for another question version replaces it only when it
+        /// isn't older, so a late copy for a question the sequence has since moved past (a retry
+        /// written by the other process, R3 B-2) never takes a newer question's place.
+        static func isStale(_ time: Int64, against current: Int64, sameVersion: Bool) -> Bool {
+            !sameVersion && current > time
+        }
+
         /// Keeps the newest ack per question version. False when an ack as new or newer is already there.
         mutating func merge(_ record: AgentAck.Record, forKey key: String) -> Bool {
             if let current = records[key], current.version == record.version,
                current.time > record.time || current.id == record.id {
+                return false
+            }
+            if let current = records[key], Self.isStale(record.time, against: current.time, sameVersion: current.version == record.version) {
                 return false
             }
             records[key] = record
@@ -476,6 +486,9 @@ final class AckLog: ObservableObject {
                                                                               : current.verified == true) {
                 return false
             }
+            if let current = answers[key], Self.isStale(answer.time, against: current.time, sameVersion: current.version == answer.version) {
+                return false
+            }
             answers[key] = answer
             if answers.count > AckLog.limit {
                 for old in answers.sorted(by: { $0.value.time < $1.value.time }).prefix(answers.count - AckLog.limit) {
@@ -487,7 +500,8 @@ final class AckLog: ObservableObject {
 
         /// Keeps the first dismissal per question version.
         mutating func merge(_ dismissal: AgentAck.SeenDismissal, forKey key: String) -> Bool {
-            if let current = dismissals[key], current.version == dismissal.version {
+            if let current = dismissals[key], current.version == dismissal.version
+                || Self.isStale(dismissal.time, against: current.time, sameVersion: false) {
                 return false
             }
             dismissals[key] = dismissal
@@ -519,7 +533,18 @@ final class AckLog: ObservableObject {
     /// committed and moved the poll cursor past them, so they are kept here, in the app group's
     /// defaults where a write doesn't fail, read with the file, and folded into it by the next write
     /// that succeeds (REVIEW-ROUND2 S-C). Dropping one would leave its question waiting for good.
-    static let retryKey = "agentAcks.retry.v1"
+    ///
+    /// Each process keeps its own list under its own key (`retryKeyPrefix` + `retryOwner`) and is the
+    /// only one to write or clear it: defaults have no cross-process read-modify-write, so a list
+    /// the app and the extension both rewrote could lose one's entry to the other's write or clear
+    /// (R3 B-3). Every process reads every list, and any successful write folds them all in.
+    static let retryKeyPrefix = "agentAcks.retry.v2."
+    /// The processes that write acks: the app and its extensions, by bundle id's last part.
+    static let retryOwners = ["app", "ntfyNSE", "ntfyShare"]
+    static let processRetryOwner: String = {
+        guard Bundle.main.bundleURL.pathExtension == "appex" else { return "app" }
+        return Bundle.main.bundleIdentifier?.split(separator: ".").last.map(String.init) ?? "extension"
+    }()
     static let didChange = Foundation.Notification.Name("ntfy.ackLogDidChange")
     /// Posted across processes after every save. The extension records an ack that arrives by push,
     /// often before the app's own poll sees it (and the app then skips it as already seen), so
@@ -536,15 +561,22 @@ final class AckLog: ObservableObject {
     private let file: SharedStateFile<State>?
     /// The retry list when there are no app-group defaults to keep it in (test instances).
     private var memoryRetry = State()
+    /// Bumped on every change to `memoryRetry`, so a writer clears only the list it folded in.
+    private var memoryRetryGeneration = 0
     private let retryLock = NSLock()
+    /// This process's retry list key, and the lists already decoded (by their stored bytes).
+    private let retryOwner: String
+    private var retryDecoded: [String: (data: Data, state: State)] = [:]
 
     #if DEBUG
     var cacheDecodeCountForTesting: Int { file?.decodeCount ?? 0 }
     #endif
 
-    init(directory: URL, legacyDefaults: UserDefaults? = nil, observesOtherProcesses: Bool = false) {
+    init(directory: URL, legacyDefaults: UserDefaults? = nil, observesOtherProcesses: Bool = false,
+         retryOwner: String = AckLog.processRetryOwner) {
         self.file = SharedStateFile<State>(name: Self.fileName, directory: directory)
         self.defaults = legacyDefaults
+        self.retryOwner = retryOwner
         if observesOtherProcesses {
             installDarwinObserver()
         }
@@ -553,6 +585,7 @@ final class AckLog: ObservableObject {
     init(defaults: UserDefaults, observesOtherProcesses: Bool = false) {
         self.defaults = defaults
         self.file = nil
+        self.retryOwner = Self.processRetryOwner
         if observesOtherProcesses {
             installDarwinObserver()
         }
@@ -610,33 +643,55 @@ final class AckLog: ObservableObject {
         defaults?.removeObject(forKey: Self.dismissalsKey)
     }
 
-    /// The retry list and its stored bytes (nil when empty), so a writer clears only what it folded in.
-    private func retryState() -> (state: State, data: Data?) {
-        retryLock.lock(); defer { retryLock.unlock() }
-        guard let defaults else {
-            return (memoryRetry, memoryRetry.isEmpty ? nil : try? JSONEncoder().encode(memoryRetry))
-        }
-        guard let data = defaults.data(forKey: Self.retryKey),
-              let state = try? JSONDecoder().decode(State.self, from: data) else { return (State(), nil) }
-        return (state, data)
+    private var ownRetryKey: String { Self.retryKeyPrefix + retryOwner }
+
+    /// Decodes a stored list once per distinct bytes. Call with `retryLock` held.
+    private func decodedRetry(_ key: String, _ data: Data) -> State {
+        if let cached = retryDecoded[key], cached.data == data { return cached.state }
+        let state = (try? JSONDecoder().decode(State.self, from: data)) ?? State()
+        retryDecoded[key] = (data, state)
+        return state
     }
 
+    /// Every process's retry list, merged, and this process's own list with a token for it (its
+    /// stored bytes, or the in-memory generation), so a writer clears only what it folded in.
+    private func retryState() -> (all: State, own: State, token: Data?) {
+        retryLock.lock(); defer { retryLock.unlock() }
+        guard let defaults else {
+            return (memoryRetry, memoryRetry, memoryRetry.isEmpty ? nil : withUnsafeBytes(of: memoryRetryGeneration) { Data($0) })
+        }
+        var all = State(), own = State(), token: Data?
+        for owner in Set(Self.retryOwners + [retryOwner]) {
+            let key = Self.retryKeyPrefix + owner
+            guard let data = defaults.data(forKey: key) else { continue }
+            let state = decodedRetry(key, data)
+            _ = all.absorb(state)
+            if owner == retryOwner { own = state; token = data }
+        }
+        return (all, own, token)
+    }
+
+    /// Adds to this process's own list; only this process writes it, under `retryLock`.
     private func storeRetry(_ mutate: (inout State) -> Bool) {
         retryLock.lock(); defer { retryLock.unlock() }
-        guard let defaults else { _ = mutate(&memoryRetry); return }
-        var state = defaults.data(forKey: Self.retryKey).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
-        guard mutate(&state), let data = try? JSONEncoder().encode(state) else { return }
-        defaults.set(data, forKey: Self.retryKey)
-    }
-
-    private func clearRetry(ifStill data: Data?) {
-        guard let data else { return }
-        retryLock.lock(); defer { retryLock.unlock() }
         guard let defaults else {
-            if (try? JSONEncoder().encode(memoryRetry)) == data { memoryRetry = State() }
+            if mutate(&memoryRetry) { memoryRetryGeneration += 1 }
             return
         }
-        if defaults.data(forKey: Self.retryKey) == data { defaults.removeObject(forKey: Self.retryKey) }
+        var state = defaults.data(forKey: ownRetryKey).map { decodedRetry(ownRetryKey, $0) } ?? State()
+        guard mutate(&state), let data = try? JSONEncoder().encode(state) else { return }
+        defaults.set(data, forKey: ownRetryKey)
+    }
+
+    /// Clears this process's own list if nothing was added since `token` was read.
+    private func clearRetry(ifStill token: Data?) {
+        guard let token else { return }
+        retryLock.lock(); defer { retryLock.unlock() }
+        guard let defaults else {
+            if withUnsafeBytes(of: memoryRetryGeneration, { Data($0) }) == token { memoryRetry = State() }
+            return
+        }
+        if defaults.data(forKey: ownRetryKey) == token { defaults.removeObject(forKey: ownRetryKey) }
     }
 
     private func readState() -> State {
@@ -647,7 +702,7 @@ final class AckLog: ObservableObject {
             case .missing: state = legacyState()
             case .unreadable: state = State()
             }
-            let retry = retryState().state
+            let retry = retryState().all
             if !retry.isEmpty { _ = state.absorb(retry) }
             return state
         }
@@ -667,7 +722,8 @@ final class AckLog: ObservableObject {
             let outcome = file.update { stored -> (write: Bool, result: Bool) in
                 let migrating = (stored == nil)
                 var state = stored ?? self.legacyState()
-                let folded = !retry.state.isEmpty && state.absorb(retry.state)
+                // Every process's kept entries; the merge rules keep a stale one out (R3 B-2).
+                let folded = !retry.all.isEmpty && state.absorb(retry.all)
                 let changed = mutate(&state) || folded
                 guard changed else { return (false, false) }
                 stored = state
@@ -684,7 +740,7 @@ final class AckLog: ObservableObject {
                 if kept { notifyChanged() }
                 return nil
             }
-            clearRetry(ifStill: retry.data)
+            clearRetry(ifStill: retry.token)
             saved = outcome
         } else {
             Self.defaultsLock.lock()
