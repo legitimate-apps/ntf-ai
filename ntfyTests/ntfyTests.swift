@@ -5918,6 +5918,21 @@ final class ntfyTests: XCTestCase {
         XCTAssertFalse(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecMissingEntitlement))
     }
 
+    func testEncryptedMessagePreservesCopyAndKnownActionsBesideUnknownFutureAction() throws {
+        let key = try XCTUnwrap(TopicEncryption.deriveKey(password: "secret", topicUrl: "https://ntfy-me.com/e2e-actions"))
+        let json = #"{"message":"2FA code","actions":[{"action":"http","label":"Approve","url":"https://ntfy-me.com/answers","method":"POST","body":"ok"},{"action":"copy","label":"Copy code","value":"123456"},{"action":"future","x":1}]}"#
+        let ciphertext = try TopicEncryption.encrypt(Data(json.utf8), key: key)
+        let outer = Message(id: "e2e-act-1", time: 1_800_000_000, event: "message", topic: "e2e-actions", message: ciphertext)
+        let ingested = TopicEncryption.ingest(outer, key: key)
+
+        XCTAssertEqual(ingested.encryption, .decrypted)
+        let actions = try XCTUnwrap(ingested.message.actions, "one unknown future action must not drop known actions on E2E messages")
+        XCTAssertEqual(actions.map(\.action), ["http", "copy"])
+        XCTAssertEqual(actions.first { $0.action == "http" }?.id, "e2e-act-1-e2e0")
+        let copy = try XCTUnwrap(actions.first { $0.action == "copy" }, "copy action must survive E2E decryption")
+        XCTAssertEqual(copy.id, "e2e-act-1-e2e1")
+        XCTAssertEqual(copy.value, "123456")
+    }
     func testPasswordsAreTrimmedOnEntry() throws {
         let (subscription, key) = try encryptedTopic("e2e-trim", password: " topic password \n")
         XCTAssertEqual(Store.shared.encryptionPasswordState(for: subscription), .on("topic password"))
