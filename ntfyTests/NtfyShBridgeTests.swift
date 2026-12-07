@@ -4230,7 +4230,7 @@ final class NtfyShBridgeProbeAuditTests: XCTestCase {
         }
 
         let bridge = makeBridge()
-        bridge.setDirectWatch(baseUrl: server, enabled: true)
+        bridge.setDirectWatch(server, on: true)
         sync(bridge)
 
         let sent = BridgeAuditStubProtocol.snapshot()
@@ -4352,5 +4352,76 @@ final class NtfyShBridgeWatchReplyAuditTests: XCTestCase {
 
         XCTAssertTrue(bridge.currentRecord.mayHaveEntries, "HTML 200 on removal must not clear mayHaveEntries")
         XCTAssertNotEqual(bridge.currentRecord.lastOutcome, .ok)
+    }
+}
+
+final class NtfyShBridgeDirectWatchLedgerTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeDirectWatchLedgerTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testUnreadableAccessLedgerDoesNotClearDirectServers() throws {
+        let server = "https://home.example"
+        let row = store.saveSubscription(baseUrl: server, topic: "door")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.path == "/door/auth" {
+                return .response(200, ["Content-Type": "application/json"], #"{"success":true}"#)
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        bridge.setDirectWatch(server, on: true)
+        sync(bridge, reason: "initial direct watch")
+        XCTAssertTrue(bridge.currentRecord.mayHold.contains { $0.hasPrefix("s:") }, "sanity: direct watch registered")
+
+        // Corrupt ntfai-bridge-access.json so loadLedger() returns nil (.unreadable).
+        let accessURL = stateDirectory.appendingPathComponent(NtfyShAccessLedger.fileName)
+        try Data("{corrupted-json".utf8).write(to: accessURL)
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":0,"expires":1900000000}"#)
+        }
+        sync(bridge, reason: "unreadable access ledger")
+
+        let watchPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        XCTAssertTrue(watchPosts.isEmpty, "unreadable access ledger must not POST servers:[] to wipe Direct Watch")
     }
 }
