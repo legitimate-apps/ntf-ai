@@ -273,6 +273,7 @@ final class NotificationServiceReconcileAuditTests: XCTestCase {
     func testReconcileClaimsAndMarksLatestEventID() throws {
         let topic = "rec-\(UUID().uuidString.prefix(8).lowercased())"
         let ndjson = """
+        {"id":"rec-v0","time":1700000200,"event":"message","topic":"\(topic)","message":"Zero","sequence_id":"rec-seq"}
         {"id":"rec-v1","time":1700000200,"event":"message","topic":"\(topic)","message":"First","sequence_id":"rec-seq"}
         {"id":"rec-v2","time":1700000200,"event":"message","topic":"\(topic)","message":"Second","sequence_id":"rec-seq"}
         """
@@ -366,5 +367,147 @@ final class NotificationServiceReconcileAuditTests: XCTestCase {
 
         XCTAssertEqual(output?.userInfo["topic"] as? String, topic, "post-fetch ingest failure must keep resolved topic name for tap routing")
         XCTAssertEqual(output?.userInfo["base_url"] as? String, base, "post-fetch ingest failure must keep resolved base_url for tap routing")
+    }
+}
+private final class DelayedImageHTTPServer {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "ntfy.tests.delayed-image-http")
+    private var connections: [NWConnection] = []
+    private var pendingResponses: [() -> Void] = []
+    private var released = false
+    private var notifiedRequest = false
+    private var stopped = false
+    let onRequestReceived: () -> Void
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+
+    // Valid 1x1 PNG bytes.
+    private static let pngBytes = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
+
+    init(onRequestReceived: @escaping () -> Void) throws {
+        self.onRequestReceived = onRequestReceived
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: params)
+    }
+
+    func start(ready: @escaping () -> Void) {
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self, !self.stopped else { return }
+            if case .ready = state { ready() }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            guard let self, !self.stopped else { conn.cancel(); return }
+            self.connections.append(conn)
+            conn.start(queue: self.queue)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                guard let data, !data.isEmpty else { return }
+                let send = {
+                    let body = Self.pngBytes
+                    var response = Data("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
+                    response.append(body)
+                    conn.send(content: response, completion: .contentProcessed { _ in conn.cancel() })
+                }
+                if self.released {
+                    send()
+                } else {
+                    self.pendingResponses.append(send)
+                }
+                if !self.notifiedRequest {
+                    self.notifiedRequest = true
+                    self.onRequestReceived()
+                }
+            }
+        }
+        listener.start(queue: queue)
+    }
+
+    func releaseResponse() {
+        queue.async {
+            self.released = true
+            let responses = self.pendingResponses
+            self.pendingResponses.removeAll()
+            responses.forEach { $0() }
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            stopped = true
+            pendingResponses.removeAll()
+            listener.cancel()
+            connections.forEach { $0.cancel() }
+            connections.removeAll()
+        }
+    }
+}
+
+final class NotificationContentAttachmentAuditTests: XCTestCase {
+    func testAttachImageCallsCompletionAndPreservesLiveFileWhenStillNeededBecomesFalse() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-attach-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let previousAutoDownload = Store.shared.getAttachmentAutoDownloadMaxSize()
+        Store.shared.saveAttachmentAutoDownloadMaxSize(Store.autoDownload5MB)
+        defer { Store.shared.saveAttachmentAutoDownloadMaxSize(previousAutoDownload) }
+
+        let requestArrived = expectation(description: "image request arrived")
+        let server = try DelayedImageHTTPServer { requestArrived.fulfill() }
+        let ready = expectation(description: "image server ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        defer { server.stop() }
+
+        let base = "http://127.0.0.1:\(server.port)"
+        let topic = "img-\(UUID().uuidString.prefix(8).lowercased())"
+        let sub = Store.shared.saveSubscription(baseUrl: base, topic: topic)
+        Store.shared.context.performAndWait {
+            sub.mutedUntil = Date.distantFuture
+            try? Store.shared.context.save()
+        }
+        defer { _ = Store.shared.delete(subscription: sub) }
+
+        let remoteUrl = "\(base)/file/photo.png"
+        let attachment = MessageAttachment(name: "photo.png", type: "image/png", size: 68, expires: nil, url: remoteUrl)
+        let msg = Message(id: "late-img-1", time: 1_700_000_500, event: "message", topic: topic, message: "Pic", attachment: attachment)
+        Store.shared.save(notificationsFromMessages: [msg], withSubscription: sub)
+
+        let lock = NSLock()
+        var needed = true
+        let content = UNMutableNotificationContent()
+        let completionCalled = expectation(description: "attachImageIfNeeded must always invoke completionHandler")
+        content.attachImageIfNeeded(
+            message: msg,
+            baseUrl: base,
+            user: nil,
+            timeout: 5,
+            stillNeeded: {
+                lock.lock(); defer { lock.unlock() }
+                return needed
+            },
+            completionHandler: {
+                completionCalled.fulfill()
+            }
+        )
+
+        wait(for: [requestArrived], timeout: 5)
+
+        // Simulate foreground app concurrently recording the downloaded attachment on the Core Data row,
+        // and the background wake expiring (stillNeeded -> false) right before our download finishes.
+        let expectedLocalPath = dir.appendingPathComponent("late-img-1-photo.png").path
+        Store.shared.completeAttachmentDownload(notificationID: msg.id, localPath: expectedLocalPath, resolvedType: "image/png", resolvedSize: 68)
+        lock.lock(); needed = false; lock.unlock()
+        server.releaseResponse()
+
+        wait(for: [completionCalled], timeout: 3)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: expectedLocalPath),
+            "late stillNeeded()==false path must not delete an attachment file referenced by a live Core Data row"
+        )
     }
 }

@@ -20,6 +20,9 @@ struct DownloadedAttachmentFile {
 /// Handles local downloads with FileManager
 enum AttachmentFileStore {
     private static let attachmentsDir = "attachments"
+    /// Test-only directory override so unsigned XCTest hosts (which lack the App Group entitlement)
+    /// can exercise the full `AttachmentFileStore.download` and local-file paths.
+    static var attachmentsDirectoryOverride: URL?
 
     static func download(
         notificationID: String,
@@ -198,15 +201,20 @@ enum AttachmentFileStore {
     }
 
     private static func localFileUrl(notificationID: String, attachment: MessageAttachment, remoteUrl: URL, mimeType: String?) throws -> URL {
-        // Throw rather than force-unwrap: the app-group container is absent whenever the group
-        // entitlement isn't applied to the running process, and callers already treat a failure here
-        // as "no local file" instead of crashing the app or the notification service extension.
-        guard let containerUrl = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
-            throw AttachmentDownloadError.containerUnavailable
+        let baseDir: URL
+        if let override = attachmentsDirectoryOverride {
+            baseDir = override
+        } else {
+            // Throw rather than force-unwrap: the app-group container is absent whenever the group
+            // entitlement isn't applied to the running process, and callers already treat a failure here
+            // as "no local file" instead of crashing the app or the notification service extension.
+            guard let containerUrl = FileManager.default
+                .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
+                throw AttachmentDownloadError.containerUnavailable
+            }
+            baseDir = containerUrl
+                .appendingPathComponent(attachmentsDir, isDirectory: true)
         }
-        let baseDir = containerUrl
-            .appendingPathComponent(attachmentsDir, isDirectory: true)
         try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
 
         let fileExtension = attachmentFileExtension(
