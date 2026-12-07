@@ -412,14 +412,7 @@ struct ReplyField: View {
                 .disabled(disabled || busy)
                 .opacity(disabled && !busy ? 0.5 : 1)
                 .accessibilityIdentifier("reply-field")
-            Button {
-                let value = trimmed
-                guard sendable else { return }
-                // The text stays until the answer is through: on success the receipt replaces this
-                // field; on failure the person can send it again without retyping.
-                send(value)
-                focused = false
-            } label: {
+            Button(action: submit) {
                 Text(phase == .sent ? String(localized: "Sent") : sendTitle ?? String(localized: "Send"))
             }
             .answerButtonStyle(.primary, phase: phase, expands: false)
@@ -427,6 +420,7 @@ struct ReplyField: View {
             .accessibilityLabel(sendTitle == nil ? String(localized: "Send") : String(localized: "Send reply"))
             .accessibilityValue(phase == .sending ? String(localized: "Sending") : phase == .sent ? String(localized: "Sent") : "")
             .accessibilityIdentifier("reply-send")
+            .modifier(ReturnKeySends(active: focused))
         }
         .overlay(alignment: .topTrailing) {
             // Near the limit, how many characters are left; past it, in red.
@@ -448,6 +442,15 @@ struct ReplyField: View {
         .onChange(of: trimmed.isEmpty) { empty in onTyped(!empty) }
     }
 
+    private func submit() {
+        let value = trimmed
+        guard sendable, !disabled, !busy else { return }
+        // The text stays until the answer is through: on success the receipt replaces this
+        // field; on failure the person can send it again without retyping.
+        send(value)
+        focused = false
+    }
+
     @ViewBuilder private var field: some View {
         if verbatim { input.disableAutocapitalization().disableAutocorrection(true) } else { input }
     }
@@ -456,9 +459,28 @@ struct ReplyField: View {
         if #available(iOS 16.0, *) {
             TextField(placeholder, text: $text, axis: .vertical).lineLimit(1...5)
         } else {
-            TextField(placeholder, text: $text)
+            TextField(placeholder, text: $text).onSubmit(submit)
         }
     }
+}
+
+/// Cmd-Return sends a typed answer or reply from a hardware keyboard (a Mac, an iPad keyboard), as in
+/// Mail; Return still adds a line. Only while this field has focus, so the Inbox's several answer cards
+/// don't share one shortcut. Before, an answer on the Mac could only be sent with the pointer
+/// (OBSERVED 2026-12-07). Plain Return can't be taken here: the multi-line field keeps it from
+/// `onKeyPress`, and a Return shortcut on Send ended editing without sending (OBSERVED 2026-12-07).
+struct ReturnKeySends: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 15.4, *) {
+            content.keyboardShortcut(active ? ReturnKeySends.shortcut : nil)
+        } else {
+            content
+        }
+    }
+
+    static let shortcut = KeyboardShortcut(.return, modifiers: .command)
 }
 
 /// Keeps a view's space while taking it out of sight, touch and VoiceOver. `.hidden()` does all three;

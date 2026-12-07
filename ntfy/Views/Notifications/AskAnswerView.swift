@@ -413,6 +413,8 @@ struct AskNumberField: View {
                         .focused($focused)
                         .multilineTextAlignment(.center)
                         .font(.title3.monospacedDigit())
+                        // Return sends a valid number, as Send does (a Mac or iPad keyboard).
+                        .onSubmit(submit)
                         .accessibilityIdentifier("ask-number")
                     if let unit = spec.unit { Text(unit).foregroundColor(.secondary) }
                 }
@@ -422,11 +424,15 @@ struct AskNumberField: View {
             if let range = rangeText {
                 Text(range).font(.footnote).foregroundColor(!text.isEmpty && !valid ? .red : .secondary)
             }
-            AskSendButton(title: String(localized: "Send"), phase: phase, enabled: valid) {
-                if let value { focused = false; send(value) }
-            }
-            .accessibilityIdentifier("ask-send")
+            AskSendButton(title: String(localized: "Send"), phase: phase, enabled: valid, action: submit)
+                .accessibilityIdentifier("ask-send")
         }
+    }
+
+    private func submit() {
+        guard valid, phase != .sending, phase != .sent, let value else { return }
+        focused = false
+        send(value)
     }
 
     /// Square, as tall as the field beside it.
@@ -609,6 +615,11 @@ struct AskForm: View {
             }
             AskSendButton(title: String(localized: "Send"), phase: phase, enabled: valid) { send(answer) }
                 .accessibilityIdentifier("ask-send")
+        }
+        // Return in any of its text or number fields sends the form once it is complete, as Send does.
+        .onSubmit {
+            guard valid, phase != .sending, phase != .sent else { return }
+            send(answer)
         }
     }
 

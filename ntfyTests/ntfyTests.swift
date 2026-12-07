@@ -12042,4 +12042,16 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(count(".onSubmit(submitFromKeyboard)", in: text), 2, "topic field and server field")
         XCTAssertTrue(text.contains("guard !loading, isAddViewValid() else { return }"), "only a valid form subscribes")
     }
+
+    /// Cmd-Return sends a typed answer or reply from a hardware keyboard while its field has focus;
+    /// Return keeps adding a line. The number field and complete forms send on Return.
+    func testAnswerFieldsSendFromAKeyboard() throws {
+        XCTAssertEqual(ReturnKeySends.shortcut, KeyboardShortcut(.return, modifiers: .command))
+        let page = try source("ntfy/Views/Notifications/MessagePageView.swift")
+        XCTAssertTrue(page.contains(".modifier(ReturnKeySends(active: focused))"), "only the focused field's Send")
+        XCTAssertTrue(page.contains("TextField(placeholder, text: $text).onSubmit(submit)"), "the iOS 15 field sends on Return")
+        let ask = try source("ntfy/Views/Notifications/AskAnswerView.swift")
+        XCTAssertTrue(ask.contains(".onSubmit(submit)"), "number answer")
+        XCTAssertTrue(ask.contains("// Return in any of its text or number fields sends the form"), "form answer")
+    }
 }
