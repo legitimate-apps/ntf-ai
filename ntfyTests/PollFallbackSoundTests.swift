@@ -212,3 +212,159 @@ private final class PollFallbackSoundHTTPServer {
         }
     }
 }
+
+private final class ReconcileStubHTTPServer {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "ntfy.tests.reconcile-http")
+    private let body: Data
+    private var connections: [NWConnection] = []
+    private var stopped = false
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+
+    init(ndjson: String) throws {
+        self.body = Data(ndjson.utf8)
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: params)
+    }
+
+    func start(ready: @escaping () -> Void) {
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self, !self.stopped else { return }
+            if case .ready = state { ready() }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            guard let self, !self.stopped else { conn.cancel(); return }
+            self.connections.append(conn)
+            conn.start(queue: self.queue)
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                var response = Data("HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: \(self.body.count)\r\nConnection: close\r\n\r\n".utf8)
+                response.append(self.body)
+                conn.send(content: response, completion: .contentProcessed { _ in conn.cancel() })
+            }
+        }
+        listener.start(queue: queue)
+    }
+
+    func stop() {
+        queue.sync {
+            stopped = true
+            listener.cancel()
+            connections.forEach { $0.cancel() }
+            connections.removeAll()
+        }
+    }
+}
+
+final class NotificationServiceReconcileAuditTests: XCTestCase {
+    private var quietBefore: QuietHours!
+
+    override func setUp() {
+        super.setUp()
+        quietBefore = QuietHours.load()
+        QuietHours().save()
+    }
+
+    override func tearDown() {
+        quietBefore.save()
+        super.tearDown()
+    }
+
+    func testReconcileClaimsAndMarksLatestEventID() throws {
+        let topic = "rec-\(UUID().uuidString.prefix(8).lowercased())"
+        let ndjson = """
+        {"id":"rec-v1","time":1700000200,"event":"message","topic":"\(topic)","message":"First","sequence_id":"rec-seq"}
+        {"id":"rec-v2","time":1700000200,"event":"message","topic":"\(topic)","message":"Second","sequence_id":"rec-seq"}
+        """
+        let server = try ReconcileStubHTTPServer(ndjson: ndjson)
+        let ready = expectation(description: "reconcile server ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        defer { server.stop() }
+
+        let base = "http://127.0.0.1:\(server.port)"
+        let store = Store.shared
+        let sub = store.saveSubscription(baseUrl: base, topic: topic)
+        defer { _ = store.delete(subscription: sub) }
+
+        // Seed v0 at the same Unix second so incoming v1 triggers .reconcile(poll).
+        let v0 = Message(id: "rec-v0", time: 1_700_000_200, event: "message", topic: topic, message: "Zero", sequenceID: "rec-seq")
+        _ = store.ingest(pushedMessage: v0, baseUrl: base, topic: topic)
+
+        let v1 = Message(id: "rec-v1", time: 1_700_000_200, event: "message", topic: topic, message: "First", sequenceID: "rec-seq")
+        let v2 = Message(id: "rec-v2", time: 1_700_000_200, event: "message", topic: topic, message: "Second", sequenceID: "rec-seq")
+
+        let content = UNMutableNotificationContent()
+        content.title = "New message"
+        content.body = "New message"
+        content.userInfo = [
+            "id": "poll-req-1",
+            "time": "1700000200",
+            "event": "poll_request",
+            "topic": topicHash(baseUrl: base, topic: topic),
+            "poll_id": "rec-v1"
+        ]
+
+        let service = NotificationService()
+        service.fetchSingleMessage = { _, _, _, _, _, done in
+            done(v1, nil)
+            return nil
+        }
+
+        let delivered = expectation(description: "reconciled NSE delivery")
+        var deliveredContent: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { output in
+            deliveredContent = output
+            delivered.fulfill()
+        }
+        wait(for: [delivered], timeout: 5)
+        withExtendedLifetime(service) {}
+
+        XCTAssertEqual(deliveredContent?.body, "Second")
+        XCTAssertTrue(
+            store.wasAlerted(message: v2, baseUrl: base),
+            "reconciled NSE delivery must mark latest event ID (rec-v2) alerted, not stale rec-v1"
+        )
+    }
+
+    func testPostFetchStoreIngestFailurePreservesResolvedTopicMetadata() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let base = "https://self.example"
+        let topic = "routed-topic"
+        let sub = store.saveSubscription(baseUrl: base, topic: topic)
+        let hashed = topicHash(baseUrl: base, topic: topic)
+
+        let content = UNMutableNotificationContent()
+        content.title = "New message"
+        content.body = "New message"
+        content.userInfo = [
+            "id": "poll-req-2",
+            "time": "1700000300",
+            "event": "poll_request",
+            "topic": hashed,
+            "poll_id": "msg-2"
+        ]
+
+        let service = NotificationService()
+        service.makeStore = { store }
+        service.fetchSingleMessage = { _, _, _, _, _, done in
+            // Make post-fetch store.ingest(...) return nil (simulating store save failure / unavailable row).
+            _ = store.delete(subscription: sub)
+            let fetched = Message(id: "msg-2", time: 1_700_000_300, event: "message", topic: topic, message: "Fetched body")
+            done(fetched, nil)
+            return nil
+        }
+
+        let delivered = expectation(description: "fallback NSE delivery")
+        var output: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { result in
+            output = result
+            delivered.fulfill()
+        }
+        wait(for: [delivered], timeout: 5)
+        withExtendedLifetime(service) {}
+
+        XCTAssertEqual(output?.userInfo["topic"] as? String, topic, "post-fetch ingest failure must keep resolved topic name for tap routing")
+        XCTAssertEqual(output?.userInfo["base_url"] as? String, base, "post-fetch ingest failure must keep resolved base_url for tap routing")
+    }
+}
