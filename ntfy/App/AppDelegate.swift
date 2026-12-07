@@ -877,6 +877,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                                        replyText: isReply ? userText : nil,
                                                        answer: AnswerKey(baseUrl: baseUrl, topic: message.topic, sequence: message.sequence,
                                                                          version: message.id.isEmpty ? nil : message.id),
+                                                       questionActions: message.actions ?? [],
                                                        repeatable: !AgentQuestion.locksAfterAnswer(tags: message.tags ?? [],
                                                                                                    actions: message.actions ?? []),
                                                        answerLog: self.answerLog) {

@@ -37,6 +37,7 @@ struct ActionExecutor {
         openURL: ((URL) -> Void)? = nil,
         replyText: String? = nil,
         answer: AnswerKey? = nil,
+        questionActions: [Action] = [],
         repeatable: Bool = false,
         answerLog: AnswerLog = .shared,
         store: Store = .shared,
@@ -45,11 +46,15 @@ struct ActionExecutor {
     ) -> Progress {
         let execution = Progress(totalUnitCount: 1)
         var action = action
+        var loggedReplyText = replyText
         if let replyText {
             switch prepareReplyAction(for: action, text: replyText, replyToSequence: answer?.sequence,
-                                      questionBaseUrl: baseUrl, store: store, credentialStore: credentialStore) {
+                                      questionBaseUrl: baseUrl, questionTopic: answer?.topic,
+                                      questionActions: questionActions,
+                                      store: store, credentialStore: credentialStore) {
             case .success(let prepared):
-                action = prepared
+                action = prepared.action
+                loggedReplyText = prepared.loggedText
             case .failure(let error):
                 if !error.userMessage.isEmpty {
                     notifyActionResult(action, success: false, detail: error.userMessage, completion: completion)
@@ -86,7 +91,7 @@ struct ActionExecutor {
             var report: (Bool) -> Void = { _ in }
             if let answer {
                 answerLog.begin(answer, actionId: action.id)
-                let label = action.label, text = replyText
+                let label = action.label, text = loggedReplyText
                 report = { ok in
                     let record = {
                         if ok {
@@ -134,6 +139,7 @@ struct ActionExecutor {
     
     private enum ReplyPrepareError: Error {
         case invalid
+        case tooLong(Int)
         case encryptionUnavailable
         case encryptionFailed
         case authUnavailable
@@ -142,6 +148,8 @@ struct ActionExecutor {
             switch self {
             case .invalid:
                 return ""
+            case .tooLong(let maxLength):
+                return String(localized: "Answer is longer than the \(maxLength)-character limit. Nothing was sent.")
             case .encryptionUnavailable:
                 return String(localized: "The encryption password is unavailable. Unlock your device or set the topic password again. Nothing was sent.")
             case .encryptionFailed:
@@ -152,20 +160,23 @@ struct ActionExecutor {
         }
     }
 
-    /// Prepares a synthesized `reply-v1` HTTP action: encrypts with the topic key on encrypted
-    /// subscriptions (failing closed if unavailable), attaches `re-<sequence>`, and scopes saved
-    /// server `Authorization` strictly to a destination on the question's own server. The publisher
-    /// picks the destination, so a question on one server never carries the login of another
-    /// server the person follows (REVIEW-ROUND2 S-B). Publisher-supplied `http` buttons never go
-    /// through this path and never receive saved login.
+    /// Prepares a synthesized `reply-v1` HTTP action: for a `.text` ask-v2 question targeting its
+    /// own topic, normalizes and length-checks via `AskSchema.body(for: .text)` and attaches `ans`;
+    /// encrypts with the topic key on encrypted subscriptions (failing closed if unavailable),
+    /// attaches `re-<sequence>`, and scopes saved server `Authorization` strictly to a destination
+    /// on the question's own server. The publisher picks the destination, so a question on one
+    /// server never carries the login of another server the person follows (REVIEW-ROUND2 S-B).
+    /// Publisher-supplied `http` buttons never go through this path and never receive saved login.
     private static func prepareReplyAction(
         for action: Action,
         text: String,
         replyToSequence: String?,
         questionBaseUrl: String?,
+        questionTopic: String?,
+        questionActions: [Action],
         store: Store,
         credentialStore: CredentialStoring
-    ) -> Result<Action, ReplyPrepareError> {
+    ) -> Result<(action: Action, loggedText: String), ReplyPrepareError> {
         guard let url = BannerReply.destination(for: action),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return .failure(.invalid)
@@ -173,10 +184,24 @@ struct ActionExecutor {
         let cleanSeq = replyToSequence?.trimmingCharacters(in: .whitespacesAndNewlines)
         let replyTag = cleanSeq.flatMap { !$0.isEmpty && !$0.contains(where: \.isNewline) ? ProtocolTag.reply(to: $0) : nil }
 
+        var bodyText = text
+        var structuredAnswer = false
+        if let replyTag, let questionBaseUrl, let questionTopic, !questionTopic.isEmpty,
+           let schema = AskSchema.detect(in: questionActions).schema,
+           case .text(let spec) = schema.input,
+           AskSchema.sameTarget(url.absoluteString, topicUrl(baseUrl: questionBaseUrl, topic: questionTopic)) {
+            guard let canonical = schema.body(for: .text(text)) else {
+                return .failure(.tooLong(spec.max))
+            }
+            bodyText = canonical
+            structuredAnswer = true
+        }
+
         var prepared: Action
         switch store.topicKeyState(forTopicURL: url) {
         case .notEncrypted:
-            guard let httpAction = BannerReply.httpAction(for: action, text: text, replyToSequence: cleanSeq) else {
+            guard let httpAction = BannerReply.httpAction(for: action, text: bodyText, replyToSequence: cleanSeq,
+                                                          structuredAnswer: structuredAnswer) else {
                 return .failure(.invalid)
             }
             prepared = httpAction
@@ -184,16 +209,16 @@ struct ActionExecutor {
             Log.w(tag, "Refusing to send banner reply in plaintext while topic encryption key is unavailable")
             return .failure(.encryptionUnavailable)
         case .key(let key):
-            let tags = replyTag.map { [$0] } ?? []
-            let payload = TopicEncryption.payload(message: text, title: "", priority: 3, tags: tags)
+            let tags = replyTag.map { structuredAnswer ? [$0, ProtocolTag.answer] : [$0] } ?? []
+            let payload = TopicEncryption.payload(message: bodyText, title: "", priority: 3, tags: tags)
             guard let body = try? TopicEncryption.encrypt(payload, key: key),
                   body.utf8.count < PublishOptions.maxTextBytes else {
                 Log.e(tag, "Cannot encrypt banner reply; refusing to send unencrypted")
                 return .failure(.encryptionFailed)
             }
             var headers = [TopicEncryption.encodingHeaderName: TopicEncryption.encodingHeaderValue]
-            if let replyTag {
-                headers["Tags"] = PublishOptions.header(replyTag)
+            if !tags.isEmpty {
+                headers["Tags"] = PublishOptions.header(tags.joined(separator: ","))
             }
             prepared = Action(id: action.id, action: "http", label: action.label, url: url.absoluteString,
                               method: "POST", headers: headers, body: body, clear: action.clear)
@@ -230,7 +255,7 @@ struct ActionExecutor {
                 }
             }
         }
-        return .success(prepared)
+        return .success((prepared, bodyText))
     }
 
     private static func http(_ action: Action, baseUrl: String?, credentialStore: CredentialStoring,

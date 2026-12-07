@@ -1370,3 +1370,329 @@ extension BannerReplyTests {
                       "a reply to the question's own server keeps its saved login")
     }
 }
+
+/// Lock Screen / banner / Mac-relay replies to typed `ask-v2` questions:
+/// a `text` question targeting its own topic sends a structured answer (`re-<seq>,ans`, trimmed,
+/// max-checked), both plaintext and E2E encrypted; other kinds stay plain written replies.
+extension BannerReplyTests {
+    private func askCarrier(_ schema: [String: Any], id: String = "ask-carrier") throws -> Action {
+        let data = try JSONSerialization.data(withJSONObject: schema)
+        return Action(id: id, action: "view", label: "Answer in NTF-AI",
+                      url: "https://ntf-ai.app/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(data),
+                      method: nil, headers: nil, body: nil, clear: nil)
+    }
+
+    private func headerValue(_ name: String, in rawHeader: String) -> String? {
+        let prefix = name.lowercased() + ":"
+        return rawHeader.components(separatedBy: "\r\n")
+            .first { $0.lowercased().hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
+    }
+
+    /// Replaces `Store.shared`'s Keychain-backed stores with in-memory stores for unsigned simulator
+    /// test runs and registers a server user so `prepareReplyAction` reads credentials from memory.
+    private func installInMemorySharedSecrets(baseUrl: String) -> () -> Void {
+        let savedCreds = Store.shared.credentialStore
+        let savedSecrets = Store.shared.topicSecrets
+        Store.shared.credentialStore = InMemoryCredentialStore()
+        Store.shared.topicSecrets = InMemoryTopicSecretStore()
+        XCTAssertTrue(Store.shared.saveUser(baseUrl: baseUrl, credential: .accessToken("tk_e2e_test")))
+        return {
+            if let user = Store.shared.getUser(baseUrl: baseUrl) { _ = Store.shared.delete(user: user) }
+            Store.shared.credentialStore = savedCreds
+            Store.shared.topicSecrets = savedSecrets
+        }
+    }
+
+    @MainActor
+    func testLockScreenReplyToTextQuestionSendsStructuredAnswerPlaintextAndEncrypted() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        let baseUrl = "http://127.0.0.1:\(server.port)"
+        let restoreSecrets = installInMemorySharedSecrets(baseUrl: baseUrl)
+        defer { restoreSecrets() }
+        let textCarrier = try askCarrier(["v": 2, "kind": "text", "max": 20])
+
+        // 1. Plaintext `.text` question targeting its own topic -> trimmed body + `re-<seq>,ans`.
+        let plainTopic = "reply-text-plain"
+        let plainReply = reply(topicUrl(baseUrl: baseUrl, topic: plainTopic))
+        let plainInfo: [AnyHashable: Any] = [
+            "id": "m-text-plain", "time": "1700000000", "event": "message",
+            "base_url": baseUrl, "topic": plainTopic, "sequence_id": "q-text-plain",
+            "tags": "agent", "message": "Release branch?",
+            "actions": String(decoding: try JSONEncoder().encode([textCarrier, plainReply]), as: UTF8.self),
+        ]
+        var plainHeader = "", plainBody = Data()
+        let plainReceived = expectation(description: "plaintext text answer received")
+        server.received = { header, body in
+            plainHeader = header; plainBody = body; plainReceived.fulfill()
+        }
+        let plainDone = expectation(description: "plaintext text answer completed")
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 71) }
+        delegate.endNotificationBackgroundTask = { _ in }
+        delegate.handleNotificationResponse(userInfo: plainInfo, actionIdentifier: plainReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "  release/1.39  ") { plainDone.fulfill() }
+        wait(for: [plainReceived, plainDone], timeout: 10)
+        XCTAssertTrue(plainHeader.hasPrefix("POST /\(plainTopic) HTTP/1.1\r\n"))
+        XCTAssertEqual(headerValue("Tags", in: plainHeader), "re-q-text-plain,ans")
+        XCTAssertEqual(String(decoding: plainBody, as: UTF8.self), "release/1.39")
+        let plainKey = AnswerKey(baseUrl: baseUrl, topic: plainTopic, sequence: "q-text-plain", version: "m-text-plain")
+        XCTAssertEqual(try XCTUnwrap(waitForEntry(log, plainKey)).text, "release/1.39")
+
+        // 2. Mac relay path for `.text` question -> same trimmed body + `re-<seq>,ans`.
+        let relaySuite = "text-answer-relay-\(UUID().uuidString)"
+        let relayDefaults = try XCTUnwrap(UserDefaults(suiteName: relaySuite))
+        defer { UserDefaults().removePersistentDomain(forName: relaySuite) }
+        let macReply = reply(topicUrl(baseUrl: baseUrl, topic: plainTopic))
+        let macInfo: [AnyHashable: Any] = [
+            "id": "m-text-mac", "time": "1700000001", "event": "message",
+            "base_url": baseUrl, "topic": plainTopic, "sequence_id": "q-text-mac",
+            "tags": "agent", "message": "Release branch?",
+            "actions": String(decoding: try JSONEncoder().encode([textCarrier, macReply]), as: UTF8.self),
+        ]
+        let relay = NotificationResponseRelay(defaults: relayDefaults)
+        relay.enqueue(RelayedNotificationResponse(
+            notificationId: UUID().uuidString, actionIdentifier: macReply.id,
+            userInfo: NotificationResponseRelay.stringValues(macInfo),
+            receivedAt: Date(), userText: "\n  mac-release  \n"
+        ))
+        let relayed = try XCTUnwrap(relay.drain().first)
+        var macHeader = "", macBody = Data()
+        let macReceived = expectation(description: "relayed text answer received")
+        server.received = { header, body in
+            macHeader = header; macBody = body; macReceived.fulfill()
+        }
+        let macDone = expectation(description: "relayed text answer completed")
+        delegate.handleNotificationResponse(userInfo: relayed.userInfo, actionIdentifier: relayed.actionIdentifier,
+                                            notificationId: relayed.notificationId,
+                                            userText: relayed.userText) { macDone.fulfill() }
+        wait(for: [macReceived, macDone], timeout: 10)
+        XCTAssertEqual(headerValue("Tags", in: macHeader), "re-q-text-mac,ans")
+        XCTAssertEqual(String(decoding: macBody, as: UTF8.self), "mac-release")
+
+        // 3. E2E-encrypted `.text` question targeting its own topic -> JWE with inner + outer `re-<seq>,ans` and trimmed message.
+        let e2eTopic = "reply-text-e2e-\(UUID().uuidString.prefix(8).lowercased())"
+        let e2eSub = Store.shared.saveSubscription(baseUrl: baseUrl, topic: e2eTopic)
+        defer { _ = Store.shared.delete(subscription: e2eSub) }
+        let e2eUrl = topicUrl(baseUrl: baseUrl, topic: e2eTopic)
+        let topicKey = try XCTUnwrap(TopicEncryption.deriveKey(password: "text-answer-secret", topicUrl: e2eUrl))
+        XCTAssertNotNil(Store.shared.setEncryptionPassword("text-answer-secret", for: e2eSub))
+
+        let e2eReply = reply(e2eUrl)
+        let e2eInfo: [AnyHashable: Any] = [
+            "id": "m-text-e2e", "time": "1700000002", "event": "message",
+            "base_url": baseUrl, "topic": e2eTopic, "sequence_id": "q-text-e2e",
+            "tags": "agent", "message": "Secret token name?",
+            "actions": String(decoding: try JSONEncoder().encode([textCarrier, e2eReply]), as: UTF8.self),
+        ]
+        var e2eHeader = "", e2eBody = Data()
+        let e2eReceived = expectation(description: "encrypted text answer received")
+        server.received = { header, body in
+            e2eHeader = header; e2eBody = body; e2eReceived.fulfill()
+        }
+        let e2eDone = expectation(description: "encrypted text answer completed")
+        delegate.handleNotificationResponse(userInfo: e2eInfo, actionIdentifier: e2eReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "  secret/1.39  ") { e2eDone.fulfill() }
+        wait(for: [e2eReceived, e2eDone], timeout: 10)
+        let wireText = String(decoding: e2eBody, as: UTF8.self)
+        XCTAssertNotEqual(wireText, "secret/1.39")
+        XCTAssertNotNil(TopicEncryption.parse(wireText))
+        XCTAssertEqual(headerValue(TopicEncryption.encodingHeaderName, in: e2eHeader), TopicEncryption.encodingHeaderValue)
+        XCTAssertEqual(headerValue("Tags", in: e2eHeader), "re-q-text-e2e,ans")
+        let decrypted = try TopicEncryption.decryptPayload(wireText, key: topicKey)
+        XCTAssertEqual(decrypted.message, "secret/1.39")
+        XCTAssertNil(decrypted.title)
+        XCTAssertEqual(decrypted.priority, 3)
+        XCTAssertEqual(decrypted.tags, ["re-q-text-e2e", "ans"])
+
+        // 4. Control: `.text` question whose reply destination is a DIFFERENT topic stays a plain written reply.
+        let otherReply = reply(topicUrl(baseUrl: baseUrl, topic: "other-topic"))
+        let otherInfo: [AnyHashable: Any] = [
+            "id": "m-text-other", "time": "1700000003", "event": "message",
+            "base_url": baseUrl, "topic": plainTopic, "sequence_id": "q-text-other",
+            "tags": "agent", "message": "Reply elsewhere?",
+            "actions": String(decoding: try JSONEncoder().encode([textCarrier, otherReply]), as: UTF8.self),
+        ]
+        var otherHeader = "", otherBody = Data()
+        let otherReceived = expectation(description: "cross-topic reply received")
+        server.received = { header, body in
+            otherHeader = header; otherBody = body; otherReceived.fulfill()
+        }
+        let otherDone = expectation(description: "cross-topic reply completed")
+        delegate.handleNotificationResponse(userInfo: otherInfo, actionIdentifier: otherReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "  release/1.39  ") { otherDone.fulfill() }
+        wait(for: [otherReceived, otherDone], timeout: 10)
+        XCTAssertTrue(otherHeader.hasPrefix("POST /other-topic HTTP/1.1\r\n"))
+        XCTAssertEqual(headerValue("Tags", in: otherHeader), "re-q-text-other")
+        XCTAssertEqual(String(decoding: otherBody, as: UTF8.self), "  release/1.39  ")
+    }
+
+    @MainActor
+    func testLockScreenReplyToNonTextTypedQuestionsStaysPlainWrittenReply() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+
+        let baseUrl = "http://127.0.0.1:\(server.port)"
+        let topic = "reply-nontext"
+        let topicURL = topicUrl(baseUrl: baseUrl, topic: topic)
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 72) }
+        delegate.endNotificationBackgroundTask = { _ in }
+
+        let cases: [(seq: String, schema: [String: Any], text: String)] = [
+            ("q-choice", ["v": 2, "kind": "choice", "options": [["k": "s", "l": "Staging"], ["k": "p", "l": "Production"]]], "2"),
+            ("q-number", ["v": 2, "kind": "number", "min": 1, "max": 10], "5"),
+            ("q-date", ["v": 2, "kind": "date", "mode": "date"], "2026-12-07"),
+            ("q-form", ["v": 2, "kind": "form", "fields": [["k": "branch", "l": "Branch", "kind": "text"]]], "Branch: main"),
+        ]
+
+        for item in cases {
+            let carrier = try askCarrier(item.schema)
+            let replyAction = reply(topicURL)
+            let info: [AnyHashable: Any] = [
+                "id": "m-\(item.seq)", "time": "1700000010", "event": "message",
+                "base_url": baseUrl, "topic": topic, "sequence_id": item.seq,
+                "tags": "agent", "message": "Question",
+                "actions": String(decoding: try JSONEncoder().encode([carrier, replyAction]), as: UTF8.self),
+            ]
+            var header = "", body = Data()
+            let received = expectation(description: "\(item.seq) received")
+            server.received = { h, b in header = h; body = b; received.fulfill() }
+            let done = expectation(description: "\(item.seq) completed")
+            delegate.handleNotificationResponse(userInfo: info, actionIdentifier: replyAction.id,
+                                                notificationId: UUID().uuidString,
+                                                userText: item.text) { done.fulfill() }
+            wait(for: [received, done], timeout: 10)
+            XCTAssertEqual(headerValue("Tags", in: header), "re-\(item.seq)", "\(item.seq) must not add ans")
+            XCTAssertEqual(String(decoding: body, as: UTF8.self), item.text)
+        }
+
+        // E2E-encrypted choice question must also stay a plain written reply (no `ans` inside or outside).
+        let restoreSecrets = installInMemorySharedSecrets(baseUrl: baseUrl)
+        defer { restoreSecrets() }
+        let e2eTopic = "reply-choice-e2e-\(UUID().uuidString.prefix(8).lowercased())"
+        let e2eSub = Store.shared.saveSubscription(baseUrl: baseUrl, topic: e2eTopic)
+        defer { _ = Store.shared.delete(subscription: e2eSub) }
+        let e2eUrl = topicUrl(baseUrl: baseUrl, topic: e2eTopic)
+        let topicKey = try XCTUnwrap(TopicEncryption.deriveKey(password: "choice-secret", topicUrl: e2eUrl))
+        XCTAssertNotNil(Store.shared.setEncryptionPassword("choice-secret", for: e2eSub))
+
+        let choiceCarrier = try askCarrier(cases[0].schema)
+        let e2eReply = reply(e2eUrl)
+        let e2eInfo: [AnyHashable: Any] = [
+            "id": "m-choice-e2e", "time": "1700000011", "event": "message",
+            "base_url": baseUrl, "topic": e2eTopic, "sequence_id": "q-choice-e2e",
+            "tags": "agent", "message": "Where?",
+            "actions": String(decoding: try JSONEncoder().encode([choiceCarrier, e2eReply]), as: UTF8.self),
+        ]
+        var e2eHeader = "", e2eBody = Data()
+        let e2eReceived = expectation(description: "encrypted choice reply received")
+        server.received = { h, b in e2eHeader = h; e2eBody = b; e2eReceived.fulfill() }
+        let e2eDone = expectation(description: "encrypted choice reply completed")
+        delegate.handleNotificationResponse(userInfo: e2eInfo, actionIdentifier: e2eReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "2") { e2eDone.fulfill() }
+        wait(for: [e2eReceived, e2eDone], timeout: 10)
+        XCTAssertEqual(headerValue("Tags", in: e2eHeader), "re-q-choice-e2e")
+        let decrypted = try TopicEncryption.decryptPayload(String(decoding: e2eBody, as: UTF8.self), key: topicKey)
+        XCTAssertEqual(decrypted.message, "2")
+        XCTAssertEqual(decrypted.tags, ["re-q-choice-e2e"])
+    }
+
+    @MainActor
+    func testLockScreenReplyToTextQuestionOverMaxSendsNothingAndReportsReason() throws {
+        let (server, log, suite) = try answerFixture()
+        defer {
+            server.stop()
+            ActionExecutor.onActionResultForTesting = nil
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+
+        let baseUrl = "http://127.0.0.1:\(server.port)"
+        let topic = "reply-text-max"
+        let topicURL = topicUrl(baseUrl: baseUrl, topic: topic)
+        let carrier = try askCarrier(["v": 2, "kind": "text", "max": 5])
+
+        let delegate = AppDelegate()
+        delegate.answerLog = log
+        delegate.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 73) }
+        delegate.endNotificationBackgroundTask = { _ in }
+
+        var requests = 0
+        server.received = { _, _ in requests += 1 }
+        var results: [(Bool, String?)] = []
+        ActionExecutor.onActionResultForTesting = { _, ok, detail in results.append((ok, detail)) }
+
+        // 1. Over-max plaintext reply sends nothing and posts a failure notification explaining why.
+        let overReply = reply(topicURL)
+        let overInfo: [AnyHashable: Any] = [
+            "id": "m-max-over", "time": "1700000020", "event": "message",
+            "base_url": baseUrl, "topic": topic, "sequence_id": "q-max-over",
+            "tags": "agent", "message": "Short code?",
+            "actions": String(decoding: try JSONEncoder().encode([carrier, overReply]), as: UTF8.self),
+        ]
+        let overDone = expectation(description: "over-max reply completed")
+        delegate.handleNotificationResponse(userInfo: overInfo, actionIdentifier: overReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "123456") { overDone.fulfill() }
+        wait(for: [overDone], timeout: 5)
+        XCTAssertEqual(requests, 0, "over-max text answer must send nothing")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.0, false)
+        let detail = try XCTUnwrap(results.first?.1)
+        XCTAssertFalse(detail.isEmpty)
+        XCTAssertTrue(detail.contains("5"), "failure message should state the character limit: \(detail)")
+        let overKey = AnswerKey(baseUrl: baseUrl, topic: topic, sequence: "q-max-over", version: "m-max-over")
+        XCTAssertNil(log.entry(for: overKey), "refused over-max reply must not be logged as answered")
+
+        // 2. Over-max on an E2E-encrypted topic also sends nothing and reports the limit.
+        let restoreSecrets = installInMemorySharedSecrets(baseUrl: baseUrl)
+        defer { restoreSecrets() }
+        let e2eTopic = "reply-max-e2e-\(UUID().uuidString.prefix(8).lowercased())"
+        let e2eSub = Store.shared.saveSubscription(baseUrl: baseUrl, topic: e2eTopic)
+        defer { _ = Store.shared.delete(subscription: e2eSub) }
+        XCTAssertNotNil(Store.shared.setEncryptionPassword("max-secret", for: e2eSub))
+        let e2eOverReply = reply(topicUrl(baseUrl: baseUrl, topic: e2eTopic))
+        let e2eOverInfo: [AnyHashable: Any] = [
+            "id": "m-max-e2e", "time": "1700000021", "event": "message",
+            "base_url": baseUrl, "topic": e2eTopic, "sequence_id": "q-max-e2e",
+            "tags": "agent", "message": "Short code?",
+            "actions": String(decoding: try JSONEncoder().encode([carrier, e2eOverReply]), as: UTF8.self),
+        ]
+        let e2eOverDone = expectation(description: "over-max encrypted reply completed")
+        delegate.handleNotificationResponse(userInfo: e2eOverInfo, actionIdentifier: e2eOverReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "123456") { e2eOverDone.fulfill() }
+        wait(for: [e2eOverDone], timeout: 5)
+        XCTAssertEqual(requests, 0, "over-max encrypted text answer must send nothing")
+        XCTAssertEqual(results.count, 2)
+        XCTAssertEqual(results.last?.0, false)
+        XCTAssertTrue((results.last?.1 ?? "").contains("5"))
+
+        // 3. Boundary: surrounding whitespace that trims down to exactly `max` succeeds as a structured answer.
+        var okHeader = "", okBody = Data()
+        let okReceived = expectation(description: "exact-max trimmed answer received")
+        server.received = { h, b in okHeader = h; okBody = b; okReceived.fulfill() }
+        let okReply = reply(topicURL)
+        let okInfo: [AnyHashable: Any] = [
+            "id": "m-max-ok", "time": "1700000022", "event": "message",
+            "base_url": baseUrl, "topic": topic, "sequence_id": "q-max-ok",
+            "tags": "agent", "message": "Short code?",
+            "actions": String(decoding: try JSONEncoder().encode([carrier, okReply]), as: UTF8.self),
+        ]
+        let okDone = expectation(description: "exact-max trimmed answer completed")
+        delegate.handleNotificationResponse(userInfo: okInfo, actionIdentifier: okReply.id,
+                                            notificationId: UUID().uuidString,
+                                            userText: "  12345  ") { okDone.fulfill() }
+        wait(for: [okReceived, okDone], timeout: 10)
+        XCTAssertEqual(headerValue("Tags", in: okHeader), "re-q-max-ok,ans")
+        XCTAssertEqual(String(decoding: okBody, as: UTF8.self), "12345")
+    }
+}
