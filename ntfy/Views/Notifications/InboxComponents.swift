@@ -1213,6 +1213,7 @@ struct MessageActionRunner {
     let openURL: (URL) -> Void
     var onCopy: () -> Void = {}
     var answerLog: AnswerLog = .shared
+    var store: Store = .shared
 
     func run(_ action: Action, replyText: String? = nil) {
         // A card or page drawn before the question's deadline: past it the tap sends nothing (the
@@ -1223,15 +1224,28 @@ struct MessageActionRunner {
             WaitingObservable.shared.refresh()
             return
         }
+        let key = AnswerKey(notification: notification)
+        if AgentQuestion.isAnswerAction(action), notification.locksAfterAnswer, let key,
+           answerLog.isSending(key) || answerLog.isAlreadyAnswered(key, seen: store.ackLog, questionTime: notification.date()) {
+            return
+        }
+        let targetNotification = notification
+        let targetStore = store
         _ = ActionExecutor.execute(
             action,
             notificationId: notification.id,
             baseUrl: notification.subscription?.baseUrl,
             openURL: openURL,
             replyText: replyText,
-            answer: AnswerKey(notification: notification),
+            answer: key,
             repeatable: !notification.locksAfterAnswer,
-            answerLog: answerLog
+            answerLog: answerLog,
+            store: store,
+            onAnswerSuccess: {
+                if targetNotification.locksAfterAnswer {
+                    targetStore.setRead(true, forNotification: targetNotification)
+                }
+            }
         )
         if action.copiesText {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -1720,7 +1734,8 @@ struct MessageCard: View {
                 if waiting.contains(notification) {
                     if state.failed { AnswerFailedLine(failedLabel: state.failedLabel) }
                     AskAnswerView(notification: notification, schema: schema, place: .card, disabled: editing,
-                                  sending: state.sending, openPage: { open(false) }) { body, summary, written in
+                                  sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel(),
+                                  openPage: { open(false) }) { body, summary, written in
                         AgentReply.sendAnswer(body, summary: summary, written: written, to: notification)
                     }
                 }
@@ -1979,6 +1994,7 @@ struct WaitingRow: View {
                 if state.failed { AnswerFailedLine(failedLabel: state.failedLabel) }
                 AskStatusLine(notification: notification, detection: detection, now: now)
                 AskAnswerView(notification: notification, schema: schema, place: .card, sending: state.sending,
+                              sent: state.showsSent(), sentLabel: state.sentLabel(),
                               openPage: { open(false) }) { body, summary, written in
                     AgentReply.sendAnswer(body, summary: summary, written: written, to: notification)
                 }

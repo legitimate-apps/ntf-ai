@@ -39,6 +39,8 @@ struct ActionExecutor {
         answer: AnswerKey? = nil,
         repeatable: Bool = false,
         answerLog: AnswerLog = .shared,
+        store: Store = .shared,
+        onAnswerSuccess: (() -> Void)? = nil,
         completion: @escaping () -> Void = {}
     ) -> Progress {
         let execution = Progress(totalUnitCount: 1)
@@ -79,8 +81,17 @@ struct ActionExecutor {
                 answerLog.begin(answer, actionId: action.id)
                 let label = action.label, text = replyText
                 report = { ok in
-                    answerLog.record(answer, AnswerEntry(kind: text == nil ? .tap : .reply, label: label, text: text, at: Date(), ok: ok),
-                                     repeatable: repeatable)
+                    let record = {
+                        if ok {
+                            onAnswerSuccess?()
+                            if !repeatable {
+                                store.notificationRemover(SequenceRemoval(baseUrl: answer.baseUrl, topic: answer.topic, sequence: answer.sequence))
+                            }
+                        }
+                        answerLog.record(answer, AnswerEntry(kind: text == nil ? .tap : .reply, label: label, text: text, at: Date(), ok: ok),
+                                         repeatable: repeatable)
+                    }
+                    if Thread.isMainThread { record() } else { DispatchQueue.main.async(execute: record) }
                 }
             }
             http(action, baseUrl: baseUrl, credentialStore: credentialStore, execution: execution, report: report, completion: completion)

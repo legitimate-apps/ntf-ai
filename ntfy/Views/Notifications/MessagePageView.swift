@@ -262,7 +262,8 @@ struct MessagePageView: View {
                     AskLinks(items: links, run: run)
                 }
                 if let schema = openSchema {
-                    AskAnswerView(notification: notification, schema: schema, place: .page, sending: state.sending) { body, summary, written in
+                    AskAnswerView(notification: notification, schema: schema, place: .page,
+                                  sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel()) { body, summary, written in
                         AgentReply.sendAnswer(body, summary: summary, written: written, to: notification, store: store)
                     }
                 } else if detection.schema != nil {

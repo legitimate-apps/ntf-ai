@@ -210,6 +210,22 @@ extension AnswerLog {
                            text: seen.written ? seen.label : nil, at: Date(timeIntervalSince1970: TimeInterval(seen.time)),
                            ok: true, messageId: seen.version, seen: true)
     }
+
+    /// True when this version of the question already has a successful answer (made here or verified
+    /// via E2E on the topic) or an agent ack/withdrawal. Dismissals, failed attempts, unverified
+    /// plaintext `re-<seq>` replies, and legacy nil-version entries recorded before `questionTime`
+    /// do not lock out answers.
+    func isAlreadyAnswered(_ key: AnswerKey, seen acks: AckLog, questionTime: Date? = nil) -> Bool {
+        if let local = entry(for: key), local.ok, local.kind != .dismissed {
+            if local.messageId != nil || questionTime == nil || local.at >= questionTime! {
+                return true
+            }
+        }
+        if let seen = acks.answer(forKey: key.id, version: key.version), seen.verified == true {
+            return true
+        }
+        return acks.record(forKey: key.id, version: key.version) != nil
+    }
 }
 
 /// "Waiting on you" (DIRECTIONS 1.6): a question an agent is blocked on. Only an agent's question
@@ -284,13 +300,20 @@ enum AgentReply {
                            store: Store = .shared, log: AnswerLog = .shared) {
         guard !body.isEmpty, let subscription = notification.subscription,
               let key = AnswerKey(notification: notification), !log.isSending(key),
+              !log.isAlreadyAnswered(key, seen: store.ackLog, questionTime: notification.date()),
               // A page left open past the deadline still shows its controls until it redraws.
               !notification.isPastDeadline() else { return }
         log.begin(key, actionId: "typed-answer")
         TopicPublisher.send(subscription: subscription, store: store, message: body, title: "", priority: 3,
                             tags: answerTags(for: key)) { result in
             let ok: Bool
-            if case .success = result { ok = true } else { ok = false }
+            if case .success = result {
+                ok = true
+                store.setRead(true, forNotification: notification)
+                store.notificationRemover(SequenceRemoval(baseUrl: key.baseUrl, topic: key.topic, sequence: key.sequence))
+            } else {
+                ok = false
+            }
             // A pick reads "You answered Production"; written text and forms read "You replied".
             log.record(key, written ? AnswerEntry(kind: .reply, label: "", text: summary, at: Date(), ok: ok)
                                     : AnswerEntry(kind: .tap, label: summary, text: nil, at: Date(), ok: ok))
@@ -308,6 +331,7 @@ enum AgentReply {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let subscription = notification.subscription,
               let key = AnswerKey(notification: notification), !log.isSending(key),
+              !log.isAlreadyAnswered(key, seen: store.ackLog, questionTime: notification.date()),
               !notification.isPastDeadline() else { return }
         log.begin(key, actionId: sendingId)
         // One tag, `re-<sequence>`, so the agent can tell which open question this answers. Never
@@ -315,7 +339,13 @@ enum AgentReply {
         TopicPublisher.send(subscription: subscription, store: store, message: trimmed, title: "",
                             tags: replyTags(for: key)) { result in
             let ok: Bool
-            if case .success = result { ok = true } else { ok = false }
+            if case .success = result {
+                ok = true
+                store.setRead(true, forNotification: notification)
+                store.notificationRemover(SequenceRemoval(baseUrl: key.baseUrl, topic: key.topic, sequence: key.sequence))
+            } else {
+                ok = false
+            }
             log.record(key, AnswerEntry(kind: .reply, label: "", text: trimmed, at: Date(), ok: ok))
         }
     }
@@ -454,6 +484,7 @@ final class WaitingObservable: ObservableObject {
     func dismiss(_ notification: Notification) {
         guard let key = AnswerKey(notification: notification) else { return }
         log.dismiss(key)
+        store.notificationRemover(SequenceRemoval(baseUrl: key.baseUrl, topic: key.topic, sequence: key.sequence))
         receipts.enqueue([key])
         refresh()
     }

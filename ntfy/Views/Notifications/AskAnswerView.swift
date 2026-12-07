@@ -198,6 +198,8 @@ struct AskAnswerView: View {
     var place: Place = .page
     var disabled = false
     var sending = false
+    var sent = false
+    var sentLabel: String? = nil
     var openPage: () -> Void = {}
     var onAnswer: (_ body: String, _ summary: String, _ written: Bool) -> Void
 
@@ -207,12 +209,12 @@ struct AskAnswerView: View {
     @State private var now = Date()
 
     private var off: Bool { disabled || schema.isExpired(now: now) || notification.isPastDeadline(now: now) }
-    private var phase: AnswerPhase { sending ? .sending : .idle }
+    private var phase: AnswerPhase { sending ? .sending : (sent ? .sent : .idle) }
 
     var body: some View {
         // No dimming here: the answer component draws its own readable disabled state.
         content
-            .disabled(off || sending)
+            .disabled(off || sending || sent)
             .onReceive(AskDeadline.ticks) { now = $0 }
             .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                                 titleVisibility: .visible) {
@@ -235,7 +237,8 @@ struct AskAnswerView: View {
             // The options are peers the agent listed, so none is painted as the suggested one
             // (DESIGN-REVIEW-v2 S1); a red option is the destructive style and asks first.
             ActionBar(items: items, prominentId: nil, destructiveIds: destructive,
-                      sendingId: sending ? tapped : nil) { item in
+                      sendingId: sending ? tapped : nil,
+                      sentLabel: sent ? sentLabel : nil) { item in
                 guard let option = spec.options.first(where: { Self.optionId($0.key) == item.id }) else { return }
                 if option.destructive { confirming = option } else { tapped = item.id; send(.choice([option.key])) }
             }

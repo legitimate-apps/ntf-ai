@@ -727,13 +727,25 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // A banner or lock-screen answer to an agent's question past its deadline (from 1.33, a schema's
         // `exp` or an `exp-` tag): the agent no longer takes it, so nothing is sent and the banner goes.
         if let action, let message = decodedMessage, AgentQuestion.isAnswerAction(action),
-           AgentQuestion.locksAfterAnswer(tags: message.tags ?? [], actions: message.actions ?? []),
-           AgentDeadline(tags: message.tags ?? [], actions: message.actions ?? []).isExpired() {
-            Log.w(tag, "Refusing an answer to a question past its deadline", action.id)
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notificationId])
-            LockScreenButtons.notifyExpired(action.label)
-            completionHandler()
-            return
+           AgentQuestion.locksAfterAnswer(tags: message.tags ?? [], actions: message.actions ?? []) {
+            if AgentDeadline(tags: message.tags ?? [], actions: message.actions ?? []).isExpired() {
+                Log.w(tag, "Refusing an answer to a question past its deadline", action.id)
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notificationId])
+                LockScreenButtons.notifyExpired(action.label)
+                completionHandler()
+                return
+            }
+            let baseUrl = userInfo["base_url"] as? String ?? Config.appBaseUrl
+            let key = AnswerKey(baseUrl: baseUrl, topic: message.topic, sequence: message.sequence,
+                                version: message.id.isEmpty ? nil : message.id)
+            let questionTime = message.time > 0 ? Date(timeIntervalSince1970: TimeInterval(message.time)) : nil
+            if answerLog.isSending(key) || answerLog.isAlreadyAnswered(key, seen: Store.shared.ackLog, questionTime: questionTime) {
+                Log.w(tag, "Refusing a second answer to an already-answered agent question", action.id)
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notificationId])
+                SequenceRemoval(baseUrl: baseUrl, topic: message.topic, sequence: message.sequence).removeDelivered()
+                completionHandler()
+                return
+            }
         }
         guard responseDeduper.shouldHandle(notificationId: notificationId, actionIdentifier: actionIdentifier) else {
             Log.d(tag, "Ignoring a notification response that was already handled", actionIdentifier)
