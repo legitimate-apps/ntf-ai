@@ -659,8 +659,16 @@ final class ClearPacer {
     private func pump() {
         lock.lock()
         let now = now()
-        let paused = pending.filter { !cooldown.claim(server: $0.server, manual: cooldown.hasNonTimeRefusal(server: $0.server, kind: .clear), kind: .clear, consumingProbe: false) }
-        pending.removeAll { !cooldown.claim(server: $0.server, manual: cooldown.hasNonTimeRefusal(server: $0.server, kind: .clear), kind: .clear, consumingProbe: false) }
+        var paused: [Item] = []
+        var ready: [Item] = []
+        for item in pending {
+            if cooldown.claim(server: item.server, manual: cooldown.hasNonTimeRefusal(server: item.server, kind: .clear), kind: .clear, consumingProbe: false) {
+                ready.append(item)
+            } else {
+                paused.append(item)
+            }
+        }
+        pending = ready
         guard !busy, !pending.isEmpty else { lock.unlock(); paused.forEach { $0.done(false) }; return }
         busy = true
         let wait = lastStart.addingTimeInterval(Self.spacing).timeIntervalSince(now)
