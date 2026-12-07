@@ -276,7 +276,8 @@ private final class ShortcutHTTPServer {
                     let path = lines.first?.components(separatedBy: " ").dropFirst().first ?? ""
                     self.captured.append(Request(path: path, headers: headers, body: body))
                     let condition = self.condition.map { "Retry-After-Condition: \($0)\r\n" } ?? ""
-                    let response = Data("HTTP/1.1 \(self.status) Test\r\nContent-Length: 2\r\nRetry-After: 60\r\n\(condition)Connection: close\r\n\r\n{}".utf8)
+                    let replyBody = #"{"id":"shortcut-ok","topic":"audit","event":"message"}"#
+                    let response = Data("HTTP/1.1 \(self.status) Test\r\nContent-Type: application/json\r\nContent-Length: \(replyBody.utf8.count)\r\nRetry-After: 60\r\n\(condition)Connection: close\r\n\r\n\(replyBody)".utf8)
                     connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
                     return
                 }

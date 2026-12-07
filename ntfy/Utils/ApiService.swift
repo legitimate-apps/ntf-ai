@@ -215,6 +215,17 @@ class ApiService {
                 failureHandler?(.http(status))
                 return
             }
+            struct PublishAck: Decodable {
+                let id: String
+                let topic: String
+            }
+            guard let data,
+                  let ack = try? JSONDecoder().decode(PublishAck.self, from: data),
+                  !ack.id.isEmpty, !ack.topic.isEmpty else {
+                Log.e(self.tag, "Publishing message returned a non-ntfy response body (HTTP \(httpResponse.statusCode))")
+                failureHandler?(.http(nil))
+                return
+            }
             Log.d(self.tag, "Publishing message succeeded", response)
             cooldown.succeeded(server: baseUrl, attempt: attempt)
             completionHandler?()
