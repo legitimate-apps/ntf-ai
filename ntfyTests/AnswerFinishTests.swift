@@ -139,4 +139,28 @@ final class TypedAnswerKeyboardTests: XCTestCase {
         XCTAssertEqual(reply.count, 1)
         XCTAssertNotEqual(reply.first?.caps, UITextAutocapitalizationType.none)
     }
+
+    func testMessagePageShowsAskAnswerViewForNoReplyFormWithoutDeadline() async throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "forms")
+        let formJson = #"{"v":2,"kind":"form","reply":false,"fields":[{"k":"branch","kind":"text","l":"Branch","max":60}]}"#
+        let carrier = Action(
+            id: "ask-form-carrier",
+            action: "view",
+            label: "Answer in NTF-AI",
+            url: "https://ntf-ai.app/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(Data(formJson.utf8)),
+            method: nil, headers: nil, body: nil, clear: false
+        )
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "form-1", time: Int64(Date().timeIntervalSince1970), event: "message", topic: "forms",
+                    message: "Fill in deploy details", tags: ["agent", "no-reply"], actions: [carrier], sequenceID: "seq-form")
+        ], withSubscription: subscription)
+        let fetch = ntfy.Notification.fetchRequest()
+        fetch.predicate = NSPredicate(format: "id == %@", "form-1")
+        let row = try XCTUnwrap(try store.context.fetch(fetch).first)
+
+        let fields = try await traits(of: MessagePageView(notification: row).environmentObject(store))
+        XCTAssertFalse(fields.isEmpty, "MessagePageView must mount AskAnswerView for a reply:false ask-v2 form without a deadline")
+    }
 }
