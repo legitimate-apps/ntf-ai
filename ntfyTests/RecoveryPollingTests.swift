@@ -118,8 +118,9 @@ final class PollReconciliationAuditTests: XCTestCase {
 
         // Seed an existing row at t=1700000100 with sequenceID="seq1" and mark it alerted.
         let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
-        _ = store.save(notificationsFromMessages: [initial], withSubscription: sub)
-        store.markAlerted(message: initial, baseUrl: baseUrl)
+        let seedReq = try XCTUnwrap(store.pollRequest(for: sub))
+        XCTAssertNotNil(store.save(notificationsFromMessages: [initial], polledWith: seedReq))
+        store.recordPresentation(message: initial, baseUrl: baseUrl)
 
         var seenSinces: [String?] = []
         var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
@@ -164,8 +165,9 @@ final class PollReconciliationAuditTests: XCTestCase {
         let sub = store.saveSubscription(baseUrl: baseUrl, topic: topic)
 
         let initial = Message(id: "cur0", time: 1_700_000_100, event: "message", topic: topic, message: "Initial", sequenceID: "seq1")
-        _ = store.save(notificationsFromMessages: [initial], withSubscription: sub)
-        store.markAlerted(message: initial, baseUrl: baseUrl)
+        let seedReq = try XCTUnwrap(store.pollRequest(for: sub))
+        XCTAssertNotNil(store.save(notificationsFromMessages: [initial], polledWith: seedReq))
+        store.recordPresentation(message: initial, baseUrl: baseUrl)
 
         var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
         manager.fetch = { req, done in
@@ -189,7 +191,7 @@ final class PollReconciliationAuditTests: XCTestCase {
 
         XCTAssertTrue(outcome?.succeeded == true, "first pass already saved messages; follow-up failure must not discard them")
         XCTAssertTrue(outcome?.newMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass messages must still be returned for local banners")
-        XCTAssertTrue(outcome?.alertMessages.contains(where: { $0.id == "n1" }) == true, "saved first-pass alert candidates must not be lost")
+        XCTAssertTrue(outcome?.alertMessages?.contains(where: { $0.id == "n1" }) == true, "saved first-pass alert candidates must not be lost")
         var stillReconciling = false
         store.context.performAndWait { stillReconciling = sub.sequenceReconcile }
         XCTAssertTrue(stillReconciling, "sequenceReconcile must remain true so the next poll retries reconciliation")
