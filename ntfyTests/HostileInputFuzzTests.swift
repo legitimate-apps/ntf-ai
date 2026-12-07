@@ -611,9 +611,19 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
             XCTAssertEqual(deliveries, 1, "case \(i): serviceExtensionTimeWillExpire caused duplicate delivery")
         }
 
-        // Check if NSE ever sent a background HTTP request to the foreign trap host!
-        XCTAssertTrue(foreignTrap.requests.isEmpty,
-                      "NSE sent \(foreignTrap.requests.count) unexpected request(s) to foreign host: \(foreignTrap.requests.map(\.requestLine))")
+        // Foreign `icon` URLs must never be contacted by the NSE (AgentAvatarStore restricts icons
+        // to the topic's own host); foreign `Attach:` image URLs ARE intentionally fetched because
+        // Home Assistant and Frigate camera snapshots live on a separate host.
+        let foreignIconRequests = foreignTrap.requests.filter {
+            $0.target.hasPrefix("/avatar") || $0.target.hasPrefix("/track") || $0.target.hasPrefix("/icon-")
+        }
+        XCTAssertTrue(foreignIconRequests.isEmpty,
+                      "NSE fetched foreign icon URL(s): \(foreignIconRequests.map(\.requestLine))")
+        let foreignAttachmentRequests = foreignTrap.requests.filter {
+            $0.target.hasPrefix("/leak-") || $0.target.hasPrefix("/fuzz-")
+        }
+        XCTAssertFalse(foreignAttachmentRequests.isEmpty,
+                       "NSE must still fetch foreign-host Attach: images (Home Assistant / Frigate snapshots)")
 
         // Also test poll_request URL construction with hostile poll_id via real ApiService.poll against topicServer!
         topicServer.resetRequests()

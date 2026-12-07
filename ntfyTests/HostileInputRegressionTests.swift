@@ -169,16 +169,22 @@ final class HostileInputRegressionTests: XCTestCase {
 
     // MARK: - NSE & E2EE (ntfyNSE/NotificationService.swift, ntfy/Utils/NotificationContent.swift)
 
-    /// Minimal input: Pushed message on topic server A whose `attachment_url` points to third-party host B with `attachment_type: "image/png"`.
-    /// Breaks at: ntfy/Utils/NotificationContent.swift:334-406 (`attachImageIfNeeded` auto-fetches arbitrary third-party image URLs in NSE without user action, leaking device IP).
-    func testNSEAttachImageDoesNotContactForeignThirdPartyHost() throws {
+    /// Pins intended behavior: the NSE fetches `Attach:` image URLs from their own host (even when
+    /// that host differs from the topic server) without forwarding the topic server's credentials.
+    /// Home Assistant and Frigate camera snapshots rely on `Attach:` pointing to a separate host,
+    /// so this must not be restricted to the topic server's host by accident.
+    func testNSEAttachImageFetchesForeignHostAttachmentWithoutLeakingCredentials() throws {
         let topicServer = try HostileLoopbackServer()
-        let foreignTrap = try HostileLoopbackServer()
+        let attachmentHost = try HostileLoopbackServer()
         try topicServer.startAndWait()
-        try foreignTrap.startAndWait()
-        defer { topicServer.stop(); foreignTrap.stop() }
+        try attachmentHost.startAndWait()
+        defer { topicServer.stop(); attachmentHost.stop() }
+        attachmentHost.responder = { _ in HostileLoopbackServer.httpResponse(status: 200, body: Data()) }
 
-        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let creds = InMemoryCredentialStore()
+        XCTAssertTrue(creds.setPassword("secret-pass", baseUrl: topicServer.baseURL))
+        XCTAssertTrue(creds.setHTTPHeaders(["X-Topic-Secret": "top-secret"], baseUrl: topicServer.baseURL))
+        let store = Store(inMemory: true, credentialStore: creds, topicSecrets: InMemoryTopicSecretStore())
         store.saveNotificationRetention(.forever)
         _ = store.saveSubscription(baseUrl: topicServer.baseURL, topic: "t")
 
@@ -187,15 +193,19 @@ final class HostileInputRegressionTests: XCTestCase {
         let content = UNMutableNotificationContent()
         content.userInfo = [
             "id": "att-foreign-1", "time": "1700000001", "event": "message",
-            "topic": "t", "base_url": topicServer.baseURL, "message": "hi",
-            "attachment_name": "pixel.png", "attachment_type": "image/png",
-            "attachment_url": "\(foreignTrap.baseURL)/track.png"
+            "topic": "t", "base_url": topicServer.baseURL, "message": "Front door motion",
+            "attachment_name": "snapshot.png", "attachment_type": "image/png",
+            "attachment_url": "\(attachmentHost.baseURL)/camera/snapshot.png"
         ]
-        let done = expectation(description: "nse-foreign")
+        let done = expectation(description: "nse-foreign-attach")
         service.didReceive(UNNotificationRequest(identifier: "r-foreign", content: content, trigger: nil)) { _ in done.fulfill() }
         wait(for: [done], timeout: 4)
-        XCTAssertTrue(foreignTrap.requests.isEmpty,
-                      "NSE auto-fetched attachment from foreign host: \(foreignTrap.requests.map(\.requestLine))")
+        XCTAssertEqual(attachmentHost.requests.map(\.target), ["/camera/snapshot.png"],
+                       "NSE must fetch Attach: image URLs from their own host (Home Assistant / Frigate snapshots)")
+        XCTAssertNil(attachmentHost.requests.first?.headers["authorization"],
+                     "Topic credentials must never leak to a foreign attachment host")
+        XCTAssertNil(attachmentHost.requests.first?.headers["x-topic-secret"],
+                     "Topic custom headers must never leak to a foreign attachment host")
     }
 
     /// Minimal input: Encrypted topic push whose `aps.alert.body` is placeholder `"New message"`, `aps.alert.subtitle` is `"Spoofed Bank"`, and `userInfo["message"]` holds the JWE.
