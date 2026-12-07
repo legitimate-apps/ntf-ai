@@ -275,7 +275,7 @@ final class ManagedConfigurationAuditTests: XCTestCase {
         defaults.set(Config.appBaseUrl, forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl)
         defaults.set(true, forKey: "pollTopicFcmSubscribed")
 
-        let manager = SubscriptionManager(
+        var manager = SubscriptionManager(
             store: store,
             reconciler: FcmSubscriptionReconciler(store: store, subscriber: StubSubscriber(), defaults: defaults),
             polling: PollCoordinator(defaults: defaults)
