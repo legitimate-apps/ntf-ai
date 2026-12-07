@@ -1,0 +1,12 @@
+{
+  "asked_at": 1700000000,
+  "base_url": "http://127.0.0.1:58389",
+  "note": "Captured live from Swift ActionExecutor.execute (BannerReplyTests.testBannerReplyEncryptsOnEncryptedTopicCarriesReplyTagAndScopesSavedAuth) so cli/ntf-ai/ntf_ai.py decode_answer/bound_to_question/match_answer stay locked to Swift's wire output.",
+  "password": "banner-secret",
+  "reply_text": "Approve secret plan",
+  "reply_time": 1700000005,
+  "request_id": "req-e2e-1",
+  "topic": "e2e-banner-topic",
+  "wire_body": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..UzcMgRED25zLJ5mj.Kj2VcsAepLcmrEcbqjrdhsjA11NVbEpeqMLI4fYsRkai5UORAFq4JnaMgNhYqNfVtrZ1TDfkPIaYssU6AZn4ftxEEH2LiA.fFrjK0OkvWN7cb6eAO0xLg",
+  "wire_header_raw": "POST /e2e-banner-topic HTTP/1.1\r\nHost: 127.0.0.1:58389\r\nContent-Length: 175\r\nAccept-Encoding: gzip, deflate\r\nContent-Type: application/x-www-form-urlencoded\r\nUser-Agent: NTF-AI/42 CFNetwork/3896.100.1.2.1 Darwin/25.6.0\r\nConnection: keep-alive\r\nAccept: */*\r\nAccept-Language: en-US,en;q=0.9\r\nAuthorization: Bearer tk_banner_secret\r\nTags: re-req-e2e-1\r\nX-Encoding: jwe"
+}

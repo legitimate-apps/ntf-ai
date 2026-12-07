@@ -146,4 +146,47 @@ class CryptoTests(unittest.TestCase):
         ack,auth=c.decode_answer(dict(wires[-1][0],event='message'))
         self.assertTrue(auth);self.assertEqual(ack['message'],'Later receipt');self.assertEqual(ack['tags'],['agent','ack'])
 
+    def test_swift_encrypted_banner_reply_decoded_and_matched_by_cli(self):
+        fx=json.loads((ROOT/'tests/fixtures/banner-reply-e2e.json').read_text(encoding='utf-8'))
+        headers={}
+        for line in fx['wire_header_raw'].split('\r\n')[1:]:
+            if ':' in line:
+                k,v=line.split(':',1)
+                headers[k.strip().lower()]=v.strip()
+        self.assertEqual(headers.get('x-encoding'),'jwe')
+        self.assertEqual(headers.get('tags'),'re-'+fx['request_id'])
+
+        c=n.Client(fx['base_url']);c.topic_password=fx['password'];c.e2e_strict=True
+        # Feed Swift's exact wire body as delivered by ntfy; strip/forge outer tags to prove inner tags bind it.
+        outer=dict(id='m-banner-swift-1',event='message',topic=fx['topic'],time=fx['reply_time'],
+                   message=fx['wire_body'],tags=['forged-outer-tag'])
+        decoded,auth=c.decode_answer(outer)
+        self.assertTrue(auth)
+        self.assertIsNotNone(decoded)
+        self.assertEqual(decoded['message'],fx['reply_text'])
+        self.assertEqual(decoded['tags'],['re-'+fx['request_id']])
+
+        self.assertTrue(n.bound_to_question(decoded,fx['request_id'],auth,fx['asked_at']))
+        self.assertFalse(n.bound_to_question(decoded,'other-request',auth,fx['asked_at']))
+        self.assertFalse(n.bound_to_question(decoded,fx['request_id'],auth,fx['reply_time']+1))
+
+        matched=n.match_answer(decoded,fx['topic'],fx['request_id'],buttons=[],accept_reply=True,
+                               seen=set(),authenticated=auth,asked_at=fx['asked_at'],encrypted=True)
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched['kind'],'reply')
+        self.assertEqual(matched['answer'],fx['reply_text'])
+        self.assertEqual(matched['reply_to'],fx['request_id'])
+        self.assertTrue(matched['authenticated'])
+
+        # Contrast: unencrypted plaintext banner reply (pre-fix Swift behavior) is NOT authenticated or bound.
+        plain_outer=dict(id='m-banner-plain',event='message',topic=fx['topic'],time=fx['reply_time'],
+                         message=fx['reply_text'],tags=['re-'+fx['request_id']])
+        plain_decoded,plain_auth=c.decode_answer(plain_outer)
+        self.assertFalse(plain_auth)
+        self.assertFalse(n.bound_to_question(plain_decoded,fx['request_id'],plain_auth,fx['asked_at']))
+        plain_matched=n.match_answer(plain_decoded,fx['topic'],fx['request_id'],buttons=[],accept_reply=True,
+                                     seen=set(),authenticated=plain_auth,asked_at=fx['asked_at'],encrypted=True)
+        self.assertIsNotNone(plain_matched)
+        self.assertFalse(plain_matched['authenticated'])
+
 if __name__=='__main__':unittest.main()
