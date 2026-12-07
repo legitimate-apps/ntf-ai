@@ -41,7 +41,9 @@ struct TopicLink: Equatable {
     }
 
     private init?(scheme: String, parts: URLComponents, prefixAllowed: Bool) {
-        guard var host = parts.host?.lowercased(), !host.isEmpty, parts.percentEncodedPath.hasPrefix("/") else { return nil }
+        guard var host = parts.host?.lowercased(), !host.isEmpty,
+              parts.port.map({ (1...65535).contains($0) }) ?? true,
+              parts.percentEncodedPath.hasPrefix("/") else { return nil }
         if host.contains(":"), !host.hasPrefix("[") { host = "[" + host + "]" }
         var path = parts.percentEncodedPath
         path.removeFirst()
