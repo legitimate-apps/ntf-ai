@@ -511,4 +511,44 @@ final class HostileInputRegressionTests: XCTestCase {
         print("L1TIMING save 1080=\(small)s 4320=\(big)s ratio=\(big / small)")
         XCTAssertLessThan(big, 4, "a 4320-message poll took \(big) s to save (1080: \(small) s)")
     }
+
+    /// A message said its attachment was 1 KB while the URL served 200 MB; tapping it stored all
+    /// 200 MB (L1 bug hunt, 2026-12-07, loopback fixture). A tapped download now stops past twice
+    /// the declared size, at least 1 MB more, and fails instead of filling the device.
+    func testTappedDownloadStopsWhenTheBodyFarOutgrowsTheDeclaredSize() async throws {
+        let server = try HostileLoopbackServer()
+        try server.startAndWait()
+        defer { server.stop() }
+        let body = Data(count: 3_000_000)
+        server.responder = { _ in
+            HostileLoopbackServer.httpResponse(status: 200, headers: ["Content-Type": "image/png"], body: body)
+        }
+        func download(declaring size: Int64) async -> Error? {
+            let attachment = MessageAttachment(name: "tiny.png", type: "image/png", size: size, expires: nil,
+                                               url: "\(server.baseURL)/file/big.png")
+            do {
+                _ = try await AttachmentFileStore.download(
+                    notificationID: "liar-\(size)", remoteUrl: try XCTUnwrap(URL(string: attachment.url)),
+                    attachment: attachment, baseUrl: server.baseURL, authorizationHeader: nil,
+                    credentialStore: InMemoryCredentialStore(),
+                    maxSize: NotificationAttachmentController.manualDownloadLimit(declaredSize: attachment.size))
+                return nil
+            } catch {
+                return error
+            }
+        }
+        let lied = await download(declaring: 1000)
+        guard case AttachmentDownloadError.tooLarge? = lied else {
+            return XCTFail("a 3 MB body for a 1 KB attachment must stop as too large, got \(String(describing: lied))")
+        }
+        // An honest size downloads; in the unsigned test host the store step then has no container.
+        let honest = await download(declaring: 3_000_000)
+        if case AttachmentDownloadError.tooLarge? = honest { XCTFail("an honest 3 MB attachment was refused") }
+
+        XCTAssertNil(NotificationAttachmentController.manualDownloadLimit(declaredSize: nil))
+        XCTAssertNil(NotificationAttachmentController.manualDownloadLimit(declaredSize: 0))
+        XCTAssertNil(NotificationAttachmentController.manualDownloadLimit(declaredSize: .max))
+        XCTAssertEqual(NotificationAttachmentController.manualDownloadLimit(declaredSize: 1000), 1000 + 1_048_576)
+        XCTAssertEqual(NotificationAttachmentController.manualDownloadLimit(declaredSize: 10_000_000), 20_000_000)
+    }
 }

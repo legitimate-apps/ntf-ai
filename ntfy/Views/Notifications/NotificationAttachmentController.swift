@@ -24,6 +24,16 @@ final class NotificationAttachmentController: ObservableObject {
         return notification.attachmentStoredProgressState()
     }
 
+    /// The most a tapped download may write. A message that says "1 KB" while its URL serves 200 MB
+    /// (or never stops) filled the device until the 600 s resource timeout (L1 bug hunt, 2026-12-07).
+    /// ntfy reports an uploaded file's exact size, so twice the declared size, and at least 1 MB more,
+    /// leaves room for an honest mismatch. With no declared size the user chose an unknown size.
+    nonisolated static func manualDownloadLimit(declaredSize: Int64?) -> Int64? {
+        guard let declaredSize, declaredSize > 0 else { return nil }
+        let (doubled, overflow) = declaredSize.multipliedReportingOverflow(by: 2)
+        return overflow ? nil : max(doubled, declaredSize + 1_048_576)
+    }
+
     func startDownload(
         notification: Notification,
         attachment: MessageAttachment,
@@ -49,7 +59,7 @@ final class NotificationAttachmentController: ObservableObject {
             }
             maxSize = Store.shared.resolvedAttachmentAutoDownloadMaxSize()
         } else {
-            maxSize = nil
+            maxSize = Self.manualDownloadLimit(declaredSize: attachment.size)
         }
 
         Log.d("NotificationAttachmentController", "Starting \(logPrefix) attachment download for \(notificationID) from \(remoteUrl.absoluteString)")
