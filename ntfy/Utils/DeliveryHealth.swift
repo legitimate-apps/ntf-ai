@@ -138,7 +138,8 @@ enum PollFailure: Equatable {
         if let url = error as? URLError {
             switch url.code {
             case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost,
-                 .dnsLookupFailed, .timedOut, .secureConnectionFailed: return .unreachable
+                 .dnsLookupFailed, .timedOut, .secureConnectionFailed,
+                 .dataNotAllowed, .internationalRoamingOff, .callIsActive, .cannotLoadFromNetwork: return .unreachable
             default: return .other
             }
         }
@@ -421,6 +422,7 @@ enum RegistrationRepair {
 /// A successful push fetch/ingestion also repairs an earlier row error across the app/NSE boundary.
 /// These timestamps contain no message content or credentials; Core Data needs no new field.
 enum DeliveryReceipt {
+    private static let lock = NSLock()
     static let changed = Foundation.Notification.Name("DeliveryReceiptChanged")
     static let externalChanged = "net.ntfy.deliveryHealthReceiptChanged"
     static let key = "deliveryHealthPushReceipts"
@@ -429,7 +431,9 @@ enum DeliveryReceipt {
         record(topicUrl: identity(baseUrl: baseUrl, topic: topic))
     }
     static func record(topicUrl: String) {
+        lock.lock()
         let defaults = UserDefaults(suiteName: Store.appGroup) ?? .standard
+        defaults.synchronize()
         var receipts = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
         let date = Date().timeIntervalSince1970
         receipts = receipts.filter { $0.value > date - 86400 }
@@ -437,6 +441,7 @@ enum DeliveryReceipt {
         defaults.set(receipts, forKey: key)
         // Publish after the cross-process defaults write, independently of the earlier database save.
         defaults.synchronize()
+        lock.unlock()
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(externalChanged as CFString), nil, nil, true)
         NotificationCenter.default.post(name: changed, object: nil)

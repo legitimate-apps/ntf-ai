@@ -175,6 +175,6 @@ final class ManagedConfiguration: NSObject {
         canonical.scheme = scheme
         canonical.host = host.lowercased()
         if canonical.port == (scheme == "https" ? 443 : 80) { canonical.port = nil }
-        return canonical.string.map(normalizeBaseUrl)
+        return canonical.string.map { NtfyShAddress.ingress(normalizeBaseUrl($0)) }
     }
 }

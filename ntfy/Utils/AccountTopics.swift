@@ -26,27 +26,54 @@ private struct AccountTopicsResponse: Decodable {
     let subscriptions: [AccountTopic?]?
 }
 
+enum AccountTopicsError: Error {
+    case invalidRequest
+    case httpStatus(Int)
+    case decodeFailed
+    case anonymous
+    case network(Error)
+}
+
 extension ApiService {
     /// Optional discovery: old servers, anonymous responses and network failures all yield no offer.
     /// Use the normal request/redirect path, including custom headers and password/token auth.
     func accountTopics(baseURL: String, user: ServerCredential?, session: URLSession? = nil,
                        completion: @escaping ([AccountTopic]) -> Void) {
+        accountTopicsResult(baseURL: baseURL, user: user, session: session) { result in
+            completion((try? result.get()) ?? [])
+        }
+    }
+
+    func accountTopicsResult(baseURL: String, user: ServerCredential?, session: URLSession? = nil,
+                             completion: @escaping (Result<[AccountTopic], Error>) -> Void) {
         guard let user, let url = URL(string: normalizeBaseUrl(baseURL) + "/v1/account") else {
-            completion([])
+            completion(.failure(AccountTopicsError.invalidRequest))
             return
         }
         runOneShot(newRequest(url: url, baseUrl: baseURL, user: user), timeout: 10, baseUrl: baseURL, session: session) { data, response, error in
-            guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200, let data,
-                  let account = try? JSONDecoder().decode(AccountTopicsResponse.self, from: data),
-                  !account.username.isEmpty, account.username != "*", account.role != "anonymous" else {
-                completion([])
+            if let error {
+                completion(.failure(AccountTopicsError.network(error)))
+                return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                completion(.failure(AccountTopicsError.httpStatus(status)))
+                return
+            }
+            guard let data,
+                  let account = try? JSONDecoder().decode(AccountTopicsResponse.self, from: data) else {
+                completion(.failure(AccountTopicsError.decodeFailed))
+                return
+            }
+            guard !account.username.isEmpty, account.username != "*", account.role != "anonymous" else {
+                completion(.failure(AccountTopicsError.anonymous))
                 return
             }
             var seen = Set<String>()
-            completion((account.subscriptions ?? []).compactMap { $0 }.filter {
+            completion(.success((account.subscriptions ?? []).compactMap { $0 }.filter {
                 normalizeBaseUrl($0.baseURL) == normalizeBaseUrl(baseURL)
                     && isValidTopicName($0.topic) && seen.insert($0.id).inserted
-            })
+            }))
         }
     }
 }
@@ -62,7 +89,7 @@ final class AccountTopicsModel: ObservableObject {
     var importedURL: String? { importedURLs.first }
     let baseURL: String
     private let store: Store
-    private let loadTopics: () async -> [AccountTopic]
+    private let loadTopics: () async -> Result<[AccountTopic], Error>
     private let authorize: (String) async -> Bool
     private let subscribe: (AccountTopic) -> Void
 
@@ -72,9 +99,13 @@ final class AccountTopicsModel: ObservableObject {
          subscribe: ((AccountTopic) -> Void)? = nil) {
         self.baseURL = normalizeBaseUrl(baseURL)
         self.store = store
-        self.loadTopics = loadTopics ?? {
-            await withCheckedContinuation { continuation in
-                ApiService.shared.accountTopics(baseURL: baseURL, user: user) { continuation.resume(returning: $0) }
+        if let loadTopics {
+            self.loadTopics = { .success(await loadTopics()) }
+        } else {
+            self.loadTopics = {
+                await withCheckedContinuation { continuation in
+                    ApiService.shared.accountTopicsResult(baseURL: baseURL, user: user) { continuation.resume(returning: $0) }
+                }
             }
         }
         self.authorize = authorize ?? { topic in
@@ -94,17 +125,27 @@ final class AccountTopicsModel: ObservableObject {
         guard !loading, !busy else { return }
         loading = true
         failed = false
-        let fetched = await loadTopics()
+        let result = await loadTopics()
         defer { loading = false }
         guard !Task.isCancelled else { return }
-        // Defend again at the import boundary, even for injected loaders.
-        var seen = Set<String>()
-        topics = fetched.filter {
-            normalizeBaseUrl($0.baseURL) == baseURL && isValidTopicName($0.topic)
-                && store.getSubscription(baseUrl: baseURL, topic: $0.topic) == nil
-                && seen.insert($0.id).inserted
+        switch result {
+        case .success(let fetched):
+            // Defend again at the import boundary, even for injected loaders.
+            var seen = Set<String>()
+            topics = fetched.filter {
+                normalizeBaseUrl($0.baseURL) == baseURL && isValidTopicName($0.topic)
+                    && store.getSubscription(baseUrl: baseURL, topic: $0.topic) == nil
+                    && seen.insert($0.id).inserted
+            }
+            selected.formIntersection(Set(topics.map(\.id)))
+        case .failure(AccountTopicsError.httpStatus(404)):
+            topics = []
+            selected.removeAll()
+        case .failure:
+            topics = []
+            selected.removeAll()
+            failed = true
         }
-        selected.formIntersection(Set(topics.map(\.id)))
     }
 
     /// Only selected, still-missing topics reach the existing subscribe path. Check again after
@@ -162,10 +203,10 @@ struct AccountTopicsView: View {
                 Text(shortUrl(url: model.baseURL)).font(.subheadline).foregroundColor(.secondary)
                 if model.loading && model.topics.isEmpty {
                     ProgressView().accessibilityLabel(String(localized: "In progress"))
-                } else if model.topics.isEmpty {
+                } else if model.topics.isEmpty && !model.failed {
                     Text(String(localized: "No new saved topics are available for this server account."))
                         .foregroundColor(.secondary)
-                } else {
+                } else if !model.topics.isEmpty {
                     ForEach(model.topics) { item in
                         Toggle(isOn: Binding(get: { model.selected.contains(item.id) }, set: { selected in
                             if selected { model.selected.insert(item.id) } else { model.selected.remove(item.id) }

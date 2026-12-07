@@ -259,3 +259,44 @@ final class ManagedConfigurationTests: XCTestCase {
         XCTAssertEqual(ManagedConfiguration.server("https://[::1]:443/"), "https://[::1]")
     }
 }
+
+final class ManagedConfigurationAuditTests: XCTestCase {
+    private final class StubSubscriber: FcmTopicSubscriber {
+        var hasApnsToken = true
+        func subscribe(toTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+        func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+    }
+
+    func testNtfyShAliasAppliesDisplayNameWithoutError() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let suite = "ManagedConfigurationAuditTests-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Config.appBaseUrl, forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl)
+        defaults.set(true, forKey: "pollTopicFcmSubscribed")
+
+        var manager = SubscriptionManager(
+            store: store,
+            reconciler: FcmSubscriptionReconciler(store: store, subscriber: StubSubscriber(), defaults: defaults),
+            polling: PollCoordinator(defaults: defaults)
+        )
+        manager.fetch = { _, completion in completion([], nil) }
+
+        let subject = ManagedConfiguration(manager: manager, defaults: defaults)
+        defaults.set(
+            ["topics": [["server": "http://ntfy.sh", "topic": "ops", "displayName": "Ops"]]],
+            forKey: ManagedConfiguration.configurationKey
+        )
+        subject.refresh()
+
+        let drained = expectation(description: "main queue drain")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        let feedback = defaults.dictionary(forKey: ManagedConfiguration.feedbackKey)
+        let errors = feedback?["errors"] as? [String] ?? []
+        XCTAssertTrue(errors.isEmpty, "ntfy.sh alias must apply cleanly without MDM feedback errors; got \(errors)")
+        let row = try XCTUnwrap(store.getSubscription(baseUrl: "https://ntfy.sh", topic: "ops"))
+        XCTAssertEqual(row.customDisplayName, "Ops", "displayName must be applied to the canonical https://ntfy.sh row")
+    }
+}

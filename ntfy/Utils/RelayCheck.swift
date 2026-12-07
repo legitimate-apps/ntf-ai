@@ -140,7 +140,9 @@ final class RelayCheck: ObservableObject {
     func cancel() {
         generation = UUID()
         session?.getAllTasks { $0.forEach { $0.cancel() } }
-        state = .cancelled
+        if state.isBusy || state == .consent {
+            state = .cancelled
+        }
     }
 
     private func publishWhenDistinct(id: UUID, publish: @escaping (@escaping (String?) -> Void) -> Void) {
@@ -216,7 +218,7 @@ final class RelayCheck: ObservableObject {
                     retryAfter: response.value(forHTTPHeaderField: "Retry-After"),
                     condition: response.value(forHTTPHeaderField: "Retry-After-Condition"), kind: .relay)
                 let condition = response.value(forHTTPHeaderField: "Retry-After-Condition")
-                let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init)
+                let seconds = PollTiming.retryDelay(response.value(forHTTPHeaderField: "Retry-After"), now: Date(), cap: 86400)
                 let guidance: String
                 if condition == "state-change" { guidance = String(localized: "Wait for the relevant server state to change before trying again.") }
                 else if condition == "request-change" { guidance = String(localized: "The server requires a different request before it can accept this check.") }

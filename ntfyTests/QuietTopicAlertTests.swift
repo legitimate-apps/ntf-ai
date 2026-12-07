@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
+import CoreData
+import ImageIO
+import UniformTypeIdentifiers
 import UserNotifications
 import Darwin
 @testable import ntfy
@@ -219,5 +222,169 @@ final class QuietTopicAlertTests: XCTestCase {
         flush(); XCTAssertFalse(try request(identity) === first)
         XCTAssertTrue(store.delete(subscription: sub)); flush()
         XCTAssertNil(requests[QuietTopicAlerts.identifier(identity)])
+    }
+}
+
+final class SecondaryReliabilityAuditTests: XCTestCase {
+    private final class StubSubscriber: FcmTopicSubscriber {
+        var hasApnsToken = true
+        func subscribe(toTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+        func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+    }
+
+    func testSharedStateFileUsesRegistryLockForInProcessReentrancy() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-statefile-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let first = SharedStateFile<String>(name: "shared.json", directory: dir)
+        let second = SharedStateFile<String>(name: "shared.json", directory: dir)
+
+        XCTAssertTrue(first.lock === second.lock, "SharedStateFile(lock: nil) must obtain its lock via SharedFileLock.at registry")
+        let written: Bool? = first.lock.withLock(timeout: 0.2) {
+            second.update(timeout: 0.2) { value in
+                value = "ok"
+                return (true, true)
+            } ?? false
+        }
+        XCTAssertEqual(written, true, "reentrant update on same directory/name must not stall and drop the write")
+    }
+
+    func testQuietTopicAlertsRollsBackDefaultsWhenCancelledBeforeScheduleCompletes() throws {
+        let suite = "QuietTopicCancelAudit.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let alerts = QuietTopicAlerts(defaults: defaults, directory: dir)
+        let scheduled = expectation(description: "schedule invoked")
+        alerts.schedule = { _, _ in
+            // Never invokes completion (simulating timeout / NSE expiry cancellation).
+            scheduled.fulfill()
+        }
+
+        let configured = expectation(description: "configure completed with cancel")
+        alerts.configure(identity: "cancel-topic", baseUrl: "https://ntfy.example", topic: "ops", title: "Ops", interval: 3600) { _ in
+            configured.fulfill()
+        }
+        wait(for: [scheduled], timeout: 2)
+        alerts.cancelScheduling()
+        wait(for: [configured], timeout: 2)
+
+        XCTAssertEqual(alerts.interval(for: "cancel-topic"), 0, "cancelled/timed-out quiet alert setup must roll back defaults")
+    }
+
+    func testCellularPollFailureClassificationMapsToUnreachable() {
+        XCTAssertEqual(PollFailure.classify(URLError(.dataNotAllowed)), .unreachable)
+        XCTAssertEqual(PollFailure.classify(URLError(.internationalRoamingOff)), .unreachable)
+        XCTAssertEqual(PollFailure.classify(URLError(.callIsActive)), .unreachable)
+        XCTAssertEqual(PollFailure.classify(URLError(.cannotLoadFromNetwork)), .unreachable)
+    }
+
+    func testRebindIfAppBaseUrlChangedPostponesWhenStoreUnreadable() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let suite = "RebindUnreadableAudit.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let reconciler = FcmSubscriptionReconciler(
+            store: store,
+            subscriber: StubSubscriber(),
+            defaults: defaults,
+            subscriptionSnapshot: { nil }
+        )
+        XCTAssertFalse(reconciler.rebindIfAppBaseUrlChanged(), "unreadable store must postpone app base URL rebind")
+        XCTAssertNil(defaults.string(forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl),
+                     "unreadable store must not stamp defaultsKeyBindingsAppBaseUrl")
+    }
+
+    @MainActor
+    func testNotificationsObservableMergesRemoteUpdateToUnloadedRowWithoutRefetch() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-obs-remote-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("shared.sqlite")
+        let app = Store(storeURL: url, credentialStore: InMemoryCredentialStore())
+        let writer = Store(storeURL: url, credentialStore: InMemoryCredentialStore())
+        writer.context.transactionAuthor = "ntfy.appex"
+        defer {
+            for store in [app, writer] {
+                for ps in store.container.persistentStoreCoordinator.persistentStores {
+                    try? store.container.persistentStoreCoordinator.remove(ps)
+                }
+            }
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let sub = app.saveSubscription(baseUrl: "https://obs.example", topic: "feed")
+        let messages = (0..<55).map { i in
+            Message(id: "m\(i)", time: Int64(1_700_000_000 + i), event: "message", topic: "feed", message: "Body \(i)", sequenceID: "seq\(i)")
+        }
+        _ = app.save(notificationsFromMessages: messages, withSubscription: sub)
+        // Reset app.context so unloaded rows (m0..m4) are not pre-registered in viewContext.
+        app.context.reset()
+
+        let observable = NotificationsObservable(scope: .activity, context: app.context)
+        XCTAssertEqual(observable.notifications.count, NotificationsObservable.pageSize)
+        XCTAssertFalse(observable.notifications.contains(where: { $0.id == "m0" }))
+        let beforeFetchCount = observable.fetchCount
+
+        // NSE updates m0 (sequence seq0) with a newer timestamp (e.g. sequence update / agent reminder).
+        let reminder = Message(
+            id: "m0-reminded",
+            time: 1_700_009_999,
+            event: "message",
+            topic: "feed",
+            message: "Updated oldest row",
+            sequenceID: "seq0"
+        )
+        XCTAssertNotNil(writer.ingest(pushedMessage: reminder, baseUrl: "https://obs.example", topic: "feed"))
+
+        let merged = expectation(description: "mergeRemoteHistory finished")
+        app.mergeRemoteHistory { merged.fulfill() }
+        wait(for: [merged], timeout: 5)
+
+        XCTAssertEqual(observable.fetchCount, beforeFetchCount, "remote update must merge incrementally without refetching the page")
+        XCTAssertEqual(observable.notifications.first?.sequenceID, "seq0",
+                       "an NSE update bumping an unloaded older row to newest must appear at the top of Activity")
+    }
+
+    func testOutgoingImagePreparePreservesOriginalWhenReplaceFails() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-img-prepare-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Create a tiny TIFF image (not in unchanged list -> triggers JPEG conversion).
+        let staged = dir.appendingPathComponent("photo.tiff")
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let cgImage = ctx.makeImage()!
+        let dest = CGImageDestinationCreateWithURL(staged as CFURL, UTType.tiff.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, cgImage, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+        // Block destination path by making photo.jpg a non-empty directory so moveItem fails.
+        let blockingDir = dir.appendingPathComponent("photo.jpg")
+        try FileManager.default.createDirectory(at: blockingDir, withIntermediateDirectories: true)
+        try Data("blocker".utf8).write(to: blockingDir.appendingPathComponent("inside.txt"))
+        // Make blockingDir non-removable by removing write permission on blockingDir? Actually removeItem on a directory succeeds if writable;
+        // wait: removeItem(at: destination) is `try?` on line 205, so let's make blockingDir read-only? Wait: owner can still remove inside writable dir unless parent or file is non-removable.
+        // Instead make staged read-only or destination a directory with a read-only file? No, in POSIX, deleting a non-empty directory fails if we can't unlink its child: chmod 0500 on blockingDir!
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: blockingDir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: blockingDir.path)
+        }
+
+        let result = OutgoingImage.prepare(staged)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: result.path),
+            "OutgoingImage.prepare must never delete staged before destination replacement succeeds"
+        )
     }
 }

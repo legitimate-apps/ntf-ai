@@ -44,6 +44,9 @@ class NotificationsObservable: NSObject, ObservableObject {
         observers.append(NotificationCenter.default.addObserver(
             forName: Store.didResetHistory, object: nil, queue: .main
         ) { [weak self] _ in self?.refetch() })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: Store.didChangeRemotely, object: nil, queue: .main
+        ) { [weak self] note in self?.applyRemoteUpdates(note) })
     }
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
@@ -147,6 +150,31 @@ class NotificationsObservable: NSObject, ObservableObject {
             loadedIDs.contains($0.objectID) || (!$0.isDeleted && inScope($0))
         }
         guard !removedIDs.isDisjoint(with: loadedIDs) || !rows.isEmpty else { return }
+        mergeWindow(rows: rows, removedIDs: removedIDs)
+    }
+
+    private func applyRemoteUpdates(_ note: Foundation.Notification) {
+        guard let ids = note.userInfo?[Store.remoteUpdatedNotificationIDsKey] as? Set<NSManagedObjectID>,
+              !ids.isEmpty else { return }
+        let coordinator = context.persistentStoreCoordinator
+        let matchingIDs = ids.filter { $0.persistentStore?.persistentStoreCoordinator === coordinator }
+        guard !matchingIDs.isEmpty else { return }
+        // Bounded incremental merge: avoid window refetch (preserving RetentionTests no-refetch
+        // invariant) while surfacing NSE sequence updates / agent reminders to unloaded rows.
+        guard matchingIDs.count <= 200 else { refetch(); return }
+        let loadedIDs = Set(notifications.map(\.objectID))
+        var rows: [Notification] = []
+        for id in matchingIDs {
+            guard let row = try? context.existingObject(with: id) as? Notification else { continue }
+            if loadedIDs.contains(row.objectID) || (!row.isDeleted && inScope(row)) {
+                rows.append(row)
+            }
+        }
+        guard !rows.isEmpty else { return }
+        mergeWindow(rows: rows, removedIDs: [])
+    }
+
+    private func mergeWindow(rows: [Notification], removedIDs: Set<NSManagedObjectID>) {
         let changedIDs = Set(rows.map(\.objectID))
         var result = notifications.filter { !removedIDs.contains($0.objectID) && !changedIDs.contains($0.objectID) }
         let boundary = notifications.last { !removedIDs.contains($0.objectID) && !$0.isDeleted }

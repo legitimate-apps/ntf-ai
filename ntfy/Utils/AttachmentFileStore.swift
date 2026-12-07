@@ -20,6 +20,9 @@ struct DownloadedAttachmentFile {
 /// Handles local downloads with FileManager
 enum AttachmentFileStore {
     private static let attachmentsDir = "attachments"
+    /// Test-only directory override so unsigned XCTest hosts (which lack the App Group entitlement)
+    /// can exercise the full `AttachmentFileStore.download` and local-file paths.
+    static var attachmentsDirectoryOverride: URL?
 
     static func download(
         notificationID: String,
@@ -44,7 +47,8 @@ enum AttachmentFileStore {
         let config = configuration ?? URLSessionConfiguration.default
         if configuration == nil {
             config.timeoutIntervalForRequest = 30
-            config.timeoutIntervalForResource = 30
+            // Keep a per-read inactivity timeout (30s) while allowing large active manual downloads to finish.
+            config.timeoutIntervalForResource = 600
         }
 
         let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
@@ -56,7 +60,8 @@ enum AttachmentFileStore {
             throw AttachmentDownloadError.badResponse
         }
 
-        let resolvedMimeType = attachment.type ?? httpResponse.mimeType
+        let declaredType = attachment.type.flatMap { $0.isEmpty ? nil : $0 }
+        let resolvedMimeType = declaredType ?? httpResponse.mimeType
         let expectedSize = attachment.size ?? (response.expectedContentLength > 0 ? response.expectedContentLength : nil)
         if let maxSize, let expectedSize, expectedSize > maxSize {
             throw AttachmentDownloadError.tooLarge
@@ -109,7 +114,7 @@ enum AttachmentFileStore {
         authorizationHeader: String?,
         credentialStore: CredentialStoring
     ) -> (request: URLRequest, customHeaderNames: [String]) {
-        var request = URLRequest(url: NtfyShAddress.transportURL(remoteUrl))
+        var request = URLRequest(url: HostedServer.requestURL(NtfyShAddress.transportURL(remoteUrl)))
         request.setValue(ApiService.userAgent, forHTTPHeaderField: "User-Agent")
         let authorization: String?
         if let store = ServerCredentials.sharedStoreForNtfyShTransport(baseUrl: baseUrl, credentialStore: credentialStore) {
@@ -186,40 +191,72 @@ enum AttachmentFileStore {
 
     /// The app and NSE share this short filesystem critical section. In particular, checking a
     /// file's age and unlinking it must not straddle an incoming download replacing that path.
-    /// One lock per attachment directory; process death releases it, without stale lock recovery.
-    static func withFileAccess<T>(at url: URL, _ body: () throws -> T) throws -> T {
+    /// Bounded non-blocking flock with EINTR retry avoids hanging indefinitely if another process
+    /// is suspended while holding the lock (0xdead10cc risk).
+    static func withFileAccess<T>(at url: URL, timeout: TimeInterval = SharedFileLock.defaultTimeout, _ body: () throws -> T) throws -> T {
         let lockPath = url.deletingLastPathComponent().appendingPathComponent(".attachments.lock").path
         let descriptor = Darwin.open(lockPath, O_CREAT | O_RDWR, mode_t(0o600))
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { Darwin.close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { flock(descriptor, LOCK_UN) }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while true {
+            if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { break }
+            let code = errno
+            if code == EINTR { continue }
+            guard code == EWOULDBLOCK || code == EAGAIN else {
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+            if ProcessInfo.processInfo.systemUptime >= deadline {
+                throw POSIXError(.EWOULDBLOCK)
+            }
+            usleep(10_000)
+        }
+        defer { _ = flock(descriptor, LOCK_UN) }
         return try body()
+    }
+
+    static func attachmentsDirectory() -> URL? {
+        if let override = attachmentsDirectoryOverride {
+            return override
+        }
+        guard let containerUrl = FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
+            return nil
+        }
+        return containerUrl.appendingPathComponent(attachmentsDir, isDirectory: true)
     }
 
     private static func localFileUrl(notificationID: String, attachment: MessageAttachment, remoteUrl: URL, mimeType: String?) throws -> URL {
         // Throw rather than force-unwrap: the app-group container is absent whenever the group
         // entitlement isn't applied to the running process, and callers already treat a failure here
         // as "no local file" instead of crashing the app or the notification service extension.
-        guard let containerUrl = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: Store.appGroup) else {
+        guard let baseDir = attachmentsDirectory() else {
             throw AttachmentDownloadError.containerUnavailable
         }
-        let baseDir = containerUrl
-            .appendingPathComponent(attachmentsDir, isDirectory: true)
         try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
 
-        let fileExtension = attachmentFileExtension(
+        let rawExtension = attachmentFileExtension(
             attachment: attachment,
             remoteUrl: remoteUrl,
             mimeType: mimeType
         )
+        let cleanedExtension = sanitizeAttachmentFilename(rawExtension, fallback: "bin")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let fileExtension = truncateUTF8(cleanedExtension.isEmpty ? "bin" : cleanedExtension, maxBytes: 32)
         let displayName = attachment.displayName()
         let baseNameSource = URL(fileURLWithPath: displayName).deletingPathExtension().lastPathComponent
         let baseName = sanitizeAttachmentFilename(baseNameSource, fallback: "attachment")
-        let sanitizedNotificationID = sanitizeAttachmentFilename(notificationID, fallback: UUID().uuidString)
+        let sanitizedNotificationID = truncateUTF8(
+            sanitizeAttachmentFilename(notificationID, fallback: UUID().uuidString),
+            maxBytes: 64
+        )
+        // APFS/HFS+ NAME_MAX is 255 UTF-8 bytes; reserve room for "<id>-" and ".<ext>".
+        let reservedBytes = sanitizedNotificationID.utf8.count + 1 + 1 + fileExtension.utf8.count
+        let maxBaseBytes = max(1, 255 - reservedBytes)
+        let clampedBase = truncateUTF8(baseName, maxBytes: maxBaseBytes)
+        let stem = "\(sanitizedNotificationID)-\(clampedBase.isEmpty ? "a" : clampedBase)"
         return baseDir
-            .appendingPathComponent("\(sanitizedNotificationID)-\(baseName)")
+            .appendingPathComponent(stem)
             .appendingPathExtension(fileExtension)
     }
 }
@@ -282,5 +319,18 @@ extension AttachmentFileStore {
         let components = baseName.components(separatedBy: invalidCharacters)
         let sanitized = components.joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         return sanitized.isEmpty ? fallback : sanitized
+    }
+
+    static private func truncateUTF8(_ value: String, maxBytes: Int) -> String {
+        guard value.utf8.count > maxBytes else { return value }
+        var result = ""
+        var bytes = 0
+        for character in value {
+            let count = character.utf8.count
+            if bytes + count > maxBytes { break }
+            result.append(character)
+            bytes += count
+        }
+        return result
     }
 }

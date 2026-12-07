@@ -11,8 +11,10 @@ import UserNotifications
 private final class BridgeStubProtocol: URLProtocol {
     struct Sent { let request: URLRequest; let body: Data? }
     static var sent: [Sent] = []
-    static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { _ in
-        .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+    static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { request in
+        request.url?.path.hasSuffix("/auth") == true
+            ? .success((200, [:], #"{"success":true}"#))
+            : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -75,7 +77,11 @@ final class NtfyShBridgeTests: XCTestCase {
         defaults = UserDefaults(suiteName: suite)
         stateDirectory = BridgeTestState.directory()
         BridgeStubProtocol.sent = []
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         bridge = makeBridge()
     }
 
@@ -208,12 +214,15 @@ final class NtfyShBridgeTests: XCTestCase {
     }
 
     func testAccessAnswersAreClassifiedByStatus() {
-        XCTAssertEqual(NtfyShAccess.classify(status: 200), .open)
-        XCTAssertEqual(NtfyShAccess.classify(status: 401), .protected)
-        XCTAssertEqual(NtfyShAccess.classify(status: 403), .protected)
-        XCTAssertEqual(NtfyShAccess.classify(status: 400), .invalid)
-        XCTAssertEqual(NtfyShAccess.classify(status: 429), .unknown)
-        XCTAssertEqual(NtfyShAccess.classify(status: nil), .unknown)
+        let ok = Data(#"{"success":true}"#.utf8)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: ok), .open)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: Data("<html>login</html>".utf8)), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: nil), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: 401, data: nil), .protected)
+        XCTAssertEqual(NtfyShAccess.classify(status: 403, data: nil), .protected)
+        XCTAssertEqual(NtfyShAccess.classify(status: 400, data: nil), .invalid)
+        XCTAssertEqual(NtfyShAccess.classify(status: 429, data: nil), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: nil, data: nil), .unknown)
     }
 
     func testEachListIsCappedAtTheContractLimit() {
@@ -305,7 +314,7 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "phil", wakes: nil), .held(.refused))
         clock = clock.addingTimeInterval(25 * 3600)
         BridgeStubProtocol.reply = { request in
-            request.url?.path == "/phil/auth" ? .success((200, [:], "{}")) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+            request.url?.path == "/phil/auth" ? .success((200, [:], #"{"success":true}"#)) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
         XCTAssertEqual(bridge.access["phil"]?.state, .open)
@@ -426,7 +435,11 @@ final class NtfyShBridgeTests: XCTestCase {
         renew(nse)
         XCTAssertEqual(bridge.currentRecord.renewMissed, true)
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a", fcmBound: true), .watched)
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let before = BridgeStubProtocol.sent.count
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, before + 1, "the app sends its list")
@@ -438,7 +451,11 @@ final class NtfyShBridgeTests: XCTestCase {
         renew(nse)
         XCTAssertEqual(bridge.currentRecord.repairRequested, true)
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a", fcmBound: true), .held(.notRegistered))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertNil(bridge.currentRecord.repairRequested)
     }
@@ -537,7 +554,7 @@ final class NtfyShBridgeTests: XCTestCase {
         _ = store.saveUser(baseUrl: "https://ntfy.sh", username: "u", password: "p")
         save("https://ntfy.sh", "a_q7x")
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], "{}"))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":0,"expires":1900000000,"unwatchable":["a_q7x"]}"#))
         }
         sync()
@@ -577,7 +594,9 @@ final class NtfyShBridgeTests: XCTestCase {
         clock += 2 * 24 * 3600
         // The recheck says private now: it goes.
         BridgeStubProtocol.reply = { request in
-            request.url?.path == "/a_q7x/auth" ? .success((401, [:], "")) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+            if request.url?.path == "/a_q7x/auth" { return .success((401, [:], "")) }
+            if request.url?.path.hasSuffix("/auth") == true { return .success((200, [:], #"{"success":true}"#)) }
+            return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["b_q7x"])
@@ -589,9 +608,9 @@ final class NtfyShBridgeTests: XCTestCase {
         for topic in ["a_q7x", "b_q7x", "c_q7x"] { save("https://ntfy.sh", topic) }
         BridgeStubProtocol.reply = { request in
             switch request.url?.path {
-            case "/a_q7x/auth": return .success((200, [:], ""))
+            case "/a_q7x/auth": return .success((200, [:], #"{"success":true}"#))
             case "/b_q7x/auth": return .success((429, ["Retry-After": "600"], ""))
-            case "/c_q7x/auth": return .success((200, [:], ""))
+            case "/c_q7x/auth": return .success((200, [:], #"{"success":true}"#))
             default: return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
             }
         }
@@ -652,7 +671,11 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertEqual(bridge.currentRecord.lastOutcome, .rateLimited)
         let sent = BridgeStubProtocol.sent.count
         clock += 2 * 24 * 3600
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let user = expectation(description: "user")
         bridge.sync(reason: "setting", userInitiated: true) { user.fulfill() }
         wait(for: [user], timeout: 5)
@@ -691,7 +714,11 @@ final class NtfyShBridgeTests: XCTestCase {
         clock += 30
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, sent, "inside the backoff")
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let user = expectation(description: "user")
         bridge.sync(reason: "setting", userInitiated: true) { user.fulfill() }
         wait(for: [user], timeout: 5)
@@ -809,7 +836,11 @@ final class NtfyShBridgeTests: XCTestCase {
         sync()
         XCTAssertEqual(bridge.record.lastOutcome, .full)
         clock += 61
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, 3)
         XCTAssertEqual(bridge.record.lastOutcome, .ok)
@@ -822,7 +853,7 @@ final class NtfyShBridgeTests: XCTestCase {
         BridgeStubProtocol.reply = { _ in .success((429, ["Retry-After": "120"], "")) }
         sync()
         XCTAssertEqual(bridge.record.lastOutcome, .rateLimited)
-        BridgeStubProtocol.reply = { _ in .success((200, [:], "{}")) }
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
         clock += 60
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, 1, "the server asked for 120 s")
@@ -1532,7 +1563,11 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a_q7x", fcmBound: true), .held(.waitingToCheck), "no check out now (review-130e E8)")
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], [], "the replacement drops it")
         clock += 2 * 3600
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["a_q7x"], "a fresh 200 brings it back")
     }
@@ -2010,7 +2045,7 @@ extension NtfyShBridgeTests {
         save("https://ntfy.sh", "a_q7x")
         save("https://ntfy.sh", "b_q7x")
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], ""))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":2,"expires":1900000000}"#))
         }
         sync()
@@ -2035,7 +2070,7 @@ extension NtfyShBridgeTests {
         // The next registration leaves the name out, and asks ntfy.sh nothing (the refusal is fresh).
         let before = BridgeStubProtocol.sent.count
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], ""))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
@@ -2064,7 +2099,8 @@ extension NtfyShBridgeTests {
     private func authReplies(_ answer: @escaping (String) -> Int) {
         BridgeStubProtocol.reply = { request in
             if request.url?.path.hasSuffix("/auth") == true {
-                return .success((answer(request.url?.pathComponents.dropLast().last ?? ""), [:], ""))
+                let status = answer(request.url?.pathComponents.dropLast().last ?? "")
+                return .success((status, [:], status == 200 ? #"{"success":true}"# : ""))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -2160,7 +2196,7 @@ extension NtfyShBridgeTests {
             if request.url?.path.hasSuffix("/auth") == true {
                 // Another process learns, while this one checks b, that a is refused.
                 XCTAssertTrue(other.recordRefusals(["a_q7x"], asked: self.clock))
-                return .success((200, [:], ""))
+                return .success((200, [:], #"{"success":true}"#))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -2211,7 +2247,11 @@ extension NtfyShBridgeTests {
         sync()
         XCTAssertEqual(bridge.currentRecord.lastOutcome, .admissionLimited)
         XCTAssertTrue(store.delete(subscription: b))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 60
         let before = watchPosts
         sync()
@@ -2790,7 +2830,11 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.currentRecord.unconfirmed, ["t:b"])
         XCTAssertTrue(store.delete(subscription: b))
         XCTAssertEqual(bridge.report(wakes: nil).removing, 1, "b may still be watched")
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 31 // past the client's backoff
         let before = watchPosts
         sync()
@@ -3148,7 +3192,7 @@ extension NtfyShBridgeTests {
         BridgeStubProtocol.reply = { request in
             guard request.url?.path.hasSuffix("/auth") == true else { return .success((200, [:], #"{"watching":5,"expires":1900000000}"#)) }
             if request.url?.pathComponents.dropLast().last == "t1_q7x" { issued.fulfill(); release.wait() }
-            return .success((200, [:], ""))
+            return .success((200, [:], #"{"success":true}"#))
         }
         let done = expectation(description: "sync")
         bridge.sync(reason: "check") { done.fulfill() }
@@ -3189,6 +3233,7 @@ private final class TricklingAuthProtocol: URLProtocol {
             Self.lock.lock(); Self.checks += 1; Self.lock.unlock()
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!,
                                 cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"success":true}"#.utf8))
             tick()
             return
         }
@@ -3283,7 +3328,7 @@ extension NtfyShBridgeTests {
             let path = request.url?.path ?? ""
             if request.url?.host == "home.example", path.hasSuffix("/auth") {
                 let topic = path.dropLast(5).split(separator: "/").last.map(String.init) ?? ""
-                return .success((open.contains(topic) ? 200 : 401, [:], "{}"))
+                return .success((open.contains(topic) ? 200 : 401, [:], open.contains(topic) ? #"{"success":true}"# : "{}"))
             }
             if request.httpMethod == "GET", path == "/v1/ntfai/watch", let status {
                 return .success((200, [:], status))
@@ -3775,7 +3820,7 @@ extension NtfyShBridgeTests {
     func testARefusedServerCostsOnlyItsOwnDirectWatch() throws {
         BridgeStubProtocol.reply = { request in
             let path = request.url?.path ?? ""
-            if request.url?.host == "home.example", path.hasSuffix("/auth") { return .success((200, [:], "{}")) }
+            if request.url?.host == "home.example", path.hasSuffix("/auth") { return .success((200, [:], #"{"success":true}"#)) }
             if request.httpMethod == "POST", let body = BridgeStubProtocol.sent.last?.body,
                let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any], (json["servers"] as? [Any])?.isEmpty == false {
                 return .success((400, [:], #"{"code":40000,"http":400,"error":"set base_url to a public http or https URL with a lowercase host"}"#))
@@ -3876,7 +3921,7 @@ extension NtfyShBridgeTests {
             let path = request.url?.path ?? ""
             if request.url?.host == "home.example", path.hasSuffix("/auth") {
                 let topic = path.dropLast(5).split(separator: "/").last.map(String.init) ?? ""
-                return .success((open.contains(topic) ? 200 : 401, [:], "{}"))
+                return .success((open.contains(topic) ? 200 : 401, [:], open.contains(topic) ? #"{"success":true}"# : "{}"))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -3900,7 +3945,7 @@ extension NtfyShBridgeTests {
             release = self.holdLock(lockPath)
             // Signals from before the answer (the mark, the request going out) land first.
             DispatchQueue.main.sync { answering = true }
-            return .success((200, [:], ""))
+            return .success((200, [:], #"{"success":true}"#))
         }
         var postsAfterAnswer = 0
         let token = NotificationCenter.default.addObserver(forName: .ntfyShBridgeStateChanged, object: nil, queue: nil) { _ in
@@ -4024,7 +4069,11 @@ extension NtfyShBridgeTests {
         sync()
         XCTAssertEqual(bridge.currentRecord.unconfirmed, ["t:b"])
         XCTAssertTrue(store.delete(subscription: b))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 3601
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["a"])
@@ -4037,5 +4086,441 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["a"])
         XCTAssertNil(bridge.currentRecord.unconfirmed)
         XCTAssertEqual(bridge.report(wakes: nil).removing, 0)
+    }
+}
+
+private final class BridgeAuditStubProtocol: URLProtocol {
+    enum Action {
+        case response(Int, [String: String], String)
+        case redirect(Int, URL)
+    }
+    struct Sent { let request: URLRequest; let body: Data? }
+    private static let lock = NSLock()
+    static var sent: [Sent] = []
+    static var handler: (URLRequest) -> Action = { _ in
+        .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+    }
+
+    static func reset(_ handler: @escaping (URLRequest) -> Action) {
+        lock.lock()
+        sent = []
+        self.handler = handler
+        lock.unlock()
+    }
+
+    static func snapshot() -> [Sent] {
+        lock.lock(); defer { lock.unlock() }
+        return sent
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    private var stopped = false
+    private let stopLock = NSLock()
+
+    override func startLoading() {
+        let body = request.httpBody ?? Self.read(request.httpBodyStream)
+        Self.lock.lock()
+        Self.sent.append(Sent(request: request, body: body))
+        let action = Self.handler(request)
+        Self.lock.unlock()
+
+        switch action {
+        case .response(let status, let headers, let text):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(text.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        case .redirect(let status, let location):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Location": location.absoluteString])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: location), redirectResponse: response)
+            // When the session/task delegate refuses the redirect, URLSession does not call stopLoading();
+            // deliver the 3xx response and finish so the task completes with the redirect status.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return }
+                self.stopLock.lock()
+                let isStopped = self.stopped
+                self.stopLock.unlock()
+                guard !isStopped else { return }
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        stopLock.lock()
+        stopped = true
+        stopLock.unlock()
+    }
+
+    private static func read(_ stream: InputStream?) -> Data? {
+        guard let stream else { return nil }
+        stream.open(); defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}
+
+final class NtfyShBridgeProbeAuditTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeProbeAuditTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testHtml200OnAuthProbeDoesNotMarkTopicOpenOrLeakTopicName() throws {
+        _ = store.saveUser(baseUrl: "https://ntfy.sh", username: "alice", password: "secret")
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "private-topic")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.path == "/private-topic/auth" {
+                return .response(200, ["Content-Type": "text/html"], "<html><body>Captive Portal Login</body></html>")
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        sync(bridge)
+
+        let watchPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        for post in watchPosts {
+            if let body = post.body, let text = String(data: body, encoding: .utf8) {
+                XCTAssertFalse(text.contains("private-topic"), "HTML 200 on /auth must not leak private-topic to bridge: \(text)")
+            }
+        }
+        let ledger = SharedStateFile<NtfyShAccessLedger>(name: NtfyShAccessLedger.fileName, directory: stateDirectory, lock: bridge.lock).read()
+        XCTAssertEqual(ledger?.answers["private-topic"]?.state, .unknown, "HTML 200 on /auth must classify as .unknown, not .open")
+    }
+
+    func testRedirectToSsoHtmlDoesNotLeakDirectWatchTopic() throws {
+        let server = "https://sso.example"
+        let row = store.saveSubscription(baseUrl: server, topic: "private-sso")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.absoluteString == "\(server)/private-sso/auth" {
+                return .redirect(302, URL(string: "\(server)/login")!)
+            }
+            if request.url?.absoluteString == "\(server)/login" {
+                return .response(200, ["Content-Type": "text/html"], "<html><body>SSO Login</body></html>")
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        bridge.setDirectWatch(server, on: true)
+        sync(bridge)
+
+        let sent = BridgeAuditStubProtocol.snapshot()
+        for post in sent where post.request.url?.path == "/v1/ntfai/watch" {
+            if let body = post.body, let text = String(data: body, encoding: .utf8) {
+                XCTAssertFalse(text.contains("private-sso"), "SSO HTML redirect on /auth must not leak private-sso to bridge: \(text)")
+            }
+        }
+        XCTAssertEqual(bridge.access[DirectWatch.accessKey(server: server, topic: "private-sso")]?.state, .unknown)
+    }
+
+    func testHttpToHttpsRedirectReturningJsonSuccessStillWatchesDirectWatchTopic() throws {
+        let httpServer = "http://direct-redirect.example"
+        let httpsServer = "https://direct-redirect.example"
+        let row = store.saveSubscription(baseUrl: httpServer, topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.absoluteString == "\(httpServer)/alerts/auth" {
+                return .redirect(308, URL(string: "\(httpsServer)/alerts/auth")!)
+            }
+            if request.url?.absoluteString == "\(httpsServer)/alerts/auth" {
+                return .response(200, ["Content-Type": "application/json"], #"{"success":true}"#)
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        bridge.setDirectWatch(httpServer, on: true)
+        sync(bridge)
+
+        XCTAssertEqual(bridge.access[DirectWatch.accessKey(server: httpServer, topic: "alerts")]?.state, .open,
+                       "http->https redirect returning ntfy JSON success must still classify Direct Watch topic as .open")
+    }
+}
+
+final class NtfyShBridgeWatchReplyAuditTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeWatchReplyAuditTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testHtml200OnWatchPostDoesNotAcceptSignatureOrSilenceRetries() {
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "text/html"], "<html><body>Portal</body></html>")
+        }
+
+        let bridge = makeBridge()
+        sync(bridge, reason: "portal")
+
+        XCTAssertNotEqual(bridge.currentRecord.lastOutcome, .ok, "HTML 200 on POST /v1/ntfai/watch must not be recorded as .ok")
+        XCTAssertNil(bridge.currentRecord.acceptedSignature, "HTML 200 must not mark the watch signature accepted")
+
+        // After short backoff (well under the 24h refresh interval), a subsequent sync must retry.
+        clock += 3600
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+        sync(bridge, reason: "retry after portal")
+
+        let retryPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        XCTAssertEqual(retryPosts.count, 1, "bridge must retry after rejecting a non-JSON 200 reply")
+        XCTAssertEqual(bridge.currentRecord.lastOutcome, .ok)
+    }
+
+    func testHtml200OnRemovalDoesNotClearPendingRemoval() {
+        let row = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+        let bridge = makeBridge()
+        sync(bridge, reason: "initial")
+        XCTAssertTrue(bridge.currentRecord.mayHaveEntries)
+
+        XCTAssertTrue(store.delete(subscription: row))
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "text/html"], "<html><body>Portal</body></html>")
+        }
+        sync(bridge, reason: "removal hit portal")
+
+        XCTAssertTrue(bridge.currentRecord.mayHaveEntries, "HTML 200 on removal must not clear mayHaveEntries")
+        XCTAssertNotEqual(bridge.currentRecord.lastOutcome, .ok)
+    }
+}
+
+final class NtfyShBridgeDirectWatchLedgerTests: XCTestCase {
+    private var store: Store!
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private var stateDirectory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        suite = "NtfyShBridgeDirectWatchLedgerTests.\(UUID())"
+        defaults = UserDefaults(suiteName: suite)
+        stateDirectory = BridgeTestState.directory()
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: stateDirectory)
+        super.tearDown()
+    }
+
+    private func makeBridge() -> NtfyShBridge {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeAuditStubProtocol.self]
+        return NtfyShBridge(
+            store: store,
+            defaults: defaults,
+            session: URLSession(configuration: config),
+            appBaseUrl: "https://ntfy-me.com",
+            now: { [unowned self] in self.clock },
+            stateDirectory: stateDirectory
+        )
+    }
+
+    private func sync(_ bridge: NtfyShBridge, reason: String = "test") {
+        let done = expectation(description: reason)
+        bridge.sync(reason: reason) { done.fulfill() }
+        wait(for: [done], timeout: 5)
+    }
+
+    func testUnreadableAccessLedgerDoesNotClearDirectServers() throws {
+        let server = "https://home.example"
+        let row = store.saveSubscription(baseUrl: server, topic: "door")
+        store.setFcmSubscribed(row, true)
+
+        BridgeAuditStubProtocol.reset { request in
+            if request.url?.path == "/door/auth" {
+                return .response(200, ["Content-Type": "application/json"], #"{"success":true}"#)
+            }
+            return .response(200, ["Content-Type": "application/json"], #"{"watching":1,"expires":1900000000}"#)
+        }
+
+        let bridge = makeBridge()
+        // Turn on Direct Watch in defaults directly (same persisted state, without spawning background
+        // followDirectStatus() timers that race with test-controlled file corruption).
+        defaults.set([server], forKey: DirectWatch.settingKey)
+        sync(bridge, reason: "initial direct watch")
+        XCTAssertTrue(bridge.currentRecord.mayHold.contains { $0.hasPrefix("s:") }, "sanity: direct watch registered")
+
+        // Corrupt ntfai-bridge-access.json under the bridge lock so loadLedger() returns nil (.unreadable).
+        let accessURL = stateDirectory.appendingPathComponent(NtfyShAccessLedger.fileName)
+        try bridge.lock.withLock {
+            try Data("{corrupted-json".utf8).write(to: accessURL)
+        }
+        XCTAssertNil(bridge.accessFile.read(), "sanity: access ledger must be unreadable")
+
+        BridgeAuditStubProtocol.reset { _ in
+            .response(200, ["Content-Type": "application/json"], #"{"watching":0,"expires":1900000000}"#)
+        }
+        let relaunched = makeBridge()
+        sync(relaunched, reason: "unreadable access ledger")
+
+        let watchPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
+        XCTAssertTrue(watchPosts.isEmpty, "unreadable access ledger must not POST servers:[] to wipe Direct Watch")
+    }
+}
+
+final class WakeMaintenanceAuditTests: XCTestCase {
+    func testBackgroundTaskOutlivesCancelledBridgeCallback() {
+        let delegate = AppDelegate()
+        let lock = NSLock()
+        var events: [String] = []
+        let taskEnded = expectation(description: "background task ended")
+        let bridgeFinished = expectation(description: "bridge maintenance finished")
+
+        delegate.beginMaintenanceBackgroundTask = { _ in
+            UIBackgroundTaskIdentifier(rawValue: 99)
+        }
+        delegate.endMaintenanceBackgroundTask = { _ in
+            lock.lock(); events.append("task-ended"); lock.unlock()
+            taskEnded.fulfill()
+        }
+        delegate.bridgeMaintenance = { wake, done in
+            wake.onCancel {
+                // Simulate URLSessionDataTask cancellation callback running asynchronously and
+                // acquiring/releasing SharedFileLock before invoking done().
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+                    lock.lock(); events.append("bridge-finished"); lock.unlock()
+                    bridgeFinished.fulfill()
+                    done()
+                }
+            }
+        }
+
+        let finish = BackgroundWakeCompletion(deadline: 0.05) { _ in }
+        delegate.runWakeMaintenance(finish: finish)
+
+        wait(for: [bridgeFinished, taskEnded], timeout: 3)
+        lock.lock(); let snapshot = events; lock.unlock()
+        XCTAssertEqual(
+            snapshot,
+            ["bridge-finished", "task-ended"],
+            "background task must not end before a cancelled bridge maintenance callback finishes releasing locks"
+        )
+    }
+
+    func testAttachmentFileAccessDoesNotBlockIndefinitelyWhenLockIsHeld() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-flock-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let lockPath = dir.appendingPathComponent(".attachments.lock").path
+        let fd = Darwin.open(lockPath, O_CREAT | O_RDWR, mode_t(0o600))
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX), 0)
+        defer {
+            flock(fd, LOCK_UN)
+            Darwin.close(fd)
+        }
+
+        let target = dir.appendingPathComponent("file.png")
+        let returned = expectation(description: "withFileAccess times out instead of blocking forever")
+        var caughtError: Error?
+        DispatchQueue.global().async {
+            do {
+                try AttachmentFileStore.withFileAccess(at: target) { }
+            } catch {
+                caughtError = error
+            }
+            returned.fulfill()
+        }
+
+        let waiter = XCTWaiter()
+        let result = waiter.wait(for: [returned], timeout: 2.5)
+        XCTAssertEqual(result, .completed, "AttachmentFileStore.withFileAccess must time out rather than block indefinitely")
+        XCTAssertNotNil(caughtError, "timed-out withFileAccess must throw an error")
     }
 }

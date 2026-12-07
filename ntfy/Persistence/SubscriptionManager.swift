@@ -40,21 +40,32 @@ struct SubscriptionManager {
                 if outcome.succeeded { lock.lock(); succeeded = true; lock.unlock() }
                 group.leave()
             }) else { continue }
-            let finish: (Bool, Error?) -> Void = { saved, error in
-                polling.finish(request, outcome: PollOutcome(succeeded: saved, newMessages: [],
+            let finish: ([Message]?, [Message], Error?) -> Void = { newMessages, fetchedMessages, error in
+                let saved = newMessages != nil
+                var seenIDs = Set<String>()
+                let uniqueFetched = fetchedMessages.filter { seenIDs.insert($0.id).inserted }
+                let alerts = saved ? store.alertCandidates(from: uniqueFetched, baseUrl: request.baseUrl) : []
+                polling.finish(request, outcome: PollOutcome(succeeded: saved, newMessages: newMessages ?? [], alertMessages: alerts,
                     failure: saved ? nil : PollFailure.classify(error)), retryAfter: (error as? PollHTTPError)?.retryAfter, retryCondition: (error as? PollHTTPError)?.retryCondition)
             }
             fetch(request) { messages, error in
-                guard let messages, store.save(notificationsFromMessages: messages, polledWith: request) != nil else {
-                    finish(false, error)
+                guard let messages, let saved = store.save(notificationsFromMessages: messages, polledWith: request) else {
+                    finish(nil, [], error)
                     return
                 }
                 if request.since != nil, let ordered = store.reconciliationRequest(after: request) {
-                    fetch(ordered) { messages, error in
-                        finish(messages.map { store.save(notificationsFromMessages: $0, polledWith: ordered) != nil } ?? false, error)
+                    fetch(ordered) { orderedMessages, error in
+                        guard let orderedMessages, let reconciled = store.save(notificationsFromMessages: orderedMessages, polledWith: ordered) else {
+                            // First pass already committed to Core Data; report its saved messages so
+                            // banners are not lost while leaving sequenceReconcile set for the next poll.
+                            Log.w(tag, "Reconciliation polling failed; preserving first-pass messages", error)
+                            finish(saved, messages, nil)
+                            return
+                        }
+                        finish(saved + reconciled, messages + orderedMessages, nil)
                     }
                 } else {
-                    finish(true, nil)
+                    finish(saved, messages, nil)
                 }
             }
         }
@@ -163,16 +174,43 @@ struct SubscriptionManager {
                                retryAfter: (error as? PollHTTPError)?.retryAfter, retryCondition: (error as? PollHTTPError)?.retryCondition)
                 return
             }
+            let complete: ([Message]?, [Message], Error?) -> Void = { savedNew, fetchedMessages, pollError in
+                if let savedNew {
+                    Log.d(tag, "Polling success, \(fetchedMessages.count) message(s), \(savedNew.count) new", savedNew)
+                    Self.checkWakeUps(baseUrl: request.baseUrl, topic: request.topicUrl.split(separator: "/").last.map(String.init),
+                                      messages: savedNew)
+                }
+                var seenIDs = Set<String>()
+                let uniqueFetched = fetchedMessages.filter { seenIDs.insert($0.id).inserted }
+                let alerts = savedNew == nil ? [] : store.alertCandidates(from: uniqueFetched, baseUrl: request.baseUrl)
+                let failure: PollFailure? = savedNew != nil ? nil : (pollError.map(PollFailure.classify) ?? .other)
+                polling.finish(request, outcome: PollOutcome(succeeded: savedNew != nil, newMessages: savedNew ?? [], alertMessages: alerts,
+                               failure: failure), retryAfter: (pollError as? PollHTTPError)?.retryAfter, retryCondition: (pollError as? PollHTTPError)?.retryCondition)
+            }
             // Report only what was actually stored. The server can re-deliver messages we already
             // have; notifying for those re-alerts the user about a message they have already seen.
-            let newMessages = store.save(notificationsFromMessages: messages, polledWith: request)
-            if let newMessages {
-                Log.d(tag, "Polling success, \(messages.count) message(s), \(newMessages.count) new", newMessages)
-                Self.checkWakeUps(baseUrl: request.baseUrl, topic: request.topicUrl.split(separator: "/").last.map(String.init),
-                                  messages: newMessages)
+            guard let newMessages = store.save(notificationsFromMessages: messages, polledWith: request) else {
+                complete(nil, messages, nil)
+                return
             }
-            polling.finish(request, outcome: PollOutcome(succeeded: newMessages != nil, newMessages: newMessages ?? [], alertMessages: newMessages == nil ? [] : store.alertCandidates(from: messages, baseUrl: request.baseUrl),
-                           failure: newMessages == nil ? .other : nil), retryAfter: nil)
+            if request.since != nil, let ordered = store.reconciliationRequest(after: request) {
+                fetch(ordered) { orderedMessages, reconcileError in
+                    guard let orderedMessages else {
+                        // First pass already committed to Core Data; surface its saved messages and
+                        // alerts while leaving sequenceReconcile set for the next poll.
+                        Log.w(tag, "Reconciliation polling failed; preserving first-pass messages", reconcileError)
+                        complete(newMessages, messages, nil)
+                        return
+                    }
+                    guard let reconciled = store.save(notificationsFromMessages: orderedMessages, polledWith: ordered) else {
+                        complete(newMessages, messages, nil)
+                        return
+                    }
+                    complete(newMessages + reconciled, messages + orderedMessages, nil)
+                }
+            } else {
+                complete(newMessages, messages, nil)
+            }
         }
     }
 

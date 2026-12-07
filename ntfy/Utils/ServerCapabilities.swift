@@ -72,34 +72,39 @@ final class ServerCapabilitiesCache {
     }
 
     func invalidate(baseUrl: String) {
-        lock.lock(); defer { lock.unlock() }
-        entries.removeValue(forKey: baseUrl)
-        negatives.removeValue(forKey: baseUrl)
+        let server = normalizeBaseUrl(baseUrl)
+        lock.lock()
+        entries.removeValue(forKey: server)
+        negatives.removeValue(forKey: server)
         defaults?.set(negatives, forKey: Self.negativeKey)
-        generations[baseUrl] = UUID()
+        generations[server] = UUID()
+        let staleWaiters = waiting.removeValue(forKey: server) ?? []
+        lock.unlock()
+        staleWaiters.forEach { $0(.unsupported) }
     }
 
     func discover(baseUrl: String, user: BasicUser? = nil, completion: @escaping (ServerCapabilities) -> Void) {
+        let server = normalizeBaseUrl(baseUrl)
         lock.lock()
         let instant = now()
-        if negatives[baseUrl].map({ $0 > wallTime() }) == true {
+        if negatives[server].map({ $0 > wallTime() }) == true {
             lock.unlock(); completion(.unsupported); return
         }
-        if let entry = entries[baseUrl], entry.expires > instant {
+        if let entry = entries[server], entry.expires > instant {
             lock.unlock(); completion(entry.value); return
         }
-        if waiting[baseUrl] != nil {
-            waiting[baseUrl]?.append(completion); lock.unlock(); return
+        if waiting[server] != nil {
+            waiting[server]?.append(completion); lock.unlock(); return
         }
-        waiting[baseUrl] = [completion]
+        waiting[server] = [completion]
         let generation = UUID()
-        generations[baseUrl] = generation
+        generations[server] = generation
         lock.unlock()
-        guard let url = URL(string: "\(baseUrl)/v1/ntfyme/capabilities"),
+        guard let url = URL(string: "\(server)/v1/ntfyme/capabilities"),
               url.scheme?.lowercased() == "https" || (allowInsecureLoopback && url.scheme == "http" && ["127.0.0.1", "::1", "[::1]"].contains(url.host ?? "")),
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-              !cooldown.isLimited(server: baseUrl) else {
-            finish(baseUrl, generation: generation, value: .unsupported); return
+              !cooldown.isLimited(server: server) else {
+            finish(server, generation: generation, value: .unsupported); return
         }
         // This public endpoint does not require topic credentials, custom headers or a manual probe.
         var request = URLRequest(url: url)
@@ -108,7 +113,7 @@ final class ServerCapabilitiesCache {
         transport(request) { data, response, error in
             let http = response as? HTTPURLResponse
             if http?.statusCode == 429 {
-                self.cooldown.limit(server: baseUrl, retryAfter: http?.value(forHTTPHeaderField: "Retry-After"),
+                self.cooldown.limit(server: server, retryAfter: http?.value(forHTTPHeaderField: "Retry-After"),
                     condition: http?.value(forHTTPHeaderField: "Retry-After-Condition"), kind: .discovery)
             }
             let valid = error == nil && http?.statusCode == 200 && http?.url == url
@@ -116,17 +121,21 @@ final class ServerCapabilitiesCache {
             let value = valid ? data.map(ServerCapabilities.decode) ?? .unsupported : .unsupported
             let authoritative = error == nil && http?.url == url
                 && (http?.statusCode == 404 || http?.statusCode == 405 || valid)
-            self.finish(baseUrl, generation: generation, value: value, cache: authoritative)
+            self.finish(server, generation: generation, value: value, cache: authoritative)
         }
     }
 
     private func finish(_ server: String, generation: UUID, value: ServerCapabilities, cache: Bool = false) {
         lock.lock()
+        guard generations[server] == generation else {
+            // Invalidated or superseded by a newer in-flight discovery; leave newer state intact.
+            lock.unlock()
+            return
+        }
         let callbacks = waiting.removeValue(forKey: server) ?? []
-        let valid = generations[server] == generation
         entries = entries.filter { $0.value.expires > now() }
         if entries.count >= 64, let oldest = entries.min(by: { $0.value.expires < $1.value.expires })?.key { entries.removeValue(forKey: oldest) }
-        if valid && cache {
+        if cache {
             if value == .unsupported {
                 negatives = negatives.filter { $0.value > wallTime() }
                 negatives[server] = wallTime() + 86400
@@ -137,6 +146,6 @@ final class ServerCapabilitiesCache {
         }
         generations.removeValue(forKey: server)
         lock.unlock()
-        callbacks.forEach { $0(valid ? value : .unsupported) }
+        callbacks.forEach { $0(value) }
     }
 }

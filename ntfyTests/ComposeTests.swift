@@ -2,6 +2,7 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
 import ImageIO
+import Network
 import UniformTypeIdentifiers
 import CryptoKit
 import SwiftUI
@@ -140,8 +141,8 @@ private final class ComposeProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.count += 1
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["Retry-After": "60"])!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data("{}".utf8))
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["Retry-After": "60", "Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"id":"compose-ok","topic":"test"}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
@@ -590,5 +591,477 @@ final class AttachmentFinePrintTests: XCTestCase {
         notification.attachmentExpires = Int64(now.addingTimeInterval(-60).timeIntervalSince1970)
         XCTAssertTrue(try XCTUnwrap(notification.attachmentFinePrint(includeName: false, now: now, calendar: calendar))
                         .hasSuffix(String(localized: "expired")))
+    }
+}
+
+private final class PublishLoopbackServer {
+    struct Request {
+        let method: String
+        let path: String
+        let body: Data
+    }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "ntfy.tests.publish-loopback")
+    private var connections: [NWConnection] = []
+    private var stopped = false
+    private var captured: [Request] = []
+    private let respond: (Request) -> Data
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+    var requests: [Request] { queue.sync { captured } }
+
+    init(respond: @escaping (Request) -> Data) throws {
+        self.respond = respond
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: params)
+    }
+
+    func start(ready: @escaping () -> Void) {
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self, !self.stopped else { return }
+            if case .ready = state { ready() }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            guard let self, !self.stopped else { conn.cancel(); return }
+            self.connections.append(conn)
+            conn.start(queue: self.queue)
+            self.receive(on: conn, buffered: Data())
+        }
+        listener.start(queue: queue)
+    }
+
+    private func receive(on conn: NWConnection, buffered: Data) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, _ in
+            guard !self.stopped else { return }
+            var bytes = buffered
+            if let data { bytes.append(data) }
+            if let split = bytes.range(of: Data("\r\n\r\n".utf8)) {
+                let headerText = String(decoding: bytes[..<split.lowerBound], as: UTF8.self)
+                let lines = headerText.components(separatedBy: "\r\n")
+                let firstLine = lines.first?.components(separatedBy: " ") ?? []
+                let method = firstLine.first ?? ""
+                let path = firstLine.dropFirst().first ?? ""
+                var contentLength = 0
+                for line in lines.dropFirst() {
+                    let parts = line.split(separator: ":", maxSplits: 1)
+                    if parts.count == 2, parts[0].lowercased() == "content-length" {
+                        contentLength = Int(parts[1].trimmingCharacters(in: .whitespaces)) ?? 0
+                    }
+                }
+                let body = Data(bytes[split.upperBound...])
+                if body.count >= contentLength || isComplete {
+                    let req = Request(method: method, path: path, body: body)
+                    self.captured.append(req)
+                    let reply = self.respond(req)
+                    conn.send(content: reply, completion: .contentProcessed { _ in conn.cancel() })
+                    return
+                }
+            }
+            if !isComplete {
+                self.receive(on: conn, buffered: bytes)
+            }
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            stopped = true
+            listener.cancel()
+            connections.forEach { $0.cancel() }
+            connections.removeAll()
+        }
+    }
+}
+
+final class ApiServicePublishAuditTests: XCTestCase {
+    func testPublishRejectsHtml200CaptivePortalResponse() throws {
+        let server = try PublishLoopbackServer { _ in
+            let html = "<html><body>Sign in to Wi-Fi</body></html>"
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)".utf8)
+        }
+        let ready = expectation(description: "html server ready")
+        server.start { ready.fulfill() }
+        wait(for: [ready], timeout: 5)
+        defer { server.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(server.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "publish finished")
+        var succeeded = false
+        var failed = false
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Deploy approved",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { _ in failed = true; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertFalse(succeeded, "HTML 200 response must not be reported as a published message")
+        XCTAssertTrue(failed, "HTML 200 response must invoke failureHandler")
+    }
+
+    func testPublishRejects301RedirectThatBecomesGetHtml200() throws {
+        let target = try PublishLoopbackServer { _ in
+            let html = "<!doctype html><html><body>ntfy web app</body></html>"
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)".utf8)
+        }
+        let targetReady = expectation(description: "target ready")
+        target.start { targetReady.fulfill() }
+        wait(for: [targetReady], timeout: 5)
+        defer { target.stop() }
+
+        let redirector = try PublishLoopbackServer { req in
+            let location = "http://127.0.0.1:\(target.port)\(req.path)"
+            return Data("HTTP/1.1 301 Moved Permanently\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        }
+        let redirReady = expectation(description: "redirector ready")
+        redirector.start { redirReady.fulfill() }
+        wait(for: [redirReady], timeout: 5)
+        defer { redirector.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(redirector.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "301 publish finished")
+        var succeeded = false
+        var failed = false
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Should fail",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { _ in failed = true; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertFalse(succeeded, "301 redirect converted to GET returning HTML 200 must not report publish success")
+        XCTAssertTrue(failed)
+    }
+
+    func testPublishFollows308PermanentRedirectAndDeliversPostBody() throws {
+        let target = try PublishLoopbackServer { req in
+            let json = #"{"id":"pub-308","time":1700000000,"event":"message","topic":"alerts","message":"ok"}"#
+            return Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(json.utf8.count)\r\nConnection: close\r\n\r\n\(json)".utf8)
+        }
+        let targetReady = expectation(description: "308 target ready")
+        target.start { targetReady.fulfill() }
+        wait(for: [targetReady], timeout: 5)
+        defer { target.stop() }
+
+        let redirector = try PublishLoopbackServer { req in
+            let location = "http://127.0.0.1:\(target.port)\(req.path)"
+            return Data("HTTP/1.1 308 Permanent Redirect\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        }
+        let redirReady = expectation(description: "308 redirector ready")
+        redirector.start { redirReady.fulfill() }
+        wait(for: [redirReady], timeout: 5)
+        defer { redirector.stop() }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "http://127.0.0.1:\(redirector.port)", topic: "alerts")
+        let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+        let done = expectation(description: "308 publish finished")
+        var succeeded = false
+        var failure: String?
+        api.publish(
+            subscription: sub,
+            user: nil,
+            message: "Approved via 308",
+            title: "",
+            cooldown: ServerCooldown(defaults: nil),
+            completionHandler: { succeeded = true; done.fulfill() },
+            failureHandler: { failure = "\($0)"; done.fulfill() }
+        )
+        wait(for: [done], timeout: 5)
+
+        XCTAssertTrue(succeeded, "308 redirect preserving POST must succeed; got failure \(String(describing: failure))")
+        let delivered = try XCTUnwrap(target.requests.first)
+        XCTAssertEqual(delivered.method, "POST")
+        XCTAssertEqual(delivered.path, "/alerts")
+        XCTAssertEqual(String(decoding: delivered.body, as: UTF8.self), "Approved via 308")
+    }
+}
+
+private final class HangingDownloadProtocol: URLProtocol {
+    static var onStart: (() -> Void)?
+    static var onStop: (() -> Void)?
+    static var expectedContentLength: Int64?
+    static var initialChunk: Data?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.onStart?()
+        if let length = Self.expectedContentLength {
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Length": String(length), "Content-Type": "application/octet-stream"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if let chunk = Self.initialChunk {
+                client?.urlProtocol(self, didLoad: chunk)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        Self.onStop?()
+    }
+}
+
+final class DownloadDelegateAuditTests: XCTestCase {
+    func testTaskCancellationCancelsURLSessionDownloadTask() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-dl-cancel-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+            HangingDownloadProtocol.onStart = nil
+            HangingDownloadProtocol.onStop = nil
+            HangingDownloadProtocol.expectedContentLength = nil
+            HangingDownloadProtocol.initialChunk = nil
+        }
+
+        let started = expectation(description: "download started")
+        let stopped = expectation(description: "URLSession download task stopped on Task.cancel")
+        let finished = expectation(description: "download task returned cancellation error")
+        HangingDownloadProtocol.expectedContentLength = nil
+        HangingDownloadProtocol.initialChunk = nil
+        HangingDownloadProtocol.onStart = { started.fulfill() }
+        HangingDownloadProtocol.onStop = { stopped.fulfill() }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HangingDownloadProtocol.self]
+        let attachment = MessageAttachment(name: "big.bin", type: "application/octet-stream", size: nil, expires: nil, url: "https://files.example/big.bin")
+
+        var caughtCancellation = false
+        let task = Task {
+            do {
+                _ = try await AttachmentFileStore.download(
+                    notificationID: "dl-cancel-1",
+                    remoteUrl: URL(string: "https://files.example/big.bin")!,
+                    attachment: attachment,
+                    baseUrl: "https://files.example",
+                    authorizationHeader: nil,
+                    credentialStore: InMemoryCredentialStore(),
+                    configuration: config
+                )
+            } catch is CancellationError {
+                caughtCancellation = true
+            } catch {
+                // Other error
+            }
+            finished.fulfill()
+        }
+
+        wait(for: [started], timeout: 3)
+        task.cancel()
+
+        let result = XCTWaiter().wait(for: [stopped, finished], timeout: 2)
+        XCTAssertEqual(result, .completed, "cancelling the download Task must cancel the underlying URLSessionDownloadTask")
+        XCTAssertTrue(caughtCancellation, "cancelling the download Task must throw CancellationError")
+    }
+
+    func testOversizedExpectedContentLengthAbortsBeforeTransferringMaxSize() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-dl-size-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+            HangingDownloadProtocol.onStart = nil
+            HangingDownloadProtocol.onStop = nil
+            HangingDownloadProtocol.expectedContentLength = nil
+            HangingDownloadProtocol.initialChunk = nil
+        }
+
+        let finished = expectation(description: "oversized download aborted early")
+        HangingDownloadProtocol.onStart = nil
+        HangingDownloadProtocol.onStop = nil
+        HangingDownloadProtocol.expectedContentLength = 10_000
+        HangingDownloadProtocol.initialChunk = Data(repeating: 0x41, count: 100)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HangingDownloadProtocol.self]
+        let attachment = MessageAttachment(name: "huge.bin", type: "application/octet-stream", size: nil, expires: nil, url: "https://files.example/huge.bin")
+
+        var caughtTooLarge = false
+        let task = Task {
+            do {
+                _ = try await AttachmentFileStore.download(
+                    notificationID: "dl-size-1",
+                    remoteUrl: URL(string: "https://files.example/huge.bin")!,
+                    attachment: attachment,
+                    baseUrl: "https://files.example",
+                    authorizationHeader: nil,
+                    credentialStore: InMemoryCredentialStore(),
+                    maxSize: 1024,
+                    configuration: config
+                )
+            } catch AttachmentDownloadError.tooLarge {
+                caughtTooLarge = true
+            } catch {
+                // Other error
+            }
+            finished.fulfill()
+        }
+        defer { task.cancel() }
+
+        let result = XCTWaiter().wait(for: [finished], timeout: 2)
+        XCTAssertEqual(result, .completed, "expectedContentLength > maxSize must abort on the first chunk without waiting for > maxSize bytes")
+        XCTAssertTrue(caughtTooLarge, "expectedContentLength > maxSize must throw AttachmentDownloadError.tooLarge")
+    }
+}
+
+private final class AttachmentPngProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "image/png", "Content-Length": String(png.count)]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: png)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+final class AttachmentMimeResolutionAuditTests: XCTestCase {
+    func testEmptyAttachmentTypeInUserInfoFallsBackToHTTPMimeType() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-mime-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let userInfo: [AnyHashable: Any] = [
+            "id": "att-mime-1",
+            "time": "1700000000",
+            "event": "message",
+            "topic": "pics",
+            "message": "Look",
+            "attachment_name": "blob",
+            "attachment_type": "",
+            "attachment_size": "0",
+            "attachment_expires": "0",
+            "attachment_url": "https://files.example/blob"
+        ]
+        let parsed = try XCTUnwrap(Message.from(userInfo: userInfo))
+        let attachment = try XCTUnwrap(parsed.attachment)
+        XCTAssertNil(attachment.type, "empty attachment_type in userInfo must normalize to nil")
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AttachmentPngProtocol.self]
+        let downloaded = try await AttachmentFileStore.download(
+            notificationID: parsed.id,
+            remoteUrl: URL(string: attachment.url)!,
+            attachment: attachment,
+            baseUrl: "https://files.example",
+            authorizationHeader: nil,
+            credentialStore: InMemoryCredentialStore(),
+            configuration: config
+        )
+
+        XCTAssertEqual(downloaded.mimeType, "image/png", "must resolve MIME type from HTTP response when payload type is empty")
+        XCTAssertEqual(downloaded.localFileUrl.pathExtension, "png", "saved attachment must use .png extension, not .bin")
+    }
+
+    func testLongAttachmentFilenameTruncatesWithinNameMax() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-namemax-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let tempFile = dir.appendingPathComponent("tmp-source")
+        try Data("hello".utf8).write(to: tempFile)
+
+        let longName = String(repeating: "a", count: 300) + ".png"
+        let attachment = MessageAttachment(name: longName, type: "image/png", size: 5, expires: nil, url: "https://files.example/\(longName)")
+        let downloaded = try AttachmentFileStore.storeDownloadedTemporaryFile(
+            notificationID: "notif-1234567890",
+            remoteUrl: URL(string: "https://files.example/file")!,
+            attachment: attachment,
+            temporaryFileUrl: tempFile,
+            mimeType: "image/png"
+        )
+
+        XCTAssertLessThanOrEqual(downloaded.localFileUrl.lastPathComponent.utf8.count, 255)
+        XCTAssertEqual(downloaded.localFileUrl.pathExtension, "png")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: downloaded.localFileUrl.path))
+    }
+}
+
+final class NotificationAttachmentPathAuditTests: XCTestCase {
+    func testMissingLocalFileReportsDeletedStatusInsteadOfDone() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let notification = ntfy.Notification(context: store.context)
+        notification.id = "att-missing-1"
+        notification.attachmentUrl = "https://files.example/photo.png"
+        notification.attachmentName = "photo.png"
+        notification.attachmentSize = 4096
+        notification.attachmentLocalPath = "/nonexistent/old-container/attachments/att-missing-1-photo.png"
+        notification.attachmentProgress = 100
+
+        XCTAssertNil(notification.attachmentLocalFileUrl())
+        let status = notification.attachmentStatusDescription()
+        XCTAssertTrue(
+            status.localizedCaseInsensitiveContains("deleted") || status.localizedCaseInsensitiveContains("not downloaded"),
+            "missing local file must report Deleted/missing instead of silent done; got '\(status)'"
+        )
+    }
+
+    func testRelocatedContainerResolvesAttachmentByFilenameInCurrentDirectory() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-reloc-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        AttachmentFileStore.attachmentsDirectoryOverride = dir
+        defer {
+            AttachmentFileStore.attachmentsDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
+        let filename = "att-reloc-1-photo.png"
+        let currentFile = dir.appendingPathComponent(filename)
+        try Data("png-bytes".utf8).write(to: currentFile)
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let notification = ntfy.Notification(context: store.context)
+        notification.id = "att-reloc-1"
+        notification.attachmentUrl = "https://files.example/photo.png"
+        notification.attachmentName = "photo.png"
+        notification.attachmentLocalPath = "/private/var/mobile/Containers/Shared/AppGroup/OLD-UUID-1111/attachments/\(filename)"
+        notification.attachmentProgress = 100
+
+        let resolved = notification.attachmentLocalFileUrl()
+        XCTAssertEqual(resolved?.standardizedFileURL, currentFile.standardizedFileURL, "must resolve relocated attachment inside current attachments directory")
     }
 }

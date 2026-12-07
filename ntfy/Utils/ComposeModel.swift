@@ -103,7 +103,10 @@ final class ComposeModel: ObservableObject {
         case .success(let source):
             let scoped = source.startAccessingSecurityScopedResource()
             defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-            guard let limit = attachmentLimit else { return }
+            guard let limit = attachmentLimit else {
+                self.error = String(localized: "The file could not be opened. Choose it again.")
+                return
+            }
             do { acceptFile(try Self.stageFile(source, limit: limit)) }
             catch { self.error = (error as? ApiService.PublishError)?.userMessage ?? String(localized: "The file could not be opened. Choose it again.") }
         }
@@ -201,9 +204,16 @@ enum OutgoingImage {
         }
         let destination = staged.deletingPathExtension().appendingPathExtension("jpg")
         do {
-            try FileManager.default.removeItem(at: staged)
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: written, to: destination)
+            if destination.standardizedFileURL == staged.standardizedFileURL {
+                _ = try FileManager.default.replaceItemAt(destination, withItemAt: written)
+            } else {
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: written)
+                } else {
+                    try FileManager.default.moveItem(at: written, to: destination)
+                }
+                try? FileManager.default.removeItem(at: staged)
+            }
         } catch {
             try? FileManager.default.removeItem(at: written)
             return staged

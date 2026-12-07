@@ -363,3 +363,95 @@ final class RelayCheckTests: XCTestCase {
 
 
 }
+
+final class HealthAndCapabilitiesAuditTests: XCTestCase {
+    func testSelfHostedWakeCheckDoesNotAbortCheckAgainOnEarlierWake() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-wake-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suite = "SelfHostedWakeCheckAudit-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var clock = Date(timeIntervalSince1970: 1_700_000_000)
+        var readCalls = 0
+        let check = SelfHostedWakeCheck(
+            defaults: defaults,
+            relayBaseUrl: "https://ntfy-me.com",
+            read: { request, completion in
+                readCalls += 1
+                let body = Data(#"{"relayed":false,"relayed_at":null,"window_seconds":120}"#.utf8)
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])
+                completion(body, resp, nil)
+            },
+            schedule: { _, work in work() },
+            now: { clock },
+            stateDirectory: dir
+        )
+
+        let base = "https://self.example"
+        let topic = "alerts"
+        let hash = topicHash(baseUrl: base, topic: topic)
+        // An older wake arrived 50s before the new message.
+        check.recordWake(hash: hash)
+
+        clock = clock.addingTimeInterval(40)
+        check.arm(hash: hash)
+
+        clock = clock.addingTimeInterval(10) // t+50s
+        let messageTime = clock
+        var verdict: SelfHostedWakeCheck.Verdict?
+        let done = expectation(description: "wake check completed")
+        check.messageArrivedByPoll(baseUrl: base, topic: topic, messageTime: messageTime) { result in
+            verdict = result
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+
+        XCTAssertEqual(readCalls, 1, "a wake 50s before the new message must not abort an armed Check again")
+        XCTAssertEqual(verdict, .missed)
+    }
+
+    func testServerCapabilitiesNormalizesTrailingSlashAndInvalidationStartsFreshRequest() {
+        let cooldown = ServerCooldown(defaults: nil)
+        var requestedURLs: [URL] = []
+        var pendingCompletions: [(Data?, URLResponse?, Error?) -> Void] = []
+        let cache = ServerCapabilitiesCache(cooldown: cooldown, defaults: nil) { request, completion in
+            requestedURLs.append(request.url!)
+            pendingCompletions.append(completion)
+        }
+
+        // (1) Trailing slash normalization.
+        var firstResult: ServerCapabilities?
+        cache.discover(baseUrl: "https://cap.example/") { firstResult = $0 }
+        XCTAssertEqual(requestedURLs.first?.absoluteString, "https://cap.example/v1/ntfyme/capabilities",
+                       "trailing slash must be normalized before appending /v1/ntfyme/capabilities")
+
+        // (2) Invalidate while first request is in flight, then discover again.
+        cache.invalidate(baseUrl: "https://cap.example/")
+        var secondResult: ServerCapabilities?
+        cache.discover(baseUrl: "https://cap.example") { secondResult = $0 }
+
+        XCTAssertEqual(requestedURLs.count, 2, "discover() after invalidate() must issue a fresh request instead of joining the dead waiter")
+
+        let validJSON = Data(#"{"version":1,"relay_check":1,"relay_window_seconds":120}"#.utf8)
+        if pendingCompletions.count >= 2 {
+            let url = requestedURLs[1]
+            let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])
+            pendingCompletions[1](validJSON, resp, nil)
+            pendingCompletions[0](nil, nil, URLError(.cancelled))
+        } else if let first = pendingCompletions.first {
+            first(nil, nil, URLError(.cancelled))
+        }
+        XCTAssertEqual(firstResult, .unsupported)
+        XCTAssertEqual(secondResult?.relayCheck, true, "post-invalidation discover() must receive the fresh capabilities")
+    }
+
+    func testRelayCheckCancelFromIdleOrFinishedDoesNotShowSpuriousCancelled() {
+        let check = RelayCheck(cooldown: nil, discover: { $0(true) })
+        XCTAssertEqual(check.state, .idle)
+        check.cancel()
+        XCTAssertEqual(check.state, .idle, "cancel() from .idle must not flip state to .cancelled")
+    }
+}

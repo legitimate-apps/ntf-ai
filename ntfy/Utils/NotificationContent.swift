@@ -406,9 +406,11 @@ extension UNMutableNotificationContent {
                 )
                 // The extension may have handed off meanwhile: then it writes nothing to the shared
                 // store (review-130c C6); the app downloads the attachment again when it needs it.
+                // Never unlink the deterministic path here (another process may already reference it),
+                // and always invoke completionHandler so callers' DispatchGroups balance cleanly.
                 guard stillNeeded() else {
                     Log.d("NotificationContent", "Attachment arrived after the handoff; not recording it")
-                    try? FileManager.default.removeItem(at: downloaded.localFileUrl)
+                    completionHandler()
                     return
                 }
                 Store.shared.completeAttachmentDownload(

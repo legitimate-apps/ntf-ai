@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import CoreData
 import XCTest
 @testable import ntfy
 
@@ -685,5 +686,130 @@ final class FcmTeardownLedgerTests: XCTestCase {
             XCTAssertEqual(rejecting.data(forKey: FcmTeardownLedger.key), original, rejected)
             XCTAssertTrue(fake.unsubscribes.isEmpty, rejected)
         }
+    }
+}
+
+final class FcmReconcilerInvalidationTests: XCTestCase {
+    private final class Subscriber: FcmTopicSubscriber {
+        var hasApnsToken = true
+        var subscribed: [String] = []
+        var unsubscribed: [String] = []
+
+        func subscribe(toTopic topic: String, completion: @escaping (Error?) -> Void) {
+            subscribed.append(topic)
+            completion(nil)
+        }
+
+        func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) {
+            unsubscribed.append(topic)
+            completion(nil)
+        }
+    }
+
+    private func drainMainQueue() {
+        let exp = expectation(description: "main")
+        DispatchQueue.main.async { exp.fulfill() }
+        wait(for: [exp], timeout: 5)
+    }
+
+    private func makeTempStoreURL() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-fcm-invalidation-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir.appendingPathComponent("ntfy.sqlite")
+    }
+
+    private func makeReadOnly(_ store: Store) throws {
+        let coordinator = store.container.persistentStoreCoordinator
+        let existing = try XCTUnwrap(coordinator.persistentStores.first)
+        let url = try XCTUnwrap(existing.url)
+        let type = existing.type
+        try coordinator.remove(existing)
+        try coordinator.addPersistentStore(
+            ofType: type,
+            configurationName: nil,
+            at: url,
+            options: [NSReadOnlyPersistentStoreOption: true]
+        )
+    }
+
+    func testTokenRotationRetriesWhenStoreSaveFails() throws {
+        let dbURL = try makeTempStoreURL()
+        let suite = "ntfyTests.fcmInvalidation.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(normalizeBaseUrl(Config.appBaseUrl), forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl)
+
+        let fake1 = Subscriber()
+        let store1 = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let reconciler1 = FcmSubscriptionReconciler(store: store1, subscriber: fake1, defaults: defaults)
+        _ = store1.saveSubscription(baseUrl: Config.appBaseUrl, topic: "alerts")
+        XCTAssertTrue(reconciler1.noteRegistrationToken("token-one"))
+        drainMainQueue()
+        XCTAssertTrue(store1.getSubscriptionsPendingFcmSubscribe().isEmpty)
+
+        // Simulate a transient Core Data save failure (e.g., locked/read-only SQLite) on token rotation.
+        let fakeRO = Subscriber()
+        let storeRO = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        try makeReadOnly(storeRO)
+        let reconcilerRO = FcmSubscriptionReconciler(store: storeRO, subscriber: fakeRO, defaults: defaults)
+        _ = reconcilerRO.noteRegistrationToken("token-two")
+        drainMainQueue()
+        XCTAssertTrue(
+            fakeRO.subscribed.contains(FcmSubscriptionReconciler.pollTopic),
+            "~poll must still rebind to the rotated token even when Core Data save fails"
+        )
+
+        // Next launch: Core Data is writable again and Firebase reports the rotated token.
+        let fake2 = Subscriber()
+        let store2 = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let reconciler2 = FcmSubscriptionReconciler(store: store2, subscriber: fake2, defaults: defaults)
+        let invalidated = reconciler2.noteRegistrationToken("token-two")
+        reconciler2.reconcile(reason: "next launch")
+        drainMainQueue()
+
+        XCTAssertTrue(invalidated, "token rotation must retry after a failed store invalidation")
+        XCTAssertTrue(fake2.subscribed.contains("alerts"), "subscription must be re-bound to the rotated token")
+        XCTAssertTrue(store2.getSubscriptionsPendingFcmSubscribe().isEmpty)
+    }
+
+    func testBaseUrlRebindRetriesWhenStoreSaveFails() throws {
+        let dbURL = try makeTempStoreURL()
+        let suite = "ntfyTests.fcmRebind.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let homeServer = "https://home.example.com"
+        let fake1 = Subscriber()
+        let store1 = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let reconciler1 = FcmSubscriptionReconciler(store: store1, subscriber: fake1, defaults: defaults)
+        reconciler1.noteRegistrationToken("token-one")
+        drainMainQueue()
+        let sub = store1.saveSubscription(baseUrl: homeServer, topic: "alerts")
+        store1.setFcmSubscribed(sub, true)
+        defaults.set("https://ntfy.sh/", forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl)
+
+        let fakeRO = Subscriber()
+        let storeRO = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        try makeReadOnly(storeRO)
+        let reconcilerRO = FcmSubscriptionReconciler(store: storeRO, subscriber: fakeRO, defaults: defaults)
+        reconcilerRO.reconcile(reason: "first launch with read-only store")
+        drainMainQueue()
+
+        // Next launch: writable store must still rebind under the current app base URL.
+        let fake2 = Subscriber()
+        let store2 = Store(storeURL: dbURL, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let reconciler2 = FcmSubscriptionReconciler(store: store2, subscriber: fake2, defaults: defaults)
+        reconciler2.reconcile(reason: "next launch")
+        drainMainQueue()
+
+        XCTAssertTrue(
+            fake2.subscribed.contains(topicHash(baseUrl: homeServer, topic: "alerts")),
+            "base URL rebind must retry after a failed store invalidation"
+        )
+        XCTAssertEqual(
+            defaults.string(forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl),
+            normalizeBaseUrl(Config.appBaseUrl)
+        )
     }
 }

@@ -270,11 +270,22 @@ class Store: ObservableObject {
                 if let token = transactions.last?.token { self.historyToken = token }
                 let changes = transactions.filter { $0.author != localAuthor }.compactMap { $0.objectIDNotification().userInfo }
                 self.context.perform {
+                    var updatedNotificationIDs = Set<NSManagedObjectID>()
                     for change in changes {
+                        if let updated = change[NSUpdatedObjectIDsKey] as? Set<NSManagedObjectID> {
+                            for id in updated where id.entity.name == "Notification" {
+                                updatedNotificationIDs.insert(id)
+                            }
+                        }
                         NSManagedObjectContext.mergeChanges(fromRemoteContextSave: change, into: [self.context])
                     }
                     self.context.processPendingChanges()
-                    if !changes.isEmpty { NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil) }
+                    if !changes.isEmpty {
+                        let userInfo: [AnyHashable: Any]? = updatedNotificationIDs.isEmpty
+                            ? nil
+                            : [Store.remoteUpdatedNotificationIDsKey: updatedNotificationIDs]
+                        NotificationCenter.default.post(name: Store.didChangeRemotely, object: nil, userInfo: userInfo)
+                    }
                     completion?()
                 }
             } catch {
@@ -294,6 +305,9 @@ class Store: ObservableObject {
     static let didResetHistory = Foundation.Notification.Name("ntfy.storeDidResetHistory")
     /// A batch read or merged extension history changed rows outside a view-context save.
     static let didChangeRemotely = Foundation.Notification.Name("ntfy.storeDidChangeRemotely")
+    /// UserInfo key carrying `Set<NSManagedObjectID>` of Notification rows updated in another process
+    /// (e.g. NSE sequence updates / agent reminders) that may not yet be registered in `viewContext`.
+    static let remoteUpdatedNotificationIDsKey = "remoteUpdatedNotificationIDs"
 
     /// Posted when the topic sort preference changes. Deliberately distinct from
     /// `didChangeRemotely`: no row moved, only presentation order, so only the subscription list
@@ -439,19 +453,32 @@ class Store: ObservableObject {
     /// round scheduled to act on it. Because `reconcile` reads the generation through this same
     /// queue before it reads anything else, a round now either captures the old generation (and has
     /// its confirmations rejected) or the new one (and sees fully reset state).
-    func invalidateAllFcmSubscriptions(resettingAlso resetOtherState: () -> Void) {
+    @discardableResult
+    func invalidateAllFcmSubscriptions(resettingAlso resetOtherState: () -> Void) -> Bool {
+        var succeeded = false
         context.performAndWait {
             fcmGenerationValue &+= 1
-            resetOtherState()
-            let subscriptions = (try? context.fetch(Subscription.fetchRequest())) ?? []
-            guard !subscriptions.isEmpty else { return }
-            subscriptions.forEach { $0.fcmSubscribed = false }
+            let subscriptions: [Subscription]
             do {
-                try context.save()
+                subscriptions = try context.fetch(Subscription.fetchRequest())
             } catch let error {
-                Log.w(Store.tag, "Cannot mark FCM subscriptions stale", error)
+                Log.w(Store.tag, "Cannot fetch subscriptions to mark FCM subscriptions stale", error)
+                return
             }
+            if !subscriptions.isEmpty {
+                subscriptions.forEach { $0.fcmSubscribed = false }
+                do {
+                    try context.save()
+                } catch let error {
+                    Log.w(Store.tag, "Cannot mark FCM subscriptions stale", error)
+                    rollbackAndRefresh()
+                    return
+                }
+            }
+            resetOtherState()
+            succeeded = true
         }
+        return succeeded
     }
 
     /// Runs `body` only if `generation` is still current, atomically with respect to
@@ -1718,6 +1745,17 @@ class Store: ObservableObject {
                 return
             }
             guard !messages.isEmpty else {
+                if request.since == nil && subscription.sequenceReconcile {
+                    subscription.sequenceReconcile = false
+                    do {
+                        try context.save()
+                    } catch let error {
+                        Log.w(Store.tag, "Cannot clear sequenceReconcile on empty reconciliation poll", error)
+                        rollbackAndRefresh()
+                        newMessages = nil
+                        return
+                    }
+                }
                 newMessages = []
                 return
             }
@@ -2142,9 +2180,14 @@ class Store: ObservableObject {
         // a URLSession completion, so the fetch/insert/save must be hopped onto the context's queue.
         context.performAndWait {
             let normalized = normalizeBaseUrl(baseUrl)
+            let existing: User?
+            do {
+                existing = try fetchUser(baseUrl: normalized)
+            } catch { return }
+            let credentialKey = existing?.baseUrl ?? normalized
             var previousPassword: String?
             if password != nil {
-                switch credentialStore.readPassword(baseUrl: normalized) {
+                switch credentialStore.readPassword(baseUrl: credentialKey) {
                 case .found(let previous): previousPassword = previous
                 case .notFound: break
                 case .failed: return // Cannot safely replace a credential we cannot restore.
@@ -2153,9 +2196,9 @@ class Store: ObservableObject {
             do {
                 // Write before inserting or mutating a row. Failure leaves the editor's user intact
                 // and creates no orphan account that would silently poll without a password.
-                if let password, !credentialStore.setPassword(password, baseUrl: normalized) { return }
-                let user = try fetchUser(baseUrl: normalized) ?? User(context: context)
-                user.baseUrl = normalized
+                if let password, !credentialStore.setPassword(password, baseUrl: credentialKey) { return }
+                let user = existing ?? User(context: context)
+                user.baseUrl = credentialKey
                 user.username = username
                 // The password goes to the Keychain, never to Core Data. The column stays on the
                 // entity only so old stores can be migrated and cleared — see
@@ -2167,7 +2210,7 @@ class Store: ObservableObject {
                 saved = true
             } catch let error {
                 Log.w(Store.tag, "Cannot store user", error)
-                if password != nil, !credentialStore.setPassword(previousPassword, baseUrl: normalized) {
+                if password != nil, !credentialStore.setPassword(previousPassword, baseUrl: credentialKey) {
                     Log.w(Store.tag, "Cannot restore credential after account save failed")
                 }
                 rollbackAndRefresh()
@@ -2187,18 +2230,19 @@ class Store: ObservableObject {
             do {
                 existing = try fetchUser(baseUrl: normalized)
             } catch { return }
-            let previous = credentialStore.readCredential(baseUrl: normalized, username: existing?.username ?? "")
+            let credentialKey = existing?.baseUrl ?? normalized
+            let previous = credentialStore.readCredential(baseUrl: credentialKey, username: existing?.username ?? "")
             if case .failed = previous { return }
             let user = existing ?? User(context: context)
             if existing == nil {
-                user.baseUrl = normalized
+                user.baseUrl = credentialKey
                 user.username = ""
                 user.password = ""
             }
             if let legacy = user.password, !legacy.isEmpty {
                 // An older, pre-Keychain row must keep its original secret until migration saves.
                 if case .notFound = previous,
-                   !credentialStore.setCredential(.basic(username: user.username ?? "", password: legacy), baseUrl: normalized) {
+                   !credentialStore.setCredential(.basic(username: user.username ?? "", password: legacy), baseUrl: credentialKey) {
                     return
                 }
                 user.password = ""
@@ -2211,7 +2255,7 @@ class Store: ObservableObject {
                 rollbackAndRefresh()
                 return
             }
-            guard credentialStore.setCredential(credential, baseUrl: normalized) else {
+            guard credentialStore.setCredential(credential, baseUrl: credentialKey) else {
                 if existing == nil {
                     context.delete(user)
                     do { try context.save() } catch { rollbackAndRefresh() }
@@ -2662,12 +2706,43 @@ class Store: ObservableObject {
         return try context.fetch(fetchRequest).first
     }
 
-    /// The account for this exact stored server address.
+    /// Canonicalizes scheme/host case and strips default ports (`:443` / `:80`) for origin-equivalent
+    /// user lookups without mutating `normalizeBaseUrl` (whose exact spelling is used in topic hashes).
+    private static func canonicalOriginKey(_ baseUrl: String) -> String? {
+        let normalized = normalizeBaseUrl(baseUrl)
+        guard let parts = URLComponents(string: normalized),
+              let scheme = parts.scheme?.lowercased(), !scheme.isEmpty,
+              let host = parts.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
+        let defaultPort = scheme == "https" ? 443 : (scheme == "http" ? 80 : nil)
+        let portSegment: String
+        if let port = parts.port, port != defaultPort {
+            portSegment = ":\(port)"
+        } else {
+            portSegment = ""
+        }
+        var path = parts.path
+        while path.hasSuffix("/") { path.removeLast() }
+        return "\(scheme)://\(host)\(portSegment)\(path)"
+    }
+
+    /// The account for this stored server address, matching exact spelling first and falling back
+    /// to case-insensitive host and default-port equivalence (`HTTPS://Host:443` == `https://host`).
     private func fetchUser(baseUrl: String) throws -> User? {
+        let normalized = normalizeBaseUrl(baseUrl)
         let request = User.fetchRequest()
-        request.predicate = NSPredicate(format: "baseUrl = %@", normalizeBaseUrl(baseUrl))
+        request.predicate = NSPredicate(format: "baseUrl = %@", normalized)
         request.fetchLimit = 1
-        return try context.fetch(request).first
+        if let exact = try context.fetch(request).first {
+            return exact
+        }
+        guard let targetKey = Self.canonicalOriginKey(normalized) else { return nil }
+        let allRequest = User.fetchRequest()
+        allRequest.sortDescriptors = [NSSortDescriptor(key: "baseUrl", ascending: true)]
+        return try context.fetch(allRequest).first { user in
+            user.baseUrl.flatMap(Self.canonicalOriginKey) == targetKey
+        }
     }
 
     /// Called on the context's queue. The chosen account supplies both the legacy username and

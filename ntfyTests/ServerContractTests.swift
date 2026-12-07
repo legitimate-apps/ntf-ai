@@ -475,3 +475,41 @@ final class NativeRoundTwoContractTests: XCTestCase {
         XCTAssertEqual(discoveries, 1)
     }
 }
+
+final class ClearPacerAuditTests: XCTestCase {
+    func testPumpEvaluatesCooldownOncePerItemAndCallsDoneExactlyOnce() {
+        var currentUptime: TimeInterval = 100
+        var activeChecks = 0
+        var inSend = false
+        let cooldown = ServerCooldown(
+            defaults: nil,
+            now: { Date(timeIntervalSince1970: 1_700_000_000) },
+            uptime: {
+                if inSend {
+                    activeChecks += 1
+                    // Calls 1-2 (hasNonTimeRefusal + claim in filter) see active cooldown (105 < 110);
+                    // calls 3+ (removeAll's second pass) see it expired (120 >= 110).
+                    return activeChecks <= 2 ? 105 : 120
+                }
+                return currentUptime
+            }
+        )
+        let server = "https://pacer-audit.invalid"
+        cooldown.limit(server: server, retryAfter: "10", condition: "time", kind: .clear)
+
+        let pacer = ClearPacer(cooldown: cooldown)
+        pacer.schedule = { _, action in action() }
+        let request = ClearRequest(baseUrl: server, topic: "alerts", sequence: "seq1", user: nil)
+
+        var doneCalls = 0
+        inSend = true
+        pacer.send([request], via: { _, completion in
+            completion(.sent)
+        }) { _, _ in
+            doneCalls += 1
+        }
+        inSend = false
+
+        XCTAssertEqual(doneCalls, 1, "ClearPacer.pump() must invoke done exactly once per item even when cooldown expires mid-pump; called \(doneCalls) times")
+    }
+}

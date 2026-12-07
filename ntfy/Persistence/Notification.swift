@@ -214,17 +214,25 @@ extension Notification {
         guard let url = attachmentStoredLocalFileUrl() else {
             return nil
         }
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        if FileManager.default.fileExists(atPath: url.path) {
+            return url
+        }
+        // App Group container UUIDs change across iOS reinstalls/restores; fall back to matching
+        // the saved filename inside the current attachments directory.
+        let filename = url.lastPathComponent
+        guard !filename.isEmpty,
+              let relocated = AttachmentFileStore.attachmentsDirectory()?.appendingPathComponent(filename),
+              FileManager.default.fileExists(atPath: relocated.path) else {
             return nil
         }
-        return url
+        return relocated
     }
 
     func attachmentStoredProgressState() -> AttachmentProgressState {
         AttachmentProgressState(
             storedValue: attachmentProgress,
             hasAttachment: messageAttachment() != nil,
-            hasLocalFile: attachmentStoredLocalFileUrl() != nil
+            hasLocalFile: attachmentLocalFileUrl() != nil
         )
     }
 
@@ -253,8 +261,8 @@ extension Notification {
         }
 
         let progress = attachmentProgressState(overrideState: overrideState)
-        let hasStoredLocalFile = attachmentStoredLocalFileUrl() != nil
-        let deleted = !hasStoredLocalFile && (progress == .done || progress == .deleted)
+        let hasLocalFile = attachmentLocalFileUrl() != nil
+        let deleted = !hasLocalFile && (progress == .done || progress == .deleted)
         if progress == .none {
             if attachmentIsExpired() {
                 parts.append(String(localized: "Not downloaded, expired"))
@@ -641,9 +649,10 @@ struct Message: Decodable {
         let attachmentUrl = userInfo["attachment_url"] as? String
         let attachment: MessageAttachment?
         if let attachmentUrl = attachmentUrl, !attachmentUrl.isEmpty {
+            let attachmentType = (userInfo["attachment_type"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             attachment = MessageAttachment(
                 name: userInfo["attachment_name"] as? String ?? "",
-                type: userInfo["attachment_type"] as? String,
+                type: attachmentType,
                 size: Int64(userInfo["attachment_size"] as? String ?? "0").flatMap { $0 == 0 ? nil : $0 },
                 expires: Int64(userInfo["attachment_expires"] as? String ?? "0").flatMap { $0 == 0 ? nil : $0 },
                 url: attachmentUrl
