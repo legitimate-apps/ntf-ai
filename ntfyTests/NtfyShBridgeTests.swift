@@ -4425,3 +4425,76 @@ final class NtfyShBridgeDirectWatchLedgerTests: XCTestCase {
         XCTAssertTrue(watchPosts.isEmpty, "unreadable access ledger must not POST servers:[] to wipe Direct Watch")
     }
 }
+
+final class WakeMaintenanceAuditTests: XCTestCase {
+    func testBackgroundTaskOutlivesCancelledBridgeCallback() {
+        let delegate = AppDelegate()
+        let lock = NSLock()
+        var events: [String] = []
+        let taskEnded = expectation(description: "background task ended")
+        let bridgeFinished = expectation(description: "bridge maintenance finished")
+
+        delegate.beginMaintenanceBackgroundTask = { _ in
+            UIBackgroundTaskIdentifier(rawValue: 99)
+        }
+        delegate.endMaintenanceBackgroundTask = { _ in
+            lock.lock(); events.append("task-ended"); lock.unlock()
+            taskEnded.fulfill()
+        }
+        delegate.bridgeMaintenance = { wake, done in
+            wake.onCancel {
+                // Simulate URLSessionDataTask cancellation callback running asynchronously and
+                // acquiring/releasing SharedFileLock before invoking done().
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+                    lock.lock(); events.append("bridge-finished"); lock.unlock()
+                    bridgeFinished.fulfill()
+                    done()
+                }
+            }
+        }
+
+        let finish = BackgroundWakeCompletion(deadline: 0.05) { _ in }
+        delegate.runWakeMaintenance(finish: finish)
+
+        wait(for: [bridgeFinished, taskEnded], timeout: 3)
+        lock.lock(); let snapshot = events; lock.unlock()
+        XCTAssertEqual(
+            snapshot,
+            ["bridge-finished", "task-ended"],
+            "background task must not end before a cancelled bridge maintenance callback finishes releasing locks"
+        )
+    }
+
+    func testAttachmentFileAccessDoesNotBlockIndefinitelyWhenLockIsHeld() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ntfy-flock-audit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let lockPath = dir.appendingPathComponent(".attachments.lock").path
+        let fd = Darwin.open(lockPath, O_CREAT | O_RDWR, mode_t(0o600))
+        XCTAssertGreaterThanOrEqual(fd, 0)
+        XCTAssertEqual(flock(fd, LOCK_EX), 0)
+        defer {
+            flock(fd, LOCK_UN)
+            Darwin.close(fd)
+        }
+
+        let target = dir.appendingPathComponent("file.png")
+        let returned = expectation(description: "withFileAccess times out instead of blocking forever")
+        var caughtError: Error?
+        DispatchQueue.global().async {
+            do {
+                try AttachmentFileStore.withFileAccess(at: target) { }
+            } catch {
+                caughtError = error
+            }
+            returned.fulfill()
+        }
+
+        let waiter = XCTWaiter()
+        let result = waiter.wait(for: [returned], timeout: 2.5)
+        XCTAssertEqual(result, .completed, "AttachmentFileStore.withFileAccess must time out rather than block indefinitely")
+        XCTAssertNotNil(caughtError, "timed-out withFileAccess must throw an error")
+    }
+}
