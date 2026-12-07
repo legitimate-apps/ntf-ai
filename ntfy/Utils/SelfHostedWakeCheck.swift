@@ -321,7 +321,9 @@ final class SelfHostedWakeCheck {
         let started = now()
         schedule(delay) {
             // The push may have landed while we waited, or the dispatch ran late.
-            if let wake = self.entries[hash]?.lastWake, wake >= started.addingTimeInterval(-Self.maxMessageAge) {
+            // Compare against this message's time (with clock slack), not maxMessageAge before
+            // poll start, so an earlier wake does not abort an armed "Check again" for a newer message.
+            if let wake = self.entries[hash]?.lastWake, wake >= messageTime.addingTimeInterval(-Self.slack) {
                 self.finish(hash); completion?(nil); return
             }
             guard self.now().timeIntervalSince(messageTime) <= Self.maxMessageAge else {
