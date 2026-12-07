@@ -487,8 +487,9 @@ final class ClearPacerAuditTests: XCTestCase {
             uptime: {
                 if inSend {
                     activeChecks += 1
-                    // 1st claim check sees active cooldown (105 < 110); 2nd sees it expired (120 >= 110).
-                    return activeChecks == 1 ? 105 : 120
+                    // Calls 1-2 (hasNonTimeRefusal + claim in filter) see active cooldown (105 < 110);
+                    // calls 3+ (removeAll's second pass) see it expired (120 >= 110).
+                    return activeChecks <= 2 ? 105 : 120
                 }
                 return currentUptime
             }
