@@ -198,6 +198,11 @@ struct NtfyShBridgeStatusRows: View {
                 }
             }
             .onChange(of: enabled) { _ in stopReading(); checked = false; status = nil }
+            .onChange(of: bridge.record.acceptedRevision) { _ in
+                // An automatic retry may replace the empty registration while its 404 is on screen.
+                guard visible, enabled, scenePhase == .active, status == .unknownDevice else { return }
+                bridge.followDirectStatus { show($0) }
+            }
         // Removals the server hasn't confirmed, even with no topic left to show them (review-130c C2).
         // Off with topics left, their server rows already say the list is being removed.
         if report.removing > 0 && !report.optOutPending || report.optOutPending && report.groups.isEmpty {

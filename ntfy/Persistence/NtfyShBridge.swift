@@ -944,6 +944,19 @@ final class NtfyShBridge: ObservableObject {
     let recordFile: SharedStateFile<BridgeRecord>
     private let isExtension: Bool
     private let processLock = NSLock()
+    // Only the app retries on a timer. If it is asleep at expiry, its next activation or
+    // budgeted background wake runs the same sync against the persisted deadline.
+    var isAppActive: () -> Bool = { true }
+    private lazy var admissionRetry: DispatchSourceTimer = {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isAppActive(), self.isEnabled else { return }
+            self.sync(reason: "watch admission retry")
+        }
+        timer.activate()
+        return timer
+    }()
+
     private var inFlight = false
     private var rerunRequested = false
     private var pendingCompletions: [() -> Void] = []
@@ -1502,7 +1515,7 @@ final class NtfyShBridge: ObservableObject {
     /// day old. App process only.
     ///
     /// Cheap to call on every trigger: with nothing to do it is a fetch and a return. A failure
-    /// leaves `acceptedSignature` alone and starts the shared backoff; there are no timers.
+    /// leaves `acceptedSignature` alone. Admission-limited additions retry when the pause ends.
     /// - Parameters:
     ///   - userInitiated: the user's own action (the setting); skips the client's backoff, not a server Retry-After.
     ///   - deadline, wake: in a background wake, no request starts that couldn't finish by then,
@@ -1781,10 +1794,21 @@ final class NtfyShBridge: ObservableObject {
         return try? encoder.encode(Body(device: device, ntfy_sh_topics: set.ntfyShTopics, hashes: set.hashes, servers: servers))
     }
 
+    /// The server can defer additions for days. Keep one wall-clock timer while this process
+    /// lives, and rebuild it from the record on a sync after relaunch. Recompute the list when
+    /// it fires so removals, credential changes and a newer pause are all respected.
+    private func retryAdmission(at date: Date) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.admissionRetry.schedule(wallDeadline: .now() + max(0, date.timeIntervalSince(self.now())))
+        }
+    }
+
     private enum Plan { case skip(String), send(BridgeWatchSet) }
 
     private func plan(desired: BridgeWatchSet, record: BridgeRecord, userInitiated: Bool) -> Plan {
         if let until = NtfyMeHostCooldown.blockedUntil(lock, now: now(), userInitiated: userInitiated) {
+            if !desired.isEmpty, record.admissionBlockedUntil != nil { retryAdmission(at: until) }
             return .skip("waiting until \(until) (server Retry-After or backoff)")
         }
         let accepted = BridgeWatchSet.members(signature: record.acceptedSignature)
@@ -1798,6 +1822,7 @@ final class NtfyShBridge: ObservableObject {
         // list, without the additions (review-130c C2).
         if let until = record.admissionBlockedUntil, until > now(),
            !BridgeWatchSet.members(signature: desired.signature).isSubset(of: accepted) {
+            retryAdmission(at: until)
             let kept = desired.keeping(accepted)
             if BridgeWatchSet.members(signature: kept.signature) != accepted
                 || !record.mayHold.subtracting(BridgeWatchSet.members(signature: kept.signature)).isEmpty { return .send(kept) }
@@ -1835,7 +1860,7 @@ final class NtfyShBridge: ObservableObject {
         }
         var obsolete = false
         var acceptedBefore: Set<String>?
-        mutate { next in
+        let saved = mutate { next in
             if next.attempting == revision { next.attempting = nil }
             guard (next.revision ?? 0) == revision else { obsolete = true; return }
             next.lastHTTPStatus = response?.statusCode
@@ -1908,6 +1933,14 @@ final class NtfyShBridge: ObservableObject {
                 Log.w(Self.tag, "Registration failed (HTTP \(status)); backing off")
             }
         }
+        if !obsolete, !desired.isEmpty, let until = saved?.admissionBlockedUntil {
+            if admission {
+                retryAdmission(at: until)
+            } else if let cooldown = NtfyMeHostCooldown.blockedUntil(lock, now: now()) {
+                // The admission retry itself may have arrived offline or during a host pause.
+                retryAdmission(at: max(until, cooldown))
+            }
+        }
         if obsolete { Log.d(Self.tag, "Dropped the reply to an older registration") }
         // Only the direct part is refused: the rest of the list goes again without it, once.
         if let acceptedBefore, refuseDirectServers(sent: desired, accepted: acceptedBefore) {
@@ -1974,6 +2007,8 @@ final class NtfyShBridge: ObservableObject {
         case bridgeUnavailable
         /// Requested, not yet accepted by the server.
         case registering
+        /// The server limited new watches on this network until this date.
+        case admissionLimited(until: Date)
         /// The server says it doesn't know this device; the next app trigger sends the list again.
         case notRegistered
         /// The server's last status said it isn't watching ntfy.sh: reconnecting or waiting on ntfy.sh's request budget
@@ -2012,7 +2047,8 @@ final class NtfyShBridge: ObservableObject {
 
         /// Not a fault: the state is on its way to `.watched`.
         var isPending: Bool {
-            self == .checkingAccess || self == .waitingToCheck || self == .registering || self == .pushNotReady
+            if case .admissionLimited = self { return true }
+            return self == .checkingAccess || self == .waitingToCheck || self == .registering || self == .pushNotReady
                 || self == .directWatchConnecting || self == .directWatch(.checking)
         }
     }
@@ -2047,14 +2083,19 @@ final class NtfyShBridge: ObservableObject {
         }
         // A name the server reported refused is held by the access answers above until a newer
         // anonymous 200 (review-130b #4); the record's copy of the list may be older than that.
+        let hash = topicHash(baseUrl: baseUrl, topic: topic)
+        let member = ntfySh ? "t:" + topic : "h:" + hash
+        let accepted = BridgeWatchSet.members(signature: record.acceptedSignature)
+        if let until = record.admissionBlockedUntil, until > now(),
+           !accepted.contains(member) || (directWatched && !accepted.contains("s:" + hash)) {
+            return .held(.admissionLimited(until: until))
+        }
         if record.repairRequested == true { return .held(.notRegistered) }
         // The server forgets a list at its expiry unless renewed (review-130b #7).
         if let expires = record.expires, expires <= now() { return .held(.notRegistered) }
-        let hash = topicHash(baseUrl: baseUrl, topic: topic)
-        let member = ntfySh ? "t:" + topic : "h:" + hash
         // Without its push binding no wake reaches this row, whatever the bridge accepts.
         if fcmBound == false { return .held(.pushNotReady) }
-        guard BridgeWatchSet.members(signature: record.acceptedSignature).contains(member) else {
+        guard accepted.contains(member) else {
             if let outcome = record.lastOutcome, outcome != .ok { return .held(.bridgeUnavailable) }
             return .held(.registering)
         }
@@ -2062,7 +2103,7 @@ final class NtfyShBridge: ObservableObject {
         if directWatched {
             // Watched on its own server: the ntfy.sh connection and the wake-up diagnosis say
             // nothing about it; the status read's word for this server does.
-            guard BridgeWatchSet.members(signature: record.acceptedSignature).contains("s:" + hash) else {
+            guard accepted.contains("s:" + hash) else {
                 if let outcome = record.lastOutcome, outcome != .ok { return .held(.bridgeUnavailable) }
                 return .held(.registering)
             }
@@ -2643,6 +2684,8 @@ enum NtfyShBridgeCopy {
             text = String(localized: "Asking \(serverName) to stop watching this device's topics. If it hasn't confirmed yet, NTF-AI asks again the next time it runs.")
         case .bridgeUnavailable:
             text = String(localized: "\(serverName) couldn't take this device's list. NTF-AI tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.")
+        case .admissionLimited(let until):
+            text = "\(outcome(.admissionLimited)) · \(until.formatted(date: .abbreviated, time: .shortened))"
         case .registering:
             text = String(localized: "Being added to what \(serverName) watches. Once it accepts the list, a message to this topic can wake this device.")
         case .notRegistered:

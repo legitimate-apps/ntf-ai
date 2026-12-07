@@ -806,6 +806,57 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertTrue(BridgeStubProtocol.sent.isEmpty)
     }
 
+    func testAdmissionPauseSurvivesOffOnAndRelaunchThenRetriesAutomatically() throws {
+        let server = "https://home.example"
+        save("https://ntfy.sh", "alerts")
+        sync()
+        save(server, "door")
+        BridgeStubProtocol.reply = { _ in
+            .success((429, ["Retry-After": "3600"], #"{"code":42912,"error":"watch limit per IP"}"#))
+        }
+        sync()
+        let until = try XCTUnwrap(bridge.currentRecord.admissionBlockedUntil)
+        XCTAssertEqual(until, clock + 3600)
+
+        defaults.set(false, forKey: NtfyShBridge.enabledKey)
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":0}"#)) }
+        sync("off")
+        XCTAssertEqual(bridge.currentRecord.lastOutcome, .ok)
+        XCTAssertEqual(bridge.currentRecord.acceptedSignature, BridgeWatchSet.empty.signature)
+        let afterRemoval = watchPosts
+
+        defaults.set(true, forKey: NtfyShBridge.enabledKey)
+        let toggled = expectation(description: "on")
+        bridge.sync(reason: "on", userInitiated: true) { toggled.fulfill() }
+        wait(for: [toggled], timeout: 5)
+        bridge = makeBridge()
+        clock = until - 1
+        sync("relaunch")
+        BridgeStubProtocol.reply = { _ in
+            .success((404, [:], #"{"code":40400,"error":"watch not found"}"#))
+        }
+        XCTAssertEqual(status(), .unknownDevice)
+        sync("after status repair")
+        XCTAssertEqual(watchPosts, afterRemoval, "even a 404 cannot bypass admission")
+        for (base, topic) in [("https://ntfy.sh", "alerts"), (server, "door")] {
+            guard case .held(let reason) = bridge.topicState(baseUrl: base, topic: topic, wakes: nil) else {
+                XCTFail("a topic absent from the server should show the admission pause")
+                continue
+            }
+            XCTAssertTrue(NtfyShBridgeCopy.reason(reason).contains(NtfyShBridgeCopy.outcome(.admissionLimited)))
+        }
+
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":2,"expires":1900000000}"#)) }
+        clock = until
+        // No sync, status read, setting change or new wake after the deadline.
+        waitUntil(4) { self.bridge.currentRecord.watching == 2 }
+        XCTAssertEqual(watchPosts, afterRemoval + 1)
+        XCTAssertEqual(bridge.topicState(baseUrl: server, topic: "door", wakes: nil), .watched)
+        XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "alerts", wakes: nil), .watched)
+        XCTAssertEqual(try lastBody()["hashes"] as? [String], [topicHash(baseUrl: server, topic: "door")])
+        XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["alerts"])
+    }
+
     func testToggleOffSendsEmptyListsAndOnResendsTheSet() throws {
         _ = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
         XCTAssertTrue(bridge.isEnabled, "on by default")

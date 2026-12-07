@@ -92,6 +92,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         }
         // Rows an earlier unsubscribe left behind would show as nameless cards; once gone, a no-op.
         Store.shared.removeOrphanedRows()
+        NtfyShBridge.shared.isAppActive = { UIApplication.shared.applicationState == .active }
         // So do alert claims of topics no longer subscribed, should an unsubscribe's sweep have failed.
         Store.shared.pruneClaimsOfRemovedTopics()
         // The extension's entry fallback reads mutes and quiet-hours exceptions from this (review-130c C6).
