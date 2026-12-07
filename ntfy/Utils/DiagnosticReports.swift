@@ -201,6 +201,7 @@ enum DiagnosticPrivacy {
         return value
     }
 
+    #if compiler(>=6.4)
     /// Converts an iOS 27 `MetricKit.DiagnosticReport` into the raw dictionary shape accepted by `project(_:)`.
     /// Free-text and identifying fields (`bundleIdentifier`, `regionFormat`, `signpostData`, `states`,
     /// `virtualMemoryRegionInfo`, exception prose) are omitted before projection; `project(_:)` still enforces
@@ -344,6 +345,7 @@ enum DiagnosticPrivacy {
         if text.last == "." { text.removeLast() }
         return "\(text) \(unit)"
     }
+    #endif
 }
 
 /// App-private, excluded from backup. UI and MetricKit callbacks share this lock; no raw data is logged.
@@ -382,6 +384,7 @@ final class DiagnosticReportStore {
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     func receive(_ report: MetricKit.DiagnosticReport) throws {
         guard let extracted = DiagnosticPrivacy.rawDiagnostic(from: report) else { return }
@@ -392,6 +395,7 @@ final class DiagnosticReportStore {
         try persistLocked(kind: extracted.kind, end: end, diagnostic: extracted.diagnostic)
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
+    #endif
 
     private func persistLocked(kind: DiagnosticKind, end: Date, diagnostic: [String: Any]) throws {
         let safe: [String: Any] = ["schemaVersion": 1, "kind": kind.rawValue,
@@ -525,17 +529,23 @@ final class DiagnosticSubscriber: NSObject, MXMetricManagerSubscriber {
     private let queue = DispatchQueue(label: "DiagnosticReports", qos: .utility)
     private let stateLock = NSLock()
     private var started = false
+    #if compiler(>=6.4)
     /// Retained for the app's lifetime on iOS 27+ (MetricManager is not a shared singleton).
     private var metricManagerBox: AnyObject?
     private var diagnosticTask: Task<Void, Never>?
+    #endif
 
-    /// On iOS 27+, `MetricManager` replaces the deprecated `MXMetricManager` subscriber so a crash is not
-    /// delivered twice or split across two managers. iOS 15–26 keep `MXMetricManager.shared`.
+    /// On iOS 27+ (when built with Xcode 27 / iOS 27 SDK), `MetricManager` replaces the deprecated
+    /// `MXMetricManager` subscriber so a crash is not delivered twice or split across two managers.
+    /// Older SDK builds and iOS 15–26 keep `MXMetricManager.shared`.
     static var usesMetricManager: Bool {
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) { return true }
+        #endif
         return false
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static func consume<S: AsyncSequence>(_ reports: S, into store: DiagnosticReportStore) async
     where S.Element == MetricKit.DiagnosticReport, S.Failure == Never {
@@ -544,6 +554,7 @@ final class DiagnosticSubscriber: NSObject, MXMetricManagerSubscriber {
             try? store.receive(report)
         }
     }
+    #endif
 
     func start() {
         stateLock.lock()
@@ -552,13 +563,18 @@ final class DiagnosticSubscriber: NSObject, MXMetricManagerSubscriber {
         stateLock.unlock()
 
         queue.async { _ = try? DiagnosticReportStore.shared.reports() }
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) {
             startMetricManager()
         } else {
             MXMetricManager.shared.add(self)
         }
+        #else
+        MXMetricManager.shared.add(self)
+        #endif
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     private func startMetricManager() {
         let task = Task.detached(priority: .utility) { [weak self] in
@@ -577,6 +593,7 @@ final class DiagnosticSubscriber: NSObject, MXMetricManagerSubscriber {
         metricManagerBox = manager
         stateLock.unlock()
     }
+    #endif
 
     #if DEBUG
     /// Simulator verification only; the fixture takes exactly the production intake path.
