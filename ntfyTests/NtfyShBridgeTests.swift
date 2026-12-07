@@ -594,7 +594,9 @@ final class NtfyShBridgeTests: XCTestCase {
         clock += 2 * 24 * 3600
         // The recheck says private now: it goes.
         BridgeStubProtocol.reply = { request in
-            request.url?.path == "/a_q7x/auth" ? .success((401, [:], "")) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+            if request.url?.path == "/a_q7x/auth" { return .success((401, [:], "")) }
+            if request.url?.path.hasSuffix("/auth") == true { return .success((200, [:], #"{"success":true}"#)) }
+            return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["b_q7x"])
@@ -851,7 +853,7 @@ final class NtfyShBridgeTests: XCTestCase {
         BridgeStubProtocol.reply = { _ in .success((429, ["Retry-After": "120"], "")) }
         sync()
         XCTAssertEqual(bridge.record.lastOutcome, .rateLimited)
-        BridgeStubProtocol.reply = { _ in .success((200, [:], "{}")) }
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
         clock += 60
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, 1, "the server asked for 120 s")
@@ -4114,6 +4116,9 @@ private final class BridgeAuditStubProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    private var stopped = false
+    private let stopLock = NSLock()
+
     override func startLoading() {
         let body = request.httpBody ?? Self.read(request.httpBodyStream)
         Self.lock.lock()
@@ -4130,10 +4135,25 @@ private final class BridgeAuditStubProtocol: URLProtocol {
         case .redirect(let status, let location):
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Location": location.absoluteString])!
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: location), redirectResponse: response)
+            // When the session/task delegate refuses the redirect, URLSession does not call stopLoading();
+            // deliver the 3xx response and finish so the task completes with the redirect status.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return }
+                self.stopLock.lock()
+                let isStopped = self.stopped
+                self.stopLock.unlock()
+                guard !isStopped else { return }
+                self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
         }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        stopLock.lock()
+        stopped = true
+        stopLock.unlock()
+    }
 
     private static func read(_ stream: InputStream?) -> Data? {
         guard let stream else { return nil }
@@ -4415,11 +4435,13 @@ final class NtfyShBridgeDirectWatchLedgerTests: XCTestCase {
         // Corrupt ntfai-bridge-access.json so loadLedger() returns nil (.unreadable).
         let accessURL = stateDirectory.appendingPathComponent(NtfyShAccessLedger.fileName)
         try Data("{corrupted-json".utf8).write(to: accessURL)
+        XCTAssertNil(bridge.accessFile.read(), "sanity: access ledger must be unreadable")
 
         BridgeAuditStubProtocol.reset { _ in
             .response(200, ["Content-Type": "application/json"], #"{"watching":0,"expires":1900000000}"#)
         }
-        sync(bridge, reason: "unreadable access ledger")
+        let relaunched = makeBridge()
+        sync(relaunched, reason: "unreadable access ledger")
 
         let watchPosts = BridgeAuditStubProtocol.snapshot().filter { $0.request.url?.path == "/v1/ntfai/watch" }
         XCTAssertTrue(watchPosts.isEmpty, "unreadable access ledger must not POST servers:[] to wipe Direct Watch")
