@@ -367,6 +367,12 @@ struct NotificationListView: View {
                     .modifier(MessageRowActions(notification: notification, heldUnread: held,
                                                 onReleaseHeldUnread: { heldUnread.release(notification.objectID) },
                                                 onCopy: showCopyConfirmation))
+                    // On iPadOS (and the iPad app on Apple Silicon Macs), List(selection:) fills
+                    // selected rows with AccentColor behind Color.primary text (dark green behind
+                    // black in light mode, bright mint behind white in dark mode). Supplying the
+                    // neutral selection gray for selected rows restores iPhone-level contrast while
+                    // leaving unselected rows, action buttons, and the accent checkmark untouched.
+                    .listRowBackground(editMode == .active && selection.contains(notification.objectID) ? Color(UIColor.systemGray4) : nil)
             }
         }
         if notificationsModel.hasOlder {
