@@ -109,6 +109,7 @@ struct SubscriptionManager {
                 // A malformed row has no FCM identity but still needs to be removable.
                 if store.delete(subscription: subscription) {
                     TopicLayoutStore.shared.removeLayout(for: layoutIdentity)
+                    DeliveryHealthMonitor.shared.remove(key: layoutIdentity)
                 }
                 return
             }
@@ -126,6 +127,7 @@ struct SubscriptionManager {
                 return
             }
             TopicLayoutStore.shared.removeLayout(for: layoutIdentity)
+            DeliveryHealthMonitor.shared.remove(key: layoutIdentity)
             // A pending "Check again" on this topic ends with it (review-130b #8).
             SelfHostedWakeCheck.shared.forget(hash: topicHash(baseUrl: baseUrl, topic: topic))
             reconciler.reconcile(reason: "subscription removed")
@@ -278,7 +280,9 @@ struct SubscriptionManager {
                 let server = normalizeBaseUrl(subscription.baseUrl ?? "")
                 next += 1
                 if failedServers.contains(server) {
-                    DeliveryHealthMonitor.shared.record(key: subscription.objectID.uriRepresentation().absoluteString, failure: .unreachable, attempted: false)
+                    let key = subscription.objectID.uriRepresentation().absoluteString
+                    DeliveryHealthMonitor.shared.register(key: key, topicUrl: subscription.urlString())
+                    DeliveryHealthMonitor.shared.record(key: key, failure: .unreachable, attempted: false)
                     remaining -= 1
                     if remaining == 0 { completion() } else { startNext() }
                     return

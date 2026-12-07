@@ -8066,6 +8066,141 @@ final class DeliveryHealthBatchRecoveryTests: XCTestCase {
         XCTAssertNil(monitor.topics[key])
         XCTAssertEqual(monitor.topics[other]?.failure, .unauthorized)
     }
+
+    func testShortCircuitedTopicsClearOnPushReceipt() {
+        let defaults = UserDefaults(suiteName: Store.appGroup)!
+        let previous = defaults.object(forKey: DeliveryReceipt.key)
+        defer {
+            defaults.set(previous, forKey: DeliveryReceipt.key)
+            defaults.synchronize()
+        }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let prefix = "short-circuit-\(UUID().uuidString)"
+        let topics = (0..<6).map { store.saveSubscription(baseUrl: "https://ntf-ai.app", topic: "\(prefix)-\($0)") }
+        defer {
+            for topic in topics {
+                DeliveryHealthMonitor.shared.received(key: topic.objectID.uriRepresentation().absoluteString)
+            }
+        }
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+        var requests: [PollRequest] = []
+        var replies: [([Message]?, Error?) -> Void] = []
+        manager.fetch = { request, reply in requests.append(request); replies.append(reply) }
+        let finished = expectation(description: "short-circuited batch finishes")
+        manager.pollAll(topics, manual: true) { finished.fulfill() }
+        XCTAssertEqual(requests.count, 4)
+        for reply in replies { reply(nil, URLError(.timedOut)) }
+        wait(for: [finished], timeout: 15)
+
+        let topic4Key = topics[4].objectID.uriRepresentation().absoluteString
+        let topic5Key = topics[5].objectID.uriRepresentation().absoluteString
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[topic4Key]?.failure, .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[topic4Key]?.consecutiveFailures, 0)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[topic5Key]?.failure, .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[topic5Key]?.consecutiveFailures, 0)
+
+        Thread.sleep(forTimeInterval: 0.005)
+        DeliveryReceipt.record(baseUrl: "https://ntf-ai.app", topic: "\(prefix)-5")
+        let applied = expectation(description: "receipt notification applied on main queue")
+        OperationQueue.main.addOperation { applied.fulfill() }
+        wait(for: [applied], timeout: 3)
+
+        XCTAssertNil(DeliveryHealthMonitor.shared.topics[topic5Key], "push receipt must clear a short-circuited unreachable topic")
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[topic4Key]?.failure, .unreachable, "sibling without a push receipt must remain unreachable")
+    }
+
+    func testSuspendedExtensionReceiptClearsOnAppBecameActive() {
+        let defaults = UserDefaults(suiteName: Store.appGroup)!
+        let previous = defaults.object(forKey: DeliveryReceipt.key)
+        defer {
+            defaults.set(previous, forKey: DeliveryReceipt.key)
+            defaults.synchronize()
+        }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let prefix = "suspended-\(UUID().uuidString)"
+        let topics = (0..<6).map { store.saveSubscription(baseUrl: "https://ntf-ai.app", topic: "\(prefix)-\($0)") }
+        defer {
+            for topic in topics {
+                DeliveryHealthMonitor.shared.received(key: topic.objectID.uriRepresentation().absoluteString)
+            }
+        }
+        var manager = SubscriptionManager(store: store, polling: PollCoordinator(defaults: nil))
+        var replies: [([Message]?, Error?) -> Void] = []
+        manager.fetch = { _, reply in replies.append(reply) }
+        let finished = expectation(description: "outage batch finishes")
+        manager.pollAll(topics, manual: true) { finished.fulfill() }
+        XCTAssertEqual(replies.count, 4)
+        for reply in replies { reply(nil, URLError(.timedOut)) }
+        wait(for: [finished], timeout: 15)
+
+        let polledKey = topics[0].objectID.uriRepresentation().absoluteString
+        let untouchedKey = topics[4].objectID.uriRepresentation().absoluteString
+        let shortCircuitedKey = topics[5].objectID.uriRepresentation().absoluteString
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[polledKey]?.failure, .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[untouchedKey]?.failure, .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[shortCircuitedKey]?.failure, .unreachable)
+
+        // Simulate the NSE recording receipts while the app was suspended and its Darwin notice was dropped.
+        var receipts = defaults.dictionary(forKey: DeliveryReceipt.key) as? [String: Double] ?? [:]
+        let future = Date().addingTimeInterval(1).timeIntervalSince1970
+        receipts[topics[0].urlString()] = future
+        receipts[topics[5].urlString()] = future
+        defaults.set(receipts, forKey: DeliveryReceipt.key)
+        defaults.synchronize()
+
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[polledKey]?.failure, .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[shortCircuitedKey]?.failure, .unreachable)
+
+        AppDelegate().appBecameActive()
+
+        XCTAssertNil(DeliveryHealthMonitor.shared.topics[polledKey], "returning to the app must apply stored extension receipts for polled topics")
+        XCTAssertNil(DeliveryHealthMonitor.shared.topics[shortCircuitedKey], "returning to the app must apply stored extension receipts for short-circuited topics")
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[untouchedKey]?.failure, .unreachable, "topic without a stored receipt must stay unreachable")
+    }
+
+    func testUnsubscribeRemovesDeliveryHealthEntry() {
+        struct NoTokenSubscriber: FcmTopicSubscriber {
+            var hasApnsToken: Bool { false }
+            func subscribe(toTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+            func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) { completion(nil) }
+        }
+        let suite = "unsub-health-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let baseUrl = "https://unsub-health.example.org"
+        let unreachableSub = store.saveSubscription(baseUrl: baseUrl, topic: "gone-unreachable")
+        let healthySub = store.saveSubscription(baseUrl: baseUrl, topic: "gone-healthy")
+        let keptSub = store.saveSubscription(baseUrl: baseUrl, topic: "kept")
+        let unreachableKey = unreachableSub.objectID.uriRepresentation().absoluteString
+        let healthyKey = healthySub.objectID.uriRepresentation().absoluteString
+        let keptKey = keptSub.objectID.uriRepresentation().absoluteString
+        defer {
+            DeliveryHealthMonitor.shared.received(key: unreachableKey)
+            DeliveryHealthMonitor.shared.received(key: keptKey)
+        }
+
+        DeliveryHealthMonitor.shared.record(key: unreachableKey, failure: .unreachable)
+        DeliveryHealthMonitor.shared.record(key: healthyKey, failure: nil)
+        DeliveryHealthMonitor.shared.record(key: keptKey, failure: .unreachable)
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[unreachableKey]?.failure, .unreachable)
+        XCTAssertTrue(DeliveryHealthMonitor.shared.healthy(keys: [healthyKey]))
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[keptKey]?.failure, .unreachable)
+
+        let reconciler = FcmSubscriptionReconciler(store: store, subscriber: NoTokenSubscriber(), defaults: defaults)
+        let manager = SubscriptionManager(store: store, reconciler: reconciler)
+        manager.unsubscribe(unreachableSub)
+        manager.unsubscribe(healthySub)
+        let drained = expectation(description: "unsubscribe completed on main queue")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 3)
+
+        XCTAssertNil(store.getSubscription(baseUrl: baseUrl, topic: "gone-unreachable"))
+        XCTAssertNil(store.getSubscription(baseUrl: baseUrl, topic: "gone-healthy"))
+        XCTAssertNil(DeliveryHealthMonitor.shared.topics[unreachableKey], "unsubscribing must remove the topic's error entry")
+        XCTAssertFalse(DeliveryHealthMonitor.shared.healthy(keys: [healthyKey]), "unsubscribing must remove the topic's known-health entry")
+        XCTAssertEqual(DeliveryHealthMonitor.shared.topics[keptKey]?.failure, .unreachable, "unrelated topic health must remain intact")
+    }
 }
 
 final class SharedDeliveryBrakeTests: XCTestCase {

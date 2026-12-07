@@ -163,6 +163,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             onResign: { NetworkCatchUp.shared.deactivate() },
             // The Mac, while it runs: catch up as a return to the app would, without the rest.
             onTick: {
+                DeliveryHealthMonitor.shared.refreshReceipts()
                 NetworkCatchUp.shared.activate()
                 DismissReceiptOutbox.shared.flush()
                 AgentDeadline.removeExpiredDelivered()
@@ -177,6 +178,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         let store = Store.shared
         Log.d(tag, "App became active, refreshing objects")
         store.mergeRemoteHistory()
+        // Apply push receipts the extension wrote while suspended, even if its Darwin
+        // notification was dropped or no new persistent history triggered a remote change.
+        DeliveryHealthMonitor.shared.refreshReceipts()
         store.pruneNotifications()
         // A subscription change saved while there was no background time to publish it.
         store.writeNotificationPolicyIfPending()

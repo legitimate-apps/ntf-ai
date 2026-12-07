@@ -31,7 +31,21 @@ final class DeliveryHealthMonitor: ObservableObject {
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func register(_ request: PollRequest) {
-        let update = { self.identities[request.subscriptionID.uriRepresentation().absoluteString] = request.topicUrl }
+        register(key: request.subscriptionID.uriRepresentation().absoluteString, topicUrl: request.topicUrl)
+    }
+
+    func register(key: String, topicUrl: String) {
+        let update = { self.identities[key] = topicUrl }
+        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
+    }
+
+    func remove(key: String) {
+        let update = {
+            if self.topics[key] != nil { self.topics.removeValue(forKey: key) }
+            if self.known.contains(key) { self.known.remove(key) }
+            self.identities.removeValue(forKey: key)
+            self.failedAt.removeValue(forKey: key)
+        }
         if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
     }
 
@@ -40,11 +54,14 @@ final class DeliveryHealthMonitor: ObservableObject {
     func received(key: String) { record(key: key, failure: nil) }
 
     func refreshReceipts() {
-        defaults?.synchronize()
-        let receipts = defaults?.dictionary(forKey: DeliveryReceipt.key) as? [String: Double] ?? [:]
-        for (key, identity) in identities where topics[key] != nil {
-            if (receipts[identity] ?? 0) > (failedAt[key] ?? .greatestFiniteMagnitude) { received(key: key) }
+        let update = {
+            self.defaults?.synchronize()
+            let receipts = self.defaults?.dictionary(forKey: DeliveryReceipt.key) as? [String: Double] ?? [:]
+            for (key, identity) in self.identities where self.topics[key] != nil {
+                if (receipts[identity] ?? 0) > (self.failedAt[key] ?? .greatestFiniteMagnitude) { self.received(key: key) }
+            }
         }
+        if Thread.isMainThread { update() } else { DispatchQueue.main.async(execute: update) }
     }
 
     func record(key: String, failure: PollFailure?, attempted: Bool = true) {
