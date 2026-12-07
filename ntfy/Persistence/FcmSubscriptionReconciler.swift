@@ -134,9 +134,15 @@ final class FcmSubscriptionReconciler {
         // left the mirror-image hole: a *new*-generation round could start in between, see the
         // not-yet-reset state, find no work and finish, with nothing scheduled afterwards. Only one
         // critical section closes both.
-        store.invalidateAllFcmSubscriptions {
+        // Always reset ~poll for the rotated token even if Core Data save fails, so ~poll binds to
+        // the new token immediately while the prior token stays recorded for subscription retry.
+        defaults.set(false, forKey: Self.defaultsKeyPollSubscribed)
+        guard store.invalidateAllFcmSubscriptions(resettingAlso: {
             defaults.set(token, forKey: Self.defaultsKeyLastFcmToken)
-            defaults.set(false, forKey: Self.defaultsKeyPollSubscribed)
+        }) else {
+            Log.w(tag, "FCM token changed but subscriptions could not be marked stale; leaving prior token recorded for retry")
+            reconcile(reason: "registration token changed (~poll)")
+            return false
         }
         // And drive the rebuild from here rather than relying on the caller. Every caller happens to
         // reconcile immediately afterwards today, but this method's contract is "everything is now
@@ -294,8 +300,11 @@ final class FcmSubscriptionReconciler {
         for name in superseded.sorted() {
             guard teardownLedger.record(name, obsolete: true) != nil else { return true }
         }
-        store.invalidateAllFcmSubscriptions {
+        guard store.invalidateAllFcmSubscriptions(resettingAlso: {
             defaults.set(current, forKey: Self.defaultsKeyBindingsAppBaseUrl)
+        }) else {
+            Log.w(tag, "App base URL changed but subscriptions could not be marked stale; postponing rebind")
+            return false
         }
         reconcile(reason: "app base URL changed")
         return true

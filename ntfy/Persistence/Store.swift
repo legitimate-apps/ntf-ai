@@ -439,19 +439,32 @@ class Store: ObservableObject {
     /// round scheduled to act on it. Because `reconcile` reads the generation through this same
     /// queue before it reads anything else, a round now either captures the old generation (and has
     /// its confirmations rejected) or the new one (and sees fully reset state).
-    func invalidateAllFcmSubscriptions(resettingAlso resetOtherState: () -> Void) {
+    @discardableResult
+    func invalidateAllFcmSubscriptions(resettingAlso resetOtherState: () -> Void) -> Bool {
+        var succeeded = false
         context.performAndWait {
             fcmGenerationValue &+= 1
-            resetOtherState()
-            let subscriptions = (try? context.fetch(Subscription.fetchRequest())) ?? []
-            guard !subscriptions.isEmpty else { return }
-            subscriptions.forEach { $0.fcmSubscribed = false }
+            let subscriptions: [Subscription]
             do {
-                try context.save()
+                subscriptions = try context.fetch(Subscription.fetchRequest())
             } catch let error {
-                Log.w(Store.tag, "Cannot mark FCM subscriptions stale", error)
+                Log.w(Store.tag, "Cannot fetch subscriptions to mark FCM subscriptions stale", error)
+                return
             }
+            if !subscriptions.isEmpty {
+                subscriptions.forEach { $0.fcmSubscribed = false }
+                do {
+                    try context.save()
+                } catch let error {
+                    Log.w(Store.tag, "Cannot mark FCM subscriptions stale", error)
+                    rollbackAndRefresh()
+                    return
+                }
+            }
+            resetOtherState()
+            succeeded = true
         }
+        return succeeded
     }
 
     /// Runs `body` only if `generation` is still current, atomically with respect to
