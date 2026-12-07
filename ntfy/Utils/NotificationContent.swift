@@ -230,9 +230,8 @@ extension UNMutableNotificationContent {
         }
         
         // A plaintext message on a topic with an end-to-end password may not come from the sender.
-        if message.encryption == .unencrypted {
-            self.subtitle = TopicEncryption.unencryptedMarker
-        }
+        // Always overwrite `subtitle` so an unauthenticated outer `aps.alert.subtitle` never survives.
+        self.subtitle = message.encryption == .unencrypted ? TopicEncryption.unencryptedMarker : ""
 
         // Emojify title or message
         let emojiTags = parseEmojiTags(message.tags)
