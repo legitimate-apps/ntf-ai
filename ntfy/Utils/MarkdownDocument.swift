@@ -162,13 +162,12 @@ struct MarkdownDocument: Equatable {
             ))
         }
 
-        var tableTruncationQueue = prepared.tableTruncations
         let blocks = buildBlocks(
             from: runs,
             depth: 0,
             linkedImages: prepared.linkedImages,
             thematicBreakSentinel: prepared.thematicBreakSentinel,
-            tableTruncations: &tableTruncationQueue
+            tableTruncations: prepared.tableTruncations
         )
         return MarkdownDocument(blocks: blocks)
     }
@@ -226,8 +225,8 @@ struct MarkdownDocument: Equatable {
         let linkedImages: [String: MarkdownImageInfo]
         /// Per-parse sentinel emitted for horizontal rules on iOS 15–17, or `nil` if none emitted.
         let thematicBreakSentinel: String?
-        /// Truncated row counts per table encountered, in document order.
-        let tableTruncations: [Int]
+        /// Sentinel token emitted immediately after a pre-truncated table -> omitted row count.
+        let tableTruncations: [String: Int]
     }
 
     private static let sentinelSuffix = "\u{E001}"
@@ -251,7 +250,7 @@ struct MarkdownDocument: Equatable {
         output.reserveCapacity(min(lines.count, 1024))
 
         var linkedImages: [String: MarkdownImageInfo] = [:]
-        var tableTruncations: [Int] = []
+        var tableTruncations: [String: Int] = [:]
         var sentinelPrefix: String? = nil
         var thematicBreakSentinel: String? = nil
 
@@ -268,8 +267,8 @@ struct MarkdownDocument: Equatable {
 
         while i < lines.count {
             let line = lines[i]
-            let trimmed = line.drop(while: { $0 == " " })
-            let indent = line.count - trimmed.count
+            let indent = leadingIndentColumns(line)
+            let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
 
             // Track fenced code blocks so we never mutate anything inside code.
             if indent <= 3, let first = trimmed.first, first == "`" || first == "~" {
@@ -301,7 +300,8 @@ struct MarkdownDocument: Equatable {
             }
 
             // Pre-parse table row cap: prevents cmark-gfm from spending >250ms parsing 2,000+ rows.
-            if i + 1 < lines.count, isTableHeaderPair(line, lines[i + 1]) {
+            if indent <= 3, i + 1 < lines.count, isTableHeaderPair(line, lines[i + 1]) {
+                let tableIndent = String(line.prefix(while: { $0 == " " }))
                 output.append(line)
                 output.append(lines[i + 1])
                 i += 2
@@ -321,7 +321,15 @@ struct MarkdownDocument: Equatable {
                     }
                     i += 1
                 }
-                tableTruncations.append(droppedRows)
+                if droppedRows > 0 {
+                    let token = "\(activeSentinelPrefix())TTRUNC_\(tableTruncations.count)\(sentinelSuffix)"
+                    tableTruncations[token] = droppedRows
+                    output.append("")
+                    output.append(tableIndent + token)
+                    if i < lines.count, !lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
+                        output.append("")
+                    }
+                }
                 continue
             }
 
@@ -381,19 +389,67 @@ struct MarkdownDocument: Equatable {
         return stripped.allSatisfy { $0 == first }
     }
 
+    private static func leadingIndentColumns(_ line: String) -> Int {
+        var cols = 0
+        for ch in line {
+            if ch == " " {
+                cols += 1
+            } else if ch == "\t" {
+                cols += 4 - (cols % 4)
+            } else {
+                break
+            }
+        }
+        return cols
+    }
+
+    private static func tableCellCount(_ trimmedLine: String) -> Int {
+        var s = trimmedLine[...]
+        if s.first == "|" { s = s.dropFirst() }
+        if s.last == "|" {
+            let beforeLast = s.dropLast()
+            var backslashes = 0
+            for ch in beforeLast.reversed() {
+                if ch == "\\" { backslashes += 1 } else { break }
+            }
+            if backslashes % 2 == 0 {
+                s = beforeLast
+            }
+        }
+        var count = 1
+        var escaped = false
+        for ch in s {
+            if escaped {
+                escaped = false
+            } else if ch == "\\" {
+                escaped = true
+            } else if ch == "|" {
+                count += 1
+            }
+        }
+        return count
+    }
+
     private static func isTableHeaderPair(_ headerLine: String, _ delimiterLine: String) -> Bool {
+        // CommonMark indented code blocks (>=4 columns) are never GFM tables.
+        guard leadingIndentColumns(headerLine) <= 3, leadingIndentColumns(delimiterLine) <= 3 else {
+            return false
+        }
         let h = headerLine.trimmingCharacters(in: .whitespaces)
         let d = delimiterLine.trimmingCharacters(in: .whitespaces)
         guard h.contains("|"), d.contains("-") else { return false }
-        // Delimiter row consists solely of pipes, colons, hyphens, and whitespace, with at least one `---` cell.
+        // Delimiter row consists solely of pipes, colons, hyphens, and whitespace, with valid cells.
         guard d.allSatisfy({ $0 == "|" || $0 == ":" || $0 == "-" || $0 == " " || $0 == "\t" }) else { return false }
-        let parts = d.split(separator: "|", omittingEmptySubsequences: true)
+        var delimInner = d[...]
+        if delimInner.first == "|" { delimInner = delimInner.dropFirst() }
+        if delimInner.last == "|" { delimInner = delimInner.dropLast() }
+        guard !delimInner.isEmpty else { return false }
+        let parts = delimInner.split(separator: "|", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        guard !parts.isEmpty else { return false }
-        return parts.allSatisfy { cell in
+        guard !parts.isEmpty, parts.allSatisfy({ cell in
             cell.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil
-        }
+        }) else { return false }
+        return tableCellCount(h) == parts.count
     }
 
     private static func truncateUTF8IfNeeded(_ source: String, maxBytes: Int) -> String {
@@ -424,10 +480,24 @@ struct MarkdownDocument: Equatable {
         depth: Int,
         linkedImages: [String: MarkdownImageInfo],
         thematicBreakSentinel: String?,
-        tableTruncations: inout [Int]
+        tableTruncations: [String: Int]
     ) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
         var index = 0
+
+        func appendParagraphOrSentinel(_ segs: [MarkdownInlineSegment]) {
+            if !tableTruncations.isEmpty, segs.count == 1, case .text(let attr) = segs[0] {
+                let raw = String(attr.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                if let dropped = tableTruncations[raw] {
+                    if case .table(var table)? = result.last {
+                        table.truncatedRowCount += dropped
+                        result[result.count - 1] = .table(table)
+                    }
+                    return
+                }
+            }
+            result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
+        }
 
         while index < runs.count {
             let current = runs[index]
@@ -436,7 +506,7 @@ struct MarkdownDocument: Equatable {
                 while end < runs.count, depth >= runs[end].path.count { end += 1 }
                 let segs = inlineSegments(from: Array(runs[index..<end]))
                 if !segs.isEmpty {
-                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
+                    appendParagraphOrSentinel(segs)
                 }
                 index = end
                 continue
@@ -462,7 +532,7 @@ struct MarkdownDocument: Equatable {
             case .paragraph:
                 let segs = inlineSegments(from: group)
                 if !segs.isEmpty {
-                    result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
+                    appendParagraphOrSentinel(segs)
                 }
 
             case .thematicBreak:
@@ -483,7 +553,7 @@ struct MarkdownDocument: Equatable {
                     depth: depth + 1,
                     linkedImages: linkedImages,
                     thematicBreakSentinel: thematicBreakSentinel,
-                    tableTruncations: &tableTruncations
+                    tableTruncations: tableTruncations
                 )
                 guard !inner.isEmpty else { continue }
                 if depth >= MarkdownSafetyLimits.maxNestingDepth {
@@ -499,7 +569,7 @@ struct MarkdownDocument: Equatable {
                     isUnordered: true,
                     linkedImages: linkedImages,
                     thematicBreakSentinel: thematicBreakSentinel,
-                    tableTruncations: &tableTruncations
+                    tableTruncations: tableTruncations
                 )
                 if !items.isEmpty {
                     if depth >= MarkdownSafetyLimits.maxNestingDepth {
@@ -516,7 +586,7 @@ struct MarkdownDocument: Equatable {
                     isUnordered: false,
                     linkedImages: linkedImages,
                     thematicBreakSentinel: thematicBreakSentinel,
-                    tableTruncations: &tableTruncations
+                    tableTruncations: tableTruncations
                 )
                 if !items.isEmpty {
                     if depth >= MarkdownSafetyLimits.maxNestingDepth {
@@ -528,8 +598,7 @@ struct MarkdownDocument: Equatable {
                 }
 
             case .table(let columns):
-                let preDropped = tableTruncations.isEmpty ? 0 : tableTruncations.removeFirst()
-                result.append(.table(buildTable(columns: columns, runs: group, depth: depth + 1, preDroppedRows: preDropped)))
+                result.append(.table(buildTable(columns: columns, runs: group, depth: depth + 1, preDroppedRows: 0)))
 
             default:
                 let maxDepth = group.map(\.path.count).max() ?? 0
@@ -539,12 +608,12 @@ struct MarkdownDocument: Equatable {
                         depth: depth + 1,
                         linkedImages: linkedImages,
                         thematicBreakSentinel: thematicBreakSentinel,
-                        tableTruncations: &tableTruncations
+                        tableTruncations: tableTruncations
                     ))
                 } else {
                     let segs = inlineSegments(from: group)
                     if !segs.isEmpty {
-                        result.append(paragraphOrSentinel(segs, linkedImages: linkedImages, thematicBreakSentinel: thematicBreakSentinel))
+                        appendParagraphOrSentinel(segs)
                     }
                 }
             }
@@ -558,7 +627,7 @@ struct MarkdownDocument: Equatable {
         isUnordered: Bool,
         linkedImages: [String: MarkdownImageInfo],
         thematicBreakSentinel: String?,
-        tableTruncations: inout [Int]
+        tableTruncations: [String: Int]
     ) -> [MarkdownListItem] {
         var items: [MarkdownListItem] = []
         var index = 0
@@ -586,7 +655,7 @@ struct MarkdownDocument: Equatable {
                 depth: depth + 1,
                 linkedImages: linkedImages,
                 thematicBreakSentinel: thematicBreakSentinel,
-                tableTruncations: &tableTruncations
+                tableTruncations: tableTruncations
             )
             var checkbox: Bool? = nil
             if isUnordered, let first = childBlocks.first,
