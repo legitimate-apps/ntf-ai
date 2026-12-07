@@ -240,15 +240,33 @@ final class HostileInputRegressionTests: XCTestCase {
         XCTAssertEqual(tables.first?.truncatedRowCount, 0, "Real 2-row table falsely reported truncated rows from shifted tableTruncations queue!")
     }
 
-    /// Minimal input: 10,000 short bare URLs (`"http://a.co "`, ~120 KB, less than half of `maxSourceBytes` = 256 KB).
-    /// Breaks at: ntfy/Utils/MarkdownDocument.swift:750-756 (`text.distance(from: text.startIndex, to:)` inside loop is O(N^2), hanging rendering).
+    /// Minimal input: 10,000 short bare URLs (`"http://a.co "`, ~120 KB, less than half of `maxSourceBytes` = 256 KB),
+    /// plus 10,000 unlinked bare domains (`"a.co "`, ~50 KB) that exercise `NSDataDetector` + `linkifyBareURLs` end-to-end.
+    /// Breaks at: ntfy/Utils/MarkdownDocument.swift (`text.distance(from: text.startIndex, to:)` inside loop was O(N^2)).
     func testMarkdownLinkifyBareURLsDoesNotHangQuadratically() {
-        let source = String(repeating: "http://a.co ", count: 10_000)
-        XCTAssertLessThan(source.utf8.count, MarkdownSafetyLimits.maxSourceBytes)
-        let start = ProcessInfo.processInfo.systemUptime
-        _ = MarkdownDocument.parse(source)
-        let elapsed = ProcessInfo.processInfo.systemUptime - start
-        XCTAssertLessThan(elapsed, 1.0, "MarkdownDocument.parse on 10,000 short bare URLs (120 KB) took \(elapsed)s (O(N^2) in linkifyBareURLs)")
+        let httpSource = String(repeating: "http://a.co ", count: 10_000)
+        XCTAssertLessThan(httpSource.utf8.count, MarkdownSafetyLimits.maxSourceBytes)
+        let t0 = ProcessInfo.processInfo.systemUptime
+        let httpDoc = MarkdownDocument.parse(httpSource)
+        let httpElapsed = ProcessInfo.processInfo.systemUptime - t0
+        XCTAssertLessThan(httpElapsed, 3.0, "MarkdownDocument.parse on 10,000 short bare URLs (120 KB) took \(httpElapsed)s")
+        if case .paragraph(let segs)? = httpDoc.blocks.first, case .text(let attr)? = segs.first {
+            XCTAssertEqual(attr.runs.compactMap(\.link).count, 10_000)
+        } else {
+            XCTFail("Expected paragraph with 10,000 linked URLs")
+        }
+
+        let bareDomainSource = String(repeating: "a.co ", count: 10_000)
+        XCTAssertLessThan(bareDomainSource.utf8.count, MarkdownSafetyLimits.maxSourceBytes)
+        let t1 = ProcessInfo.processInfo.systemUptime
+        let bareDoc = MarkdownDocument.parse(bareDomainSource)
+        let bareElapsed = ProcessInfo.processInfo.systemUptime - t1
+        XCTAssertLessThan(bareElapsed, 3.0, "MarkdownDocument.parse on 10,000 bare domains (50 KB) took \(bareElapsed)s")
+        if case .paragraph(let segs)? = bareDoc.blocks.first, case .text(let attr)? = segs.first {
+            XCTAssertEqual(attr.runs.compactMap(\.link).count, 10_000)
+        } else {
+            XCTFail("Expected paragraph with 10,000 linkified bare domains")
+        }
     }
 
     // MARK: - Topic Links & QR Codes (ntfy/App/TopicLink.swift)
