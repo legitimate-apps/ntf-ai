@@ -220,6 +220,7 @@ struct EncryptedPayload: Codable, Equatable {
         var headers: [String: String]?
         var body: String?
         var clear: Bool?
+        var value: String? = nil
     }
 
     enum CodingKeys: String, CodingKey {
