@@ -459,7 +459,7 @@ struct ReplyField: View {
         if #available(iOS 16.0, *) {
             TextField(placeholder, text: $text, axis: .vertical).lineLimit(1...5)
         } else {
-            TextField(placeholder, text: $text).onSubmit(submit)
+            TextField(placeholder, text: $text).submitLabel(.send).onSubmit(submit)
         }
     }
 }

@@ -12090,10 +12090,32 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(ReturnKeySends.shortcut, KeyboardShortcut(.return, modifiers: .command))
         let page = try source("ntfy/Views/Notifications/MessagePageView.swift")
         XCTAssertTrue(page.contains(".modifier(ReturnKeySends(active: focused))"), "only the focused field's Send")
-        XCTAssertTrue(page.contains("TextField(placeholder, text: $text).onSubmit(submit)"), "the iOS 15 field sends on Return")
+        XCTAssertTrue(page.contains("TextField(placeholder, text: $text).submitLabel(.send).onSubmit(submit)"))
         let ask = try source("ntfy/Views/Notifications/AskAnswerView.swift")
-        XCTAssertTrue(ask.contains(".onSubmit(submit)"), "number answer")
-        XCTAssertTrue(ask.contains("// Return in any of its text or number fields sends the form"), "form answer")
+        XCTAssertTrue(ask.contains(".submitLabel(.send)\n                        .onSubmit(submit)"), "number answer")
+        XCTAssertEqual(count(".onSubmit { returnPressed(in: field.key) }", in: ask), 2, "form text and number fields")
+        XCTAssertEqual(count(".submitLabel(Self.submitLabel(for: field.key, fields: fields))", in: ask), 2)
+        XCTAssertTrue(ask.contains("fields.last?.key == key ? .send : .next"), "the last field's key says Send")
+    }
+
+    /// In a form, Return moves to the next field and only the last field sends, once the form is
+    /// complete: Return in field 1 must not send before the person reaches the optional fields.
+    func testFormReturnMovesOnAndOnlyTheLastFieldSends() {
+        let text = AskSchema.Input.text(.init(placeholder: nil, max: 60))
+        let number = AskSchema.Input.number(.init(min: 0, max: 9, step: 1, unit: nil))
+        let choice = AskSchema.Input.choice(.init(options: [.init(key: "a", label: "A", destructive: false)],
+                                                  multi: false, minCount: 1, maxCount: 1))
+        let fields = [AskSchema.Field(key: "branch", label: "Branch", optional: false, input: text),
+                      AskSchema.Field(key: "n", label: "Replicas", optional: true, input: number),
+                      AskSchema.Field(key: "note", label: "Note", optional: true, input: text)]
+        XCTAssertEqual(AskForm.returnAction(from: "branch", fields: fields, valid: true), .focus("n"),
+                       "a complete form still moves on from an earlier field")
+        XCTAssertEqual(AskForm.returnAction(from: "n", fields: fields, valid: true), .focus("note"))
+        XCTAssertEqual(AskForm.returnAction(from: "note", fields: fields, valid: true), .send)
+        XCTAssertEqual(AskForm.returnAction(from: "note", fields: fields, valid: false), .dismiss)
+        let beforeChoice = [fields[0], AskSchema.Field(key: "env", label: "Env", optional: false, input: choice)]
+        XCTAssertEqual(AskForm.returnAction(from: "branch", fields: beforeChoice, valid: true), .dismiss,
+                       "a field before a choice never sends")
     }
 
     /// Compose: Cmd-Return sends and Esc reaches Cancel (which asks before discarding a draft).
@@ -12102,4 +12124,5 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertTrue(text.contains(".keyboardShortcut(.return, modifiers: .command)"))
         XCTAssertTrue(text.contains(".keyboardShortcut(.cancelAction)"))
     }
+
 }
