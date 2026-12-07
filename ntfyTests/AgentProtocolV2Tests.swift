@@ -859,10 +859,11 @@ final class AckLogPersistenceTests: XCTestCase {
         invalid.id = "invalid-row"
         invalid.priority = 99
 
+        let poll = try XCTUnwrap(store.pollRequest(for: sub))
         let ack = Message(id: "ack-1", time: 1_800_000_005, event: "message", topic: "ops",
                           message: "✓ Got: Approve", tags: ["agent", "ack"], sequenceID: "q1")
-        XCTAssertNil(store.save(notificationsFromMessages: [ack], withSubscription: sub),
-                     "save must fail when context.save() throws")
+        XCTAssertNil(store.save(notificationsFromMessages: [ack], polledWith: poll),
+                     "save must return nil when context.save() throws")
 
         let key = AckLog.key(baseUrl: "https://agents.example", topic: "ops", sequence: "q1")
         XCTAssertNil(store.ackLog.record(forKey: key, version: "q1v1"),
