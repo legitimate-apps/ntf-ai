@@ -293,7 +293,7 @@ class NotificationService: UNNotificationServiceExtension {
         // message" placeholder), so the banner never shows ciphertext and matches the in-app row.
         guard let result = store?.ingest(pushedMessage: received, baseUrl: baseUrl, topic: received.topic) else {
             Log.w(tag, "Subscription \(topicUrl(baseUrl: baseUrl, topic: received.topic)) unknown")
-            deliver(fallbackContent(request))
+            deliver(bestAttemptContent ?? fallbackContent(request))
             return
         }
         if case .reconcile(let poll) = result {
@@ -303,11 +303,15 @@ class NotificationService: UNNotificationServiceExtension {
                 // Handed off already (expiry): no store or presentation work after it.
                 guard self.isPending else { return }
                 guard let messages else { self.deliver(placeholder); return }
-                guard let presentations = Store.shared.save(notificationsFromMessages: messages, polledWith: poll) else {
+                guard let presentations = (self.store ?? Store.shared).save(notificationsFromMessages: messages, polledWith: poll) else {
                     self.deliver(placeholder)
                     return
                 }
                 if let latest = presentations.last(where: { $0.sequence == received.sequence }) {
+                    if latest.id != received.id {
+                        self.alertIdentity = (latest, baseUrl)
+                        self.alertClaim = nil
+                    }
                     self.handlePresentation(request, content, baseUrl, latest, reconciled: true)
                 } else {
                     self.deliverSynchronizationReceipt(content, baseUrl, received)
