@@ -459,14 +459,11 @@ class ApiService {
                 completionHandler(nil, URLError(.badServerResponse))
                 return
             }
-            let lines = String(decoding: data, as: UTF8.self)
-                .split(whereSeparator: \.isNewline)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
+            let lines = Self.ndjsonLines(from: data)
             var notifications: [T] = []
             for jsonLine in lines {
                 do {
-                    notifications.append(try JSONDecoder().decode(T.self, from: Data(jsonLine.utf8)))
+                    notifications.append(try JSONDecoder().decode(T.self, from: jsonLine))
                 } catch {
                     if notifications.isEmpty {
                         Log.e(self.tag, "Error fetching data", error)
