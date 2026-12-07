@@ -259,6 +259,7 @@ struct TopicEncryptionHelpView: View {
 
                 if password != nil {
                     Toggle(String(localized: "Put the password in the snippet"), isOn: $includePassword)
+                        .brandSwitchStyle()
                 } else {
                     Text(String(localized: "Set a password first. The snippet reads it from NTFY_TOPIC_PASSWORD."))
                         .font(.footnote)

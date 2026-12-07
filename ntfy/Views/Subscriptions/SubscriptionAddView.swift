@@ -77,6 +77,7 @@ struct SubscriptionAddView: View {
                     }
                 })
         }
+        .brandSwitchStyle()
         .alert(isPresented: $showServerDetails) {
             Alert(title: Text(shortUrl(url: normalizeBaseUrl(Config.appBaseUrl))),
                   message: Text(Config.subscriptionServerFooter(baseUrl: selectedBaseUrl, useAnother: false)),

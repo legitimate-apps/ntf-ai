@@ -107,6 +107,7 @@ struct SettingsView: View {
             )
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .brandSwitchStyle()
     }
 }
 

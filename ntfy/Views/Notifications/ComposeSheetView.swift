@@ -126,6 +126,7 @@ struct ComposeSheetView: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .brandSwitchStyle()
         .interactiveDismissDisabled(model.busy || model.dirty)
         .onChange(of: model.error) { error in
             if !error.isEmpty { haptics.play(.failure) }

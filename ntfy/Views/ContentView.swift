@@ -7,7 +7,15 @@ struct ContentView: View {
         MainView()
             .modifier(FeedbackHost())
             .tint(Color("AccentColor"))
-            .toggleStyle(SwitchToggleStyle(tint: Color("BrandControlFill")))
+    }
+}
+
+extension View {
+    /// Applies the brand emerald switch tint where switches belong (Forms and Settings) without
+    /// forcing `SwitchToggleStyle` into `Menu` or `.contextMenu` items, where iOS 26/27 disables
+    /// a `Toggle` that cannot draw as a switch (#115).
+    func brandSwitchStyle() -> some View {
+        toggleStyle(SwitchToggleStyle(tint: Color("BrandControlFill")))
     }
 }
 
