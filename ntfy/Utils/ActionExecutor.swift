@@ -358,7 +358,9 @@ struct ActionExecutor {
     /// How long one `http` action request may take from start to the last byte. Without it only the
     /// 60 s idle timeout applied, so a server that answers and keeps the connection open (an ntfy
     /// `/json` stream URL, a hung webhook sending keepalives) left the button on "Sending" for good.
-    static var responseTimeout: TimeInterval = 30
+    /// 60 s, the old idle limit, so a slow webhook that finished before (a Home Assistant script, a CI
+    /// dispatch answering after 35-60 s) still succeeds instead of failing and inviting a second run.
+    static var responseTimeout: TimeInterval = 60
     static let maxAttempts = 3
     static let maxRetryDelay: TimeInterval = 10
 
