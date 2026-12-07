@@ -552,3 +552,66 @@ final class NotificationContentAttachmentAuditTests: XCTestCase {
         )
     }
 }
+
+/// REVIEW-ROUND2 S-D: an agent's ack that can't be stored (no subscription here, or a failed save)
+/// still arrives as a quiet receipt, never a sounding banner, and never as ciphertext.
+final class AckFallbackTests: XCTestCase {
+    private func deliver(_ content: UNMutableNotificationContent, store: Store) throws -> UNNotificationContent {
+        let service = NotificationService()
+        service.makeStore = { store }
+        let delivered = expectation(description: "delivered")
+        var output: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { result in
+            output = result
+            delivered.fulfill()
+        }
+        wait(for: [delivered], timeout: 5)
+        withExtendedLifetime(service) {}
+        return try XCTUnwrap(output)
+    }
+
+    private func content(_ body: String, base: String, tags: String) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "ops"
+        content.body = body
+        content.sound = .default // what an APNs payload with a sound gives the extension
+        content.userInfo = ["id": "m-\(UUID().uuidString.prefix(8))", "time": "1700000000", "event": "message",
+                            "topic": "ops", "base_url": base, "message": body, "tags": tags, "sequence_id": "deploy"]
+        return content
+    }
+
+    func testAnAckThatCantBeStoredIsSilentAndNeverCiphertext() throws {
+        let base = "https://agents.example"
+        let key = try XCTUnwrap(TopicEncryption.deriveKey(password: "ack-secret", topicUrl: topicUrl(baseUrl: base, topic: "ops")))
+        let jwe = try TopicEncryption.encrypt(TopicEncryption.payload(message: "Got: Approve", title: "", priority: 3, tags: ["ack"]), key: key)
+
+        // No subscription here (unsubscribed while the server still forwards), and a save that fails.
+        let unknown = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        unknown.saveNotificationRetention(.forever)
+        let failing = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        failing.saveNotificationRetention(.forever)
+        _ = failing.saveSubscription(baseUrl: base, topic: "ops")
+        // An invalid unsaved row makes the ingest's context.save() throw; its rollback removes the
+        // row, so it is put back before every delivery.
+        let breakSave = {
+            let invalid = ntfy.Notification(context: failing.context)
+            invalid.id = "bad-row"
+            invalid.priority = 99
+        }
+
+        for (name, store) in [("unknown subscription", unknown), ("failed save", failing)] {
+            for body in ["\u{2713} Got: Approve", jwe] {
+                if store === failing { breakSave() }
+                let result = try deliver(content(body, base: base, tags: "ack"), store: store)
+                XCTAssertNil(result.sound, "\(name): an ack that can't be stored must make no sound")
+                XCTAssertEqual(result.interruptionLevel, .passive, "\(name): an ack that can't be stored must not light the screen")
+                XCTAssertFalse(TopicEncryption.isEncrypted(result.body) || result.body.contains(jwe),
+                               "\(name): an ack that can't be stored must never show ciphertext")
+            }
+            // The same path for an ordinary message still alerts: the silence above is the ack's.
+            if store === failing { breakSave() }
+            let plain = try deliver(content("Build finished", base: base, tags: "agent"), store: store)
+            XCTAssertNotNil(plain.sound, "\(name): the same path still alerts an ordinary message")
+        }
+    }
+}
