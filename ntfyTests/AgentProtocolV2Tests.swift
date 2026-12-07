@@ -1140,4 +1140,62 @@ final class NotificationResponseRelayPersistenceTests: XCTestCase {
         let drained = NotificationResponseRelay(defaults: defaults).drain(now: now)
         XCTAssertEqual(drained.count, 20, "concurrent cross-instance relay enqueues must not clobber each other")
     }
+
+    func testMacRelayEnqueuedByExtensionSharedIsDrainedByAppDelegateFactory() throws {
+        // 1. Live AppDelegate factory <-> NotificationResponseRelay.shared (exact Mac NSE -> App path, B1).
+        _ = NotificationResponseRelay.shared.drain()
+        defer { _ = NotificationResponseRelay.shared.drain() }
+
+        let now = Date()
+        let tap = RelayedNotificationResponse(notificationId: "mac-banner-1", actionIdentifier: "approve",
+                                              userInfo: ["id": "m-mac-1", "topic": "ops"], receivedAt: now,
+                                              userText: "Ship it")
+        NotificationResponseRelay.shared.enqueue(tap)
+        let drainedLive = AppDelegate.makeResponseRelay().drain(now: now)
+        XCTAssertEqual(drainedLive, [tap], "AppDelegate's relay must drain taps enqueued by NotificationResponseRelay.shared")
+
+        // 2. Isolated directory-backed extension <-> AppDelegate pair (separate instances on same file).
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("relay-b1-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let extensionRelay = NotificationResponseRelay(directory: dir)
+        let appRelay = AppDelegate.makeResponseRelay(directory: dir)
+        extensionRelay.enqueue(tap)
+        XCTAssertEqual(appRelay.drain(now: now), [tap], "AppDelegate relay must read the shared file written by the extension")
+        XCTAssertTrue(appRelay.drain(now: now).isEmpty)
+    }
+
+    func testLegacyMigrationClearsUserDefaultsAndDoesNotReplayAfterDrain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("relay-s3-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let suite = "relay-legacy-\(UUID().uuidString)"
+        let legacy = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let now = Date()
+        let item1 = RelayedNotificationResponse(notificationId: "leg-1", actionIdentifier: "approve",
+                                                userInfo: ["id": "m1"], receivedAt: now)
+        let item2 = RelayedNotificationResponse(notificationId: "leg-2", actionIdentifier: "deny",
+                                                userInfo: ["id": "m2"], receivedAt: now)
+        legacy.set(try JSONEncoder().encode([item1, item2]), forKey: NotificationResponseRelay.defaultsKey)
+
+        let relay = NotificationResponseRelay(directory: dir, legacyDefaults: legacy)
+        let first = relay.drain(now: now)
+        XCTAssertEqual(first, [item1, item2], "first drain must migrate and return both legacy items")
+        XCTAssertNil(legacy.data(forKey: NotificationResponseRelay.defaultsKey),
+                     "legacy UserDefaults key must be cleared inside the migration lock (S3)")
+
+        let second = relay.drain(now: now)
+        XCTAssertTrue(second.isEmpty, "second drain must NOT replay legacy items (S3)")
+
+        // Enqueue a fresh item and drain: only the new item must appear, never the old legacy items.
+        let fresh = RelayedNotificationResponse(notificationId: "new-3", actionIdentifier: "approve",
+                                                userInfo: ["id": "m3"], receivedAt: now)
+        relay.enqueue(fresh)
+        XCTAssertEqual(relay.drain(now: now), [fresh])
+        XCTAssertTrue(NotificationResponseRelay(directory: dir, legacyDefaults: legacy).drain(now: now).isEmpty)
+    }
 }

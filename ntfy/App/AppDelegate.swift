@@ -58,8 +58,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
     @Published private(set) var hasPushRegistration = false
     @Published private(set) var criticalAlertSetting: UNNotificationSetting = .notSupported
 
+    /// Factory for the relay AppDelegate drains; shares the exact file-backed storage that
+    /// `NotificationResponseRelay.shared` writes in the Mac Notification Service Extension.
+    static func makeResponseRelay(
+        directory: URL? = nil,
+        legacyDefaults: UserDefaults = UserDefaults(suiteName: Store.appGroup) ?? .standard
+    ) -> NotificationResponseRelay {
+        if let directory {
+            return NotificationResponseRelay(directory: directory, legacyDefaults: legacyDefaults)
+        }
+        return NotificationResponseRelay.shared
+    }
+
     /// Taps the extension received in the app's place (on a Mac), and the guard that runs each tap once.
-    private let responseRelay = NotificationResponseRelay(defaults: UserDefaults(suiteName: Store.appGroup) ?? .standard)
+    private let responseRelay = AppDelegate.makeResponseRelay()
     private var responseDeduper = NotificationResponseDeduper()
     private var relayActivationObserver: NSObjectProtocol?
     /// Coming to the front, from launch on (`AppActivation`): on the Mac a view subscribes too late.

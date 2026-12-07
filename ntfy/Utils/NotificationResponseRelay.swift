@@ -28,20 +28,34 @@ struct RelayedNotificationResponse: Codable, Equatable {
 /// foreground action) or hears that notification, and runs the response through the same path as
 /// `userNotificationCenter(_:didReceive:)`.
 final class NotificationResponseRelay: NSObject, UNUserNotificationCenterDelegate {
-    /// The extension's instance. `UNUserNotificationCenter.delegate` is weak, so something has to own it.
-    static let shared = NotificationResponseRelay(defaults: UserDefaults(suiteName: Store.appGroup) ?? .standard)
+    /// The shared cross-process relay backed by an atomic App Group file, used by both the Mac
+    /// Notification Service Extension (`UNUserNotificationCenter.delegate`) and `AppDelegate`.
+    static let shared = NotificationResponseRelay(
+        directory: SharedStateFile<[RelayedNotificationResponse]>.sharedDirectory,
+        legacyDefaults: UserDefaults(suiteName: Store.appGroup) ?? .standard
+    )
 
+    static let fileName = "relayed-notification-responses.v2.json"
     static let darwinNotificationName = "\(Store.appGroup).notificationResponseRelayed"
     static let defaultsKey = "relayedNotificationResponses"
     /// A tap older than this is stale: the request it answered (an approval window) is long over.
     static let maxAge: TimeInterval = 10 * 60
     /// Bounds the queue if the app never runs to drain it.
     static let maxQueued = 20
+    /// Process-wide lock for `defaults:` test instances so separate handles to the same suite serialize.
+    private static let defaultsLock = NSRecursiveLock()
 
-    private let defaults: UserDefaults
+    private let defaults: UserDefaults?
+    private let file: SharedStateFile<[RelayedNotificationResponse]>?
+
+    init(directory: URL, legacyDefaults: UserDefaults? = nil) {
+        self.file = SharedStateFile<[RelayedNotificationResponse]>(name: Self.fileName, directory: directory)
+        self.defaults = legacyDefaults
+    }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        self.file = nil
     }
 
     /// Only the Mac routes responses to the extension. On iPhone and iPad the app receives them
@@ -76,16 +90,53 @@ final class NotificationResponseRelay: NSObject, UNUserNotificationCenterDelegat
     // MARK: Queue
 
     func enqueue(_ response: RelayedNotificationResponse) {
-        var queued = load()
+        if let file {
+            _ = file.update { stored -> (write: Bool, result: Void) in
+                let migrating = (stored == nil)
+                var queued = stored ?? self.loadLegacy()
+                queued.append(response)
+                stored = Array(queued.suffix(Self.maxQueued))
+                if migrating { self.clearLegacy() }
+                return (true, ())
+            }
+            return
+        }
+        Self.defaultsLock.lock()
+        var queued = loadLegacy()
         queued.append(response)
-        save(Array(queued.suffix(Self.maxQueued)))
+        saveLegacy(Array(queued.suffix(Self.maxQueued)))
+        Self.defaultsLock.unlock()
     }
 
     /// Removes and returns every queued response still young enough to act on, oldest first.
+    /// Writes `[]` (never deletes the file) and clears legacy UserDefaults inside the same lock
+    /// so migrated taps can never be replayed on a subsequent drain.
     func drain(now: Date = Date()) -> [RelayedNotificationResponse] {
-        let queued = load()
-        guard !queued.isEmpty else { return [] }
-        save([])
+        if let file {
+            let drained = file.update { stored -> (write: Bool, result: [RelayedNotificationResponse]) in
+                let migrating = (stored == nil)
+                let queued = stored ?? self.loadLegacy()
+                if migrating { self.clearLegacy() }
+                if queued.isEmpty {
+                    if migrating {
+                        stored = []
+                        return (true, [])
+                    }
+                    return (false, [])
+                }
+                stored = []
+                return (true, queued.filter { now.timeIntervalSince($0.receivedAt) <= Self.maxAge })
+            }
+            return drained ?? []
+        }
+        Self.defaultsLock.lock()
+        let queued = loadLegacy()
+        guard !queued.isEmpty else {
+            Self.defaultsLock.unlock()
+            return []
+        }
+        saveLegacy([])
+        Self.defaultsLock.unlock()
         return queued.filter { now.timeIntervalSince($0.receivedAt) <= Self.maxAge }
     }
 
@@ -101,12 +152,17 @@ final class NotificationResponseRelay: NSObject, UNUserNotificationCenterDelegat
         return result
     }
 
-    private func load() -> [RelayedNotificationResponse] {
-        guard let data = defaults.data(forKey: Self.defaultsKey) else { return [] }
+    private func loadLegacy() -> [RelayedNotificationResponse] {
+        guard let defaults, let data = defaults.data(forKey: Self.defaultsKey) else { return [] }
         return (try? JSONDecoder().decode([RelayedNotificationResponse].self, from: data)) ?? []
     }
 
-    private func save(_ responses: [RelayedNotificationResponse]) {
+    private func clearLegacy() {
+        defaults?.removeObject(forKey: Self.defaultsKey)
+    }
+
+    private func saveLegacy(_ responses: [RelayedNotificationResponse]) {
+        guard let defaults else { return }
         if responses.isEmpty {
             defaults.removeObject(forKey: Self.defaultsKey)
         } else if let data = try? JSONEncoder().encode(responses) {
