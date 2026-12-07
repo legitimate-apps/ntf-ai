@@ -1381,14 +1381,14 @@ extension DeferredLogWriteTests {
         let file = dir.appendingPathComponent(AckLog.fileName)
         let before = try Data(contentsOf: file)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1)) // the seeding's own posts
-        var posts = 0
-        let token = NotificationCenter.default.addObserver(forName: AckLog.didChange, object: nil, queue: nil) { _ in posts += 1 }
-        defer { NotificationCenter.default.removeObserver(token) }
+        // This log's own redraw count. `AckLog.didChange` is posted with no object by every
+        // AckLog in the process, so counting those picked up other tests' late writes (CI, #120).
+        let revision = app.revision
 
         XCTAssertEqual(app.apply(records: [full[7]]), false, "nothing changed")
         XCTAssertEqual(try Data(contentsOf: file), before, "the file isn't rewritten")
         RunLoop.main.run(until: Date().addingTimeInterval(0.1)) // `changed()` posts on main
-        XCTAssertEqual(posts, 0, "nothing redraws")
+        XCTAssertEqual(app.revision, revision, "nothing redraws")
         XCTAssertNil(app.record(forKey: ackKey("old"), version: "v"), "older than everything kept")
         // A newer entry still takes the oldest one's place.
         XCTAssertEqual(app.apply(records: [(ackKey("new"), AgentAck.Record(id: "new", time: 9000, version: "v"))]), true)
