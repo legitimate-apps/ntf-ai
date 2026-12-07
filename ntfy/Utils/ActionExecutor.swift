@@ -46,11 +46,18 @@ struct ActionExecutor {
         let execution = Progress(totalUnitCount: 1)
         var action = action
         if let replyText {
-            guard let reply = BannerReply.httpAction(for: action, text: replyText) else {
-                completion()
+            switch prepareReplyAction(for: action, text: replyText, replyToSequence: answer?.sequence,
+                                      store: store, credentialStore: credentialStore) {
+            case .success(let prepared):
+                action = prepared
+            case .failure(let error):
+                if !error.userMessage.isEmpty {
+                    notifyActionResult(action, success: false, detail: error.userMessage, completion: completion)
+                } else {
+                    completion()
+                }
                 return execution
             }
-            action = reply
         }
         Log.d(tag, "Executing user action", action.id)
         guard registerTap(actionId: action.id) else {
@@ -125,6 +132,103 @@ struct ActionExecutor {
         return [notificationId]
     }
     
+    private enum ReplyPrepareError: Error {
+        case invalid
+        case encryptionUnavailable
+        case encryptionFailed
+        case authUnavailable
+
+        var userMessage: String {
+            switch self {
+            case .invalid:
+                return ""
+            case .encryptionUnavailable:
+                return String(localized: "The encryption password is unavailable. Unlock your device or set the topic password again. Nothing was sent.")
+            case .encryptionFailed:
+                return String(localized: "Cannot encrypt the reply. Nothing was sent.")
+            case .authUnavailable:
+                return String(localized: "The server sign-in is unavailable. Unlock your device or sign in again in Settings. Nothing was sent.")
+            }
+        }
+    }
+
+    /// Prepares a synthesized `reply-v1` HTTP action: encrypts with the topic key on encrypted
+    /// subscriptions (failing closed if unavailable), attaches `re-<sequence>`, and scopes saved
+    /// server `Authorization` strictly to destinations on servers where the user has a subscription.
+    /// Publisher-supplied `http` buttons never go through this path and never receive saved login.
+    private static func prepareReplyAction(
+        for action: Action,
+        text: String,
+        replyToSequence: String?,
+        store: Store,
+        credentialStore: CredentialStoring
+    ) -> Result<Action, ReplyPrepareError> {
+        guard let url = BannerReply.destination(for: action),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failure(.invalid)
+        }
+        let cleanSeq = replyToSequence?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let replyTag = cleanSeq.flatMap { !$0.isEmpty && !$0.contains(where: \.isNewline) ? ProtocolTag.reply(to: $0) : nil }
+
+        var prepared: Action
+        switch store.topicKeyState(forTopicURL: url) {
+        case .notEncrypted:
+            guard let httpAction = BannerReply.httpAction(for: action, text: text, replyToSequence: cleanSeq) else {
+                return .failure(.invalid)
+            }
+            prepared = httpAction
+        case .unavailable:
+            Log.w(tag, "Refusing to send banner reply in plaintext while topic encryption key is unavailable")
+            return .failure(.encryptionUnavailable)
+        case .key(let key):
+            let tags = replyTag.map { [$0] } ?? []
+            let payload = TopicEncryption.payload(message: text, title: "", priority: 3, tags: tags)
+            guard let body = try? TopicEncryption.encrypt(payload, key: key),
+                  body.utf8.count < PublishOptions.maxTextBytes else {
+                Log.e(tag, "Cannot encrypt banner reply; refusing to send unencrypted")
+                return .failure(.encryptionFailed)
+            }
+            var headers = [TopicEncryption.encodingHeaderName: TopicEncryption.encodingHeaderValue]
+            if let replyTag {
+                headers["Tags"] = PublishOptions.header(replyTag)
+            }
+            prepared = Action(id: action.id, action: "http", label: action.label, url: url.absoluteString,
+                              method: "POST", headers: headers, body: body, clear: action.clear)
+        }
+
+        if let subscribedBase = store.subscribedBaseUrl(forTopicURL: url) {
+            let authHeader: String?
+            let (storedCred, hasAccount) = store.transportLogin(baseUrl: subscribedBase)
+            if let storedCred {
+                authHeader = storedCred.toHeader()
+            } else if hasAccount {
+                return .failure(.authUnavailable)
+            } else {
+                switch credentialStore.readCredential(baseUrl: subscribedBase, username: "") {
+                case .found(let credential):
+                    if case .basic(let user, _) = credential, user.isEmpty {
+                        authHeader = nil
+                    } else {
+                        authHeader = credential.toHeader()
+                    }
+                case .failed:
+                    return .failure(.authUnavailable)
+                case .notFound:
+                    authHeader = nil
+                }
+            }
+            if let authHeader {
+                var headers = prepared.headers ?? [:]
+                let hasAuth = headers.keys.contains { $0.caseInsensitiveCompare("Authorization") == .orderedSame }
+                if !hasAuth {
+                    headers["Authorization"] = authHeader
+                    prepared.headers = headers
+                }
+            }
+        }
+        return .success(prepared)
+    }
+
     private static func http(_ action: Action, baseUrl: String?, credentialStore: CredentialStoring,
                              repeatable: Bool, execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard let request = makeHTTPRequest(action, baseUrl: baseUrl, credentialStore: credentialStore) else {

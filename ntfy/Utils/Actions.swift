@@ -77,10 +77,15 @@ enum BannerReply {
     }
 
     /// Raw UTF-8 avoids template substitution and preserves quotes, Unicode and newlines.
-    static func httpAction(for action: Action, text: String) -> Action? {
+    static func httpAction(for action: Action, text: String, replyToSequence: String? = nil) -> Action? {
         guard let url = destination(for: action), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var headers = ["Content-Type": "text/plain; charset=utf-8"]
+        if let sequence = replyToSequence?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !sequence.isEmpty, !sequence.contains(where: \.isNewline) {
+            headers["Tags"] = "re-\(sequence)"
+        }
         return Action(id: action.id, action: "http", label: action.label, url: url.absoluteString,
-                      method: "POST", headers: ["Content-Type": "text/plain; charset=utf-8"],
+                      method: "POST", headers: headers,
                       body: text, clear: action.clear)
     }
 }

@@ -1853,6 +1853,53 @@ class Store: ObservableObject {
         encryptionKeyState(baseUrl: baseUrl, topic: topic).key
     }
 
+    /// Encryption key state for a full topic URL (such as a `reply-v1` destination).
+    func topicKeyState(forTopicURL url: URL) -> TopicKeyState {
+        let target = normalizeBaseUrl(HostedServer.requestURL(url).absoluteString)
+        var state = TopicKeyState.notEncrypted
+        context.performAndWait {
+            let subscriptions = (try? context.fetch(Subscription.fetchRequest())) ?? []
+            for subscription in subscriptions {
+                guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { continue }
+                let raw = topicUrl(baseUrl: HostedServer.canonicalBaseURL(baseUrl), topic: topic)
+                let candidate = normalizeBaseUrl(raw)
+                if candidate == target {
+                    state = topicKeyState(for: subscription)
+                    return
+                }
+            }
+        }
+        return state
+    }
+
+    /// Returns the stored base URL of a server where the user has a subscription whose server prefix
+    /// matches `url` (a topic URL with one final topic segment), or nil if the user is not subscribed
+    /// to that server. Used to scope saved credentials strictly to banner replies on subscribed servers.
+    func subscribedBaseUrl(forTopicURL url: URL) -> String? {
+        guard var components = URLComponents(url: HostedServer.requestURL(url), resolvingAgainstBaseURL: false) else { return nil }
+        let segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.first == "", segments.count >= 2 else { return nil }
+        let baseSegments = segments.dropLast()
+        components.percentEncodedPath = baseSegments.count <= 1 ? "" : baseSegments.joined(separator: "/")
+        components.query = nil
+        components.fragment = nil
+        guard let parentURL = components.url else { return nil }
+        let targetBase = normalizeBaseUrl(HostedServer.canonicalBaseURL(parentURL.absoluteString))
+        var matched: String?
+        context.performAndWait {
+            let subscriptions = (try? context.fetch(Subscription.fetchRequest())) ?? []
+            for subscription in subscriptions {
+                guard let baseUrl = subscription.baseUrl else { continue }
+                let candidate = normalizeBaseUrl(HostedServer.canonicalBaseURL(baseUrl))
+                if candidate == targetBase {
+                    matched = baseUrl
+                    return
+                }
+            }
+        }
+        return matched
+    }
+
     /// What the encryption settings screen shows. Reads the Keychain only for flagged topics.
     func encryptionPasswordState(for subscription: Subscription) -> TopicPasswordState {
         guard subscription.encrypted else { return .off }

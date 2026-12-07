@@ -325,7 +325,8 @@ struct MessagePageView: View {
     private var runner: MessageActionRunner {
         MessageActionRunner(notification: notification,
                             openURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
-                            onCopy: copied)
+                            onCopy: copied,
+                            store: store)
     }
 
     private func run(_ item: ActionBarItem) {
