@@ -288,8 +288,7 @@ enum FeedbackDiagnostics {
     }
 
     /// The newest ten reports: kind, period end and Apple's already-projected metadata. No call stacks.
-    private static func metricKitSummaries() -> [[String: Any]] {
-        let store = DiagnosticReportStore.shared
+    static func metricKitSummaries(from store: DiagnosticReportStore = .shared) -> [[String: Any]] {
         return ((try? store.reports()) ?? []).prefix(10).compactMap { report in
             guard let url = try? store.file(for: report), let data = try? Data(contentsOf: url),
                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }

@@ -6,15 +6,17 @@ import MetricKit
 import CryptoKit
 
 enum DiagnosticKind: String, CaseIterable, Codable {
-    case crash, hang, cpu, diskWrite, launch
+    case crash, hang, cpu, diskWrite, launch, memory
 
-    var payloadKey: String {
+    /// Key in legacy `MXDiagnosticPayload` JSON (`nil` for kinds delivered only by iOS 27 `MetricManager`).
+    var payloadKey: String? {
         switch self {
         case .crash: return "crashDiagnostics"
         case .hang: return "hangDiagnostics"
         case .cpu: return "cpuExceptionDiagnostics"
         case .diskWrite: return "diskWriteExceptionDiagnostics"
         case .launch: return "appLaunchDiagnostics"
+        case .memory: return nil
         }
     }
 
@@ -25,6 +27,7 @@ enum DiagnosticKind: String, CaseIterable, Codable {
         case .cpu: return String(localized: "CPU usage")
         case .diskWrite: return String(localized: "Disk writes")
         case .launch: return String(localized: "App launch")
+        case .memory: return String(localized: "Memory limit")
         }
     }
 }
@@ -227,11 +230,17 @@ final class DiagnosticReportStore {
         let end = Self.parseDate(object["timeStampEnd"]) ?? now()
         guard end >= now().addingTimeInterval(-Self.maximumAge), end <= now().addingTimeInterval(86400) else { return }
         for kind in DiagnosticKind.allCases {
-            for diagnostic in (object[kind.payloadKey] as? [[String: Any]] ?? []).prefix(Self.maximumCount) {
+            guard let key = kind.payloadKey else { continue }
+            for diagnostic in (object[key] as? [[String: Any]] ?? []).prefix(Self.maximumCount) {
                 try persistLocked(kind: kind, end: end, diagnostic: diagnostic)
             }
         }
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
+    }
+
+    @available(iOS 27.0, *)
+    func receive(_ report: MetricKit.DiagnosticReport) throws {
+        // Stub for red test run; implemented in next commit.
     }
 
     private func persistLocked(kind: DiagnosticKind, end: Date, diagnostic: [String: Any]) throws {
@@ -364,6 +373,14 @@ final class DiagnosticReportStore {
 final class DiagnosticSubscriber: NSObject, MXMetricManagerSubscriber {
     static let shared = DiagnosticSubscriber()
     private let queue = DispatchQueue(label: "DiagnosticReports", qos: .utility)
+
+    static var usesMetricManager: Bool { false }
+
+    @available(iOS 27.0, *)
+    static func consume<S: AsyncSequence>(_ reports: S, into store: DiagnosticReportStore) async
+    where S.Element == MetricKit.DiagnosticReport, S.Failure == Never {
+        // Stub for red test run; implemented in next commit.
+    }
 
     func start() {
         queue.async { _ = try? DiagnosticReportStore.shared.reports() }

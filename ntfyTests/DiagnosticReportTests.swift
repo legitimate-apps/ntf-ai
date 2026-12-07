@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
+import MetricKit
 @testable import ntfy
 
 final class DiagnosticReportTests: XCTestCase {
@@ -25,7 +26,7 @@ final class DiagnosticReportTests: XCTestCase {
     private func receive(_ payload: [String: Any]) throws {
         try store.receive(JSONSerialization.data(withJSONObject: payload))
     }
-    private func exported(_ report: DiagnosticReport) throws -> [String: Any] {
+    private func exported(_ report: ntfy.DiagnosticReport) throws -> [String: Any] {
         let url = try store.file(for: report)
         let data = try Data(contentsOf: url)
         let text = try XCTUnwrap(String(data: data, encoding: .utf8))
@@ -36,9 +37,10 @@ final class DiagnosticReportTests: XCTestCase {
     }
 
     func testAppleShapedFixturesPreserveStacksAndMetadataWithoutFreeText() throws {
-        for kind in DiagnosticKind.allCases { try receive(fixture(kind)) }
+        let legacyKinds = DiagnosticKind.allCases.filter { $0.payloadKey != nil }
+        for kind in legacyKinds { try receive(fixture(kind)) }
         let reports = try store.reports()
-        XCTAssertEqual(Set(reports.map(\.kind)), Set(DiagnosticKind.allCases))
+        XCTAssertEqual(Set(reports.map(\.kind)), Set(legacyKinds))
         for report in reports {
             let object = try exported(report)
             let diagnostic = try XCTUnwrap(object["diagnostic"] as? [String: Any])
@@ -72,6 +74,7 @@ final class DiagnosticReportTests: XCTestCase {
             case .cpu: XCTAssertEqual(metadata["totalCPUTime"] as? String, "90 sec")
             case .diskWrite: XCTAssertEqual(metadata["totalWritesCaused"] as? String, "300 MB")
             case .launch: XCTAssertEqual(metadata["launchDuration"] as? String, "15 sec")
+            case .memory: XCTFail("Legacy MXDiagnosticPayload fixtures do not emit memory diagnostics")
             }
         }
         XCTAssertTrue(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
@@ -85,7 +88,7 @@ final class DiagnosticReportTests: XCTestCase {
                      ("Namespace SIGNAL, Code 9", "libswiftCore.dylib", "NSRangeException", "NSException")]
         for (termination, binary, name, className) in cases {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationReason"] = termination + "; bundle private.bundle.identifier process details"
             metadata["exceptionReason"] = ["exceptionName": name, "className": className,
@@ -95,7 +98,7 @@ final class DiagnosticReportTests: XCTestCase {
             diagnostics[0]["callStackTree"] = ["callStacks": [["callStackRootFrames": [[
                 "binaryName": binary, "address": 7170766264, "subFrames": [[
                     "binaryName": "/private/var/mobile/Containers/private-container-marker/ntfy", "address": 123]]]]]]]
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -132,7 +135,7 @@ final class DiagnosticReportTests: XCTestCase {
                                    "<RBSTerminateContext| domain:10 code:0x8BADF00D>" + String(repeating: " ", count: 16_385)]
         for index in 0..<max(invalidNames.count, max(invalidBinaries.count, invalidTerminations.count)) {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationReason"] = invalidTerminations[index % invalidTerminations.count]
             metadata["exceptionReason"] = ["className": invalidNames[index % invalidNames.count],
@@ -142,7 +145,7 @@ final class DiagnosticReportTests: XCTestCase {
             diagnostics[0]["diagnosticMetaData"] = metadata
             diagnostics[0]["callStackTree"] = ["callStacks": [["callStackRootFrames": [[
                 "binaryName": invalidBinaries[index % invalidBinaries.count], "address": 123]]]]]
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -254,11 +257,11 @@ final class DiagnosticReportTests: XCTestCase {
 
         for entry in cases {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationReason"] = entry.input
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let url = try store.file(for: report)
@@ -292,14 +295,14 @@ final class DiagnosticReportTests: XCTestCase {
         ]
         for reason in hostileReasons {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationReason"] = reason
             // Raw incoming keys with the same names must never bypass terminationReason parsing.
             metadata["processVisibility"] = "private-server.invalid"
             metadata["watchdogLimit"] = "secret-topic-name"
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -316,7 +319,7 @@ final class DiagnosticReportTests: XCTestCase {
         let missingInputs: [Any?] = [nil, "", "   \t\n ", 42]
         for missing in missingInputs {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             if let value = missing {
                 metadata["terminationReason"] = value
@@ -324,7 +327,7 @@ final class DiagnosticReportTests: XCTestCase {
                 metadata.removeValue(forKey: "terminationReason")
             }
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -337,11 +340,11 @@ final class DiagnosticReportTests: XCTestCase {
 
         // A present but unrecognized reason records "unparsed" and strips all free text.
         var payload = try fixture(.crash)
-        var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
         var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
         metadata["terminationReason"] = "Unrecognized OS kill format for private.bundle.identifier\nProcessVisibility: Background\nexhausted CPU time allowance"
         diagnostics[0]["diagnosticMetaData"] = metadata
-        payload[DiagnosticKind.crash.payloadKey] = diagnostics
+        payload[DiagnosticKind.crash.payloadKey!] = diagnostics
         try receive(payload)
         let report = try XCTUnwrap(store.reports().first)
         let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -355,11 +358,11 @@ final class DiagnosticReportTests: XCTestCase {
         let known = ["badAccess", "abnormal", "illegalInstruction", "watchdog", "taskTimeout", "fileLock"]
         for category in known {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationCategory"] = category
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -370,11 +373,11 @@ final class DiagnosticReportTests: XCTestCase {
 
         for unknown in ["futureCategory", "private-server.invalid", "secret-topic-name"] {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             metadata["terminationCategory"] = unknown
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -386,12 +389,12 @@ final class DiagnosticReportTests: XCTestCase {
         let absent: [Any?] = [nil, "", "   \t\n", 42]
         for value in absent {
             var payload = try fixture(.crash)
-            var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+            var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
             var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
             if let value { metadata["terminationCategory"] = value }
             else { metadata.removeValue(forKey: "terminationCategory") }
             diagnostics[0]["diagnosticMetaData"] = metadata
-            payload[DiagnosticKind.crash.payloadKey] = diagnostics
+            payload[DiagnosticKind.crash.payloadKey!] = diagnostics
             try receive(payload)
             let report = try XCTUnwrap(store.reports().first)
             let diagnostic = try exported(report)["diagnostic"] as! [String: Any]
@@ -405,11 +408,11 @@ final class DiagnosticReportTests: XCTestCase {
         // Legacy report arrives first, then richer iOS 27 report for the same crash upgrades it in place.
         let legacyPayload = try fixture(.crash)
         var richerPayload = legacyPayload
-        var diagnostics = richerPayload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var diagnostics = richerPayload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
         var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
         metadata["terminationCategory"] = "fileLock"
         diagnostics[0]["diagnosticMetaData"] = metadata
-        richerPayload[DiagnosticKind.crash.payloadKey] = diagnostics
+        richerPayload[DiagnosticKind.crash.payloadKey!] = diagnostics
 
         try receive(legacyPayload)
         try receive(richerPayload)
@@ -429,19 +432,19 @@ final class DiagnosticReportTests: XCTestCase {
 
         // Distinct crash (different pid) is still stored separately.
         var distinctPayload = richerPayload
-        var distinctDiagnostics = distinctPayload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var distinctDiagnostics = distinctPayload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
         var distinctMeta = distinctDiagnostics[0]["diagnosticMetaData"] as! [String: Any]
         distinctMeta["pid"] = 999
         distinctMeta["terminationCategory"] = "taskTimeout"
         distinctDiagnostics[0]["diagnosticMetaData"] = distinctMeta
-        distinctPayload[DiagnosticKind.crash.payloadKey] = distinctDiagnostics
+        distinctPayload[DiagnosticKind.crash.payloadKey!] = distinctDiagnostics
         try receive(distinctPayload)
         XCTAssertEqual(try store.reports().count, 2)
     }
 
     func testUnknownNestedFieldsAndWrongTypesCannotBypassProjection() throws {
         var payload = try fixture(.crash)
-        var diagnostics = payload[DiagnosticKind.crash.payloadKey] as! [[String: Any]]
+        var diagnostics = payload[DiagnosticKind.crash.payloadKey!] as! [[String: Any]]
         var metadata = diagnostics[0]["diagnosticMetaData"] as! [String: Any]
         let planted = secrets.joined(separator: " ")
         for key in ["appVersion", "appBuildVersion", "osVersion", "deviceType", "platformArchitecture", "signal", "hangDuration"] {
@@ -450,7 +453,7 @@ final class DiagnosticReportTests: XCTestCase {
         diagnostics[0]["diagnosticMetaData"] = metadata
         diagnostics[0]["callStackTree"] = ["future": planted, "callStacks": [["callStackRootFrames": [[
             "binaryUUID": planted, "binaryName": planted, "address": planted, "subFrames": [["unknown": planted]]]]]]]
-        payload[DiagnosticKind.crash.payloadKey] = diagnostics
+        payload[DiagnosticKind.crash.payloadKey!] = diagnostics
         try receive(payload)
         let diagnostic = try exported(XCTUnwrap(store.reports().first))["diagnostic"] as! [String: Any]
         let safe = diagnostic["diagnosticMetaData"] as! [String: Any]
@@ -492,12 +495,12 @@ final class DiagnosticReportTests: XCTestCase {
 
     func testByteRetentionAndOversizeReport() throws {
         var payload = try fixture(.hang)
-        var diagnostics = payload[DiagnosticKind.hang.payloadKey] as! [[String: Any]]
+        var diagnostics = payload[DiagnosticKind.hang.payloadKey!] as! [[String: Any]]
         let frame: [String: Any] = ["binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743", "address": 7170766264,
                                     "offsetIntoBinaryTextSegment": 165304, "sampleCount": 1]
         let stack: [String: Any] = ["callStackRootFrames": Array(repeating: frame, count: 500)]
         diagnostics[0]["callStackTree"] = ["callStacks": Array(repeating: stack, count: 6)]
-        payload[DiagnosticKind.hang.payloadKey] = diagnostics
+        payload[DiagnosticKind.hang.payloadKey!] = diagnostics
         for index in 0..<20 {
             payload["timeStampEnd"] = ISO8601DateFormatter().string(from: clock.addingTimeInterval(Double(-index)))
             try receive(payload)
@@ -509,7 +512,7 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertLessThanOrEqual(sizes.reduce(0, +), DiagnosticReportStore.maximumBytes)
         XCTAssertLessThanOrEqual(sizes.max()!, DiagnosticReportStore.maximumReportBytes)
         diagnostics[0]["callStackTree"] = ["callStacks": Array(repeating: stack, count: 20)]
-        payload[DiagnosticKind.hang.payloadKey] = diagnostics
+        payload[DiagnosticKind.hang.payloadKey!] = diagnostics
         let ids = reports.map(\.id)
         try receive(payload)
         XCTAssertEqual(try store.reports().map(\.id), ids, "Oversize sanitized report must not be stored")
@@ -520,5 +523,292 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertTrue(try store.reports().isEmpty)
         XCTAssertThrowsError(try store.receive(Data("invalid".utf8)))
         XCTAssertTrue(try store.reports().isEmpty)
+    }
+
+    @available(iOS 27.0, *)
+    private func decodeMetricKit27Report(resultKey: String, resultBody: [String: Any],
+                                         end: Date? = nil, pid: Int = 65357,
+                                         lowPowerMode: Bool = false) throws -> MetricKit.DiagnosticReport {
+        let periodEnd = end ?? clock.addingTimeInterval(-3600)
+        let periodBegin = periodEnd.addingTimeInterval(-3600)
+        let object: [String: Any] = [
+            "timeRange": [
+                "begin": periodBegin.timeIntervalSinceReferenceDate,
+                "end": periodEnd.timeIntervalSinceReferenceDate
+            ],
+            "environment": [
+                "regionFormat": "private-server.invalid",
+                "osVersion": ["platform": "iPhone OS", "number": "27.2", "buildNumber": "24B119"],
+                "deviceType": "iPhone18,1",
+                "platformArchitecture": "arm64e",
+                "lowPowerModeEnabled": lowPowerMode,
+                "isTestFlightApp": false,
+                "applicationVersion": "1.38.0",
+                "applicationBuildVersion": "72",
+                "pid": pid,
+                "bundleIdentifier": "private.bundle.identifier",
+                "signpostData": [],
+                "states": []
+            ],
+            resultKey: resultBody
+        ]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return try JSONDecoder().decode(MetricKit.DiagnosticReport.self, from: data)
+    }
+
+    private func metricKit27CallStackTreeJSON(includeHostileSubframe: Bool = true) -> [String: Any] {
+        let appUUID = "70B89F27-1634-3580-A695-57CDB41D7743"
+        let hostileUUID = "77A62F2E-8212-30F3-84C1-E8497440ACF8"
+        var subFrames: [[String: Any]] = []
+        var binaryInfo: [[String: Any]] = [["uuid": appUUID, "name": "ntfy"]]
+        if includeHostileSubframe {
+            subFrames.append([
+                "binaryUUID": hostileUUID,
+                "address": 7170808612,
+                "offsetIntoBinaryTextSegment": 6948,
+                "sampleCount": 1,
+                "subFrames": []
+            ])
+            binaryInfo.append([
+                "uuid": hostileUUID,
+                "name": "/private/var/mobile/Containers/private-container-marker/ntfy"
+            ])
+        }
+        return [
+            "callStackPerThread": true,
+            "callStackThreads": [[
+                "threadAttributed": true,
+                "rootFrames": [[
+                    "binaryUUID": appUUID,
+                    "address": 7170766264,
+                    "offsetIntoBinaryTextSegment": 165304,
+                    "sampleCount": 1,
+                    "subFrames": subFrames
+                ]]
+            ]],
+            "binaryInfo": binaryInfo
+        ]
+    }
+
+    func testMetricKit27CrashReportDecodesAndProjectsCategoryReasonAndStacksWithoutSecrets() throws {
+        guard #available(iOS 27.0, *) else { throw XCTSkip("Requires iOS 27") }
+        let knownCategories = ["badAccess", "abnormal", "illegalInstruction", "watchdog", "taskTimeout", "fileLock"]
+        for category in knownCategories {
+            let crashBody: [String: Any] = [
+                "callStackTree": metricKit27CallStackTreeJSON(),
+                "terminationReason": "<RBSTerminateContext| domain:10 code:0xDEAD10CC explanation:"
+                    + "app<private.bundle.identifier>:65357 exhausted real (wall clock) time allowance of 10.00 seconds\n"
+                    + "ProcessVisibility: Background\n>",
+                "virtualMemoryRegionInfo": "https://private-server.invalid/secret-topic-name?token=tk_super_secret",
+                "exceptionType": 10,
+                "exceptionCode": 0,
+                "signal": 9,
+                "terminationCategory": category,
+                "exceptionReason": [
+                    "composedMessage": "https://private-server.invalid/secret-topic-name",
+                    "formatString": "URL %@",
+                    "arguments": secrets,
+                    "exceptionType": "ObjectiveC",
+                    "className": "NSException",
+                    "exceptionName": "NSInvalidArgumentException"
+                ]
+            ]
+            let report = try decodeMetricKit27Report(resultKey: "crashDiagnostic", resultBody: crashBody, lowPowerMode: true)
+            try store.receive(report)
+            let stored = try XCTUnwrap(store.reports().first)
+            XCTAssertEqual(stored.kind, .crash)
+            XCTAssertEqual(stored.date, clock.addingTimeInterval(-3600))
+            let diagnostic = try XCTUnwrap(try exported(stored)["diagnostic"] as? [String: Any])
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["terminationCategory"] as? String, category)
+            XCTAssertEqual(safe["terminationReason"] as? String, "RBSTerminateContext domain:10 code:0xDEAD10CC")
+            XCTAssertEqual(safe["processVisibility"] as? String, "Background")
+            XCTAssertEqual(safe["watchdogLimit"] as? String, "wall")
+            XCTAssertEqual(safe["osVersion"] as? String, "iPhone OS 27.2 (24B119)")
+            XCTAssertEqual(safe["appVersion"] as? String, "1.38.0")
+            XCTAssertEqual(safe["appBuildVersion"] as? String, "72")
+            XCTAssertEqual(safe["deviceType"] as? String, "iPhone18,1")
+            XCTAssertEqual(safe["platformArchitecture"] as? String, "arm64e")
+            XCTAssertEqual(safe["pid"] as? Int, 65357)
+            XCTAssertEqual(safe["isTestFlightApp"] as? Bool, false)
+            XCTAssertEqual(safe["lowPowerModeEnabled"] as? Bool, true)
+            XCTAssertEqual(safe["exceptionType"] as? Int, 10)
+            XCTAssertEqual(safe["exceptionCode"] as? Int, 0)
+            XCTAssertEqual(safe["signal"] as? Int, 9)
+            XCTAssertEqual(safe["exceptionReason"] as? [String: String],
+                           ["exceptionName": "NSInvalidArgumentException", "className": "NSException"])
+            XCTAssertNil(safe["bundleIdentifier"])
+            XCTAssertNil(safe["regionFormat"])
+            XCTAssertNil(safe["virtualMemoryRegionInfo"])
+            XCTAssertNil(diagnostic["signpostData"])
+            XCTAssertNil(diagnostic["states"])
+
+            let tree = try XCTUnwrap(diagnostic["callStackTree"] as? [String: Any])
+            XCTAssertEqual(tree["callStackPerThread"] as? Bool, true)
+            let stacks = try XCTUnwrap(tree["callStacks"] as? [[String: Any]])
+            XCTAssertEqual(stacks.first?["threadAttributed"] as? Bool, true)
+            let frames = try XCTUnwrap(stacks.first?["callStackRootFrames"] as? [[String: Any]])
+            XCTAssertEqual(frames.first?["binaryUUID"] as? String, "70B89F27-1634-3580-A695-57CDB41D7743")
+            XCTAssertEqual(frames.first?["binaryName"] as? String, "ntfy")
+            XCTAssertEqual(frames.first?["address"] as? Int, 7170766264)
+            XCTAssertEqual(frames.first?["offsetIntoBinaryTextSegment"] as? Int, 165304)
+            let subframes = try XCTUnwrap(frames.first?["subFrames"] as? [[String: Any]])
+            XCTAssertNil(subframes.first?["binaryName"], "Path binary name must be stripped")
+            try store.delete(stored)
+        }
+
+        // Unknown future category becomes "other" and never leaks its rawValue.
+        let unknownCrash = try decodeMetricKit27Report(resultKey: "crashDiagnostic", resultBody: [
+            "callStackTree": metricKit27CallStackTreeJSON(includeHostileSubframe: false),
+            "terminationCategory": "private-server.invalid",
+            "exceptionType": 10,
+            "exceptionCode": 0,
+            "signal": 9
+        ])
+        try store.receive(unknownCrash)
+        let unknownStored = try XCTUnwrap(store.reports().first)
+        let unknownMeta = try XCTUnwrap((try exported(unknownStored)["diagnostic"] as? [String: Any])?["diagnosticMetaData"] as? [String: Any])
+        XCTAssertEqual(unknownMeta["terminationCategory"] as? String, "other")
+        try store.delete(unknownStored)
+
+        // Cross-API dedup: legacy MXDiagnosticPayload + iOS 27 MetricKit.DiagnosticReport for the exact same crash
+        // must produce one stored file that keeps terminationCategory.
+        let end = clock.addingTimeInterval(-3600)
+        let legacyCrash: [String: Any] = [
+            "timeStampEnd": ISO8601DateFormatter().string(from: end),
+            "crashDiagnostics": [[
+                "diagnosticMetaData": [
+                    "appVersion": "1.38.0",
+                    "appBuildVersion": "72",
+                    "osVersion": "iPhone OS 27.2 (24B119)",
+                    "deviceType": "iPhone18,1",
+                    "platformArchitecture": "arm64e",
+                    "isTestFlightApp": false,
+                    "lowPowerModeEnabled": false,
+                    "pid": 65357,
+                    "exceptionType": 10,
+                    "exceptionCode": 0,
+                    "signal": 9
+                ],
+                "callStackTree": [
+                    "callStackPerThread": true,
+                    "callStacks": [[
+                        "threadAttributed": true,
+                        "callStackRootFrames": [[
+                            "binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743",
+                            "binaryName": "ntfy",
+                            "address": 7170766264,
+                            "offsetIntoBinaryTextSegment": 165304,
+                            "sampleCount": 1
+                        ]]
+                    ]]
+                ]
+            ]]
+        ]
+        let modernCrash = try decodeMetricKit27Report(resultKey: "crashDiagnostic", resultBody: [
+            "callStackTree": metricKit27CallStackTreeJSON(includeHostileSubframe: false),
+            "terminationCategory": "fileLock",
+            "exceptionType": 10,
+            "exceptionCode": 0,
+            "signal": 9
+        ], end: end, pid: 65357, lowPowerMode: false)
+        try receive(legacyCrash)
+        try store.receive(modernCrash)
+        let deduped = try store.reports()
+        XCTAssertEqual(deduped.count, 1)
+        let dedupedMeta = try XCTUnwrap((try exported(deduped[0])["diagnostic"] as? [String: Any])?["diagnosticMetaData"] as? [String: Any])
+        XCTAssertEqual(dedupedMeta["terminationCategory"] as? String, "fileLock")
+    }
+
+    func testMetricKit27MemoryAndOtherDiagnosticKindsProjectWithPrivacyBar() throws {
+        guard #available(iOS 27.0, *) else { throw XCTSkip("Requires iOS 27") }
+        let tree = metricKit27CallStackTreeJSON()
+        let reportsToIngest: [(String, [String: Any], DiagnosticKind, String?, String?)] = [
+            ("memoryExceptionDiagnostic", ["callStackTree": tree], .memory, nil, nil),
+            ("hangDiagnostic", ["callStackTree": tree, "hangDuration": ["value": 7, "unit": "s"]], .hang, "hangDuration", "7 sec"),
+            ("cpuExceptionDiagnostic", ["callStackTree": tree,
+                                        "totalCPUTime": ["value": 90, "unit": "s"],
+                                        "totalSampledTime": ["value": 120, "unit": "s"]], .cpu, "totalCPUTime", "90 sec"),
+            ("diskWriteExceptionDiagnostic", ["callStackTree": tree,
+                                              "totalBytesWritten": ["value": 300, "unit": "MB"]], .diskWrite, "totalWritesCaused", "300 MB"),
+            ("appLaunchDiagnostic", ["callStackTree": tree,
+                                     "launchDuration": ["value": 15, "unit": "s"]], .launch, "launchDuration", "15 sec")
+        ]
+        for (index, item) in reportsToIngest.enumerated() {
+            let report = try decodeMetricKit27Report(
+                resultKey: item.0,
+                resultBody: item.1,
+                end: clock.addingTimeInterval(Double(-3600 - index * 60))
+            )
+            try store.receive(report)
+        }
+        let stored = try store.reports()
+        XCTAssertEqual(Set(stored.map(\.kind)), Set([.memory, .hang, .cpu, .diskWrite, .launch]))
+        for entry in stored {
+            let diagnostic = try XCTUnwrap(try exported(entry)["diagnostic"] as? [String: Any])
+            let safe = try XCTUnwrap(diagnostic["diagnosticMetaData"] as? [String: Any])
+            XCTAssertEqual(safe["appVersion"] as? String, "1.38.0")
+            XCTAssertEqual(safe["osVersion"] as? String, "iPhone OS 27.2 (24B119)")
+            XCTAssertNil(safe["bundleIdentifier"])
+            XCTAssertNil(safe["terminationCategory"])
+            let expected = reportsToIngest.first { $0.2 == entry.kind }!
+            if let key = expected.3, let val = expected.4 {
+                XCTAssertEqual(safe[key] as? String, val, "Kind \(entry.kind)")
+            }
+            if entry.kind == .cpu {
+                XCTAssertEqual(safe["totalSampledTime"] as? String, "120 sec")
+            }
+            if entry.kind == .memory {
+                XCTAssertFalse(entry.kind.title.isEmpty)
+            }
+        }
+        let reopened = DiagnosticReportStore(directory: directory, now: { self.clock })
+        XCTAssertEqual(try reopened.reports().count, 5)
+    }
+
+    func testMetricKit27AsyncSequenceConsumesOffMainThreadAndFeedsFeedbackWithoutStacks() async throws {
+        guard #available(iOS 27.0, *) else { throw XCTSkip("Requires iOS 27") }
+        XCTAssertTrue(DiagnosticSubscriber.usesMetricManager, "iOS 27+ must use MetricManager instead of MXMetricManager")
+
+        let crash = try decodeMetricKit27Report(resultKey: "crashDiagnostic", resultBody: [
+            "callStackTree": metricKit27CallStackTreeJSON(),
+            "terminationCategory": "taskTimeout",
+            "exceptionType": 10,
+            "exceptionCode": 0,
+            "signal": 9
+        ], end: clock.addingTimeInterval(-120))
+        let memory = try decodeMetricKit27Report(resultKey: "memoryExceptionDiagnostic", resultBody: [
+            "callStackTree": metricKit27CallStackTreeJSON()
+        ], end: clock.addingTimeInterval(-60))
+
+        let stream = AsyncStream<MetricKit.DiagnosticReport> { continuation in
+            continuation.yield(crash)
+            continuation.yield(memory)
+            continuation.finish()
+        }
+        let ranOffMain = await Task.detached(priority: .utility) { [store = self.store!] in
+            let offMain = !Thread.isMainThread
+            await DiagnosticSubscriber.consume(stream, into: store)
+            return offMain
+        }.value
+        XCTAssertTrue(ranOffMain)
+
+        let stored = try store.reports()
+        XCTAssertEqual(stored.map(\.kind), [.memory, .crash])
+
+        let summaries = FeedbackDiagnostics.metricKitSummaries(from: store)
+        XCTAssertEqual(summaries.count, 2)
+        XCTAssertEqual(summaries[0]["kind"] as? String, "memory")
+        XCTAssertEqual(summaries[1]["kind"] as? String, "crash")
+        let crashMeta = try XCTUnwrap(summaries[1]["metadata"] as? [String: Any])
+        XCTAssertEqual(crashMeta["terminationCategory"] as? String, "taskTimeout")
+        for summary in summaries {
+            XCTAssertEqual(Set(summary.keys), ["kind", "period_end", "metadata"])
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: summary), as: UTF8.self)
+            XCTAssertFalse(json.contains("callStack"), "Feedback summaries must never carry call stacks")
+            for planted in secrets {
+                XCTAssertFalse(json.contains(planted), "Feedback summary leaked \(planted)")
+            }
+        }
     }
 }
