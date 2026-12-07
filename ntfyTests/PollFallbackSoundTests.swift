@@ -580,6 +580,25 @@ final class AckFallbackTests: XCTestCase {
         return content
     }
 
+    /// R3 N-2. Red before: the fallback installed first kept an ack's sound, so an extension that
+    /// expired before the store opened delivered the ack audibly.
+    func testAnAckExpiringBeforeTheStoreOpensIsSilent() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let service = NotificationService()
+        service.processingBudget = 0.1
+        service.makeStore = { Thread.sleep(forTimeInterval: 0.5); return store } // a slow cold open
+        let delivered = expectation(description: "delivered at the deadline")
+        var output: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: UUID().uuidString,
+                                                 content: content("\u{2713} Got: Approve", base: "https://agents.example", tags: "ack"),
+                                                 trigger: nil)) { output = $0; delivered.fulfill() }
+        wait(for: [delivered], timeout: 5)
+        withExtendedLifetime(service) {}
+        let result = try XCTUnwrap(output)
+        XCTAssertNil(result.sound, "an ack makes no sound, even from the first fallback")
+        XCTAssertEqual(result.interruptionLevel, .passive)
+    }
+
     func testAnAckThatCantBeStoredIsSilentAndNeverCiphertext() throws {
         let base = "https://agents.example"
         let key = try XCTUnwrap(TopicEncryption.deriveKey(password: "ack-secret", topicUrl: topicUrl(baseUrl: base, topic: "ops")))

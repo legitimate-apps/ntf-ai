@@ -161,7 +161,13 @@ class NotificationService: UNNotificationServiceExtension {
     private func alertingFallback(_ request: UNNotificationRequest) -> UNMutableNotificationContent? {
         guard let content = fallbackContent(request).mutableCopy() as? UNMutableNotificationContent else { return nil }
         let message = Message.from(userInfo: content.userInfo)
-        if let message, AgentAck.isAck(tags: message.tags) { return content }
+        if let message, AgentAck.isAck(tags: message.tags) {
+            // Silent even if the extension expires before the message is handled (R3 N-2).
+            content.sound = nil
+            content.interruptionLevel = .passive
+            content.relevanceScore = 0
+            return content
+        }
         let mapped = message ?? Message(id: "", time: 0, event: "message", topic: "")
         content.configureInterruption(message: mapped, criticalEnabled: false, criticalAuthorized: false)
         // A mute or quiet hours holds even before the store opens: the app keeps a small policy
