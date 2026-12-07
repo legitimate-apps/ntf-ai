@@ -235,7 +235,7 @@ struct MessagePageView: View {
             let receipt = receipt
             return !AnswerSummary(receipt: receipt).isEmpty || receipt.showsClosed || !links.isEmpty
         }
-        return !items.isEmpty || replyAction != nil || offersAgentReply || hasStatusLine
+        return !items.isEmpty || replyAction != nil || offersAgentReply || hasStatusLine || detection.schema != nil
     }
 
     @ViewBuilder private var answerArea: some View {
