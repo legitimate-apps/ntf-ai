@@ -132,6 +132,47 @@ final class PollFallbackSoundTests: XCTestCase {
         try check(topic: "success", direct: true)
         try check(topic: "success")
     }
+
+    func testPollRequestSaveFailurePreservesTopicPlaceholderAndSound() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        _ = store.saveSubscription(baseUrl: base, topic: "ops")
+        // Leave an unsaved invalid row in the context so store.ingest's context.save() throws.
+        let invalid = ntfy.Notification(context: store.context)
+        invalid.id = "bad-row"
+        invalid.priority = 99
+
+        let content = UNMutableNotificationContent()
+        content.title = "Raw poll probe"
+        content.body = "You have a new message"
+        content.userInfo = [
+            "id": "poll-savefail-1", "time": "1700000000", "event": "poll_request",
+            "topic": "ops", "poll_id": "poll-savefail-1", "base_url": base
+        ]
+        XCTAssertNil(content.sound)
+
+        let service = NotificationService()
+        service.makeStore = { store }
+        service.fetchSingleMessage = { _, topic, id, _, _, done in
+            done(Message(id: id, time: 1_700_000_000, event: "message", topic: topic, message: "Alert body", priority: 4), nil)
+            return nil
+        }
+
+        let delivered = expectation(description: "delivered safe alerting fallback")
+        var output: UNNotificationContent?
+        service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { result in
+            output = result
+            delivered.fulfill()
+        }
+        wait(for: [delivered], timeout: 5)
+        withExtendedLifetime(service) {}
+
+        let result = try XCTUnwrap(output)
+        XCTAssertEqual(result.sound, .default, "save failure must not drop the alerting sound")
+        XCTAssertNotEqual(result.title, "Raw poll probe", "save failure must preserve the topic-named placeholder, not raw poll_request content")
+        XCTAssertNotEqual(result.body, "You have a new message", "save failure must not deliver the raw poll_request wake body")
+        XCTAssertNotEqual(result.interruptionLevel, .passive)
+    }
 }
 
 private final class PollFallbackSoundHTTPServer {
