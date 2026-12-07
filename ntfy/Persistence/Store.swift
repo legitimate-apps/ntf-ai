@@ -1730,6 +1730,17 @@ class Store: ObservableObject {
                 return
             }
             guard !messages.isEmpty else {
+                if request.since == nil && subscription.sequenceReconcile {
+                    subscription.sequenceReconcile = false
+                    do {
+                        try context.save()
+                    } catch let error {
+                        Log.w(Store.tag, "Cannot clear sequenceReconcile on empty reconciliation poll", error)
+                        rollbackAndRefresh()
+                        newMessages = nil
+                        return
+                    }
+                }
                 newMessages = []
                 return
             }
