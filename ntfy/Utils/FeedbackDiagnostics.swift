@@ -161,6 +161,7 @@ enum FeedbackDiagnostics {
         var notificationState: [String: String]
         var pushTokenPresent: Bool
         var coreDataBytes: Int
+        /// Newest first, as returned by `DiagnosticReportStore.reports()`.
         var diagnostics: [[String: Any]]
     }
 
@@ -179,7 +180,13 @@ enum FeedbackDiagnostics {
     /// under `maximumBytes`.
     static func report(_ inputs: Inputs, includeLogs: Bool, scrubber: FeedbackScrubber? = nil) -> Report {
         var state = appState(inputs)
-        if size(of: state) > maximumBytes { state["metrickit"] = [] }
+        var diagnostics = inputs.diagnostics
+        let emptyLogsBytes = includeLogs ? size(of: ["schema": 1, "log": []]) : 0
+        // Drop the oldest entries first so the newest crash survives under the size cap.
+        while size(of: state) + emptyLogsBytes > maximumBytes, !diagnostics.isEmpty {
+            diagnostics.removeLast()
+            state["metrickit"] = diagnostics
+        }
         guard includeLogs else { return Report(appState: state, logs: nil) }
         let scrubber = scrubber ?? FeedbackScrubber(topics: inputs.topics, literals: inputs.literals)
         let budget = maximumBytes - size(of: state)
