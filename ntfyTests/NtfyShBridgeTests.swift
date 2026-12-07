@@ -11,8 +11,10 @@ import UserNotifications
 private final class BridgeStubProtocol: URLProtocol {
     struct Sent { let request: URLRequest; let body: Data? }
     static var sent: [Sent] = []
-    static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { _ in
-        .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+    static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { request in
+        request.url?.path.hasSuffix("/auth") == true
+            ? .success((200, [:], #"{"success":true}"#))
+            : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -75,7 +77,11 @@ final class NtfyShBridgeTests: XCTestCase {
         defaults = UserDefaults(suiteName: suite)
         stateDirectory = BridgeTestState.directory()
         BridgeStubProtocol.sent = []
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         bridge = makeBridge()
     }
 
@@ -208,12 +214,15 @@ final class NtfyShBridgeTests: XCTestCase {
     }
 
     func testAccessAnswersAreClassifiedByStatus() {
-        XCTAssertEqual(NtfyShAccess.classify(status: 200), .open)
-        XCTAssertEqual(NtfyShAccess.classify(status: 401), .protected)
-        XCTAssertEqual(NtfyShAccess.classify(status: 403), .protected)
-        XCTAssertEqual(NtfyShAccess.classify(status: 400), .invalid)
-        XCTAssertEqual(NtfyShAccess.classify(status: 429), .unknown)
-        XCTAssertEqual(NtfyShAccess.classify(status: nil), .unknown)
+        let ok = Data(#"{"success":true}"#.utf8)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: ok), .open)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: Data("<html>login</html>".utf8)), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: 200, data: nil), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: 401, data: nil), .protected)
+        XCTAssertEqual(NtfyShAccess.classify(status: 403, data: nil), .protected)
+        XCTAssertEqual(NtfyShAccess.classify(status: 400, data: nil), .invalid)
+        XCTAssertEqual(NtfyShAccess.classify(status: 429, data: nil), .unknown)
+        XCTAssertEqual(NtfyShAccess.classify(status: nil, data: nil), .unknown)
     }
 
     func testEachListIsCappedAtTheContractLimit() {
@@ -305,7 +314,7 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "phil", wakes: nil), .held(.refused))
         clock = clock.addingTimeInterval(25 * 3600)
         BridgeStubProtocol.reply = { request in
-            request.url?.path == "/phil/auth" ? .success((200, [:], "{}")) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+            request.url?.path == "/phil/auth" ? .success((200, [:], #"{"success":true}"#)) : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
         XCTAssertEqual(bridge.access["phil"]?.state, .open)
@@ -426,7 +435,11 @@ final class NtfyShBridgeTests: XCTestCase {
         renew(nse)
         XCTAssertEqual(bridge.currentRecord.renewMissed, true)
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a", fcmBound: true), .watched)
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let before = BridgeStubProtocol.sent.count
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, before + 1, "the app sends its list")
@@ -438,7 +451,11 @@ final class NtfyShBridgeTests: XCTestCase {
         renew(nse)
         XCTAssertEqual(bridge.currentRecord.repairRequested, true)
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a", fcmBound: true), .held(.notRegistered))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertNil(bridge.currentRecord.repairRequested)
     }
@@ -537,7 +554,7 @@ final class NtfyShBridgeTests: XCTestCase {
         _ = store.saveUser(baseUrl: "https://ntfy.sh", username: "u", password: "p")
         save("https://ntfy.sh", "a_q7x")
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], "{}"))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":0,"expires":1900000000,"unwatchable":["a_q7x"]}"#))
         }
         sync()
@@ -589,9 +606,9 @@ final class NtfyShBridgeTests: XCTestCase {
         for topic in ["a_q7x", "b_q7x", "c_q7x"] { save("https://ntfy.sh", topic) }
         BridgeStubProtocol.reply = { request in
             switch request.url?.path {
-            case "/a_q7x/auth": return .success((200, [:], ""))
+            case "/a_q7x/auth": return .success((200, [:], #"{"success":true}"#))
             case "/b_q7x/auth": return .success((429, ["Retry-After": "600"], ""))
-            case "/c_q7x/auth": return .success((200, [:], ""))
+            case "/c_q7x/auth": return .success((200, [:], #"{"success":true}"#))
             default: return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
             }
         }
@@ -652,7 +669,11 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertEqual(bridge.currentRecord.lastOutcome, .rateLimited)
         let sent = BridgeStubProtocol.sent.count
         clock += 2 * 24 * 3600
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let user = expectation(description: "user")
         bridge.sync(reason: "setting", userInitiated: true) { user.fulfill() }
         wait(for: [user], timeout: 5)
@@ -691,7 +712,11 @@ final class NtfyShBridgeTests: XCTestCase {
         clock += 30
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, sent, "inside the backoff")
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         let user = expectation(description: "user")
         bridge.sync(reason: "setting", userInitiated: true) { user.fulfill() }
         wait(for: [user], timeout: 5)
@@ -809,7 +834,11 @@ final class NtfyShBridgeTests: XCTestCase {
         sync()
         XCTAssertEqual(bridge.record.lastOutcome, .full)
         clock += 61
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertEqual(BridgeStubProtocol.sent.count, 3)
         XCTAssertEqual(bridge.record.lastOutcome, .ok)
@@ -1532,7 +1561,11 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.topicState(baseUrl: "https://ntfy.sh", topic: "a_q7x", fcmBound: true), .held(.waitingToCheck), "no check out now (review-130e E8)")
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], [], "the replacement drops it")
         clock += 2 * 3600
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["a_q7x"], "a fresh 200 brings it back")
     }
@@ -2010,7 +2043,7 @@ extension NtfyShBridgeTests {
         save("https://ntfy.sh", "a_q7x")
         save("https://ntfy.sh", "b_q7x")
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], ""))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":2,"expires":1900000000}"#))
         }
         sync()
@@ -2035,7 +2068,7 @@ extension NtfyShBridgeTests {
         // The next registration leaves the name out, and asks ntfy.sh nothing (the refusal is fresh).
         let before = BridgeStubProtocol.sent.count
         BridgeStubProtocol.reply = { request in
-            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], ""))
+            request.url?.path.hasSuffix("/auth") == true ? .success((200, [:], #"{"success":true}"#))
                 : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
         sync()
@@ -2064,7 +2097,8 @@ extension NtfyShBridgeTests {
     private func authReplies(_ answer: @escaping (String) -> Int) {
         BridgeStubProtocol.reply = { request in
             if request.url?.path.hasSuffix("/auth") == true {
-                return .success((answer(request.url?.pathComponents.dropLast().last ?? ""), [:], ""))
+                let status = answer(request.url?.pathComponents.dropLast().last ?? "")
+                return .success((status, [:], status == 200 ? #"{"success":true}"# : ""))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -2160,7 +2194,7 @@ extension NtfyShBridgeTests {
             if request.url?.path.hasSuffix("/auth") == true {
                 // Another process learns, while this one checks b, that a is refused.
                 XCTAssertTrue(other.recordRefusals(["a_q7x"], asked: self.clock))
-                return .success((200, [:], ""))
+                return .success((200, [:], #"{"success":true}"#))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -2211,7 +2245,11 @@ extension NtfyShBridgeTests {
         sync()
         XCTAssertEqual(bridge.currentRecord.lastOutcome, .admissionLimited)
         XCTAssertTrue(store.delete(subscription: b))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 60
         let before = watchPosts
         sync()
@@ -2790,7 +2828,11 @@ extension NtfyShBridgeTests {
         XCTAssertEqual(bridge.currentRecord.unconfirmed, ["t:b"])
         XCTAssertTrue(store.delete(subscription: b))
         XCTAssertEqual(bridge.report(wakes: nil).removing, 1, "b may still be watched")
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 31 // past the client's backoff
         let before = watchPosts
         sync()
@@ -3148,7 +3190,7 @@ extension NtfyShBridgeTests {
         BridgeStubProtocol.reply = { request in
             guard request.url?.path.hasSuffix("/auth") == true else { return .success((200, [:], #"{"watching":5,"expires":1900000000}"#)) }
             if request.url?.pathComponents.dropLast().last == "t1_q7x" { issued.fulfill(); release.wait() }
-            return .success((200, [:], ""))
+            return .success((200, [:], #"{"success":true}"#))
         }
         let done = expectation(description: "sync")
         bridge.sync(reason: "check") { done.fulfill() }
@@ -3189,6 +3231,7 @@ private final class TricklingAuthProtocol: URLProtocol {
             Self.lock.lock(); Self.checks += 1; Self.lock.unlock()
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!,
                                 cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"success":true}"#.utf8))
             tick()
             return
         }
@@ -3283,7 +3326,7 @@ extension NtfyShBridgeTests {
             let path = request.url?.path ?? ""
             if request.url?.host == "home.example", path.hasSuffix("/auth") {
                 let topic = path.dropLast(5).split(separator: "/").last.map(String.init) ?? ""
-                return .success((open.contains(topic) ? 200 : 401, [:], "{}"))
+                return .success((open.contains(topic) ? 200 : 401, [:], open.contains(topic) ? #"{"success":true}"# : "{}"))
             }
             if request.httpMethod == "GET", path == "/v1/ntfai/watch", let status {
                 return .success((200, [:], status))
@@ -3775,7 +3818,7 @@ extension NtfyShBridgeTests {
     func testARefusedServerCostsOnlyItsOwnDirectWatch() throws {
         BridgeStubProtocol.reply = { request in
             let path = request.url?.path ?? ""
-            if request.url?.host == "home.example", path.hasSuffix("/auth") { return .success((200, [:], "{}")) }
+            if request.url?.host == "home.example", path.hasSuffix("/auth") { return .success((200, [:], #"{"success":true}"#)) }
             if request.httpMethod == "POST", let body = BridgeStubProtocol.sent.last?.body,
                let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any], (json["servers"] as? [Any])?.isEmpty == false {
                 return .success((400, [:], #"{"code":40000,"http":400,"error":"set base_url to a public http or https URL with a lowercase host"}"#))
@@ -3876,7 +3919,7 @@ extension NtfyShBridgeTests {
             let path = request.url?.path ?? ""
             if request.url?.host == "home.example", path.hasSuffix("/auth") {
                 let topic = path.dropLast(5).split(separator: "/").last.map(String.init) ?? ""
-                return .success((open.contains(topic) ? 200 : 401, [:], "{}"))
+                return .success((open.contains(topic) ? 200 : 401, [:], open.contains(topic) ? #"{"success":true}"# : "{}"))
             }
             return .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
         }
@@ -3900,7 +3943,7 @@ extension NtfyShBridgeTests {
             release = self.holdLock(lockPath)
             // Signals from before the answer (the mark, the request going out) land first.
             DispatchQueue.main.sync { answering = true }
-            return .success((200, [:], ""))
+            return .success((200, [:], #"{"success":true}"#))
         }
         var postsAfterAnswer = 0
         let token = NotificationCenter.default.addObserver(forName: .ntfyShBridgeStateChanged, object: nil, queue: nil) { _ in
@@ -4024,7 +4067,11 @@ extension NtfyShBridgeTests {
         sync()
         XCTAssertEqual(bridge.currentRecord.unconfirmed, ["t:b"])
         XCTAssertTrue(store.delete(subscription: b))
-        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        BridgeStubProtocol.reply = { request in
+            request.url?.path.hasSuffix("/auth") == true
+                ? .success((200, [:], #"{"success":true}"#))
+                : .success((200, [:], #"{"watching":1,"expires":1900000000}"#))
+        }
         clock += 3601
         sync()
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["a"])

@@ -569,9 +569,13 @@ struct NtfyShAccess: Codable, Equatable {
         return age >= 0 && age < Self.lifetime(state) ? state : nil
     }
 
-    static func classify(status: Int?) -> State {
+    static func classify(status: Int?, data: Data?) -> State {
         switch status {
-        case 200?: return .open
+        case 200?:
+            guard let data,
+                  let auth = try? JSONDecoder().decode(AuthCheckResponse.self, from: data),
+                  auth.success == true else { return .unknown }
+            return .open
         case 401?, 403?: return .protected
         case 400?: return .invalid
         default: return .unknown
@@ -1407,7 +1411,7 @@ final class NtfyShBridge: ObservableObject {
             request.timeoutInterval = min(15, remaining - 1)
             request.setValue(ApiService.userAgent, forHTTPHeaderField: "User-Agent")
             let once = Once()
-            let task = session.dataTask(with: request) { _, response, error in
+            let task = session.dataTask(with: request) { data, response, error in
                 guard once.claim() else { return }
                 self.setIssued(topic, false)
                 // Every exit says the check is over, a failed write included, so an open status or
@@ -1431,7 +1435,7 @@ final class NtfyShBridge: ObservableObject {
                     saved = saved && self.updateLedger { $0.probeNotBefore = max($0.probeNotBefore ?? .distantPast, until) }
                     completion(saved); return
                 }
-                guard self.commitEvidence([topic: NtfyShAccess(state: NtfyShAccess.classify(status: status), checked: started)], clearing: nil) else {
+                guard self.commitEvidence([topic: NtfyShAccess(state: NtfyShAccess.classify(status: status, data: data), checked: started)], clearing: nil) else {
                     completion(false); return
                 }
                 next()
