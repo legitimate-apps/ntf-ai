@@ -835,3 +835,71 @@ final class ApprovalExpiryTests: XCTestCase {
                        "not an agent's question: left alone")
     }
 }
+
+final class AckLogPersistenceTests: XCTestCase {
+    func testAckLogWritesAreTransactionalOnCoreDataSaveFailure() throws {
+        let suite = "ack-tx-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        store.ackLog = AckLog(defaults: defaults)
+        store.notificationRemover = { _ in }
+        let sub = store.saveSubscription(baseUrl: "https://agents.example", topic: "ops")
+        let approve = Action(id: "a1", action: "http", label: "Approve", url: "https://agents.example/answers",
+                             method: "POST", headers: nil, body: "reply:q1:approve", clear: true)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "q1v1", time: 1_800_000_000, event: "message", topic: "ops", message: "Deploy?",
+                    tags: ["agent"], actions: [approve], sequenceID: "q1")
+        ], withSubscription: sub)
+
+        // Inject an unsaved invalid Notification row so context.save() throws.
+        let invalid = ntfy.Notification(context: store.context)
+        invalid.id = "invalid-row"
+        invalid.priority = 99
+
+        let ack = Message(id: "ack-1", time: 1_800_000_005, event: "message", topic: "ops",
+                          message: "✓ Got: Approve", tags: ["agent", "ack"], sequenceID: "q1")
+        XCTAssertNil(store.save(notificationsFromMessages: [ack], withSubscription: sub),
+                     "save must fail when context.save() throws")
+
+        let key = AckLog.key(baseUrl: "https://agents.example", topic: "ops", sequence: "q1")
+        XCTAssertNil(store.ackLog.record(forKey: key, version: "q1v1"),
+                     "AckLog must not record an ack when Core Data save rolled back")
+    }
+
+    func testAckLogConcurrentCrossInstanceWritesDoNotClobber() throws {
+        let suite = "ack-rmw-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+
+        let writerA = AckLog(defaults: defaults)
+        let writerB = AckLog(defaults: defaults)
+        let group = DispatchGroup()
+        let count = 30
+        for i in 0..<count {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                writerA.save(AgentAck.Record(id: "a-\(i)", time: Int64(1_800_000_000 + i), version: "v1"),
+                             forKey: "https://agents.example|ops|seq-a-\(i)")
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                writerB.save(AgentAck.Record(id: "b-\(i)", time: Int64(1_800_000_000 + i), version: "v1"),
+                             forKey: "https://agents.example|ops|seq-b-\(i)")
+                group.leave()
+            }
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 15), .success)
+
+        let reader = AckLog(defaults: defaults)
+        var missing = 0
+        for i in 0..<count {
+            if reader.record(forKey: "https://agents.example|ops|seq-a-\(i)", version: "v1") == nil { missing += 1 }
+            if reader.record(forKey: "https://agents.example|ops|seq-b-\(i)", version: "v1") == nil { missing += 1 }
+        }
+        XCTAssertEqual(missing, 0, "concurrent cross-instance AckLog writes must not clobber each other")
+    }
+}
