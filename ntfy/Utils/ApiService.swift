@@ -46,7 +46,8 @@ class ApiService {
     /// Returns a way to cancel the read (the extension's cutoff), nil when none started.
     @discardableResult
     func poll(baseUrl: String, topic: String, messageId: String, user: ServerCredential?, timeout: TimeInterval = 30, completionHandler: @escaping (Message?, Error?) -> Void) -> (() -> Void)? {
-        guard let url = URL(string: "\(topicUrl(baseUrl: baseUrl, topic: topic))/json?poll=1&id=\(messageId)") else {
+        guard messageId.range(of: "^[-_A-Za-z0-9]{1,64}$", options: .regularExpression) != nil,
+              let url = URL(string: "\(topicUrl(baseUrl: baseUrl, topic: topic))/json?poll=1&id=\(messageId)") else {
             completionHandler(nil, URLError(.badURL))
             return nil
         }
@@ -444,20 +445,27 @@ class ApiService {
                 completionHandler(nil, URLError(.badServerResponse))
                 return
             }
-            do {
-                let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-                var notifications: [T] = []
-                for jsonLine in lines {
-                    guard let jsonData = jsonLine.data(using: .utf8) else {
-                        throw URLError(.cannotDecodeContentData)
+            let lines = String(decoding: data, as: UTF8.self)
+                .split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            var notifications: [T] = []
+            for jsonLine in lines {
+                do {
+                    notifications.append(try JSONDecoder().decode(T.self, from: Data(jsonLine.utf8)))
+                } catch {
+                    if notifications.isEmpty {
+                        Log.e(self.tag, "Error fetching data", error)
+                        completionHandler(nil, error)
+                        return
                     }
-                    notifications.append(try JSONDecoder().decode(T.self, from: jsonData))
+                    // Stop at the first malformed line so the cursor advances only through earlier
+                    // valid messages and never skips past an unread message on later polls.
+                    Log.w(self.tag, "Stopping NDJSON decode before malformed line", error)
+                    break
                 }
-                completionHandler(notifications, nil)
-            } catch {
-                Log.e(self.tag, "Error fetching data", error)
-                completionHandler(nil, error)
             }
+            completionHandler(notifications, nil)
         }
     }
     
