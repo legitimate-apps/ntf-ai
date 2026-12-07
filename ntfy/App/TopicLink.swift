@@ -51,11 +51,15 @@ struct TopicLink: Equatable {
         // Split before decoding, so an encoded slash (%2F) stays inside one segment and fails the topic rules.
         let encoded = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         let segments = encoded.map { $0.removingPercentEncoding ?? "" }
-        guard let topic = segments.last, prefixAllowed || segments.count == 1 else { return nil }
+        let singleSegmentOnlyHost = HostedServer.hosts.contains(host)
+            || HostedServer.hosts.contains(where: { "www." + $0 == host })
+            || host == "ntfy.sh" || host == "www.ntfy.sh"
+        let allowPrefix = prefixAllowed && !singleSegmentOnlyHost
+        guard let topic = segments.last, allowPrefix || segments.count == 1 else { return nil }
         let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_".utf8)
-        // A reserved name anywhere in the path is a server page (https://ntfy.sh/docs/publish), not a topic.
+        // A reserved name or dot segment anywhere in the path is a server page or relative path, not a topic.
         guard (1...64).contains(topic.utf8.count), topic.utf8.allSatisfy({ allowed.contains($0) }),
-              !segments.contains(where: { $0.isEmpty || Self.reservedNames.contains($0) }) else { return nil }
+              !segments.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || Self.reservedNames.contains($0) }) else { return nil }
         // Our own server supports HTTPS. A scanned legacy HTTP link must resolve to the
         // existing HTTPS subscription rather than creating a second, insecure address.
         let normalizedScheme = HostedServer.hosts.contains(host) ? "https" : scheme

@@ -278,17 +278,32 @@ final class HostileInputRegressionTests: XCTestCase {
                      "TopicLink(scanned:) must reject port 0")
     }
 
-    /// Minimal input: `"https://example.invalid/../../admin/alerts"`, `"https://example.invalid/a%2Fb/alerts"`, `"https://ntfy-me.com/sub/alerts"`.
-    /// Breaks at: ntfy/App/TopicLink.swift:46-64 (prefix segments allow `.`/`..`, `%2F`, and multi-segment prefixes on hosted server).
+    /// Minimal input: dot-segment traversal (`..`, `%2e%2e`, `.`, `%2e`) and prefixes on hosted hosts
+    /// (`ntfy-me.com`, `ntf-ai.app`, `ntfy.sh`), while keeping real self-hosted path prefixes (including
+    /// percent-encoded `%2F` as pinned by `TopicQRCodeTests.testPayloadPreservesEncodedServerPrefix`).
+    /// Breaks at: ntfy/App/TopicLink.swift:46-64 (prefix segments allowed `.`/`..` and prefixes on hosted servers).
     func testTopicLinkScannedRejectsPathTraversalAndEncodedSlashInPrefix() {
         XCTAssertNil(TopicLink(scanned: "https://example.invalid/../../admin/alerts"),
                      "TopicLink(scanned:) must reject '..' path traversal in server prefix")
         XCTAssertNil(TopicLink(scanned: "https://example.invalid/%2e%2e/alerts"),
                      "TopicLink(scanned:) must reject percent-encoded '..' in server prefix")
-        XCTAssertNil(TopicLink(scanned: "https://example.invalid/a%2Fb/alerts"),
-                     "TopicLink(scanned:) must reject percent-encoded slash '%2F' in server prefix")
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/./alerts"),
+                     "TopicLink(scanned:) must reject '.' dot segment in server prefix")
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/%2e/alerts"),
+                     "TopicLink(scanned:) must reject percent-encoded '.' in server prefix")
         XCTAssertNil(TopicLink(scanned: "https://ntfy-me.com/sub/alerts"),
                      "TopicLink(scanned:) must reject path prefix on hosted server ntfy-me.com")
+        XCTAssertNil(TopicLink(scanned: "https://ntf-ai.app/sub/alerts"),
+                     "TopicLink(scanned:) must reject path prefix on hosted server ntf-ai.app")
+        XCTAssertNil(TopicLink(scanned: "https://ntfy.sh/sub/alerts"),
+                     "TopicLink(scanned:) must reject path prefix on ntfy.sh")
+        // Self-hosted path prefixes (including %2F preserved by TopicQRCode.payload) must still scan;
+        // %2F in the topic segment itself stays rejected.
+        XCTAssertEqual(TopicLink(scanned: "https://example.com/ntfy/alerts"),
+                       TopicLink(scanned: "https://example.com/ntfy/alerts/"))
+        XCTAssertEqual(TopicLink(scanned: "https://example.com/ntfy/alerts")?.server, "https://example.com/ntfy")
+        XCTAssertEqual(TopicLink(scanned: "https://example.invalid/a%2Fb/alerts")?.server, "https://example.invalid/a%2Fb")
+        XCTAssertNil(TopicLink(scanned: "https://example.invalid/a%2Fb"))
     }
 
     // MARK: - Core Data Sequence State (ntfy/Persistence/Store.swift)
