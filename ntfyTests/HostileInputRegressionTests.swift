@@ -446,4 +446,69 @@ final class HostileInputRegressionTests: XCTestCase {
         let tricky: Set<String> = ["a,b", "c", "[\"json\"]", "line\nbreak"]
         XCTAssertEqual(Store.decodeSeenIDs(Store.encodeSeenIDs(tricky)), tricky)
     }
+
+    // MARK: - Big polls (L1 bug hunt 2026-12-07)
+
+    private func pollBatchSnapshot(_ store: Store, _ sub: Subscription) -> [String] {
+        let request = Notification.fetchRequest()
+        request.predicate = NSPredicate(format: "subscription == %@", sub)
+        let rows = (try? store.context.fetch(request)) ?? []
+        return rows.map { "\($0.id ?? "-")|\($0.sequenceID ?? "-")|\($0.read ? "r" : "u")|\($0.message ?? "-")" }.sorted()
+    }
+
+    /// Pins what one batch leaves behind, so the indexed row lookup in `saveNotifications` returns the
+    /// row the old linear scan did: duplicate ids in the batch, an update on a sequence, a delete and a
+    /// clear, an id equal to another message's sequence, a sequence equal to another message's id, and
+    /// the same batch polled twice. Expected values were recorded on 8f359f4 (the linear scan).
+    func testPollBatchLookupsKeepTheirResults() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+        let sub = store.saveSubscription(baseUrl: "https://batch.invalid", topic: "t")
+        let t: Int64 = 1_700_000_000
+        func m(_ id: String, _ time: Int64, _ event: String = "message", body: String? = nil, seq: String? = nil) -> Message {
+            Message(id: id, time: t + time, event: event, topic: "t", message: body, sequenceID: seq)
+        }
+        let batch = [
+            m("a1", 0, body: "A v1", seq: "A"), m("a1", 0, body: "A v1 again", seq: "A"),
+            m("b1", 1, body: "B v1", seq: "B"), m("c1", 2, body: "C v1", seq: "C"),
+            m("a2", 3, body: "A v2", seq: "A"),
+            m("bd", 4, "message_delete", seq: "B"), m("cc", 5, "message_clear", seq: "C"),
+            m("A", 6, body: "id equals sequence A"), m("d1", 7, body: "sequence equals id a1", seq: "a1"),
+            m("a2", 3, body: "A v2 again", seq: "A"), m("e1", 8, body: "E v1", seq: "E"),
+        ]
+        let first = store.save(notificationsFromMessages: batch, withSubscription: sub).map(\.id)
+        let afterFirst = pollBatchSnapshot(store, sub)
+        let second = store.save(notificationsFromMessages: batch, withSubscription: sub).map(\.id)
+        let third = store.save(notificationsFromMessages: [m("e2", 9, body: "E v2", seq: "E"), m("ed", 10, "message_delete", seq: "E"),
+                                                          m("e3", 11, body: "E v3", seq: "E")], withSubscription: sub).map(\.id)
+        XCTAssertEqual(first, ["A", "d1", "e1"])
+        XCTAssertEqual(afterFirst, ["A|-|u|id equals sequence A", "c1|C|r|C v1", "d1|a1|u|sequence equals id a1", "e1|E|u|E v1"])
+        XCTAssertEqual(second, [])
+        XCTAssertEqual(third, ["e3"])
+        XCTAssertEqual(pollBatchSnapshot(store, sub), ["A|-|u|id equals sequence A", "c1|C|r|C v1", "d1|a1|u|sequence equals id a1", "e3|E|u|E v3"])
+    }
+
+    /// A 4320-message poll (a topic with a message every 10 s, inside ntfy's 12 h cache) froze the UI for
+    /// about 5 s: every message scanned every row saved so far, on the main queue. On the MacBook's
+    /// iPhone 16 Pro simulator the 4320-message save took 9.4 s with the scan (1080: 0.65 s, 14.5x for
+    /// 4x the messages) and 0.9 s with the index (1080: 0.13 s). What is left above linear is Core
+    /// Data's own uniqueness-constraint check in `save()`, so the bound is on the time, with room for
+    /// slower CI machines, not on the ratio.
+    func testBigPollSaveScalesLinearly() {
+        func timeSave(_ count: Int) -> TimeInterval {
+            let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+            store.saveNotificationRetention(.forever)
+            let sub = store.saveSubscription(baseUrl: "https://big.invalid", topic: "busy")
+            let messages = (0..<count).map { i in
+                Message(id: String(format: "m%011d", i), time: 1_700_000_000 + Int64(i * 10), event: "message", topic: "busy", message: "check \(i)")
+            }
+            let start = Date()
+            XCTAssertEqual(store.save(notificationsFromMessages: messages, withSubscription: sub).count, count)
+            return Date().timeIntervalSince(start)
+        }
+        _ = timeSave(200) // warm up Core Data
+        let small = timeSave(1080), big = timeSave(4320)
+        print("L1TIMING save 1080=\(small)s 4320=\(big)s ratio=\(big / small)")
+        XCTAssertLessThan(big, 4, "a 4320-message poll took \(big) s to save (1080: \(small) s)")
+    }
 }

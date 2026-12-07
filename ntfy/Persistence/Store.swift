@@ -2823,7 +2823,29 @@ class Store: ObservableObject {
         let replied = ingested.compactMap { AnswerMessage.replySequence(tags: $0.message.tags) }
         request.predicate = NSPredicate(format: "subscription == %@ AND (sequenceID IN %@ OR id IN %@ OR id IN %@ OR sequenceID IN %@ OR id IN %@)",
                                         subscription, sequences, sequences, ids, replied, replied)
-        var rows = try context.fetch(request)
+        // Rows by every id and sequence id they carry, as positions in `rows`. Each lookup reads only
+        // the rows carrying its keys, then applies the same test the old linear scan did and takes the
+        // earliest, so it finds the same row; an entry left by a row whose id changed fails the test.
+        // The scan ran once per message over every row so far: a 4320-message poll took about 5 s
+        // on the main queue (L1 bug hunt, 2026-12-07).
+        var rows: [Notification] = []
+        var rowPositions: [ObjectIdentifier: Int] = [:]
+        var rowIndex: [String: [Int]] = [:]
+        func indexRow(_ row: Notification) {
+            let position: Int
+            if let known = rowPositions[ObjectIdentifier(row)] { position = known } else {
+                position = rows.count
+                rows.append(row)
+                rowPositions[ObjectIdentifier(row)] = position
+            }
+            for key in Set([row.id, row.sequenceID].compactMap { $0 }) where rowIndex[key]?.contains(position) != true {
+                rowIndex[key, default: []].append(position)
+            }
+        }
+        func rowsCarrying(_ keys: String...) -> [Notification] {
+            Set(keys.flatMap { rowIndex[$0] ?? [] }).sorted().map { rows[$0] }
+        }
+        try context.fetch(request).forEach(indexRow)
         let stateRequest = NSFetchRequest<NSManagedObject>(entityName: "SequenceState")
         stateRequest.predicate = NSPredicate(format: "subscription == %@ AND sequenceID IN %@", subscription, sequences)
         var states: [String: NSManagedObject] = [:]
@@ -2853,12 +2875,13 @@ class Store: ObservableObject {
             guard message.topic == subscription.topic, message.event == "message" || message.isControl else { continue }
             if applyingRetention && retention != .forever && message.event == "message" && message.time < expiry { continue }
             let sequence = message.sequence
-            let row = rows.first { !$0.isDeleted && (($0.sequenceID ?? $0.id) == sequence || $0.id == message.id) }
+            let row = rowsCarrying(sequence, message.id).first { !$0.isDeleted && (($0.sequenceID ?? $0.id) == sequence || $0.id == message.id) }
             let sequenceKey = topicUrl(baseUrl: subscription.baseUrl ?? "", topic: message.topic) + "/" + sequence
             // Backfill identity when the cached original was stored before this model existed.
             if row?.id == message.id {
                 row?.sequenceID = message.sequenceID.flatMap { $0.isEmpty ? nil : $0 }
                 row?.sequenceKey = sequenceKey
+                if let row { indexRow(row) }
             }
             let state = states[sequence]
             let seen = Self.decodeSeenIDs(state?.value(forKey: "seenIDs") as? String)
@@ -2933,7 +2956,7 @@ class Store: ObservableObject {
                                                 sequence: sequence, throughTime: message.time, keepingID: message.id))
                 if isPush { acknowledgedPush = (message.id, row.title) }
             } else if row == nil, let target = DismissReceipt.dismissedSequence(tags: message.tags),
-                      let question = questionRow(answeredBy: target, in: rows), let version = question.id,
+                      let question = questionRow(answeredBy: target, in: rowsCarrying(target)), let version = question.id,
                       message.time >= question.time {
                 // From 1.33: the person cleared the question from Waiting on you, on this device or
                 // another (`DismissReceipt`). Like an ack it leaves Waiting everywhere and reads as
@@ -2945,7 +2968,7 @@ class Store: ObservableObject {
                                                 sequence: target, throughTime: message.time, keepingID: message.id))
                 if isPush { answeredPush = message.id }
             } else if row == nil, let target = AnswerMessage.answeredSequence(tags: message.tags),
-                      let question = questionRow(answeredBy: target, in: rows), let version = question.id,
+                      let question = questionRow(answeredBy: target, in: rowsCarrying(target)), let version = question.id,
                       message.time >= question.time {
                 // An answer (`ans`, `re-<sequence>`) to the question as it is now, from this device
                 // or another: the question shows it in words; it gets no row of its own and never
@@ -2996,7 +3019,7 @@ class Store: ObservableObject {
                 notification.sequenceKey = sequenceKey
                 populate(notification, from: item)
                 notification.subscription = subscription
-                if row == nil { rows.append(notification) }
+                indexRow(notification) // a new row, or this row under its new id
                 if AgentAck.isAck(tags: message.tags) {
                     // An ack with no question here (pruned, or never received): kept as a quiet row.
                     notification.read = true
@@ -3006,7 +3029,7 @@ class Store: ObservableObject {
                     notification.read = true
                     if isPush { answeredPush = message.id }
                 } else if row == nil, let target = AnswerMessage.replySequence(tags: message.tags),
-                          (questionRow(answeredBy: target, in: rows) == nil) == (AnswerMessage.answeredSequence(tags: message.tags) != nil) {
+                          (questionRow(answeredBy: target, in: rowsCarrying(target)) == nil) == (AnswerMessage.answeredSequence(tags: message.tags) != nil) {
                     // The person's own words: an answer whose question isn't here (expired or
                     // cleared; shown readably), or a written reply under its question. Never unread.
                     // An answer older than the question that is here falls through: an ordinary row.
@@ -3040,7 +3063,7 @@ class Store: ObservableObject {
         // A single poll can contain create -> update -> clear/delete. Only the final unread version
         // may alert; intermediate versions must never produce a second notification.
         return presentations.filter { message in
-            rows.contains { !$0.isDeleted && $0.id == message.id && (!$0.read || message.isUpdate) }
+            rowsCarrying(message.id).contains { !$0.isDeleted && $0.id == message.id && (!$0.read || message.isUpdate) }
                 && states[message.sequence]?.value(forKey: "event") as? String == "message"
         }
     }
