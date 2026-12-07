@@ -94,7 +94,9 @@ struct ActionExecutor {
                     if Thread.isMainThread { record() } else { DispatchQueue.main.async(execute: record) }
                 }
             }
-            http(action, baseUrl: baseUrl, credentialStore: credentialStore, execution: execution, report: report, completion: completion)
+            http(action, baseUrl: baseUrl, credentialStore: credentialStore,
+                 repeatable: repeatable,
+                 execution: execution, report: report, completion: completion)
             return execution
         case "copy":
             if let value = action.value {
@@ -124,18 +126,18 @@ struct ActionExecutor {
     }
     
     private static func http(_ action: Action, baseUrl: String?, credentialStore: CredentialStoring,
-                             execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
+                             repeatable: Bool, execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard let request = makeHTTPRequest(action, baseUrl: baseUrl, credentialStore: credentialStore) else {
             Log.w(tag, "Unable to execute HTTP action, no or invalid URL", action.id)
             report(false)
             completion()
             return
         }
-        perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, attempt: 1, execution: execution, report: report, completion: completion)
+        perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable, attempt: 1, execution: execution, report: report, completion: completion)
     }
 
     private static func perform(_ request: URLRequest, action: Action, baseUrl: String?,
-                                credentialStore: CredentialStoring, attempt: Int, execution: Progress,
+                                credentialStore: CredentialStoring, repeatable: Bool, attempt: Int, execution: Progress,
                                 report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard !execution.isCancelled else { report(false); completion(); return }
         let server = cooldownServer(for: request, baseUrl: baseUrl)
@@ -169,7 +171,7 @@ struct ActionExecutor {
             if let delay = retryDelay(response: response, error: error, attempt: attempt) {
                 Log.w(self.tag, "HTTP \(method) action not processed, retrying in \(delay)s")
                 DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
-                    perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, attempt: attempt + 1, execution: execution, report: report, completion: completion)
+                    perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable, attempt: attempt + 1, execution: execution, report: report, completion: completion)
                 }
                 return
             }
@@ -177,13 +179,13 @@ struct ActionExecutor {
             case .success:
                 ServerCooldown.shared.succeeded(server: server, attempt: permit)
                 Log.d(self.tag, "HTTP \(method) action succeeded", response)
-                recordOutcome(actionId: action.id, success: true)
+                recordOutcome(actionId: action.id, success: true, repeatable: repeatable)
                 report(true)
                 notifyActionResult(action, success: true, detail: nil, completion: completion)
             case .failure(let reason):
                 Log.e(self.tag, "HTTP \(method) action failed: \(reason)")
                 report(false)
-                guard recordOutcome(actionId: action.id, success: false) else {
+                guard recordOutcome(actionId: action.id, success: false, repeatable: repeatable) else {
                     Log.d(self.tag, "Keeping the earlier success for this action on screen")
                     completion()
                     return
@@ -230,15 +232,19 @@ struct ActionExecutor {
     private static var lastSuccessByActionId: [String: Date] = [:]
 
     @discardableResult
-    private static func recordOutcome(actionId: String, success: Bool) -> Bool {
+    private static func recordOutcome(actionId: String, success: Bool, repeatable: Bool = false) -> Bool {
         tapLock.lock()
         defer { tapLock.unlock() }
-        return shouldReport(actionId: actionId, success: success, at: Date(), lastSuccesses: &lastSuccessByActionId)
+        return shouldReport(actionId: actionId, success: success, repeatable: repeatable, at: Date(), lastSuccesses: &lastSuccessByActionId)
     }
 
     /// Pure decision for `recordOutcome`: records a success and says whether to show this outcome.
-    static func shouldReport(actionId: String, success: Bool, at now: Date, lastSuccesses: inout [String: Date]) -> Bool {
+    /// Repeatable (non-agent) buttons always report failures rather than hiding them behind an earlier success.
+    static func shouldReport(actionId: String, success: Bool, repeatable: Bool = false, at now: Date, lastSuccesses: inout [String: Date]) -> Bool {
         lastSuccesses = lastSuccesses.filter { now.timeIntervalSince($0.value) < successMemory }
+        if repeatable {
+            return true
+        }
         if success {
             lastSuccesses[actionId] = now
             return true

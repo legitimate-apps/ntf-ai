@@ -773,8 +773,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
         Store.shared.read(message: message, baseUrl: baseUrl)
         
-        // Show current topic, and the tapped message's page on top of it
-        if message.topic != "" {
+        // Show current topic, and the tapped message's page on top of it — only for foreground
+        // taps (never for background iOS HTTP/reply actions, which would tear down the active UI).
+        let isBackgroundAction = !ProcessInfo.processInfo.isiOSAppOnMac && (action?.action == "http" || isReply)
+        if message.topic != "", !isBackgroundAction {
             selectedMessageSequence = actionIdentifier == UNNotificationDefaultActionIdentifier ? message.sequence : nil
             selectedBaseUrl = topicUrl(baseUrl: baseUrl, topic: message.topic)
         }
