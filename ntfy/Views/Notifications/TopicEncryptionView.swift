@@ -274,17 +274,6 @@ struct TopicEncryptionHelpView: View {
                     .background(Color.gray.opacity(0.12))
                     .cornerRadius(8)
 
-                Button(copied ? String(localized: "Copied") : String(localized: "Copy snippet")) {
-                    if includePassword {
-                        SecretPasteboard.copy(snippet)
-                    } else {
-                        UIPasteboard.general.string = snippet
-                    }
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
-                }
-                .brandProminentButton()
-
                 VStack(alignment: .leading, spacing: 6) {
                     Text(String(localized: "Good to know")).font(.headline)
                     Text(String(localized: "• Only the message, title, tags, priority, click link, icon and action buttons are encrypted. Attachments aren't supported: one sent with an encrypted message is dropped, since nothing proves it came from the sender."))
@@ -298,6 +287,25 @@ struct TopicEncryptionHelpView: View {
             }
             .padding()
         }
+        // Keep Copy snippet reachable without scrolling past the full wrapped code block (which
+        // grows past 7,000 pt at AX5 on iPhone SE) while leaving the snippet fully visible above it.
+        .modifier(BottomBar {
+            Button {
+                if includePassword {
+                    SecretPasteboard.copy(snippet)
+                } else {
+                    UIPasteboard.general.string = snippet
+                }
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            } label: {
+                Text(copied ? String(localized: "Copied") : String(localized: "Copy snippet"))
+                    .frame(maxWidth: .infinity)
+            }
+            .brandProminentButton()
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        })
         .navigationTitle(String(localized: "Send encrypted"))
         .navigationBarTitleDisplayMode(.inline)
     }
