@@ -913,6 +913,10 @@ final class NtfyShBridge: ObservableObject {
     static let refreshInterval: TimeInterval = 24 * 60 * 60
     /// A probe 429 without a usable Retry-After waits this long; one with it waits at most a day.
     static let probeBackoff: TimeInterval = 60 * 60
+    /// The longest the app holds additions after a 42912. The server's Retry-After is when its oldest
+    /// other registration from this network expires, which can be weeks away, but room also opens
+    /// when another device leaves or the limit is raised, and the server can't see those coming.
+    static let admissionRetryCap: TimeInterval = 60 * 60
     /// Below this much time left in a wake, no new request is started.
     static let minimumRequestTime: TimeInterval = 3
     /// Time an access check leaves in a wake for the removal or replacement after it (review-130d D10).
@@ -1814,6 +1818,8 @@ final class NtfyShBridge: ObservableObject {
             guard let saved = mutate({ next in
                 next.revision = (next.revision ?? 0) + 1
                 next.attempting = next.revision
+                // Pin the pause to the refused attempt before lastAttempt moves on (an earlier build stored up to 31 days).
+                next.admissionBlockedUntil = admissionDeadline(next)
                 next.lastAttempt = started
                 next.sentTopics = desired.ntfyShTopics.count
                 next.sentHashes = desired.hashes.count
@@ -1914,6 +1920,19 @@ final class NtfyShBridge: ObservableObject {
         }
     }
 
+    /// The end of the stored admission pause, but never more than `admissionRetryCap` after the
+    /// refused attempt (a build before 1.39 kept up to 31 days).
+    private func admissionDeadline(_ record: BridgeRecord) -> Date? {
+        guard let until = record.admissionBlockedUntil else { return nil }
+        guard let attempt = record.lastAttempt else { return until }
+        return min(until, attempt.addingTimeInterval(Self.admissionRetryCap))
+    }
+
+    /// The pause while it still holds additions, nil once they may go again.
+    private func admissionPause(_ record: BridgeRecord) -> Date? {
+        admissionDeadline(record).flatMap { $0 > now() ? $0 : nil }
+    }
+
     private enum Plan { case skip(String), send(BridgeWatchSet) }
 
     private func plan(desired: BridgeWatchSet, record: BridgeRecord, userInitiated: Bool) -> Plan {
@@ -1930,7 +1949,7 @@ final class NtfyShBridge: ObservableObject {
         // Admission (42912) limits adding entries only. A list that adds nothing still goes out,
         // and one that adds and removes sends its removals first: what it keeps of the accepted
         // list, without the additions (review-130c C2).
-        if let until = record.admissionBlockedUntil, until > now(),
+        if let until = admissionPause(record),
            !BridgeWatchSet.members(signature: desired.signature).isSubset(of: accepted) {
             retryAdmission(at: until)
             let kept = desired.keeping(accepted)
@@ -2020,7 +2039,7 @@ final class NtfyShBridge: ObservableObject {
                 Log.i(Self.tag, "Registration accepted: watching \(reply?.watching.map(String.init) ?? "?")")
             case 429 where admission:
                 next.lastOutcome = .admissionLimited
-                let delay = PollTiming.retryDelay(retryAfter, now: now(), cap: NtfyMeHostCooldown.maxRetryAfter) ?? Self.probeBackoff
+                let delay = PollTiming.retryDelay(retryAfter, now: now(), cap: Self.admissionRetryCap) ?? Self.probeBackoff
                 next.admissionBlockedUntil = now().addingTimeInterval(max(delay, 1))
                 Log.w(Self.tag, "Watch admission limit reached (42912); not adding entries until \(next.admissionBlockedUntil!)")
             case 429:
@@ -2043,7 +2062,7 @@ final class NtfyShBridge: ObservableObject {
                 Log.w(Self.tag, "Registration failed (HTTP \(status)); backing off")
             }
         }
-        if !obsolete, !desired.isEmpty, let until = saved?.admissionBlockedUntil {
+        if !obsolete, !desired.isEmpty, let until = saved.flatMap(admissionDeadline) {
             if admission {
                 retryAdmission(at: until)
             } else if let cooldown = NtfyMeHostCooldown.blockedUntil(lock, now: now()) {
@@ -2215,7 +2234,7 @@ final class NtfyShBridge: ObservableObject {
         let hash = topicHash(baseUrl: baseUrl, topic: topic)
         let member = ntfySh ? "t:" + topic : "h:" + hash
         let accepted = BridgeWatchSet.members(signature: record.acceptedSignature)
-        if let until = record.admissionBlockedUntil, until > now(),
+        if let until = admissionPause(record),
            !accepted.contains(member) || (directWatched && !accepted.contains("s:" + hash)) {
             return .held(.admissionLimited(until: until))
         }

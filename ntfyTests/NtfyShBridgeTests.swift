@@ -873,6 +873,53 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["alerts"])
     }
 
+    /// Red on b95ea6a: the server's Retry-After for 42912 is when its oldest other registration from
+    /// the network expires (up to 30 days), and the app added nothing until then, though room opens
+    /// sooner when another device leaves or the limit is raised. It asks again within the hour.
+    func testAWeeksLongAdmissionRetryAfterHoldsAdditionsForAtMostAnHour() throws {
+        save("https://ntfy.sh", "alerts")
+        sync()
+        save("https://home.example", "door")
+        BridgeStubProtocol.reply = { _ in
+            .success((429, ["Retry-After": "\(20 * 86_400)"], #"{"code":42912,"error":"watch limit per IP"}"#))
+        }
+        sync()
+        let refused = watchPosts
+        XCTAssertEqual(bridge.currentRecord.admissionBlockedUntil, clock + 3600, "the pause is at most an hour")
+        guard case .held(.admissionLimited(let until)) = bridge.topicState(baseUrl: "https://home.example", topic: "door", wakes: nil) else {
+            return XCTFail("the added topic should show the admission pause")
+        }
+        XCTAssertEqual(until, clock + 3600, "the status names the hour, not the server's 20 days")
+
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":2,"expires":1900000000}"#)) }
+        clock += 3600
+        sync("an hour later")
+        XCTAssertEqual(watchPosts, refused + 1)
+        XCTAssertEqual(bridge.topicState(baseUrl: "https://home.example", topic: "door", wakes: nil), .watched)
+    }
+
+    /// Red on b95ea6a: a pause an earlier build saved from a month-long Retry-After outlived the
+    /// update, so the device stayed refused for weeks after installing a build with the cap.
+    func testAMonthLongPauseSavedByAnEarlierBuildEndsAnHourAfterTheRefusal() throws {
+        var saved = BridgeRecord()
+        saved.lastAttempt = clock
+        saved.lastOutcome = .admissionLimited
+        saved.admissionBlockedUntil = clock + 30 * 86_400
+        defaults.set(try JSONEncoder().encode(saved), forKey: NtfyShBridge.recordKey)
+        bridge = makeBridge()
+        save("https://ntfy.sh", "alerts")
+        clock += 3599
+        sync("still inside the hour")
+        XCTAssertEqual(watchPosts, 0)
+
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"expires":1900000000}"#)) }
+        clock += 1
+        sync("an hour after the refusal")
+        XCTAssertEqual(watchPosts, 1)
+        XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["alerts"])
+        XCTAssertNil(bridge.currentRecord.admissionBlockedUntil)
+    }
+
     func testToggleOffSendsEmptyListsAndOnResendsTheSet() throws {
         _ = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts")
         XCTAssertTrue(bridge.isEnabled, "on by default")
