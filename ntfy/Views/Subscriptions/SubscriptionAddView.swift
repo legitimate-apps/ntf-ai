@@ -655,8 +655,14 @@ enum SubscriptionAddServer {
     /// `https://example.com/alerts`), split into server and topic as a scanned QR code is. A plain
     /// topic name is never an address.
     static func pastedAddress(_ text: String) -> TopicLink? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isValidTopicName(text) else { return nil }
+        // A subscribe or publish URL copied from a script (`ntfy.sh/alerts/json?poll=1`) ends in an
+        // endpoint, not the topic; read on, a self-hosted one would make the topic a path prefix.
+        if let endpoint = text.range(of: #"/(json|sse|raw|ws|publish|send|trigger|auth)/?(\?.*)?$"#, options: .regularExpression) {
+            let address = text[..<endpoint.lowerBound]
+            if address.components(separatedBy: "://").last?.contains("/") == true { text = String(address) }
+        }
         if !text.contains("://") {
             // Without a scheme, only a host with a dot or a port reads as a server.
             let host = text.prefix { $0 != "/" }

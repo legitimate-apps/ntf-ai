@@ -378,6 +378,12 @@ final class SubscriptionAddServerTests: XCTestCase {
         // A slash typed into a name isn't a server; a single-label host needs its scheme.
         XCTAssertNil(SubscriptionAddServer.pastedAddress("home/alerts"))
         XCTAssertEqual(SubscriptionAddServer.pastedAddress("http://nas:8080/alerts")?.server, "http://nas:8080")
+        // A copied subscribe URL names the topic before its endpoint.
+        XCTAssertEqual(SubscriptionAddServer.pastedAddress("ntfy.sh/alerts-k7m2/json?poll=1&since=10m")?.topic, "alerts-k7m2")
+        let stream = SubscriptionAddServer.pastedAddress("https://push.example.com/alerts/sse")
+        XCTAssertEqual(stream?.server, "https://push.example.com")
+        XCTAssertEqual(stream?.topic, "alerts")
+        XCTAssertEqual(SubscriptionAddServer.pastedAddress("https://push.example.com/json")?.topic, "json")
     }
 }
 
