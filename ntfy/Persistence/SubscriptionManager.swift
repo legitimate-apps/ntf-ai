@@ -187,6 +187,8 @@ struct SubscriptionManager {
             let complete: ([Message]?, [Message], Error?) -> Void = { savedNew, fetchedMessages, pollError in
                 if let savedNew {
                     Log.d(tag, "Polling success, \(fetchedMessages.count) message(s), \(savedNew.count) new", savedNew)
+                    // The server answered: a good time to send read clears it is still owed.
+                    DispatchQueue.main.async { store.drainClearOutbox() }
                     Self.checkWakeUps(baseUrl: request.baseUrl, topic: request.topicUrl.split(separator: "/").last.map(String.init),
                                       messages: savedNew)
                 }

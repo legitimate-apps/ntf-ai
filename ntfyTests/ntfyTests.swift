@@ -1740,9 +1740,13 @@ final class ntfyTests: XCTestCase {
         XCTAssertEqual(RecordingURLProtocol.requests.first?.url?.absoluteString, "https://selfhost.invalid/instant/job/clear")
         XCTAssertEqual(RecordingURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization"), clear.user?.toHeader())
         XCTAssertEqual(RecordingURLProtocol.requests.first?.value(forHTTPHeaderField: "CF-Access-Client-Secret"), "origin-access")
-        for status in [200, 403, 404, 500] {
+        // 403 (no write access) and 404 (no clear route) refuse every clear to the topic: dropped,
+        // not retried. 410 and 400 refuse this one. Anything else may work later.
+        let expected: [Int: ClearOutcome] = [200: .sent, 400: .rejected(topicWide: false), 403: .rejected(topicWide: true),
+                                             404: .rejected(topicWide: true), 410: .rejected(topicWide: false), 500: .failed, 502: .failed]
+        for (status, outcome) in expected.sorted(by: { $0.key < $1.key }) {
             let done = expectation(description: "action status \(status)")
-            api.action(clear, session: StubURLProtocol.session(status: status)) { outcome in XCTAssertEqual(outcome, status == 200 ? .sent : .failed); done.fulfill() }
+            api.action(clear, session: StubURLProtocol.session(status: status)) { XCTAssertEqual($0, outcome, "HTTP \(status)"); done.fulfill() }
             wait(for: [done], timeout: 2)
         }
     }

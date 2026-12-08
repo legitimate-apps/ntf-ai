@@ -131,7 +131,8 @@ class ApiService {
     }
 
     /// Clear endpoints exist on sequence-aware servers; older servers reject this path. There is
-    /// no fallback publish, retry, or user-facing error (read-only subscriptions remain useful).
+    /// no fallback publish or user-facing error (read-only subscriptions remain useful); a failed
+    /// clear is retried from `ClearOutbox`, a refused one is dropped.
     func clearRequest(_ clear: ClearRequest) -> URLRequest? {
         guard clear.sequence.range(of: "^[-_A-Za-z0-9]{1,64}$", options: .regularExpression) != nil,
               let url = URL(string: "\(topicUrl(baseUrl: clear.baseUrl, topic: clear.topic))/\(clear.sequence)/clear") else { return nil }
@@ -147,7 +148,7 @@ class ApiService {
     /// Only a successful response from the real server permits an upstream wake. A 429 carries
     /// the server's Retry-After so the pacer can stop sending until then.
     func action(_ clear: ClearRequest, session: URLSession? = nil, completion: @escaping (ClearOutcome) -> Void) {
-        guard let request = clearRequest(clear) else { completion(.failed); return }
+        guard let request = clearRequest(clear) else { completion(.rejected(topicWide: false)); return }
         runOneShot(request, timeout: 8, baseUrl: clear.baseUrl, session: session) { _, response, error in
             let http = response as? HTTPURLResponse
             let status = error == nil ? http?.statusCode ?? 0 : 0
@@ -160,6 +161,10 @@ class ApiService {
                     completion(.conditionLimited(directive)); return
                 }
                 completion(.rateLimited(retryAfter: PollTiming.retryDelay(http?.value(forHTTPHeaderField: "Retry-After"), now: Date()) ?? 60))
+            } else if [403, 404, 405].contains(status) {
+                completion(.rejected(topicWide: true))
+            } else if [400, 410].contains(status) {
+                completion(.rejected(topicWide: false))
             } else {
                 completion((200..<300).contains(status) ? .sent : .failed)
             }
@@ -757,7 +762,9 @@ struct AuthCheckResponse: Codable {
 }
 
 enum ClearOutcome: Equatable {
-    case sent, failed, rateLimited(retryAfter: TimeInterval), conditionLimited(RetryDirective)
+    /// `rejected`: the server refused this clear for good (bad request, gone, no write access, no
+    /// clear route); `topicWide` when every clear to the topic would get the same answer.
+    case sent, failed, rejected(topicWide: Bool), rateLimited(retryAfter: TimeInterval), conditionLimited(RetryDirective)
 }
 
 /// Read-state clears share the server's per-IP request bucket (ntfy-me.com: 120 burst, one token
@@ -767,7 +774,7 @@ enum ClearOutcome: Equatable {
 /// queued for that server and pauses it for its Retry-After; other servers keep going.
 /// Clears are best effort: local state never waits.
 final class ClearPacer {
-    /// Newest distinct sequences cleared per read action; older ones are rarely still on screen elsewhere.
+    /// Newest distinct sequences sent at once per read action; the rest wait in `ClearOutbox`.
     static let perAction = 10
     static let maxPending = 30
     static let spacing: TimeInterval = 1
@@ -868,15 +875,183 @@ final class ClearPacer {
     }
 }
 
-/// RED-RUN STUB: the API the durable read-clear tests use, with no behavior yet.
+/// Read clears a server still owes us, kept across launches (issue #134). A read sends the newest
+/// `ClearPacer.perAction` at once; everything else it read, and anything that failed (offline,
+/// 429, app suspended), waits here until a drain sends it. Entries hold no credentials: the drain
+/// reads them fresh, like `MarkAllReadPendingCommit`. Bounded per server, newest reads kept.
+///
+/// Pace: ntfy.sh gives a visitor 60 requests at once, refilled one per 5 s, and 250 messages a day
+/// for anonymous use; each clear is a request and counts as a message (server.go `handleClear`
+/// → `handleActionMessage` → `MessageAllowed`). Checked 2026-12-08 on docs.ntfy.sh (config,
+/// publish "Limitations"), ntfy.sh/v1/tiers and ntfy main. A drain sends at most
+/// `ClearPacer.perAction` per server every `drainInterval` (5 a minute, under half the refill, so
+/// polls keep the rest), and the backlog stops at `dailyBudget` clears per server a day, so
+/// clearing never uses up the day's publishing allowance.
 final class ClearOutbox {
     struct Entry: Codable, Equatable {
-        let baseUrl: String; let topic: String; let sequence: String; let messageId: String?; let readAt: Date; var attempts: Int
+        let baseUrl: String
+        let topic: String
+        let sequence: String
+        let messageId: String?
+        let readAt: Date
+        var attempts: Int
+        var server: String { normalizeBaseUrl(baseUrl) }
+        var key: String { ClearOutbox.key(baseUrl: baseUrl, topic: topic, sequence: sequence) }
     }
+    private struct State: Codable {
+        var entries: [Entry] = []
+        /// When each clear to a server went out, kept for a day: the daily budget.
+        var sent: [String: [Date]] = [:]
+    }
+
+    static let shared = ClearOutbox(directory: SharedStateFile<Int>.sharedDirectory)
+    static let perServerLimit = 500
+    static let dailyBudget = 100
     static let drainInterval: TimeInterval = 120
+    /// Plain failures (network, 5xx) before an entry is given up; 429s don't count.
+    static let maxAttempts = 8
+    static let fileName = "read-clear-outbox.json"
+
     var now: () -> Date = Date.init
-    init(directory: URL?) {}
-    var pending: [Entry] { [] }
+    private let file: SharedStateFile<State>?
+    private var memory = State()
+    private let lock = NSLock()
+    private var inFlight: Set<String> = []
+    private var lastDrain: [String: Date] = [:]
+
+    /// nil keeps the queue in memory only (in-memory stores, tests).
+    init(directory: URL?) {
+        file = directory.map { SharedStateFile(name: Self.fileName, directory: $0) }
+    }
+
+    static func key(baseUrl: String, topic: String, sequence: String) -> String {
+        "\(normalizeBaseUrl(baseUrl))|\(topic)|\(sequence)"
+    }
+
+    var pending: [Entry] { read().entries }
+
+    /// Owes these clears (newest first) ahead of older ones; an entry already owed keeps its place.
+    func add(_ requests: [ClearRequest]) {
+        guard !requests.isEmpty else { return }
+        let readAt = now()
+        change { state in
+            let known = Set(state.entries.map(\.key))
+            var seen = Set<String>()
+            let fresh = requests.compactMap { request -> Entry? in
+                let entry = Entry(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence,
+                                  messageId: request.messageId, readAt: readAt, attempts: 0)
+                guard !known.contains(entry.key), seen.insert(entry.key).inserted else { return nil }
+                return entry
+            }
+            guard !fresh.isEmpty else { return false }
+            state.entries = fresh + state.entries
+            var perServer: [String: Int] = [:]
+            state.entries = state.entries.filter { entry in
+                perServer[entry.server, default: 0] += 1
+                return perServer[entry.server]! <= Self.perServerLimit
+            }
+            return true
+        }
+    }
+
+    /// Marks these as being sent; returns the ones nobody else is sending.
+    func claim(_ requests: [ClearRequest]) -> [ClearRequest] {
+        lock.lock(); defer { lock.unlock() }
+        return requests.filter { inFlight.insert(Self.key(baseUrl: $0.baseUrl, topic: $0.topic, sequence: $0.sequence)).inserted }
+    }
+
+    func release(_ request: ClearRequest) {
+        lock.lock(); defer { lock.unlock() }
+        inFlight.remove(Self.key(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence))
+    }
+
+    /// What the server said: sent and refused clears leave the queue, failures stay for a later drain.
+    func settle(_ request: ClearRequest, _ outcome: ClearOutcome) {
+        let key = Self.key(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence)
+        let server = normalizeBaseUrl(request.baseUrl)
+        let at = now()
+        change { state in
+            switch outcome {
+            case .sent:
+                state.entries.removeAll { $0.key == key }
+                state.sent[server, default: []].append(at)
+            case .rejected(let topicWide):
+                // No write access, or a server without the clear route: every clear to this topic
+                // would be refused the same way.
+                state.entries.removeAll { topicWide ? ($0.server == server && $0.topic == request.topic) : $0.key == key }
+            case .failed:
+                guard let index = state.entries.firstIndex(where: { $0.key == key }) else { return false }
+                state.entries[index].attempts += 1
+                if state.entries[index].attempts >= Self.maxAttempts { state.entries.remove(at: index) }
+            case .rateLimited, .conditionLimited:
+                return false
+            }
+            return true
+        }
+    }
+
+    func remove(_ entries: [Entry]) {
+        guard !entries.isEmpty else { return }
+        let keys = Set(entries.map(\.key))
+        change { state in
+            let before = state.entries.count
+            state.entries.removeAll { keys.contains($0.key) }
+            return state.entries.count != before
+        }
+    }
+
+    /// The next entries to send, per server: at most `limit` each, only for a server whose last
+    /// drain was `drainInterval` ago and that has daily budget left, never one already in flight.
+    func due(limit: Int = ClearPacer.perAction) -> [[Entry]] {
+        let state = read()
+        let now = now()
+        let dayAgo = now.addingTimeInterval(-24 * 60 * 60)
+        lock.lock(); defer { lock.unlock() }
+        var batches: [String: [Entry]] = [:]
+        var order: [String] = []
+        for entry in state.entries where !inFlight.contains(entry.key) {
+            let server = entry.server
+            if batches[server] == nil {
+                if let last = lastDrain[server], now.timeIntervalSince(last) < Self.drainInterval { continue }
+                let budget = Self.dailyBudget - (state.sent[server] ?? []).filter { $0 > dayAgo }.count
+                guard budget > 0 else { continue }
+                batches[server] = []
+                order.append(server)
+            }
+            let budget = Self.dailyBudget - (state.sent[server] ?? []).filter { $0 > dayAgo }.count
+            if batches[server]!.count < min(limit, budget) { batches[server]!.append(entry) }
+        }
+        for server in order { lastDrain[server] = now }
+        return order.compactMap { batches[$0] }.filter { !$0.isEmpty }
+    }
+
+    private func read() -> State {
+        guard let file else { lock.lock(); defer { lock.unlock() }; return memory }
+        return file.read() ?? State()
+    }
+
+    private func change(_ body: (inout State) -> Bool) {
+        let dayAgo = now().addingTimeInterval(-24 * 60 * 60)
+        let prune: (inout State) -> Void = { state in
+            for (server, times) in state.sent {
+                let recent = times.filter { $0 > dayAgo }
+                state.sent[server] = recent.isEmpty ? nil : recent
+            }
+        }
+        guard let file else {
+            lock.lock(); defer { lock.unlock() }
+            if body(&memory) { prune(&memory) }
+            return
+        }
+        let committed: Bool? = file.update { stored in
+            var state = stored ?? State()
+            guard body(&state) else { return (false, true) }
+            prune(&state)
+            stored = state
+            return (true, true)
+        }
+        if committed == nil { Log.w("ClearOutbox", "Cannot update the read-clear queue; some clears may not be retried") }
+    }
 }
 
 /// Snapshot captured on the store queue. Safe to use after the row is changed or deleted.

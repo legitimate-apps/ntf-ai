@@ -105,8 +105,8 @@ class Store: ObservableObject {
     }
     var clearThrough: ClearThroughCoordinator? = ClearThroughCoordinator()
     var clearPacer = ClearPacer(cooldown: .shared)
-    var clearOutbox = ClearOutbox(directory: nil)
-    func drainClearOutbox() {}
+    /// Clears still owed to stock servers, across launches. In-memory stores keep their own.
+    var clearOutbox: ClearOutbox
     var wakePublisher: (String, @escaping () -> Void) -> Void = { ApiService.shared.wake(topic: $0, completion: $1) }
     var notificationBatchRemover: ([SequenceRemoval]) -> Void = SequenceRemoval.removeDelivered
     var topicNotificationRemover: (String, String, Int64, Date) -> Void = SequenceRemoval.removeDelivered
@@ -197,6 +197,7 @@ class Store: ObservableObject {
         topicSecrets: TopicSecretStoring = KeychainCredentialStore.shared
     ) {
         self.observesPersistentChanges = !inMemory
+        self.clearOutbox = inMemory ? ClearOutbox(directory: nil) : .shared
         self.credentialStore = credentialStore
         self.legacyPresentationClaims = inMemory ? UserDefaults(suiteName: "ntfy.presentationClaims.\(UUID().uuidString)") ?? .standard : Store.sharedDefaults
         if let storeURL {
@@ -940,19 +941,28 @@ class Store: ObservableObject {
         let bulkIntent: ClearThroughIntent?
     }
 
+    /// Every row the read covers, newest first, up to `ClearOutbox.perServerLimit`: a stock server
+    /// is owed a clear for each (the first few go at once, the rest from `ClearOutbox`). Read as
+    /// dictionaries, so a topic of thousands never materializes rows; credentials are read once.
     private func readClear(for subscription: Subscription, predicate: NSPredicate) throws -> ReadClear? {
         guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
-        let request = Notification.fetchRequest()
+        let request = NSFetchRequest<NSDictionary>(entityName: "Notification")
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = ["id", "sequenceID", "time"]
         request.predicate = predicate
         request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
-        request.fetchLimit = ClearPacer.perAction
-        // Cap before materializing rows or reading credentials. The batch updates all rows.
-        let newest = try context.fetch(request)
-        guard let throughTime = newest.first?.time else { return nil }
-        let clears = newest.compactMap { clearRequest(for: $0) }
+        request.fetchLimit = ClearOutbox.perServerLimit
+        let rows = try context.fetch(request)
+        guard let throughTime = (rows.first?["time"] as? NSNumber)?.int64Value else { return nil }
+        let credential = try? fetchTransportLogin(baseUrl: baseUrl).credential
+        let clears = rows.compactMap { row -> ClearRequest? in
+            guard let id = row["id"] as? String else { return nil }
+            return ClearRequest(baseUrl: baseUrl, topic: topic, sequence: row["sequenceID"] as? String ?? id,
+                                user: credential, messageId: id)
+        }
         return ReadClear(subscriptionID: subscription.objectID, baseUrl: baseUrl, topic: topic,
                          throughTime: throughTime, requests: clears,
-                         bulkIntent: clearThroughIntent(newest: newest, fallback: clears, subscription: subscription, predicate: predicate))
+                         bulkIntent: clearThroughIntent(throughTime: throughTime, fallback: clears, subscription: subscription, predicate: predicate))
     }
 
     private func updateRead(_ read: Bool, predicate: NSPredicate, invalidateFaults: Bool = false) throws -> Set<NSManagedObjectID> {
@@ -962,9 +972,11 @@ class Store: ObservableObject {
         update.resultType = .updatedObjectIDsResultType
         let result = try context.execute(update) as? NSBatchUpdateResult
         let ids = Set(result?.result as? [NSManagedObjectID] ?? [])
+        // Registered faults are merged too (merging doesn't fire them): a fault fired later must
+        // not read the pre-update row. Unregistered rows are left alone.
         let toMerge = invalidateFaults
             ? Array(ids)
-            : context.registeredObjects.filter { !$0.isFault && ids.contains($0.objectID) }.map(\.objectID)
+            : context.registeredObjects.filter { ids.contains($0.objectID) }.map(\.objectID)
         NSManagedObjectContext.mergeChanges(fromRemoteContextSave: [NSUpdatedObjectsKey: toMerge], into: [context])
         context.processPendingChanges()
         return ids
@@ -1583,12 +1595,11 @@ class Store: ObservableObject {
                             user: try? fetchTransportLogin(baseUrl: baseUrl).credential, messageId: id)
     }
 
-    /// Materialize only the legacy fallback cap. Retain bounded metadata for EVERY newly read
-    /// row, so a poll containing ten clears cannot incorrectly settle a larger topic-wide intent.
-    private func clearThroughIntent(newest: [Notification], fallback: [ClearRequest], subscription: Subscription,
+    /// Retain bounded metadata for EVERY newly read row, so a poll containing ten clears cannot
+    /// incorrectly settle a larger topic-wide intent.
+    private func clearThroughIntent(throughTime time: Int64, fallback: [ClearRequest], subscription: Subscription,
                                     predicate: NSPredicate) -> ClearThroughIntent? {
-        guard clearThrough != nil, let boundary = fallback.first, ClearThroughCoordinator.valid(boundary),
-              let time = newest.first?.time else { return nil }
+        guard clearThrough != nil, let boundary = fallback.first, ClearThroughCoordinator.valid(boundary) else { return nil }
         let request = NSFetchRequest<NSDictionary>(entityName: "Notification")
         request.resultType = .dictionaryResultType
         request.propertiesToFetch = ["id", "sequenceID", "time"]
@@ -1614,9 +1625,11 @@ class Store: ObservableObject {
         wakePublisher(firebaseTopic(baseUrl: request.baseUrl, topic: request.topic)) { completion?() }
     }
 
-    /// One read action may clear many sequences (newest first). Every banner goes locally; only the
-    /// newest `ClearPacer.perAction` go to the server, paced. Finish those requests first, then
-    /// wake each successful self-hosted topic once. Incoming ingestion never calls this.
+    /// One read action may clear many sequences (newest first). All of them are owed to the server
+    /// (`ClearOutbox`, persisted first); the newest `ClearPacer.perAction` go now, paced, and the
+    /// rest wait for `drainClearOutbox`. Banners for the ones sent now go locally (a topic read
+    /// removes the rest in one query). Finish those requests first, then wake each successful
+    /// self-hosted topic once. Incoming ingestion never calls this.
     private func sendActions(_ requests: [ClearRequest], first: Bool = false, removeBanners: Bool = true,
                              completion: (() -> Void)? = nil) {
         guard !requests.isEmpty else { completion?(); return }
@@ -1625,15 +1638,24 @@ class Store: ObservableObject {
         let group = DispatchGroup()
         var topics: Set<String> = []
         var seen: Set<String> = []
-        let unique = requests.filter { seen.insert("\($0.baseUrl)|\($0.topic)|\($0.sequence)").inserted }
+        let unique = requests.filter { seen.insert(ClearOutbox.key(baseUrl: $0.baseUrl, topic: $0.topic, sequence: $0.sequence)).inserted }
+        let outbox = clearOutbox
+        outbox.add(unique)
+        let immediate = Array(unique.prefix(ClearPacer.perAction))
         if removeBanners {
-            for request in unique {
+            for request in immediate {
                 notificationRemover(SequenceRemoval(baseUrl: request.baseUrl, topic: request.topic, sequence: request.sequence))
             }
         }
-        let capped = Array(unique.prefix(ClearPacer.perAction))
+        let capped = outbox.claim(immediate)
+        guard !capped.isEmpty else { completion?(); return }
         capped.forEach { _ in group.enter() }
-        clearPacer.send(capped, via: clearPublisher, first: first) { request, succeeded in
+        let publish = clearPublisher
+        let settling: ClearPacer.Publish = { request, done in
+            publish(request) { outcome in outbox.settle(request, outcome); done(outcome) }
+        }
+        clearPacer.send(capped, via: settling, first: first) { request, succeeded in
+            outbox.release(request)
             if succeeded && normalizeBaseUrl(request.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) {
                 lock.lock()
                 topics.insert(firebaseTopic(baseUrl: request.baseUrl, topic: request.topic))
@@ -1648,6 +1670,43 @@ class Store: ObservableObject {
                 wake(topic) { wakes.leave() }
             }
             wakes.notify(queue: .main) { completion?() }
+        }
+    }
+
+    /// Sends the next owed clears (`ClearOutbox`), at its pace. Called when the app comes to the
+    /// foreground and after a successful poll (which includes a silent wake's poll in the
+    /// background), on the main queue. An entry whose row was deleted, replaced by a newer version, or marked unread
+    /// again since is dropped, not sent. Credentials are read now, never stored with the entry.
+    func drainClearOutbox() {
+        // The extensions poll too, but their time is short; the app sends the backlog.
+        guard !Bundle.main.bundlePath.hasSuffix(".appex") else { return }
+        let outbox = clearOutbox
+        for batch in outbox.due() {
+            let requests: [ClearRequest] = context.performAndWait {
+                var stale: [ClearOutbox.Entry] = []
+                var credentials: [String: ServerCredential?] = [:]
+                let requests = batch.compactMap { entry -> ClearRequest? in
+                    guard let subscription = try? fetchSubscription(baseUrl: entry.baseUrl, topic: entry.topic) else {
+                        stale.append(entry); return nil
+                    }
+                    let request = Notification.fetchRequest()
+                    request.predicate = entry.messageId.map {
+                        NSPredicate(format: "subscription == %@ AND id == %@", subscription, $0)
+                    } ?? NSPredicate(format: "subscription == %@ AND (sequenceID == %@ OR (sequenceID == nil AND id == %@))",
+                                     subscription, entry.sequence, entry.sequence)
+                    guard let rows = try? context.fetch(request), !rows.isEmpty, rows.allSatisfy(\.read) else {
+                        stale.append(entry); return nil
+                    }
+                    if credentials[entry.server] == nil {
+                        credentials[entry.server] = .some(try? fetchTransportLogin(baseUrl: entry.baseUrl).credential)
+                    }
+                    return ClearRequest(baseUrl: entry.baseUrl, topic: entry.topic, sequence: entry.sequence,
+                                        user: credentials[entry.server] ?? nil, messageId: entry.messageId)
+                }
+                outbox.remove(stale)
+                return requests
+            }
+            sendActions(requests, removeBanners: false)
         }
     }
 
