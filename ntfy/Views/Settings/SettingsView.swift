@@ -37,7 +37,13 @@ struct SettingsView: View {
                     NavigationLink(String(localized: "Quiet hours")) { QuietHoursView() }
                     AttachmentAutoDownloadView()
                 }
-                Section(footer: Text(NtfyShBridgeCopy.settingFooter)) {
+                Section(footer: VStack(alignment: .leading, spacing: 4) {
+                    Text(NtfyShBridgeCopy.settingFooter)
+                    if let url = URL(string: Config.privacyUrl) {
+                        Link(String(localized: "Privacy details"), destination: url)
+                            .accessibilityIdentifier("settings-ntfysh-bridge-privacy")
+                    }
+                }) {
                     Toggle(NtfyShBridgeCopy.settingTitle, isOn: $ntfyShBridge)
                         .accessibilityIdentifier("settings-ntfysh-bridge")
                         .onChange(of: ntfyShBridge) { on in

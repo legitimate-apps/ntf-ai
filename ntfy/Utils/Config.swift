@@ -148,6 +148,7 @@ enum Config {
     /// Shipped builds before 1.16 link the support page on GitHub Pages, which
     /// now forwards here.
     static let supportUrl = "https://ntf-ai.app/docs/support"
+    static let privacyUrl = "https://ntf-ai.app/docs/privacy"
 
     /// The quick start for this app's default server. It is the primary help link: its examples
     /// publish to ntf-ai.app, where new topics live. ntfy.sh's own pages publish to ntfy.sh, so a

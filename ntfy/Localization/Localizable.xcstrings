@@ -1,6 +1,100 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI sendet %@ die ID dieser Installation, die Namen deiner ntfy.sh-Themen und einen Hash jedes Themas auf deinen anderen Servern, damit es dieses Gerät wecken kann. Nachrichtentexte werden nicht gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI envía a %@ el ID de esta instalación, los nombres de tus tópicos de ntfy.sh y un hash de cada tópico de tus otros servidores, para poder activar este dispositivo. No guarda el texto de los mensajes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI envoie à %@ l’identifiant de cette installation, les noms de vos sujets ntfy.sh et une empreinte de chaque sujet de vos autres serveurs, afin de pouvoir réveiller cet appareil. Aucun texte de message n’est conservé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI invia a %@ l’ID di questa installazione, i nomi dei tuoi argomenti ntfy.sh e un hash di ogni argomento sugli altri tuoi server, per poter riattivare questo dispositivo. Non conserva il testo dei messaggi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI stuurt %@ de ID van deze installatie, de namen van je ntfy.sh-onderwerpen en een hash van elk onderwerp op je andere servers, zodat het dit apparaat kan wekken. Berichttekst wordt niet bewaard."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI wysyła do %@ identyfikator tej instalacji, nazwy Twoich tematów ntfy.sh i skrót każdego tematu z innych Twoich serwerów, aby móc wybudzić to urządzenie. Nie przechowuje treści wiadomości."
+          }
+        }
+      }
+    },
+    "Privacy details": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutzdetails"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles de privacidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails sur la confidentialité"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dettagli sulla privacy"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacydetails"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły prywatności"
+          }
+        }
+      }
+    },
     "Add an existing topic": {
       "extractionState": "manual",
       "localizations": {
@@ -10603,53 +10697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Si les notifications sont désactivées pour l’app ou si un sujet ne peut pas s’actualiser, l’app explique maintenant pourquoi et comment y remédier. Réglages → État des notifications vérifie la configuration push du téléphone et peut la réparer."
-          }
-        }
-      }
-    },
-    "If you let %@ watch one of your servers directly, NTF-AI also sends it that server's address and the names of its topics anyone can read, never a login.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If you let %@ watch one of your servers directly, NTF-AI also sends it that server's address and the names of its topics anyone can read, never a login."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn du %@ einen deiner Server direkt beobachten lässt, sendet NTF-AI ihm auch die Adresse dieses Servers und die Namen seiner Themen, die jeder lesen kann, aber nie deine Anmeldedaten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si dejas que %@ vigile directamente uno de tus servidores, NTF-AI también le envía la dirección de ese servidor y los nombres de sus tópicos que cualquiera puede leer, nunca tus credenciales."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si vous laissez %@ surveiller directement l’un de vos serveurs, NTF-AI lui envoie aussi l’adresse de ce serveur et les noms de ses sujets lisibles par tous, jamais vos identifiants."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se lasci che %@ osservi direttamente uno dei tuoi server, NTF-AI gli invia anche l’indirizzo di quel server e i nomi dei suoi argomenti che chiunque può leggere, mai le tue credenziali."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Als je %@ een van je servers direct in de gaten laat houden, stuurt NTF-AI het ook het adres van die server en de namen van de onderwerpen die iedereen kan lezen, nooit je inloggegevens."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeśli pozwolisz %@ bezpośrednio obserwować jeden z Twoich serwerów, NTF-AI wyśle mu też adres tego serwera i nazwy jego tematów, które każdy może czytać, ale nigdy danych logowania."
           }
         }
       }
@@ -42819,53 +42866,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "NTF-AI spróbuje sprawdzić następną kwalifikującą się wiadomość, którą pobierze dla tego tematu w ciągu 24 godzin."
-          }
-        }
-      }
-    },
-    "On, NTF-AI sends %@ an installation ID made only for this, the names of your ntfy.sh topics, and a hash of each topic address on your other servers. %@ watches those topics on ntfy.sh and wakes this device when a message arrives; it sees messages in passing and keeps no message text. If you saved credentials for ntfy.sh, or NTF-AI can't tell whether you did, it first asks ntfy.sh, without your credentials, whether anyone can read each topic, and sends only topics anyone can read. Without saved credentials, NTF-AI can initially send a topic name to %@ without checking it. NTF-AI can ask ntfy.sh again, without your credentials, if access was refused or an interrupted request left access uncertain. When a topic stops qualifying, NTF-AI asks %@ to stop watching it. If you tap Check again, NTF-AI can send %@ the topic’s hash when it fetches an eligible message for that topic within 24 hours. It also sends that hash if you approve a test in Check self-hosted wake-ups. When you turn this off, NTF-AI asks %@ to stop watching. Once it removes the topics, they stop receiving instant banners through ntfy.sh. Direct delivery through %@ continues.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On, NTF-AI sends %@ an installation ID made only for this, the names of your ntfy.sh topics, and a hash of each topic address on your other servers. %@ watches those topics on ntfy.sh and wakes this device when a message arrives; it sees messages in passing and keeps no message text. If you saved credentials for ntfy.sh, or NTF-AI can't tell whether you did, it first asks ntfy.sh, without your credentials, whether anyone can read each topic, and sends only topics anyone can read. Without saved credentials, NTF-AI can initially send a topic name to %@ without checking it. NTF-AI can ask ntfy.sh again, without your credentials, if access was refused or an interrupted request left access uncertain. When a topic stops qualifying, NTF-AI asks %@ to stop watching it. If you tap Check again, NTF-AI can send %@ the topic’s hash when it fetches an eligible message for that topic within 24 hours. It also sends that hash if you approve a test in Check self-hosted wake-ups. When you turn this off, NTF-AI asks %@ to stop watching. Once it removes the topics, they stop receiving instant banners through ntfy.sh. Direct delivery through %@ continues."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An: NTF-AI sendet %@ eine nur dafür erzeugte Installations-ID, die Namen deiner ntfy.sh-Themen und einen Hash jeder Themenadresse auf deinen anderen Servern. %@ beobachtet diese Themen auf ntfy.sh und weckt dieses Gerät, wenn eine Nachricht eintrifft; der Dienst sieht Nachrichten im Durchlauf und speichert keinen Nachrichtentext. Hast du Zugangsdaten für ntfy.sh gespeichert, oder kann NTF-AI das nicht feststellen, fragt es ntfy.sh zuerst ohne deine Zugangsdaten, ob jedes Thema für alle lesbar ist, und sendet nur Themen, die jeder lesen kann. Ohne gespeicherte Zugangsdaten kann NTF-AI einen Themennamen bei der ersten Registrierung ungeprüft an %@ senden. Wenn der Zugriff verweigert wurde oder nach einer unterbrochenen Anfrage unklar ist, kann NTF-AI erneut ohne deine Zugangsdaten bei ntfy.sh nachfragen. Erfüllt ein Thema die Bedingungen nicht mehr, bittet NTF-AI %@, es nicht mehr zu beobachten. Tippst du auf „Erneut prüfen“, kann NTF-AI %@ den Hash des Themas senden, sobald die App innerhalb von 24 Stunden eine dafür geeignete Nachricht abruft. Wenn du unter „Weiterleitung prüfen“ dem Versand einer Testnachricht zustimmst, sendet die App den Hash ebenfalls. Schaltest du dies aus, bittet NTF-AI %@, die Beobachtung zu beenden. Sobald die Themen entfernt sind, bekommen sie über ntfy.sh keine sofortigen Banner mehr. Die direkte Zustellung über %@ läuft weiter."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activado, NTF-AI envía a %@ un ID de instalación creado solo para esto, los nombres de tus tópicos de ntfy.sh y un hash de cada dirección de tópico de tus otros servidores. %@ vigila esos tópicos en ntfy.sh y despierta este dispositivo cuando llega un mensaje; ve los mensajes de paso y no guarda su texto. Si guardaste credenciales para ntfy.sh, o NTF-AI no puede saber si lo hiciste, NTF-AI pregunta primero a ntfy.sh, sin tus credenciales, si cualquiera puede leer cada tópico, y solo envía los tópicos que cualquiera puede leer. Si no hay credenciales guardadas, NTF-AI puede enviar inicialmente el nombre de un tópico a %@ sin comprobarlo. Si se denegó el acceso o una solicitud interrumpida dejó dudas sobre el acceso, NTF-AI puede volver a preguntar a ntfy.sh sin usar tus credenciales. Cuando un tópico deja de cumplir los requisitos, NTF-AI pide a %@ que deje de vigilarlo. Si tocas «Comprobar de nuevo», NTF-AI puede enviar a %@ el hash del tópico cuando la app obtenga un mensaje apto de ese tópico en las próximas 24 horas. También envía el hash si autorizas el envío de un mensaje de prueba en «Comprobar avisos de servidor propio». Al desactivar esta opción, NTF-AI pide a %@ que deje de vigilarlos. Cuando quite los tópicos, dejarán de recibir avisos instantáneos a través de ntfy.sh. La entrega directa a través de %@ continúa."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Activé, NTF-AI envoie à %@ un identifiant d’installation créé uniquement pour cela, les noms de vos sujets ntfy.sh et une empreinte de chaque adresse de sujet sur vos autres serveurs. %@ surveille ces sujets sur ntfy.sh et réveille cet appareil à l’arrivée d’un message ; il voit les messages au passage et n’en conserve aucun texte. Si vous avez enregistré des identifiants de connexion pour ntfy.sh, ou si NTF-AI ne peut pas le savoir, NTF-AI demande d’abord à ntfy.sh, sans vos identifiants de connexion, si chaque sujet est lisible par tous, et n’envoie que les sujets lisibles par tous. Sans identifiants de connexion enregistrés, NTF-AI peut envoyer à %@ le nom d’un sujet lors de son premier enregistrement sans le vérifier. Si l’accès a été refusé ou reste incertain après une requête interrompue, NTF-AI peut interroger à nouveau ntfy.sh sans utiliser vos identifiants de connexion. Quand un sujet ne remplit plus les conditions, NTF-AI demande à %@ de cesser de le surveiller. Si vous touchez « Vérifier à nouveau », NTF-AI peut envoyer à %@ l’empreinte du sujet lorsque l’app récupère un message admissible pour ce sujet dans les 24 heures. L’app envoie aussi cette empreinte si vous autorisez l’envoi d’un message de test dans « Vérifier les réveils auto-hébergés ». Si vous désactivez cette option, NTF-AI demande à %@ de cesser la surveillance. Une fois les sujets retirés, ils ne reçoivent plus de bannières instantanées via ntfy.sh. La distribution directe via %@ continue."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attivo, NTF-AI invia a %@ un ID di installazione creato solo per questo, i nomi dei tuoi argomenti ntfy.sh e un hash di ogni indirizzo di argomento sugli altri tuoi server. %@ osserva questi argomenti su ntfy.sh e riattiva questo dispositivo quando arriva un messaggio; vede i messaggi di passaggio e non ne conserva il testo. Se hai salvato credenziali per ntfy.sh, o NTF-AI non può saperlo, NTF-AI chiede prima a ntfy.sh, senza le tue credenziali, se chiunque può leggere ogni argomento, e invia solo gli argomenti che chiunque può leggere. Senza credenziali salvate, NTF-AI può inviare a %@ il nome di un argomento alla prima registrazione senza verificarlo. Se l’accesso è stato negato o è rimasto incerto dopo una richiesta interrotta, NTF-AI può chiedere di nuovo a ntfy.sh senza usare le tue credenziali. Quando un argomento non soddisfa più i requisiti, NTF-AI chiede a %@ di smettere di osservarlo. Se tocchi «Controlla di nuovo», NTF-AI può inviare a %@ l’hash dell’argomento quando l’app recupera un messaggio idoneo per quell’argomento entro 24 ore. Invia l’hash anche se autorizzi un messaggio di prova in «Verifica risveglio dal tuo server». Se disattivi questa opzione, NTF-AI chiede a %@ di smettere di osservarli. Una volta rimossi, gli argomenti non ricevono più banner istantanei tramite ntfy.sh. La consegna diretta tramite %@ continua."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aan: NTF-AI stuurt %@ een installatie-ID die alleen hiervoor is gemaakt, de namen van je ntfy.sh-onderwerpen en een hash van elk onderwerpadres op je andere servers. %@ houdt die onderwerpen op ntfy.sh in de gaten en wekt dit apparaat als er een bericht binnenkomt; het ziet berichten in het voorbijgaan en bewaart geen berichttekst. Heb je inloggegevens voor ntfy.sh opgeslagen, of kan NTF-AI dat niet nagaan, dan vraagt NTF-AI eerst aan ntfy.sh, zonder je inloggegevens, of iedereen elk onderwerp kan lezen, en stuurt alleen onderwerpen die iedereen kan lezen. Zonder opgeslagen inloggegevens kan NTF-AI bij de eerste registratie een onderwerpnaam zonder controle naar %@ sturen. Als toegang is geweigerd of na een onderbroken verzoek onzeker blijft, kan NTF-AI het opnieuw aan ntfy.sh vragen zonder je inloggegevens te gebruiken. Voldoet een onderwerp niet meer, dan vraagt NTF-AI %@ om het niet langer in de gaten te houden. Tik je op ‘Opnieuw controleren’, dan kan NTF-AI de hash van het onderwerp naar %@ sturen zodra de app binnen 24 uur een geschikt bericht voor dat onderwerp ophaalt. De app stuurt de hash ook als je in ‘Activering via eigen server controleren’ toestemming geeft om een testbericht te sturen. Zet je dit uit, dan vraagt NTF-AI %@ om te stoppen met in de gaten houden. Zodra de onderwerpen zijn verwijderd, krijgen ze geen directe meldingen meer via ntfy.sh. Rechtstreekse bezorging via %@ gaat door."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Włączone: NTF-AI wysyła do %@ identyfikator instalacji utworzony tylko w tym celu, nazwy Twoich tematów na ntfy.sh i hash każdego adresu tematu na Twoich innych serwerach. %@ obserwuje te tematy na ntfy.sh i wybudza to urządzenie, gdy przyjdzie wiadomość; widzi wiadomości w przelocie i nie przechowuje ich treści. Jeśli zapisano dane logowania do ntfy.sh albo NTF-AI nie może tego ustalić, NTF-AI najpierw pyta ntfy.sh, bez Twoich danych logowania, czy każdy temat jest dostępny do odczytu dla wszystkich, i wysyła tylko tematy, które każdy może czytać. Bez zapisanych danych logowania NTF-AI może przy pierwszej rejestracji wysłać nazwę tematu do %@ bez jej sprawdzania. Jeśli odmówiono dostępu albo po przerwanym żądaniu dostęp jest niepewny, NTF-AI może ponownie zapytać ntfy.sh bez używania Twoich danych logowania. Gdy temat przestaje spełniać warunki, NTF-AI prosi %@ o zaprzestanie jego obserwowania. Jeśli stukniesz „Sprawdź ponownie”, NTF-AI może wysłać hash tematu do %@, gdy aplikacja pobierze kwalifikującą się wiadomość dla tego tematu w ciągu 24 godzin. Aplikacja wysyła hash również wtedy, gdy w „Sprawdź sygnały z własnego serwera” zezwolisz na wysłanie wiadomości testowej. Gdy wyłączysz tę funkcję, NTF-AI prosi %@ o zaprzestanie obserwowania. Po usunięciu tematów przestają one dostawać natychmiastowe banery przez ntfy.sh. Bezpośrednie dostarczanie przez %@ działa dalej."
           }
         }
       }

@@ -2797,12 +2797,9 @@ enum NtfyShBridgeCopy {
     /// What goes where (review-130 #12): ntfy-me.com gets the installation ID, ntfy.sh names and
     /// other servers' hashes, plus hash-only forwarding checks; ntfy.sh gets the anonymous access check.
     static var settingFooter: String {
-        String(localized: "On, NTF-AI sends \(serverName) an installation ID made only for this, the names of your ntfy.sh topics, and a hash of each topic address on your other servers. \(serverName) watches those topics on ntfy.sh and wakes this device when a message arrives; it sees messages in passing and keeps no message text. If you saved credentials for ntfy.sh, or NTF-AI can't tell whether you did, it first asks ntfy.sh, without your credentials, whether anyone can read each topic, and sends only topics anyone can read. Without saved credentials, NTF-AI can initially send a topic name to \(serverName) without checking it. NTF-AI can ask ntfy.sh again, without your credentials, if access was refused or an interrupted request left access uncertain. When a topic stops qualifying, NTF-AI asks \(serverName) to stop watching it. If you tap Check again, NTF-AI can send \(serverName) the topic’s hash when it fetches an eligible message for that topic within 24 hours. It also sends that hash if you approve a test in Check self-hosted wake-ups. When you turn this off, NTF-AI asks \(serverName) to stop watching. Once it removes the topics, they stop receiving instant banners through ntfy.sh. Direct delivery through \(serverName) continues.") + " " + directWatchSettingNote
-    }
-
-    /// The settings footer's line about direct server watch (1.31), which sends more than a hash.
-    static var directWatchSettingNote: String {
-        String(localized: "If you let \(serverName) watch one of your servers directly, NTF-AI also sends it that server's address and the names of its topics anyone can read, never a login.")
+        // The full detail (credential checks, Check again, opt-out) is on the privacy page the footer links to;
+        // inline it filled over half the iPad screen at accessibility sizes (persona review 2026-12-07, operator's pick).
+        String(localized: "NTF-AI sends \(serverName) this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.")
     }
 
     /// Notification status, under the bridge rows, shown only with topics using the bridge (review-130b #10).

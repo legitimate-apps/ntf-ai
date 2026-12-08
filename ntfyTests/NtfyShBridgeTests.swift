@@ -1069,7 +1069,7 @@ final class NtfyShBridgeTests: XCTestCase {
         "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to %@. With no upstream, messages arrive when you refresh. See %@.",
         "For instant banners from your own server, set upstream-base-url to %@. https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See %@.",
         "Instant banners for ntfy.sh and other servers",
-        "On, NTF-AI sends %@ an installation ID made only for this, the names of your ntfy.sh topics, and a hash of each topic address on your other servers. %@ watches those topics on ntfy.sh and wakes this device when a message arrives; it sees messages in passing and keeps no message text. If you saved credentials for ntfy.sh, or NTF-AI can't tell whether you did, it first asks ntfy.sh, without your credentials, whether anyone can read each topic, and sends only topics anyone can read. Without saved credentials, NTF-AI can initially send a topic name to %@ without checking it. NTF-AI can ask ntfy.sh again, without your credentials, if access was refused or an interrupted request left access uncertain. When a topic stops qualifying, NTF-AI asks %@ to stop watching it. If you tap Check again, NTF-AI can send %@ the topic’s hash when it fetches an eligible message for that topic within 24 hours. It also sends that hash if you approve a test in Check self-hosted wake-ups. When you turn this off, NTF-AI asks %@ to stop watching. Once it removes the topics, they stop receiving instant banners through ntfy.sh. Direct delivery through %@ continues.",
+        "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.", "Privacy details",
         "For these topics, opening the app lets it set up or repair banners. NTF-AI also keeps this device's list current in the background when the system allows it, which isn't guaranteed.",
         "A server whose upstream is %@ can still wake this device directly, if that server is set up for it and push works on this device.",
         "Instant banners", "No topics watched yet", "%lld topics watched", "Show %lld more",
@@ -1113,22 +1113,16 @@ final class NtfyShBridgeTests: XCTestCase {
         }
     }
 
-    /// Red on 81d8a8b (review-130e E1): the footer named only "Check again" as a hash lookup, left
-    /// out the approved test in "Check self-hosted wake-ups" and the recovery after an interrupted
-    /// request. Every language names both actions with the catalog's own button labels.
-    func testTheFooterNamesBothHashChecksWithTheButtonLabels() throws {
-        let footer = Self.newKeys.first { $0.hasPrefix("On, NTF-AI sends") }!
-        XCTAssertTrue(footer.contains("interrupted request"))
-        XCTAssertFalse(footer.contains("once more"))
-        for language in ["en", "de", "es", "fr", "it", "nl", "pl"] {
-            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
-            let text = bundle.localizedString(forKey: footer, value: nil, table: nil)
-            for label in ["Check again", "Check self-hosted wake-ups"] {
-                let local = bundle.localizedString(forKey: label, value: nil, table: nil)
-                XCTAssertTrue(text.contains(local), "\(language): \(local)")
-            }
-            XCTAssertEqual(text.components(separatedBy: "%@").count - 1, 7, language)
+    /// From 1.39 the footer is two sentences and links to the privacy page, which carries the rest: both hash checks
+    /// ("Check again", "Check self-hosted wake-ups"), the credential checks and the opt-out (operator, 2026-12-08;
+    /// inline it filled over half an iPad screen at accessibility sizes). The footer still says what is sent.
+    func testTheFooterSaysWhatIsSentAndLinksToThePrivacyPage() throws {
+        let footer = NtfyShBridgeCopy.settingFooter
+        for part in ["installation's ID", "ntfy.sh topic names", "a hash of each topic", "no message text"] {
+            XCTAssertTrue(footer.contains(part), part)
         }
+        XCTAssertEqual(URL(string: Config.privacyUrl)?.host, URL(string: Config.supportUrl)?.host)
+        XCTAssertEqual(URL(string: Config.privacyUrl)?.path, "/docs/privacy")
     }
 
     func testRetiredStringsAreGone() throws {
