@@ -2851,6 +2851,9 @@ enum NtfyShBridgeCopy {
             text = String(localized: "Being added to what \(serverName) watches. Once it accepts the list, a message to this topic can wake this device.")
         case .notRegistered:
             text = String(localized: "\(serverName) no longer has this device's list. NTF-AI sends it again the next time it runs; if banners don't return, open NTF-AI.")
+        case .upstreamPending where selfHosted:
+            // Its topics reach the bridge as hashes on ntfy.sh; the user never named an ntfy.sh topic.
+            text = String(localized: "\(serverName) may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.")
         case .upstreamPending:
             text = String(localized: "\(serverName) may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.")
         case .pushNotReady:

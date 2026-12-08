@@ -41924,6 +41924,53 @@
         }
       }
     },
+    "%@ may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ empfängt die Weckrufe dieses Servers über ntfy.sh gerade eventuell nicht. Möglicherweise verbindet sich der Dienst neu oder wartet, bis ntfy.sh wieder Anfragen annimmt. Bis dahin erscheinen manche neuen Nachrichten vielleicht erst, wenn du die App öffnest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede que %@ no esté recibiendo ahora las señales de activación de este servidor a través de ntfy.sh. Puede que se esté reconectando o que espere a que ntfy.sh acepte más solicitudes. Hasta entonces, algunos mensajes nuevos pueden aparecer solo al abrir la app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne reçoit peut-être pas en ce moment les signaux de réveil de ce serveur via ntfy.sh. Il se reconnecte peut-être, ou attend que ntfy.sh accepte davantage de requêtes. En attendant, certains nouveaux messages peuvent ne s’afficher qu’à l’ouverture de l’app."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ al momento potrebbe non ricevere tramite ntfy.sh i segnali di riattivazione di questo server. Potrebbe essere in riconnessione o in attesa che ntfy.sh accetti altre richieste. Fino ad allora alcuni nuovi messaggi potrebbero comparire solo quando apri l’app."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ontvangt nu mogelijk geen wekberichten van deze server via ntfy.sh. Het maakt misschien opnieuw verbinding, of wacht tot ntfy.sh weer meer verzoeken aanneemt. Tot dan verschijnen sommige nieuwe berichten mogelijk pas als je de app opent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ może teraz nie odbierać sygnałów wybudzenia z tego serwera przez ntfy.sh. Może ponownie się łączyć lub czekać, aż ntfy.sh przyjmie więcej żądań. Do tego czasu niektóre nowe wiadomości mogą pojawić się dopiero po otwarciu aplikacji."
+          }
+        }
+      }
+    },
     "%@ may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.": {
       "extractionState": "manual",
       "localizations": {

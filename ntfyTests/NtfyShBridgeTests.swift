@@ -2846,6 +2846,13 @@ extension SelfHostedWakeCheckTests {
         XCTAssertNil(check.entry(hash: garageHash)?.weakMisses, "kept apart from the automatic count")
     }
 
+    /// A self-hosted row held while the relay reconnects named "this device's ntfy.sh topics",
+    /// which that user never subscribed to (1.39 device re-run).
+    func testSelfHostedPendingNoteNamesTheServersWakeUps() {
+        XCTAssertFalse(NtfyShBridgeCopy.reason(.upstreamPending, selfHosted: true).contains("ntfy.sh topics"))
+        XCTAssertTrue(NtfyShBridgeCopy.reason(.upstreamPending).contains("ntfy.sh topics"))
+    }
+
     /// Red on 1050490 (review-130d D6): going inactive cancelled a waiting status read, and
     /// returning left it idle.
     func testReturningToTheAppRestartsAWaitingStatusRead() {
