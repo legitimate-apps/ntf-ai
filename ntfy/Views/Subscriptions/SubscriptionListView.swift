@@ -118,7 +118,8 @@ struct SubscriptionListView: View {
             }
         })
         .overlay(MarkAllReadUndoSlot())
-        .sheet(isPresented: $showingAddDialog) {
+        .sheet(isPresented: $showingAddDialog) { [addingAgentTopic] in
+            // The capture list makes body read the flag; read only in here, the sheet got its old value.
             SubscriptionAddView(isShowing: $showingAddDialog, topicLink: addTopicLink, newAgentTopic: addingAgentTopic)
         }
         .onAppear {

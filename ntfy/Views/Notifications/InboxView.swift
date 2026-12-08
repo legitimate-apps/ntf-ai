@@ -45,7 +45,8 @@ struct InboxView: View {
                 )
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(isPresented: $showingAdd) {
+        .sheet(isPresented: $showingAdd) { [addingAgentTopic] in
+            // The capture list makes body read the flag; read only in here, the sheet got its old value.
             SubscriptionAddView(isShowing: $showingAdd, newAgentTopic: addingAgentTopic)
         }
     }
