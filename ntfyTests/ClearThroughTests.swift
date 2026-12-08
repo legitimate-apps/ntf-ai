@@ -445,3 +445,150 @@ final class ClearThroughTests: XCTestCase {
     }
 
 }
+
+extension ClearThroughTests {
+    /// A server that advertises clear-through still gets one request for a whole topic read: no
+    /// individual clears now, nothing left in the durable outbox, nothing for a later drain to send.
+    func testClearThroughServerSendsOneBulkRequestAndQueuesNoIndividualClears() {
+        let store = self.store!
+        let sub = store.saveSubscription(baseUrl: base, topic: "test-topic")
+        defer { store.delete(subscription: sub); store.clearThrough = nil }
+        store.clearOutbox = ClearOutbox(directory: nil)
+        store.clearPublisher = { _, _ in XCTFail("a clear-through server gets no individual clears") }
+        store.topicNotificationRemover = { _, _, _, _ in }
+        let finished = expectation(description: "bulk sent and topic woken")
+        store.wakePublisher = { _, done in done(); finished.fulfill() }
+        let messages = (0..<25).map { Message(id: String(format: "Read%08d", $0), time: Int64(100 + $0), event: "message", topic: "test-topic") }
+        store.save(notificationsFromMessages: messages, withSubscription: sub)
+        var puts: [String] = []
+        coordinator = make(preflight: false) { request, done in
+            guard request.httpMethod == "PUT" else {
+                let originals = messages.map { "{\"id\":\"\($0.id)\",\"time\":\($0.time),\"event\":\"message\",\"topic\":\"test-topic\"}\n" }.joined()
+                done(Data(originals.utf8), self.response(request, status: 200), nil)
+                return
+            }
+            puts.append(request.url!.path)
+            done(self.receipt("Read00000024"), self.response(request, status: 200), nil)
+        }
+        store.clearThrough = coordinator
+        store.setRead(true, forSubscription: sub)
+        wait(for: [finished], timeout: completionWatchdog)
+        XCTAssertEqual(puts, ["/test-topic/Read00000024/clear-through"])
+        XCTAssertEqual(store.unreadCount(baseUrl: base, topic: "test-topic"), 0)
+        XCTAssertTrue(store.clearOutbox.pending.isEmpty, "a sent clear-through owes no individual clears")
+        store.drainClearOutbox()
+    }
+}
+
+/// Read sync on servers without clear-through (ntfy.sh, stock self-hosted): every read row's clear
+/// is owed until the server takes it, survives a relaunch, and is dropped if the row stops being read.
+final class DurableReadClearTests: XCTestCase {
+    private let base = "https://stock.invalid"
+    private var store: Store!
+    private var directory: URL!
+    private var clock = Date(timeIntervalSince1970: 1_000_000)
+    private var sent: [ClearRequest] = []
+    private var outcome: (ClearRequest) -> ClearOutcome = { _ in .sent }
+
+    override func setUp() {
+        super.setUp()
+        directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("clear-outbox-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        store.saveNotificationRetention(.forever)
+        // Setting the publisher drops the clear-through coordinator: a stock server.
+        store.clearPublisher = { [unowned self] request, done in sent.append(request); done(outcome(request)) }
+        store.wakePublisher = { _, done in done() }
+        store.notificationRemover = { _ in }
+        store.notificationBatchRemover = { _ in }
+        store.topicNotificationRemover = { _, _, _, _ in }
+        relaunch()
+    }
+
+    override func tearDown() {
+        store = nil
+        try? FileManager.default.removeItem(at: directory)
+        super.tearDown()
+    }
+
+    /// What a new process has: a fresh pacer and an outbox read back from the same file.
+    private func relaunch() {
+        let outbox = ClearOutbox(directory: directory)
+        outbox.now = { [unowned self] in clock }
+        store.clearOutbox = outbox
+        let pacer = ClearPacer(cooldown: ServerCooldown(defaults: nil, now: { [unowned self] in clock }))
+        pacer.now = { [unowned self] in clock }
+        pacer.schedule = { [unowned self] delay, work in clock += delay; work() }
+        store.clearPacer = pacer
+    }
+
+    private func unread(_ count: Int, topic: String = "stock-topic") -> Subscription {
+        let sub = store.saveSubscription(baseUrl: base, topic: topic)
+        let messages = (0..<count).map {
+            Message(id: String(format: "Msg%08d", $0), time: Int64(1_000 + $0), event: "message", topic: topic,
+                    message: "fixture", sequenceID: "seq\($0)")
+        }
+        store.save(notificationsFromMessages: messages, withSubscription: sub)
+        return sub
+    }
+
+    private func row(_ sub: Subscription, _ index: Int) -> ntfy.Notification {
+        let request = ntfy.Notification.fetchRequest()
+        request.predicate = NSPredicate(format: "subscription == %@ AND id == %@", sub, String(format: "Msg%08d", index))
+        return try! store.context.fetch(request).first!
+    }
+
+    /// Drains until the outbox is empty or `limit` drains have run, each one pace interval apart.
+    private func drainAll(limit: Int = 20) {
+        for _ in 0..<limit {
+            clock += ClearOutbox.drainInterval + 1
+            store.drainClearOutbox()
+        }
+    }
+
+    func testTwentyFiveUnreadOnAStockServerAllGetClearedAcrossDrains() {
+        let sub = unread(25)
+        store.setRead(true, forSubscription: sub)
+        XCTAssertEqual(sent.count, ClearPacer.perAction, "the read itself sends the newest few at once")
+        XCTAssertEqual(sent.map(\.sequence), (15..<25).reversed().map { "seq\($0)" })
+        drainAll()
+        XCTAssertEqual(sent.count, 25, "every read row is cleared once: \(sent.map(\.sequence))")
+        XCTAssertEqual(Set(sent.map(\.sequence)), Set((0..<25).map { "seq\($0)" }))
+        XCTAssertTrue(store.clearOutbox.pending.isEmpty)
+    }
+
+    func testAFailedClearSurvivesARelaunchWithoutStoringCredentials() throws {
+        XCTAssertTrue(store.saveUser(baseUrl: base, username: "reader", password: "fixture-secret-pw"))
+        let sub = unread(2)
+        outcome = { _ in .failed }
+        store.setRead(true, forSubscription: sub)
+        XCTAssertEqual(sent.count, 2)
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let persisted = files.compactMap { try? Data(contentsOf: $0) }.map { String(decoding: $0, as: UTF8.self) }.joined()
+        XCTAssertFalse(persisted.isEmpty, "the owed clears are on disk")
+        XCTAssertFalse(persisted.contains("fixture-secret-pw"), "no credential is persisted")
+        XCTAssertFalse(persisted.contains("reader"), "no username is persisted")
+        relaunch()
+        sent = []
+        outcome = { _ in .sent }
+        drainAll()
+        XCTAssertEqual(Set(sent.map(\.sequence)), ["seq0", "seq1"], "the relaunched app sends what failed")
+        XCTAssertTrue(sent.allSatisfy { $0.user?.username == "reader" }, "credentials are read fresh when sending")
+        XCTAssertTrue(store.clearOutbox.pending.isEmpty)
+    }
+
+    func testAReadMarkedUnreadAgainOrDeletedBeforeSendIsNeverCleared() {
+        let sub = unread(25)
+        store.setRead(true, forSubscription: sub)
+        XCTAssertEqual(sent.count, ClearPacer.perAction)
+        store.setRead(false, forNotification: row(sub, 10))
+        store.delete(notification: row(sub, 9))
+        drainAll()
+        let sequences = sent.map(\.sequence)
+        XCTAssertFalse(sequences.contains("seq10"), "unread again before its clear went out")
+        XCTAssertFalse(sequences.contains("seq9"), "deleted before its clear went out")
+        XCTAssertEqual(Set(sequences), Set((0..<25).filter { $0 != 9 && $0 != 10 }.map { "seq\($0)" }))
+        XCTAssertEqual(sequences.count, 23)
+        XCTAssertTrue(store.clearOutbox.pending.isEmpty)
+    }
+}

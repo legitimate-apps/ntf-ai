@@ -868,6 +868,17 @@ final class ClearPacer {
     }
 }
 
+/// RED-RUN STUB: the API the durable read-clear tests use, with no behavior yet.
+final class ClearOutbox {
+    struct Entry: Codable, Equatable {
+        let baseUrl: String; let topic: String; let sequence: String; let messageId: String?; let readAt: Date; var attempts: Int
+    }
+    static let drainInterval: TimeInterval = 120
+    var now: () -> Date = Date.init
+    init(directory: URL?) {}
+    var pending: [Entry] { [] }
+}
+
 /// Snapshot captured on the store queue. Safe to use after the row is changed or deleted.
 struct ClearRequest {
     let baseUrl: String

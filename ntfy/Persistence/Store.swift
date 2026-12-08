@@ -105,6 +105,8 @@ class Store: ObservableObject {
     }
     var clearThrough: ClearThroughCoordinator? = ClearThroughCoordinator()
     var clearPacer = ClearPacer(cooldown: .shared)
+    var clearOutbox = ClearOutbox(directory: nil)
+    func drainClearOutbox() {}
     var wakePublisher: (String, @escaping () -> Void) -> Void = { ApiService.shared.wake(topic: $0, completion: $1) }
     var notificationBatchRemover: ([SequenceRemoval]) -> Void = SequenceRemoval.removeDelivered
     var topicNotificationRemover: (String, String, Int64, Date) -> Void = SequenceRemoval.removeDelivered
