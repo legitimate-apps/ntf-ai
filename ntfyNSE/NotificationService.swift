@@ -15,7 +15,14 @@ import os.log
 /// select Debug -> Attach to Process by PID or Name, and select the extension. Don't forget to set a breakpoint, or you're not gonna have a good time.
 class NotificationService: UNNotificationServiceExtension {
     private let tag = "NotificationService"
-    private var store: Store?
+    /// Opened in `didReceive`, which can still be opening it when the deadline closure reads it on
+    /// another queue (Thread Sanitizer, 2026-12-07), so both go through `storeLock`.
+    private var store: Store? {
+        get { storeLock.lock(); defer { storeLock.unlock() }; return openedStore }
+        set { storeLock.lock(); defer { storeLock.unlock() }; openedStore = newValue }
+    }
+    private var openedStore: Store?
+    private let storeLock = NSLock()
     var makeStore: () -> Store = { Store.shared } // Test host can exercise an NSE-first disk migration.
     
     private let attempt = NotificationBestAttempt(UNMutableNotificationContent())
@@ -109,7 +116,10 @@ class NotificationService: UNNotificationServiceExtension {
         NotificationResponseRelay.installInExtensionIfNeeded()
         NotificationExtensionLifetime.shared.requestStarted()
         if self.store == nil { self.store = makeStore() }
-        quietHours = QuietHours.load()
+        // The expiry path reads it under the lock; replacing it unlocked could free its `days` while
+        // that read copies them (Thread Sanitizer, 2026-12-07).
+        let loadedQuietHours = QuietHours.load()
+        presentationLock.lock(); quietHours = loadedQuietHours; presentationLock.unlock()
 
         if let bestAttemptContent = bestAttemptContent {
             let userInfo = bestAttemptContent.userInfo

@@ -10,14 +10,23 @@ import UserNotifications
 /// Answers every request from `reply` and records what was sent. No real network.
 private final class BridgeStubProtocol: URLProtocol {
     struct Sent { let request: URLRequest; let body: Data? }
-    static var sent: [Sent] = []
+    /// Written on the loading threads and read by the tests on the main thread, so behind `lock`.
+    static var sent: [Sent] {
+        get { lock.lock(); defer { lock.unlock() }; return recorded }
+        set { lock.lock(); defer { lock.unlock() }; recorded = newValue }
+    }
+    private static var recorded: [Sent] = []
+    private static let lock = NSLock()
     /// Requests get no answer until cancelled or `releaseHeld()`.
-    static var holdRequests = false
+    static var holdRequests: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return holding }
+        set { lock.lock(); defer { lock.unlock() }; holding = newValue }
+    }
+    private static var holding = false
     private static var held: [(BridgeStubProtocol, Thread)] = []
     /// Answers the held requests, each on the thread that loads it.
     static func releaseHeld() {
-        let waiting = held
-        held = []
+        lock.lock(); let waiting = held; held = []; lock.unlock()
         waiting.forEach { $0.0.perform(#selector(answer), on: $0.1, with: nil, waitUntilDone: false) }
     }
     static var reply: (URLRequest) -> Result<(Int, [String: String], String), URLError> = { request in
@@ -29,8 +38,12 @@ private final class BridgeStubProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.sent.append(Sent(request: request, body: request.httpBody ?? Self.read(request.httpBodyStream)))
-        if Self.holdRequests { Self.held.append((self, Thread.current)); return }
+        let sent = Sent(request: request, body: request.httpBody ?? Self.read(request.httpBodyStream))
+        Self.lock.lock(); Self.recorded.append(sent)
+        let hold = Self.holding
+        if hold { Self.held.append((self, Thread.current)) }
+        Self.lock.unlock()
+        if hold { return }
         answer()
     }
     @objc private func answer() {
