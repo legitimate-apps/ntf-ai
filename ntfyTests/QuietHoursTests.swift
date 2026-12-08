@@ -28,8 +28,12 @@ final class QuietHoursTests: XCTestCase {
         info["base_url"] = "https://quiet-hours.example"
         return info
     }
+    /// November 2026 in the Gregorian calendar (2 = a Monday) and the current time zone. Under a
+    /// Buddhist calendar `Calendar.current` read year 2026 as 1483 CE, so the weekdays moved.
     private func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = Calendar.current.timeZone
+        return gregorian.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
     }
     func testSameDayStartIncludedEndExcludedAndDisabled() {
         configure(start: 9 * 60, end: 17 * 60)
