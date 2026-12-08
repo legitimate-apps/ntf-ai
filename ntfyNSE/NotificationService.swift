@@ -90,6 +90,7 @@ class NotificationService: UNNotificationServiceExtension {
         // The deadline, the one-shot gate, the fallback and the watchdog come first, before any store
         // work (review-130b #5): a slow store open can't delay the handoff past the system's limit.
         deadline = ExtensionDeadline(budget: processingBudget)
+        let due = DispatchTime.now() + processingBudget
         ExtensionHandoffGate.shared.requestStarted()
         self.deliveryGate = NotificationDeliveryGate { output in
             // After this the extension may be suspended at once: work still holding a shared lock
@@ -101,18 +102,20 @@ class NotificationService: UNNotificationServiceExtension {
                    output.sound == nil ? 0 : 1, output.interruptionLevel.rawValue)
             contentHandler(output)
         }
-        // At the deadline, hand off the best attempt ourselves, before iOS cuts the extension off;
-        // anything that lands later finds the one-shot gate closed.
-        let gate = deliveryGate
-        DispatchQueue.global().asyncAfter(deadline: .now() + processingBudget) { [weak self] in
-            guard let self, self.deliveryGate === gate, gate?.isPending == true else { return }
-            Log.w(self.tag, "Deadline reached; delivering the best attempt")
-            if let content = self.bestAttemptContent { self.deliver(content, expiring: true) }
-        }
         presentationMessage = nil
         presentationLock.lock(); processedIdentity = nil; expiryIsQuiet = false; claimToken = UUID().uuidString; presentationLock.unlock()
         alertClaim = nil
         self.bestAttemptContent = alertingFallback(request)
+        // At the deadline, hand off the best attempt ourselves, before iOS cuts the extension off;
+        // anything that lands later finds the one-shot gate closed. Due from entry, but started only
+        // once the fallback is in place: a deadline that came first handed iOS the empty placeholder,
+        // a silent notification with no text (CI on #130, 2026-12-07).
+        let gate = deliveryGate
+        DispatchQueue.global().asyncAfter(deadline: due) { [weak self] in
+            guard let self, self.deliveryGate === gate, gate?.isPending == true else { return }
+            Log.w(self.tag, "Deadline reached; delivering the best attempt")
+            if let content = self.bestAttemptContent { self.deliver(content, expiring: true) }
+        }
         NotificationResponseRelay.installInExtensionIfNeeded()
         NotificationExtensionLifetime.shared.requestStarted()
         if self.store == nil { self.store = makeStore() }

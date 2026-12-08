@@ -2114,6 +2114,36 @@ final class NotificationServiceExpiryTests: XCTestCase {
         withExtendedLifetime(service) {}
     }
 
+    /// Red on 0e9f502 (CI on #130, 2026-12-07): the deadline timer was started before the alerting
+    /// fallback was installed, so a deadline that came first handed iOS the empty placeholder, a
+    /// silent notification with no text. A zero budget makes the timer race the install every time.
+    func testADeadlineBeforeTheFallbackIsInstalledStillDeliversTheMessage() {
+        for attempt in 0..<10 {
+            let store = Store(inMemory: true)
+            _ = store.saveSubscription(baseUrl: "https://zero-budget.example", topic: "door")
+            let service = NotificationService()
+            service.processingBudget = 0
+            let handed = DispatchSemaphore(value: 0)
+            service.makeStore = { _ = handed.wait(timeout: .now() + 30); return store }
+            let lock = NSLock()
+            var outputs: [UNNotificationContent] = []
+            let done = expectation(description: "didReceive returned")
+            DispatchQueue.global().async {
+                service.didReceive(self.request("zero_\(attempt)", baseUrl: "https://zero-budget.example", topic: "door", sound: false)) { output in
+                    lock.lock(); outputs.append(output); lock.unlock()
+                    handed.signal()
+                }
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 60)
+            lock.lock(); let delivered = outputs; lock.unlock()
+            XCTAssertEqual(delivered.count, 1, "attempt \(attempt)")
+            XCTAssertEqual(delivered.first?.body, "alive", "attempt \(attempt): the placeholder was delivered")
+            XCTAssertNotNil(delivered.first?.sound, "attempt \(attempt)")
+            withExtendedLifetime(service) {}
+        }
+    }
+
     /// Fix after the 41a2a18 full run: an expiry while the alert lock is held (the extension's own
     /// claim, or the app alerting something) and no claim on disk alerts; it is not evidence.
     func testExpiryWhileTheAlertLockIsHeldStillAlerts() {
