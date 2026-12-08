@@ -110,6 +110,16 @@ struct SubscriptionAddView: View {
             .onSubmit {
                 if SubscriptionAddReturn.topicField(useAnother: useAnother) == .nextField { serverFieldFocused = true }
             }
+            .onChange(of: topic) { text in
+                // Senders share the whole address; it was refused as an invalid topic name.
+                guard let link = SubscriptionAddServer.pastedAddress(text) else { return }
+                let server = HostedServer.publicURL(link.server)
+                let defaultServer = store.getDefaultBaseUrl()
+                topic = link.topic
+                useAnother = SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: server, defaultBaseUrl: defaultServer)
+                    != SubscriptionAddServer.selectedBaseUrl(useAnother: false, input: "", defaultBaseUrl: defaultServer)
+                baseUrl = useAnother ? server : ""
+            }
     }
 
     /// Return in the server field, the form's last, and Cmd-Return subscribe as the Subscribe button does.
@@ -384,9 +394,13 @@ struct SubscriptionAddView: View {
         let effectiveTopic = topic ?? sanitizedTopic
         let urls = topicURLs ?? [topicUrl(baseUrl: effectiveBaseUrl, topic: effectiveTopic)]
         guard let url = urls.first, let expectedGeneration = generation ?? session.activeGeneration() else { return }
-        // One topic named here goes on to "Connect an agent". Topics picked from an account, or
-        // arriving by a shared link or QR code, were made elsewhere and already have their senders.
-        let typedHere = topicURLs == nil && topicLink == nil && scannedLink == nil
+        // One topic named here, on the app's default server, goes on to "Connect an agent". Topics picked
+        // from an account, arriving by a shared link or QR code, or named on another server were made
+        // elsewhere and already have their senders; their menu still offers Connect an agent. Two people
+        // subscribing to an existing ntfy.sh topic read the step as unfinished setup (persona review, 2026-12-07).
+        let onDefaultServer = effectiveBaseUrl
+            == SubscriptionAddServer.selectedBaseUrl(useAnother: false, input: "", defaultBaseUrl: store.getDefaultBaseUrl())
+        let typedHere = topicURLs == nil && topicLink == nil && scannedLink == nil && onDefaultServer
         let step = typedHere ? ConnectStep(baseUrl: effectiveBaseUrl, topic: effectiveTopic, url: url) : nil
         // Pop the account picker before replacing the root with the permission primer.
         showAccountTopics = false
@@ -633,6 +647,20 @@ enum SubscriptionAddServer {
 
     static func placeholder(defaultBaseUrl: String) -> String {
         String(localized: "Blank uses \(HostedServer.publicURL(normalizeBaseUrl(defaultBaseUrl)))")
+    }
+
+    /// A whole topic address typed or pasted into the topic field (`ntfy.sh/alerts`,
+    /// `https://example.com/alerts`), split into server and topic as a scanned QR code is. A plain
+    /// topic name is never an address.
+    static func pastedAddress(_ text: String) -> TopicLink? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isValidTopicName(text) else { return nil }
+        if !text.contains("://") {
+            // Without a scheme, only a host with a dot or a port reads as a server.
+            let host = text.prefix { $0 != "/" }
+            guard host.contains(".") || host.contains(":") else { return nil }
+        }
+        return TopicLink(scanned: text)
     }
 }
 

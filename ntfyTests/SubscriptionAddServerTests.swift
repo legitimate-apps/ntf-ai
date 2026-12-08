@@ -363,6 +363,22 @@ final class SubscriptionAddServerTests: XCTestCase {
         try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
+
+    /// A topic address in the topic field was refused as an invalid name (persona review, 2026-12-07).
+    func testATopicAddressInTheTopicFieldSplitsIntoServerAndTopic() {
+        let bare = SubscriptionAddServer.pastedAddress("ntfy.sh/alerts-k7m2")
+        XCTAssertEqual(bare?.server, "https://ntfy.sh")
+        XCTAssertEqual(bare?.topic, "alerts-k7m2")
+        let full = SubscriptionAddServer.pastedAddress(" https://push.example.com:8443/home_door \n")
+        XCTAssertEqual(full?.server, "https://push.example.com:8443")
+        XCTAssertEqual(full?.topic, "home_door")
+        XCTAssertNil(SubscriptionAddServer.pastedAddress("alerts-k7m2"))
+        XCTAssertNil(SubscriptionAddServer.pastedAddress("ntfy.sh/"))
+        XCTAssertNil(SubscriptionAddServer.pastedAddress("ntfy.sh"))
+        // A slash typed into a name isn't a server; a single-label host needs its scheme.
+        XCTAssertNil(SubscriptionAddServer.pastedAddress("home/alerts"))
+        XCTAssertEqual(SubscriptionAddServer.pastedAddress("http://nas:8080/alerts")?.server, "http://nas:8080")
+    }
 }
 
 private final class AddSheetBox: ObservableObject {
