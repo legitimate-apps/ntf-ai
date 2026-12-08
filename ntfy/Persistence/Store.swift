@@ -3018,11 +3018,14 @@ class Store: ObservableObject {
             let sequence = message.sequence
             let row = rowsCarrying(sequence, message.id).first { !$0.isDeleted && (($0.sequenceID ?? $0.id) == sequence || $0.id == message.id) }
             let sequenceKey = topicUrl(baseUrl: subscription.baseUrl ?? "", topic: message.topic) + "/" + sequence
-            // Backfill identity when the cached original was stored before this model existed.
-            if row?.id == message.id {
-                row?.sequenceID = message.sequenceID.flatMap { $0.isEmpty ? nil : $0 }
-                row?.sequenceKey = sequenceKey
-                if let row { indexRow(row) }
+            // Backfill identity when the cached original was stored before this model existed. Only
+            // a value that differs is written: Core Data counts any assignment as a change, and a
+            // topic whose poll re-delivers its cache would reload every row of the open list.
+            if let row, row.id == message.id {
+                let sequenceID = message.sequenceID.flatMap { $0.isEmpty ? nil : $0 }
+                if row.sequenceID != sequenceID { row.sequenceID = sequenceID }
+                if row.sequenceKey != sequenceKey { row.sequenceKey = sequenceKey }
+                indexRow(row)
             }
             let state = states[sequence]
             let seen = Self.decodeSeenIDs(state?.value(forKey: "seenIDs") as? String)
@@ -3329,8 +3332,8 @@ class Store: ObservableObject {
         if candidate.time < subscription.lastEventTime { return }
         if candidate.time == subscription.lastEventTime, let current = subscription.lastNotificationId,
            current != candidate.id, current != polledSince { return }
-        subscription.lastNotificationId = candidate.id
-        subscription.lastEventTime = candidate.time
+        if subscription.lastNotificationId != candidate.id { subscription.lastNotificationId = candidate.id }
+        if subscription.lastEventTime != candidate.time { subscription.lastEventTime = candidate.time }
     }
 
     // Capture plain paths before deleting/overwriting managed objects; unlink only after save.

@@ -1626,6 +1626,34 @@ final class BackgroundMaintenanceTests: XCTestCase {
     }
 }
 
+extension RetentionTests {
+    /// ntfy answers a `since=` it no longer knows with its whole cache, so a topic whose cursor
+    /// can't move gets the same messages back on every live poll. Messages the app already has
+    /// must not be written again: Core Data counts any assignment as a change, the poll context's
+    /// save hands those rows to the view context, and the open topic reloads them while the person
+    /// scrolls (in-app feedback, 2026-11-26).
+    func testRedeliveredMessagesAreNotRewritten() throws {
+        let isolated = Store(inMemory: true)
+        let sub = isolated.saveSubscription(baseUrl: "https://churn.example", topic: "redelivered")
+        let now = Int64(Date().timeIntervalSince1970)
+        let messages = (0..<5).map { Message(id: "m\($0)", time: now - 50 + Int64($0), event: "message", topic: "redelivered", message: "body \($0)") }
+        let first = try XCTUnwrap(isolated.pollRequest(for: sub))
+        XCTAssertEqual(isolated.save(notificationsFromMessages: messages, polledWith: first)?.count, 5)
+        var rewritten: [String] = []
+        let coordinator = isolated.container.persistentStoreCoordinator
+        let token = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSaveObjectIDs, object: nil, queue: nil) { note in
+            guard (note.object as? NSManagedObjectContext)?.persistentStoreCoordinator === coordinator else { return }
+            let ids = note.userInfo?[NSUpdatedObjectIDsKey] as? Set<NSManagedObjectID> ?? []
+            rewritten += ids.compactMap(\.entity.name)
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        let again = try XCTUnwrap(isolated.pollRequest(for: sub))
+        XCTAssertEqual(isolated.save(notificationsFromMessages: messages, polledWith: again)?.count, 0)
+        XCTAssertEqual(rewritten, [], "a re-delivered poll rewrote rows")
+        XCTAssertEqual(sub.lastNotificationId, "m4")
+    }
+}
+
 extension MaintenanceTime {
     /// The same time, calling `after` once the pass reports done.
     func then(_ after: @escaping () -> Void) -> MaintenanceTime {
