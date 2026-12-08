@@ -44,12 +44,14 @@ struct SubscriptionAddView: View {
         let url: String
     }
 
-    init(isShowing: Binding<Bool>, topicLink: TopicLink? = nil,
+    /// - Parameter newAgentTopic: opened to connect an agent, so a hard-to-guess name on the default
+    ///   server is filled in and Subscribe goes straight on to "Connect an agent".
+    init(isShowing: Binding<Bool>, topicLink: TopicLink? = nil, newAgentTopic: Bool = false,
          checkNotificationStatus: ((@escaping (UNAuthorizationStatus) -> Void) -> Void)? = nil) {
         self.topicLink = topicLink
         self.checkNotificationStatus = checkNotificationStatus
         _isShowing = isShowing
-        _topic = State(initialValue: topicLink?.topic ?? "")
+        _topic = State(initialValue: topicLink?.topic ?? (newAgentTopic ? TopicNameGenerator.random() : ""))
         _useAnother = State(initialValue: topicLink != nil)
         _baseUrl = State(initialValue: topicLink.map { HostedServer.publicURL($0.server) } ?? "")
     }

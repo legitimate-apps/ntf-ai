@@ -2076,6 +2076,10 @@ struct InboxEmptyState: View {
     var actionTitle: String? = nil
     var actionIdentifier = "empty-action"
     var action: () -> Void = {}
+    /// A plain second path under the main action.
+    var secondaryTitle: String? = nil
+    var secondaryIdentifier = "empty-secondary-action"
+    var secondaryAction: () -> Void = {}
 
     var body: some View {
         GeometryReader { geometry in
@@ -2099,6 +2103,10 @@ struct InboxEmptyState: View {
                             .brandProminentButton()
                             .padding(.top, 4)
                             .accessibilityIdentifier(actionIdentifier)
+                    }
+                    if let secondaryTitle {
+                        Button(secondaryTitle, action: secondaryAction)
+                            .accessibilityIdentifier(secondaryIdentifier)
                     }
                 }
                 .padding(40)
