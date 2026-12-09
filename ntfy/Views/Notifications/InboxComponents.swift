@@ -1598,13 +1598,26 @@ struct MessageRowActions: ViewModifier {
     var onReleaseHeldUnread: () -> Void = {}
     var onCopy: () -> Void = {}
     @State private var shareRequest: ShareRequest?
+    @State private var imageCodes: [DetectedImageCode] = []
 
     private var showsUnread: Bool { !notification.read || heldUnread }
+
+    /// The downloaded image this card shows, if any. The card's menu takes every long press on the card (the image's
+    /// own menu never sees it in a list), so a QR code in the picture gets its Open, Copy Link and Share here.
+    private var imagePath: String? {
+        guard let attachment = notification.messageAttachment(), attachment.isImageAttachment() else { return nil }
+        return notification.attachmentLocalFileUrl()?.path
+    }
 
     func body(content: Content) -> some View {
         content
             .shareSheet($shareRequest)
+            .task(id: imagePath) {
+                guard let imagePath else { imageCodes = []; return }
+                imageCodes = await ImageCodeDetector.codes(inFileAt: URL(fileURLWithPath: imagePath))
+            }
             .contextMenu {
+                ImageCodeMenuItems(codes: imageCodes, onCopy: onCopy)
                 Button {
                     UIPasteboard.general.string = notification.shareText
                     UINotificationFeedbackGenerator().notificationOccurred(.success)

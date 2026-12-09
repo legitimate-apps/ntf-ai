@@ -44,20 +44,32 @@ enum ImageCodeDetector {
     /// Large photos are read at this size; a code big enough to scan survives it, and memory stays small.
     static let maxPixelSize = 2048
 
+    /// Reads in progress, so a card and its image asking for the same file at once share one Vision pass.
+    @MainActor private static var reading: [NSString: Task<[DetectedImageCode]?, Never>] = [:]
+
     /// Codes in a downloaded attachment, read once per file.
+    @MainActor
     static func codes(inFileAt url: URL) async -> [DetectedImageCode] {
-        let key = url.path as NSString
+        // Keyed by size and date too, so a re-downloaded file is read again; a file that can't be read yet isn't cached.
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let stamp = values?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0
+        let key = "\(url.path)|\(values?.fileSize ?? -1)|\(stamp)" as NSString
         if let hit = cache.object(forKey: key) { return hit.codes }
-        let codes = await Task.detached(priority: .utility) { () -> [DetectedImageCode] in
+        if let running = reading[key] { return await running.value ?? [] }
+        let task = Task.detached(priority: .utility) { () -> [DetectedImageCode]? in
             let options = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
             ] as CFDictionary
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return [] }
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
             return detect(in: image)
-        }.value
+        }
+        reading[key] = task
+        let codes = await task.value
+        reading[key] = nil
+        guard let codes else { return [] }
         cache.setObject(Entry(codes), forKey: key)
         return codes
     }
@@ -151,7 +163,7 @@ struct ImageCodeMenuItems: View {
                         UIPasteboard.general.string = code.payload
                         copied()
                     } label: {
-                        Label(String(localized: "Copy Text"), systemImage: "doc.on.doc")
+                        Label(String(localized: "Copy Code"), systemImage: "doc.on.doc")
                     }
                     if #available(iOS 16.0, *) {
                         ShareLink(item: code.payload) {
@@ -283,7 +295,7 @@ final class ImageCodeInteraction: NSObject, UIContextMenuInteractionDelegate {
                 UIPasteboard.general.url = link
             })
         } else {
-            actions.append(UIAction(title: String(localized: "Copy Text"), image: UIImage(systemName: "doc.on.doc")) { _ in
+            actions.append(UIAction(title: String(localized: "Copy Code"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = code.payload
             })
         }
