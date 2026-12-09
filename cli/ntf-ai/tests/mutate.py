@@ -267,7 +267,7 @@ M += [
   'decoded = {k: v for k, v in message.items() if k not in ENCRYPTED_FIELDS and k not in UNAUTHENTICATED_OUTER}',
   'decoded = {k: v for k, v in message.items() if (k not in ENCRYPTED_FIELDS or k == "tags") and k not in UNAUTHENTICATED_OUTER}'),
  (R+'CliOutputTests.test_unauthenticated_answer_on_encrypted_topic_warns_and_exits_7',
-  'unauthenticated = unauthenticated_answer(client, res) and not as_json', 'unauthenticated = False'),
+  'unauthenticated = unauthenticated_answer(client, res)\n', 'unauthenticated = False\n'),
  (R+'CliOutputTests.test_unauthenticated_answer_on_encrypted_topic_warns_and_exits_7',
   '            if not unauthenticated:\n                return EXIT_INVALID', '            return EXIT_INVALID'),
  ('EncryptionE2E.test_unbound_reply_in_plain_mode_exits_7', '            return EXIT_UNAUTHENTICATED', '            pass'),
@@ -356,6 +356,17 @@ M += [
   '            if False:\n                sys.stderr.write'),
  (S+'DefaultFileBodyTests.test_mcp_ask_download_false_keeps_link_only',
   'if args.get("download", True) is False:', 'if False:'),
+]
+K = 'test_release_071.KeyedAnswers.'
+M += [
+ (K+'test_forged_button_answer_on_encrypted_topic_does_not_approve',
+  '        if encrypted:\n            answer = unkey_answer(key, request_id, answer)', '        if False:\n            answer = unkey_answer(key, request_id, answer)'),
+ (K+'test_a_key_from_another_question_or_password_does_not_count',
+  'return answer if hmac.compare_digest(answer_key(topic_key, request_id, answer), keyed) else None', 'return answer'),
+ (K+'test_status_reads_the_keyed_answer_and_ignores_the_forgery',
+  '                      key=answer_mac_key(client, topic))', '                      key=None)'),
+ (K+'test_forgery_does_not_end_the_wait_and_the_keyed_tap_answers',
+  "            return validated_result(out, schema, authenticated=encrypted)", "            return validated_result(out, schema, authenticated=False)"),
 ]
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ""  # e.g. "test_security" runs only those mutations
 src = open(SRC, encoding="utf-8").read()

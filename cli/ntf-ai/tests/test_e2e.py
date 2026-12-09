@@ -780,12 +780,20 @@ class EncryptionE2E(Base):
         self.env.pop('NTF_TOPIC_PASSWORD')
         p=self.cli('status',r['request_id'],'--json');self.assertEqual(p.returncode,2,p.stderr)
         self.assertIn('encrypted',p.stderr)
-    def test_legacy_button_is_plain_unauthenticated(self):
-        t,errors=self.in_background(lambda:self.tap(self.question(),'Approve'))
+    def test_legacy_button_is_keyed_and_forgery_ignored(self):
+        # 0.7.1: a body guessed from the outer sequence id is ignored; the tapped button's keyed body answers.
+        def answer():
+            q=self.question()
+            http('POST','/'+self.topic+'-answers',('reply:'+q['sequence_id']+':approve').encode())
+            time.sleep(.3);self.tap(q,'Approve')
+        t,errors=self.in_background(answer)
         p=self.cli('ask','--json','--timeout','8','Proceed?')
         t.join(10);self.assertEqual(errors,[]);self.assertEqual(p.returncode,0,p.stderr)
-        r=json.loads(p.stdout);self.assertEqual(r['answer'],'approve');self.assertFalse(r['authenticated'])
-        self.assertEqual(poll(self.topic+'-answers')[0]['message'],'reply:'+r['request_id']+':approve')
+        r=json.loads(p.stdout);self.assertEqual(r['answer'],'approve');self.assertTrue(r['authenticated'])
+        bodies=[m['message'] for m in poll(self.topic+'-answers')]
+        self.assertEqual(bodies[0],'reply:'+r['request_id']+':approve')
+        self.assertTrue(bodies[1].startswith('reply:'+r['request_id']+':approve~'),bodies)
+        self.assertEqual(r['message_id'],poll(self.topic+'-answers')[1]['id'])
     def test_strict_schema_and_timeout_settle_encrypted(self):
         p=self.cli('ask','--e2e-strict','--no-wait','--json','Proceed?')
         self.assertEqual(p.returncode,0,p.stderr);q=self.question()

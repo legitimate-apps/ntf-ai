@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 LEAD = ("NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, NTF-AI or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -989,6 +989,36 @@ def derive_topic_key(password, server, topic):
     return hashlib.pbkdf2_hmac('sha256',password.encode('utf-8'),salt,50000,32)
 
 
+ANSWER_KEY_SEP = "~"
+
+
+def answer_key(topic_key, request_id, answer):
+    """From ntf 0.7.1, the body suffix an encrypted question's button POSTs: the answer plus a MAC of it and the
+    request id under the topic key. The buttons are plaintext http actions (they work from the Lock Screen), but the
+    key exists only inside the question's ciphertext, so a body built from the topic name alone never matches. Derived
+    rather than random so reminders, `ntf status` and another process agree on it without storing it."""
+    mac = hmac.new(topic_key, b"ntf-answer-key\x00" + str(request_id).encode("utf-8") + b"\x00" +
+                   str(answer).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{answer}{ANSWER_KEY_SEP}{mac}"
+
+
+def unkey_answer(topic_key, request_id, keyed):
+    """The answer a keyed button body carries, or None when its key is not this question's."""
+    answer, sep, _ = keyed.rpartition(ANSWER_KEY_SEP)
+    if not sep or not topic_key:
+        return None
+    return answer if hmac.compare_digest(answer_key(topic_key, request_id, answer), keyed) else None
+
+
+def answer_mac_key(client, topic):
+    """The key button answers are checked with on an encrypted topic; None on a plain one."""
+    password = getattr(client, "topic_password", None)
+    if not password:
+        return None
+    own = getattr(client, "_topic_key", None)
+    return own(topic) if own else derive_topic_key(password, client.server, topic)
+
+
 ENCRYPTED_FIELDS = ("message", "title", "tags", "priority", "click", "icon", "markdown", "actions")
 UNAUTHENTICATED_OUTER = ("attachment",)  # dropped from decrypted messages (encrypted topics carry no attachments)
 _JWE_HEADER = b64url(b'{"alg":"dir","enc":"A256GCM"}')
@@ -1251,14 +1281,14 @@ def schema_from_args(args, now=None):
     return validate_schema(s, now=now, publishing=True)
 
 
-def schema_actions(server, topic, request_id, schema, accept_reply, remind=False, allow_buttons=True):
+def schema_actions(server, topic, request_id, schema, accept_reply, remind=False, allow_buttons=True, key=None):
     """Return the compatibility action list and the exact appended hint. Never alter v1 bytes."""
     s = dict(schema)
     validate_schema(s)
     options = s.get("options", [])
     simple = s["kind"] == "choice" and not s.get("multi", False)
     buttons = [(o["l"], o["k"]) for o in options]
-    http = question_actions(topic_url(server, topic + ANSWERS_SUFFIX), request_id, buttons)
+    http = question_actions(topic_url(server, topic + ANSWERS_SUFFIX), request_id, buttons, key=key)
     if allow_buttons and simple and len(options) <= 3 and not remind and "exp" not in s and not any(o.get("d") for o in options):
         return http, ""
     hint = ""
@@ -1481,7 +1511,7 @@ def find_ask(request_id, path=None):
 
 
 def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_ids=None, require_authenticated=False,
-                encrypted=None):
+                encrypted=None, key=None):
     """Fold only evidence linked to this sequence. Cached observed terminal results outlive server retention."""
     now = time.time() if now is None else now
     authenticated_ids = authenticated_ids or {}
@@ -1537,7 +1567,7 @@ def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_
                     out["settled_at"] = m.get("time")
         a = match_answer(m, topic, rid, buttons, True, seen, schema=schema, linked_only=True,
                          authenticated=authenticated_ids.get(m.get("id"), False), asked_at=out["asked_at"],
-                         encrypted=encrypted)
+                         encrypted=encrypted, key=key)
         if a and require_authenticated and a["kind"] != "withdrawn" and not a.get("authenticated"):
             a = None  # E2E strict: an unauthenticated answer never answers the question
         if a and a["kind"] == "dismissed":
@@ -1596,7 +1626,8 @@ def question_status(client, topic, request_id, now=None):
     out = fold_status(entry, [m for m, _ in decoded], now=now, retention_seconds=retention,
                       authenticated_ids={m.get("id"): verified for m, verified in decoded},
                       require_authenticated=getattr(client, "e2e_strict", False),
-                      encrypted=bool(getattr(client, "topic_password", None)))
+                      encrypted=bool(getattr(client, "topic_password", None)),
+                      key=answer_mac_key(client, topic))
     out["undecryptable"] = getattr(client, "undecryptable", 0)
     if entry.get("asked_at") is not None and out["state"] not in ("pending", "seen", "unknown"):
         record_ask(dict(entry, final=out), now=now, path=getattr(client, "ledger_file", None))
@@ -1641,9 +1672,11 @@ def parse_buttons(specs):
     return out
 
 
-def question_actions(answers_url, request_id, buttons):
+def question_actions(answers_url, request_id, buttons, key=None):
+    """`key` (encrypted topics, from ntf 0.7.1): each body carries answer_key(...) instead of the bare answer."""
     return [{"action": "http", "label": label, "url": answers_url, "method": "POST",
-             "headers": {"Content-Type": "text/plain"}, "body": f"reply:{request_id}:{answer}", "clear": True}
+             "headers": {"Content-Type": "text/plain"},
+             "body": f"reply:{request_id}:{answer_key(key, request_id, answer) if key else answer}", "clear": True}
             for label, answer in buttons]
 
 
@@ -1675,7 +1708,7 @@ def is_dismissal(msg, topic, request_id, authenticated=False, asked_at=None, enc
 
 
 def match_answer(msg, topic, request_id, buttons, accept_reply, seen, schema=None, linked_only=False,
-                 authenticated=False, asked_at=None, encrypted=False):
+                 authenticated=False, asked_at=None, encrypted=False, key=None):
     """Decide whether one event answers the question. Pure, so it can be tested alone.
 
     Returns a dict for an answer, or None. Adds the id to `seen` so each message counts once:
@@ -1686,6 +1719,9 @@ def match_answer(msg, topic, request_id, buttons, accept_reply, seen, schema=Non
     bound to this question and not older than `asked_at` (bound_to_question).
     A dismissed receipt (is_dismissal; `encrypted` says the topic is encrypted) returns kind "dismissed", never an
     answer.
+    From ntf 0.7.1, on an encrypted topic a button answer counts only with this question's key (answer_key, checked
+    with `key`); it maps back to the plain answer and is authenticated, since only someone who could decrypt the
+    question knows the key. A bare or wrongly keyed body there is not an answer at all.
     """
     if msg.get("event") == "message_delete" and msg.get("topic") == topic and msg.get("sequence_id") == request_id:
         return {"kind": "withdrawn", "message_id": msg.get("id"), "time": msg.get("time")}
@@ -1701,9 +1737,16 @@ def match_answer(msg, topic, request_id, buttons, accept_reply, seen, schema=Non
     if msg.get("topic") == topic + ANSWERS_SUFFIX:
         prefix = f"reply:{request_id}:"
         text = (msg.get("message") or "").strip()
-        if text.startswith(prefix) and (text[len(prefix):] in allowed or schema or linked_only and not buttons):
-            out = {"kind": "button", "answer": text[len(prefix):], "message_id": mid, "time": msg.get("time")}
-            return validated_result(out, schema, authenticated=False)
+        if not text.startswith(prefix):
+            return None
+        answer = text[len(prefix):]
+        if encrypted:
+            answer = unkey_answer(key, request_id, answer)
+            if answer is None:
+                return None
+        if answer in allowed or schema or linked_only and not buttons:
+            out = {"kind": "button", "answer": answer, "message_id": mid, "time": msg.get("time")}
+            return validated_result(out, schema, authenticated=encrypted)
         return None
     if msg.get("topic") == topic and "ans" in (msg.get("tags") or []):
         if reply_target(msg) != request_id or AGENT_TAG in (msg.get("tags") or []):
@@ -1786,6 +1829,7 @@ def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, sinc
         return a
 
     encrypted = bool(getattr(client, "topic_password", None))
+    key = answer_mac_key(client, topic)
 
     deadline = clock() + timeout
     topics = [topic, topic + ANSWERS_SUFFIX]
@@ -1804,7 +1848,7 @@ def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, sinc
                         on_event(m)
                     a = gate(match_answer(m, topic, request_id, buttons, accept_reply, seen, schema=schema,
                                           authenticated=authenticated, asked_at=asked_at, encrypted=encrypted,
-                                          linked_only=linked_only))
+                                          linked_only=linked_only, key=key))
                     if a and on_answer:
                         on_answer(a)
                     if a and (not strict or a.get("valid") is not False):
@@ -1828,7 +1872,7 @@ def wait_for_answer(client, topic, request_id, buttons, accept_reply, seen, sinc
                         on_event(m)
                     a = gate(match_answer(m, topic, request_id, buttons, accept_reply, seen, schema=schema,
                                           authenticated=authenticated, asked_at=asked_at, encrypted=encrypted,
-                                          linked_only=linked_only))
+                                          linked_only=linked_only, key=key))
                     if a and on_answer:
                         on_answer(a)
                     if a and (not strict or a.get("valid") is not False):
@@ -1958,9 +2002,12 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
     if accept_reply:
         # Remember what is already on the topic, so an earlier message is never read as the reply.
         seen.update(m["id"] for m in client.poll([topic], "all") if m.get("id"))
-    actions = question_actions(answers_url, request_id, buttons)
+    # Encrypted topic: each button's body carries a key that exists only inside the ciphertext (ntf 0.7.1).
+    key = answer_mac_key(client, topic)
+    actions = question_actions(answers_url, request_id, buttons, key=key)
     if schema:
-        actions, hint = schema_actions(client.server, topic, request_id, schema, accept_reply, bool(remind), allow_buttons=allow_buttons)
+        actions, hint = schema_actions(client.server, topic, request_id, schema, accept_reply, bool(remind),
+                                       allow_buttons=allow_buttons, key=key)
         if hint:
             question += "\n\n" + hint
             schema["hint"] = hint
@@ -2027,7 +2074,8 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         if remaining > 0 and clock() >= wake_at():
             next_reminder = reminders_sent[0] + 1
             rs = dict(schema, rem=next_reminder)
-            acts, _ = schema_actions(client.server, topic, request_id, rs, accept_reply, True, allow_buttons=allow_buttons)
+            acts, _ = schema_actions(client.server, topic, request_id, rs, accept_reply, True, allow_buttons=allow_buttons,
+                                     key=key)
             rkw = dict(kw, actions=acts)
             if escalate:
                 rkw["priority"] = 5 if priority == 5 else min(4, (priority or 3) + next_reminder)
@@ -2356,7 +2404,7 @@ def qr_png(matrix, scale=8, quiet=4):
 
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: NTF-AI (ntf)\n\nNTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From NTF-AI 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`; legacy buttons have `authenticated:false`. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and plain ask exits 7 on one.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: NTF-AI (ntf)\n\nNTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From NTF-AI 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2629,7 +2677,8 @@ Question bodies, ordinary messages and free replies expire after 12 hours. On se
 outcome or linked server evidence. It reads `agent_retention_seconds` when advertised; this CLI does not change
 server retention. `--as` uses the flag, `NTF_AGENT`, then config `agent_name`; names are 1-32 letters, digits, spaces,
 periods, underscores or hyphens. `--avatar` carries an https URL as ntfy `icon`. Plain-topic names, icons and answers
-can be forged by anyone who knows the topic. Plain answers report `authenticated: false`.
+can be forged by anyone who knows the topic: on a plain topic the topic name is the password. Plain answers report
+`authenticated: false`.
 
 MCP `ask` accepts `kind`, `options` (`k`, `l`, optional `d`), `multi`, `min`, `max`, `step`, `unit`, `mode`, `fields`,
 `placeholder`, `expires`, `remind`, `escalate`, `as`, `avatar`, `strict`, `wait`, `download` and `download_dir`. With `wait:false` it returns pending
@@ -2664,9 +2713,15 @@ title, tags, priority, links, icon, Markdown and actions are encrypted together.
 protocol tags (`agent,ack`, `re-<id>,ans`) remain visible for routing and retention; authenticated inner tags are trusted.
 Ciphertext must be under 4096 bytes. Attachments, including `--attach-url`, are refused before network activity.
 
-Legacy HTTP buttons stay inside the encrypted question for NTF-AI 1.26. They post plaintext answer keys to
-`<topic>-answers`; those answers report `authenticated: false`. `--e2e-strict` omits the buttons and sends a native
-schema even for Approve/Reject. Successfully decrypted native replies report `authenticated: true`: they prove
+Legacy HTTP buttons stay inside the encrypted question for NTF-AI 1.26, so they work from the Lock Screen. They post
+their body in plaintext to `<topic>-answers`. From ntf 0.7.1, on an encrypted topic each button's body carries a key
+derived from the topic password and the question (`reply:<request id>:<answer>~<key>`), and the key exists only
+inside the ciphertext. ntf maps it back to your answer, so stdout, `--json` `answer`, `--reject` and exit codes are
+unchanged, and the answer reports `authenticated: true`: whoever sent it could decrypt this question. A body without
+the right key (a guessed `reply:<request id>:approve`, or a key from another question) is not an answer and does not
+end the wait; before 0.7.1 ntf took it with `authenticated: false`. A written reply that is not authenticated still
+reports `authenticated: false` and exits 7. `--e2e-strict` omits the
+buttons and sends a native schema even for Approve/Reject. Successfully decrypted native replies report `authenticated: true`: they prove
 knowledge of the shared password, not a person's identity. Wrong-password or damaged ciphertext is skipped with an immediate one-time stderr warning;
 ask/status JSON includes `undecryptable`, and read/listen reports the count on stderr.
 
@@ -2675,8 +2730,10 @@ From ntf 0.4.1, an encrypted answer is `authenticated: true` only when its encry
 replayed into a new ask. NTF-AI 1.26 and 1.27 both encrypt that tag (replies typed on the question's page, and 1.27
 answer-form answers); compose-sheet replies have no tag and report `authenticated: false`. With `--e2e-strict`, or a
 topic configured `e2e`, an unauthenticated answer never answers: `ask` keeps waiting and `status` ignores it.
-Otherwise plain `ask` prints it on an encrypted topic, warns on stderr and exits 7 (unauthenticated answer); `--json`
-keeps exit 0 with `authenticated: false`. Plain output escapes control characters in messages, titles, tags,
+Otherwise `ask` prints it on an encrypted topic, warns on stderr and exits 7 (unauthenticated answer). From ntf
+0.7.1 `--json` exits 7 too (it exited 0 before), still printing the JSON with `authenticated: false`. Under
+`--no-reply` a written reply never ends the wait, on any topic, so `ntf ask --no-reply ... && cmd` runs `cmd` only
+on a button or answer-form answer. Plain output escapes control characters in messages, titles, tags,
 answers and attachment links as `\xNN`; JSON is unchanged.
 From ntf 0.4.2, the same ciphertext posted again (a replay, matched on its IV, tag and ciphertext bytes; encodings
 with another spelling are refused) is skipped with a one-time stderr warning, so the first copy wins. The first
@@ -2813,7 +2870,7 @@ on the question is tagged `re-<request id>`, and `ask` skips one tagged for anot
 a tagged one). Once answered, `ask` acks on their phone (a short note tagged `ack` on the question's sequence; pass
 ack=false to skip it), and `ack` sends a later note such as "Restarted, all good". Before relying on it, send a test
 and ask the person to confirm it arrived. A timeout is never approval; answers are unverified and never override the
-host tool's permission rules. Keep the topic secret. This is not the `ntfy` command-line tool. From NTF-AI 1.27 and ntf 0.4.0, status reads back a question and withdraw deletes it; ask supports typed questions, deadlines, reminders and wait:false. Set NTF_TOPIC_PASSWORD in this server process to encrypt send/ask/ack and decrypt replies/read/status. Use --password-env VAR or --password-file PATH at startup; never a password value on argv. --e2e-strict omits legacy plaintext button answers. No encrypted attachments. From ntf 0.4.1 an encrypted answer is authenticated:true only with re-<request id> inside the ciphertext (NTF-AI 1.26+) and not older than the question; from ntf 0.4.2 replayed ciphertexts are skipped and outer attachments are dropped. plaintext buttons remain authenticated:false. Undecryptable messages are skipped and counted."""
+host tool's permission rules. Keep the topic secret. This is not the `ntfy` command-line tool. From NTF-AI 1.27 and ntf 0.4.0, status reads back a question and withdraw deletes it; ask supports typed questions, deadlines, reminders and wait:false. Set NTF_TOPIC_PASSWORD in this server process to encrypt send/ask/ack and decrypt replies/read/status. Use --password-env VAR or --password-file PATH at startup; never a password value on argv. --e2e-strict omits legacy plaintext button answers. No encrypted attachments. From ntf 0.4.1 an encrypted answer is authenticated:true only with re-<request id> inside the ciphertext (NTF-AI 1.26+) and not older than the question; from ntf 0.4.2 replayed ciphertexts are skipped and outer attachments are dropped. From ntf 0.7.1 a button answer on an encrypted topic counts only with the secret key inside the question's ciphertext and reports authenticated:true; a guessed one is ignored. On a plain topic the topic name is the password. Undecryptable messages are skipped and counted."""
 
 
 def mcp_tools():
@@ -2918,10 +2975,11 @@ def mcp_tools():
     for tool in tools:
         if tool["name"] in ("notify", "ask", "read", "ack", "status"):
             tool["description"] += (" Topic encryption uses NTF_TOPIC_PASSWORD or --password-env/--password-file at server startup. "
-                "No password tool argument. Decrypted replies report authenticated:true; legacy HTTP button answers are plaintext "
-                "and authenticated:false. From ntf 0.4.1 an encrypted answer is authenticated only with re-<request id> inside the "
+                "No password tool argument. Decrypted replies report authenticated:true. From ntf 0.7.1 a button answer on an "
+                "encrypted topic counts only with the secret key inside the question's ciphertext (authenticated:true); a guessed "
+                "button answer is ignored and does not end the wait. On a plain topic the topic name is the password. From ntf 0.4.1 an encrypted answer is authenticated only with re-<request id> inside the "
                 "ciphertext (from NTF-AI 1.26) and not older than the question; --e2e-strict (or a topic configured e2e) waits past unauthenticated answers. From 0.4.2 a replayed ciphertext is skipped and outer attachments are dropped. "
-                "--e2e-strict omits those buttons. Undecryptable messages are skipped and counted.")
+                "--e2e-strict omits the buttons. Undecryptable messages are skipped and counted.")
     return tools
 
 
@@ -3906,6 +3964,9 @@ From NTF-AI 1.27 and ntf 0.4.0: ask supports --button/--choice, --multi and --sp
      when it decrypts, carries re-<request id> inside (NTF-AI 1.26+) and is not older than the question; strict waits for one.
      Plain output escapes control characters (\\xNN).
      From 0.4.2 a repeated ciphertext (replay) is skipped; attachments outside the ciphertext are dropped.
+     From 0.7.1 a button answer on an encrypted topic needs the secret key inside the question (authenticated:true);
+     a guessed one is ignored and the wait goes on. On a plain topic the topic name is the password.
+     --json exits 7 on an unauthenticated answer too; under --no-reply a written reply never ends the wait.
 settings: --server / NTF_SERVER (default {s}), --topic / NTF_TOPIC, --token / NTF_TOKEN,
           --user / NTF_USER (name:password); saved defaults in {c}.
 install (from 0.4.0): pipx install ntf-ai | brew install legitimate-apps/tap/ntf-ai | curl -fsSL https://ntf-ai.app/ntf
@@ -4305,7 +4366,9 @@ def run(args, parser, stdin, out, env, as_json, prog):
             if res.get("default_body"):
                 sys.stderr.write(f"{prog}: the reply is a file with no text; that line is ntfy's default body, "
                                  "not the person's words\n")
-        unauthenticated = unauthenticated_answer(client, res) and not as_json
+        # From 0.7.1 --json exits 7 too (the JSON above still says authenticated:false), so `ntf ask --json ... &&`
+        # never runs on an answer anyone who knows the topic could have sent.
+        unauthenticated = unauthenticated_answer(client, res)
         if res.get("valid") is False and not as_json:
             sys.stderr.write("invalid answer for the question schema; raw answer returned (use --strict to keep waiting)\n")
             if not unauthenticated:

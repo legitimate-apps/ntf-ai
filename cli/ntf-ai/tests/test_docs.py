@@ -214,7 +214,7 @@ class PlantedMismatches(unittest.TestCase):
         ('EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_REJECTED, EXIT_TIMEOUT = 0, 1, 2, 3, 4',
          'EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_REJECTED, EXIT_TIMEOUT = 0, 1, 2, 5, 4', "the code exits 5"),
         ('ANSWERS_SUFFIX = "-answers"', 'ANSWERS_SUFFIX = "-replies"', "answers topic"),
-        ('"body": f"reply:{request_id}:{answer}"', '"body": f"answer:{request_id}:{answer}"', "button answer body"),
+        ('"body": f"reply:{request_id}:', '"body": f"answer:{request_id}:', "button answer body"),
         ('return "\\u2713 Got your reply"', 'return "\\u2713 Read your reply"', "reply receipt line"),
         ('ACK_TAG = "ack"', 'ACK_TAG = "done"', "tagged `done`"),
         ('DEFAULT_ACK = "\\u2713 Got it"', 'DEFAULT_ACK = "\\u2713 OK"', "default receipt line"),

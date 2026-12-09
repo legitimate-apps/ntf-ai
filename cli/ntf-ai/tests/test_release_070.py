@@ -60,7 +60,10 @@ class FakeClient:
         return str(text)
 
 
-def button(key, rid='R', mid='B1'):
+def button(key, rid='R', mid='B1', keyed=True):
+    """The body a tapped button POSTs. On an encrypted topic (from 0.7.1) ask() keys every button with the topic key."""
+    if keyed:
+        key = n.answer_key(n.derive_topic_key('pw', FakeClient.server, 't'), rid, key)
     return dict(event='message', id=mid, topic='t-answers', time=ASKED + 2, message=f'reply:{rid}:{key}')
 
 
@@ -133,7 +136,7 @@ class PermissionFlow(unittest.TestCase):
         self.assertEqual(out['hookSpecificOutput']['decision'], {'behavior': 'allow'})
         q = c.calls[0]
         self.assertEqual([a['label'] for a in q['actions']], ['Approve', 'Deny'])
-        self.assertEqual(q['actions'][0]['body'], 'reply:R:' + APPROVE)
+        self.assertEqual(q['actions'][0]['body'], button(APPROVE)['message'])
         self.assertTrue(any(t.startswith('exp-') for t in q['tags']), q['tags'])
         self.assertIn('rm -rf build && make', q['message'])
         self.assertEqual(q['title'], 'shop: Run a command')
@@ -153,7 +156,7 @@ class PermissionFlow(unittest.TestCase):
     def test_replayed_or_foreign_answers_are_ignored_then_withdrawn(self):
         # Another question's answer (old request id, a key from elsewhere), an untagged compose-sheet reply, and a
         # bare 'approve' from the plain-text recipe: none decides, the deadline passes, the question is withdrawn.
-        rows = [button(APPROVE, rid='OLD', mid='X1'), button('approve', mid='X2'), button(APPROVE[:-1] + 'b', mid='X3'),
+        rows = [button(APPROVE, rid='OLD', mid='X1'), button('approve', mid='X2', keyed=False), button(APPROVE[:-1] + 'b', mid='X3'),
                 dict(event='message', id='X4', topic='t', time=ASKED + 1, message='go ahead'),
                 reply('deny it', rid='OLD', mid='X5')]
         c = FakeClient(rows, authenticated={'X4', 'X5'})
@@ -170,7 +173,7 @@ class PermissionFlow(unittest.TestCase):
         self.assertEqual(len([q for q in c.calls if n.ACK_TAG in (q.get('tags') or [])]), 1)
 
     def test_plain_topic_offers_only_deny(self):
-        c = FakeClient([button(APPROVE)], encrypted=False)
+        c = FakeClient([button(APPROVE, keyed=False)], encrypted=False)
         self.assertIsNone(run_permission(c, timeout=60))
         self.assertEqual([a['label'] for a in c.calls[0]['actions']], ['Deny'])
         self.assertIn('encrypted topic', c.calls[0]['message'])
@@ -426,7 +429,7 @@ class Install(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(n.VERSION, '0.7.0')
+        self.assertEqual(n.VERSION, '0.7.1')
 
 
 if __name__ == '__main__':

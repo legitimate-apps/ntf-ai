@@ -108,8 +108,10 @@ class StrictTests(unittest.TestCase):
         self.assertEqual([r['message_id'] for r in reached], ['Y'])  # forged answers do not stop reminders
 
     def test_non_strict_takes_the_first_and_flags_it(self):
+        # From 0.7.1 the bare button body is no answer on an encrypted topic (it lacks the question's key), so the
+        # first is the plaintext written reply, still flagged.
         a, _ = self.wait(False)
-        self.assertEqual((a['kind'], a['answer'], a['authenticated']), ('button', 'approve', False))
+        self.assertEqual((a['kind'], a['answer'], a['authenticated']), ('reply', 'approve', False))
 
     def test_strict_still_stops_on_withdrawal(self):
         c = FakeClient([dict(event='message_delete', id='D', topic='t', sequence_id='R', time=ASKED + 1)])
@@ -158,8 +160,9 @@ class CliOutputTests(unittest.TestCase):
         # Rejected stays 3; plain topics are unchanged (nothing there is authenticated); JSON carries the field.
         self.assertEqual(self.cli(dict(ANSWER, status='rejected', answer='reject'), env={'NTF_TOPIC_PASSWORD': 'pw'})[0], 3)
         self.assertEqual(self.cli(ANSWER)[:2], (0, 'approve\n'))
+        # From 0.7.1 --json exits 7 too, and still prints the answer with authenticated:false.
         code, out, _ = self.cli(ANSWER, flags=('--json',), env={'NTF_TOPIC_PASSWORD': 'pw'})
-        self.assertEqual((code, json.loads(out)['authenticated']), (0, False))
+        self.assertEqual((code, json.loads(out)['authenticated']), (7, False))
         # Invalid and unauthenticated: both warnings, and the security exit wins.
         code, _, err = self.cli(dict(ANSWER, kind='reply', type='number', valid=False), env={'NTF_TOPIC_PASSWORD': 'pw'})
         self.assertEqual(code, 7)

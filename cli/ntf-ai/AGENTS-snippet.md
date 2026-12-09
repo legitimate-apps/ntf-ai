@@ -39,9 +39,12 @@ NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy pro
 - E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;
   use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;
   plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers
-  have `authenticated:true`; legacy buttons have `authenticated:false`. Attachments are refused on encrypted topics.
+  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside
+  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the
+  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.
   Undecryptable messages warn once immediately, are skipped and counted.
   From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not
-  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and plain ask exits 7 on one.
+  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).
+  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.
   From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never
   replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.

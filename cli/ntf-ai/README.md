@@ -259,7 +259,8 @@ Question bodies, ordinary messages and free replies expire after 12 hours. On se
 outcome or linked server evidence. It reads `agent_retention_seconds` when advertised; this CLI does not change
 server retention. `--as` uses the flag, `NTF_AGENT`, then config `agent_name`; names are 1-32 letters, digits, spaces,
 periods, underscores or hyphens. `--avatar` carries an https URL as ntfy `icon`. Plain-topic names, icons and answers
-can be forged by anyone who knows the topic. Plain answers report `authenticated: false`.
+can be forged by anyone who knows the topic: on a plain topic the topic name is the password. Plain answers report
+`authenticated: false`.
 
 MCP `ask` accepts `kind`, `options` (`k`, `l`, optional `d`), `multi`, `min`, `max`, `step`, `unit`, `mode`, `fields`,
 `placeholder`, `expires`, `remind`, `escalate`, `as`, `avatar`, `strict`, `wait`, `download` and `download_dir`. With `wait:false` it returns pending
@@ -294,9 +295,15 @@ title, tags, priority, links, icon, Markdown and actions are encrypted together.
 protocol tags (`agent,ack`, `re-<id>,ans`) remain visible for routing and retention; authenticated inner tags are trusted.
 Ciphertext must be under 4096 bytes. Attachments, including `--attach-url`, are refused before network activity.
 
-Legacy HTTP buttons stay inside the encrypted question for NTF-AI 1.26. They post plaintext answer keys to
-`<topic>-answers`; those answers report `authenticated: false`. `--e2e-strict` omits the buttons and sends a native
-schema even for Approve/Reject. Successfully decrypted native replies report `authenticated: true`: they prove
+Legacy HTTP buttons stay inside the encrypted question for NTF-AI 1.26, so they work from the Lock Screen. They post
+their body in plaintext to `<topic>-answers`. From ntf 0.7.1, on an encrypted topic each button's body carries a key
+derived from the topic password and the question (`reply:<request id>:<answer>~<key>`), and the key exists only
+inside the ciphertext. ntf maps it back to your answer, so stdout, `--json` `answer`, `--reject` and exit codes are
+unchanged, and the answer reports `authenticated: true`: whoever sent it could decrypt this question. A body without
+the right key (a guessed `reply:<request id>:approve`, or a key from another question) is not an answer and does not
+end the wait; before 0.7.1 ntf took it with `authenticated: false`. A written reply that is not authenticated still
+reports `authenticated: false` and exits 7. `--e2e-strict` omits the
+buttons and sends a native schema even for Approve/Reject. Successfully decrypted native replies report `authenticated: true`: they prove
 knowledge of the shared password, not a person's identity. Wrong-password or damaged ciphertext is skipped with an immediate one-time stderr warning;
 ask/status JSON includes `undecryptable`, and read/listen reports the count on stderr.
 
@@ -305,8 +312,10 @@ From ntf 0.4.1, an encrypted answer is `authenticated: true` only when its encry
 replayed into a new ask. NTF-AI 1.26 and 1.27 both encrypt that tag (replies typed on the question's page, and 1.27
 answer-form answers); compose-sheet replies have no tag and report `authenticated: false`. With `--e2e-strict`, or a
 topic configured `e2e`, an unauthenticated answer never answers: `ask` keeps waiting and `status` ignores it.
-Otherwise plain `ask` prints it on an encrypted topic, warns on stderr and exits 7 (unauthenticated answer); `--json`
-keeps exit 0 with `authenticated: false`. Plain output escapes control characters in messages, titles, tags,
+Otherwise `ask` prints it on an encrypted topic, warns on stderr and exits 7 (unauthenticated answer). From ntf
+0.7.1 `--json` exits 7 too (it exited 0 before), still printing the JSON with `authenticated: false`. Under
+`--no-reply` a written reply never ends the wait, on any topic, so `ntf ask --no-reply ... && cmd` runs `cmd` only
+on a button or answer-form answer. Plain output escapes control characters in messages, titles, tags,
 answers and attachment links as `\xNN`; JSON is unchanged.
 From ntf 0.4.2, the same ciphertext posted again (a replay, matched on its IV, tag and ciphertext bytes; encodings
 with another spelling are refused) is skipped with a one-time stderr warning, so the first copy wins. The first
