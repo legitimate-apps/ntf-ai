@@ -140,13 +140,43 @@ nothing, never approves and never denies, and writes one line to `~/.cache/ntf-a
 takes the hooks out again and leaves every other hook alone. On Windows a terminal No can't withdraw the phone question
 at once; its buttons expire on their own.
 
-ntf's approval hook supports Claude Code in a terminal; `ntf hook install codex` says Codex is not supported yet and
-changes nothing.
-
 What is covered: every Claude Code permission dialog in the terminal (`claude`), for the main session and subagents.
 When Claude asks you something itself (its AskUserQuestion tool), the phone gets that question and its options as a
 message with no buttons; answer it in the terminal. Not covered: Claude Code in the VS Code extension (open Claude Code
 issues report that hooks don't fire there; not tested here), and answering Claude's own questions from the phone.
+
+## Approve Codex from your phone
+
+From ntf 0.7.3, install the permission hook for your saved topic. Set the topic password in NTF-AI and export
+`NTF_TOPIC_PASSWORD` in the shell where you start Codex, or pass `--password-file PATH` when installing.
+
+```sh
+ntf hook install codex
+```
+
+Review the plan and confirm. Start a new Codex session and trust the ntf command at the hook review prompt or in
+`/hooks`. Review it again after changing its definition. The installer uses `$CODEX_HOME/hooks.json` (by default
+`~/.codex/hooks.json`). Use `--project` for a trusted project's `.codex/hooks.json` or `--dry-run` to see the plan.
+
+Codex CLI 0.174.0 waits for the phone **before** showing its terminal approval choices. The notification names
+the project and shows what Codex wants to do. **Approve** lets the action run and **Deny** stops it.
+A written reply on the question denies it and passes your reason to Codex on an encrypted topic. **Answer in terminal**
+withdraws the question and opens Codex's own prompt. Letting the five-minute phone window expire also hands back
+to Codex. Change the window in seconds with, for example, `ntf hook install codex --timeout 60`. Allow extra time
+for network requests. NTF-AI expires the buttons locally if the server cannot withdraw the question.
+
+Approval requires an authenticated answer to this specific encrypted question. If the password used at install
+is missing when Codex starts, the request falls back to Codex before anything is sent. On a plain topic, the buttons are
+Deny and Answer in terminal. A hook error returns control to Codex. In noninteractive `codex exec`, a request that
+needs terminal fallback may fail because there is no terminal to answer it.
+
+Codex runs PermissionRequest for supported shell, patch and MCP approvals. Its separate `request_permissions`
+tool can skip the hook, and automatic approval review can also trigger it.
+[Codex hook reference](https://developers.openai.com/codex/hooks) ·
+[request_permissions coverage](https://github.com/openai/codex/issues/64284) ·
+[automatic review behavior](https://github.com/openai/codex/issues/28833)
+
+Run `ntf hook remove codex` to remove ntf's entry. Include `--project` or `--settings PATH` if you used it to install.
 
 ## Files
 

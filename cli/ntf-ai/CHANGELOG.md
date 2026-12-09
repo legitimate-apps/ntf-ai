@@ -3,6 +3,13 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## Unreleased
+
+- From ntf 0.7.3, `ntf hook install codex` sends Codex PermissionRequest events to NTF-AI. Trust the installed
+  command in Codex. Approve requires an authenticated answer on an encrypted topic. Deny stops the action.
+  Choose Answer in terminal for Codex's own prompt, or wait for the phone window to expire (default five minutes,
+  configurable with `--timeout`). Remove with `ntf hook remove codex`.
+
 ## 0.7.2
 
 - `ntf ask --click URL` and MCP `ask` `click`: the question carries the ntfy `click` field, like `ntf send --click`,

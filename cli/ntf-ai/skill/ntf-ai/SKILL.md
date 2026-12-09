@@ -167,7 +167,12 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
 - From ntf 0.7.0, `ntf hook install claude` sends Claude Code's permission prompts to the phone with Approve and Deny
   (it shows the plan and asks first; `ntf hook remove claude` undoes it). Only the person runs it: it changes Claude
   Code's settings. The phone can approve only on an encrypted topic; the terminal keeps working, and no answer on the
-  phone within an hour (`--timeout`) is never an approval or a denial. Codex is not supported yet.
+  phone within an hour (`--timeout`) is never an approval or a denial.
+- From ntf 0.7.3, the person runs `ntf hook install codex`, then reviews and trusts the command in Codex (`/hooks`).
+  Codex waits up to five minutes for the phone before showing terminal approval choices. An authenticated Approve
+  on an encrypted topic runs the action. Deny stops it. Answer in terminal or expiry withdraws the question and
+  hands back to Codex. Plain topics offer Deny and Answer in terminal. Use `--timeout SECONDS` to change the wait
+  or `ntf hook remove codex` to remove it. Codex's separate `request_permissions` tool can skip this hook.
 - See the [agent setup guide](https://ntf-ai.app/docs/agents) for hosted and local MCP setup by tool. For local MCP,
   save a topic with `ntf topic new --save` and configure command `ntf` with one argument, `mcp`.
 

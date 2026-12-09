@@ -84,8 +84,8 @@ class Clock:
 def run_permission(client, event=EVENT, trust_plain=False, timeout=600, **kw):
     with patch.object(n, 'new_request_id', return_value='R'), \
             patch.object(n.secrets, 'token_hex', return_value='a' * 32), \
-            patch.object(n.signal, 'signal'):
-        return n.claude_permission(dict(event), client, 't', timeout=timeout, trust_plain=trust_plain,
+            patch.object(n, '_detached_withdraw'), patch.object(n.signal, 'signal'):
+        return n.hook_permission(dict(event), client, 't', timeout=timeout, trust_plain=trust_plain,
                                    env={'HOME': tempfile.mkdtemp()}, clock=Clock(), **kw)
 
 
@@ -94,10 +94,12 @@ class DecisionMapping(unittest.TestCase):
         return n.permission_decision(answer, APPROVE, DENY, encrypted, trust_plain)
 
     def test_only_the_exact_approve_key_allows(self):
-        self.assertEqual(self.d(dict(kind='button', answer=APPROVE))['hookSpecificOutput'],
+        self.assertEqual(self.d(dict(kind='button', answer=APPROVE, authenticated=True))['hookSpecificOutput'],
                          {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'allow'}})
+        self.assertIsNone(self.d(dict(kind='button', answer=APPROVE, authenticated=False)))
+        self.assertIsNone(self.d(dict(kind='button', answer=APPROVE)))
         for other in ('approve', APPROVE[:-1] + 'b', APPROVE.upper(), DENY + 'x', ''):
-            self.assertIsNone(self.d(dict(kind='button', answer=other)), other)
+            self.assertIsNone(self.d(dict(kind='button', answer=other, authenticated=True)), other)
 
     def test_deny_key_denies_and_says_so(self):
         out = self.d(dict(kind='button', answer=DENY))['hookSpecificOutput']['decision']
@@ -361,7 +363,7 @@ class Install(unittest.TestCase):
         for cmd in ('ntf hook claude', "'/opt/x y/bin/ntf-ai' hook claude --timeout 60",
                     "/usr/bin/python3 '/w/ntf_ai.py' hook claude", r'C:\Users\me\ntf.exe hook claude'):
             self.assertTrue(n.is_ntf_hook(cmd), cmd)
-        for cmd in ('notify-me.sh', 'ntf send hook claude', 'my-ntf hook claude', None):
+        for cmd in ('notify-me.sh', 'ntf send hook claude', 'my-ntf hook claude', 'ntf hook claude && echo done', None):
             self.assertFalse(n.is_ntf_hook(cmd), cmd)
 
     def test_install_file_asks_writes_and_removes(self):
@@ -413,7 +415,7 @@ class Install(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(tmp, '.claude', 'settings.local.json')))
             self.assertFalse(os.path.exists(os.path.join(tmp, '.claude', 'settings.json')))
 
-    def test_codex_and_broken_settings_are_refused(self):
+    def test_broken_settings_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'settings.json')
             Path(path).write_text('{"hooks": ')
@@ -421,10 +423,83 @@ class Install(unittest.TestCase):
             with contextlib.redirect_stderr(err):
                 self.assertEqual(n.main(['hook', 'install', 'claude', '--settings', path, '--yes'], stdout=io.StringIO(),
                                         env={'HOME': tmp}), n.EXIT_USAGE)
-                self.assertEqual(n.main(['hook', 'install', 'codex', '--yes'], stdout=io.StringIO(), env={'HOME': tmp}),
+                self.assertEqual(n.main(['hook', 'install', 'codex', '--settings', path, '--yes'],
+                                        stdout=io.StringIO(), env={'HOME': tmp}),
                                  n.EXIT_USAGE)
             self.assertEqual(Path(path).read_text(), '{"hooks": ')
-            self.assertIn('Codex', err.getvalue())
+            self.assertIn('fix it first', err.getvalue())
+
+
+class CodexHook(unittest.TestCase):
+    def test_authenticated_decisions_and_terminal_handoff(self):
+        for answer, expected in [(APPROVE, 'allow'), (DENY, 'deny'), ('terminal', None)]:
+            with self.subTest(answer=answer):
+                client = FakeClient([button(APPROVE, keyed=False, mid='guess'), button(answer)])
+                decision = run_permission(client, codex=True)
+                if expected:
+                    self.assertEqual(decision['hookSpecificOutput']['decision']['behavior'], expected)
+                else:
+                    self.assertIsNone(decision)
+                self.assertEqual(bool(client.deleted), expected is None)
+                question = client.calls[0]
+                self.assertIn('@Codex - shop', question['tags'])
+                self.assertEqual([a['label'] for a in question['actions']], ['Approve', 'Deny', 'Answer in terminal'])
+        plain = FakeClient([button(APPROVE, keyed=False)], encrypted=False)
+        self.assertIsNone(run_permission(plain, codex=True, trust_plain=True, timeout=5))
+        self.assertEqual([a['label'] for a in plain.calls[0]['actions']], ['Deny', 'Answer in terminal'])
+        self.assertTrue(plain.deleted)
+
+    def test_windows_codex_command_quotes_the_executable_and_settings(self):
+        with patch.object(n.os, 'name', 'nt'):
+            cmd = n.hook_command([r"C:\My Tools\ntf.exe"], 300, agent="codex", extra=["--as", "Sam's bot"])
+        self.assertEqual(cmd, r"& 'C:\My Tools\ntf.exe' 'hook' 'codex' '--timeout' '300' '--as' 'Sam''s bot'")
+        self.assertTrue(n.is_ntf_hook(cmd, 'codex'))
+
+    def test_large_quoted_patch_fits_with_all_three_keyed_actions(self):
+        client = n.Client(FakeClient.server)
+        client.topic_password = 'pw'
+        topic = 't' * 56
+        patch_text = '*** Begin Patch\n' + ('+"path": "a\\b"\n' * 500)
+        event = dict(EVENT, tool_name='apply_patch', tool_input={'command': patch_text})
+        title, message = n.permission_question(event, True, codex=True)
+        actions = n.question_actions(n.topic_url(client.server, topic + '-answers'), 'a' * 16,
+                                     [('Approve', APPROVE), ('Deny', DENY), ('Answer in terminal', 'terminal')],
+                                     key=n.answer_mac_key(client, topic))
+        encoded = client.encode_publish(dict(topic=topic, title=title, message=message, actions=actions,
+                                             tags=['@' + 'n' * 32, 'agent', 'exp-1800000000']))
+        self.assertLess(len(encoded['message']), 4096)
+        self.assertIn('characters cut', message)
+
+    def test_install_update_and_remove_preserve_codex_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'hooks.json'
+            config = root / 'config.toml'
+            config.write_text('model = "example"\n')
+            other = {'hooks': [{'type': 'command', 'command': 'printf ntf hook codex'}]}
+            existing = {'description': 'my hooks', 'hooks': {
+                'PermissionRequest': [other], 'PreToolUse': [{'matcher': 'Bash', 'hooks': [Install.OTHER]}]}}
+            path.write_text(json.dumps(existing))
+            env = {'HOME': tmp, 'CODEX_HOME': tmp, 'NTF_TOPIC': 'test', 'NTF_TOPIC_PASSWORD': 'pw'}
+            def run(action, *flags):
+                return n.main(['hook', action, 'codex', *flags], stdin=io.StringIO(), stdout=io.StringIO(), env=env)
+            self.assertEqual(run('install'), n.EXIT_USAGE)
+            self.assertEqual(json.loads(path.read_text()), existing)
+            self.assertEqual(run('install', '--yes'), 0)
+            original = path.read_bytes()
+            groups = json.loads(original)['hooks']['PermissionRequest']
+            self.assertEqual(groups[0], other)
+            hook = groups[1]['hooks'][0]
+            self.assertIn('hook codex --timeout 300', hook['command'])
+            self.assertIn('--password-env NTF_TOPIC_PASSWORD', hook['command'])
+            self.assertGreater(hook['timeout'], 300)
+            self.assertEqual(run('install', '--yes'), 0)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(run('install', '--timeout', '15', '--yes'), 0)
+            self.assertIn('hook codex --timeout 15', path.read_text())
+            self.assertEqual(run('remove', '--yes'), 0)
+            self.assertEqual(json.loads(path.read_text()), existing)
+            self.assertEqual(config.read_text(), 'model = "example"\n')
 
 
 class Version(unittest.TestCase):
