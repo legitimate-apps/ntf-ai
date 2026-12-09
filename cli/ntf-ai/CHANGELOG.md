@@ -3,7 +3,7 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
-## Unreleased
+## 0.7.2
 
 - `ntf ask --click URL` and MCP `ask` `click`: the question carries the ntfy `click` field, like `ntf send --click`,
   so tapping the question itself (not a button) opens the link. Reminders and the timeout settle keep it; on an

@@ -88,7 +88,7 @@ sheet, or, from NTF-AI 1.26, in the reply box on the question's page; that reply
 and `ntf listen --json` do for tagged messages. `--no-reply` ignores written replies and tags the question `no-reply`,
 which hides that reply box.
 
-`ntf ask --click URL` (MCP `ask` `click`) sets the question's ntfy `click` field, as `ntf send --click` does: tapping
+From ntf 0.7.2, `ntf ask --click URL` (MCP `ask` `click`) sets the question's ntfy `click` field, as `ntf send --click` does: tapping
 the question itself, rather than one of its buttons, opens the link. Reminders and the timeout settle keep it, and on
 an encrypted topic it travels inside the ciphertext. NTF-AI opens http(s), mailto, tel and sms links and ignores other
 schemes, so to open your own app use an https Universal Link rather than a custom `yourapp://` scheme.
