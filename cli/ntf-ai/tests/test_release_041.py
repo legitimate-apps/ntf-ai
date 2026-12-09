@@ -135,9 +135,14 @@ class StrictTests(unittest.TestCase):
         self.assertEqual(n.fold_status(entry, [btn], now=ASKED + 2, require_authenticated=True)['state'], 'pending')
         c.e2e_strict = True
         with patch.object(n, 'find_ask', return_value=entry), patch.object(n, 'record_ask'):
-            c.rows = [btn]
+            # From 0.7.1 an unkeyed button is no answer on an encrypted topic anyway; a written reply in plaintext
+            # still is one, and only strict mode stops it.
+            written = dict(event='message', id='W', topic='t', time=ASKED + 1, message='go ahead', tags=['re-R'])
+            c.rows = [written]
             c.capabilities = lambda: {}
             self.assertEqual(n.question_status(c, 't', 'R', now=ASKED + 2)['state'], 'pending')
+            c.e2e_strict, c.rows = False, [written]
+            self.assertEqual(n.question_status(c, 't', 'R', now=ASKED + 2)['state'], 'answered')
 
 
 ANSWER = dict(status='answered', kind='button', answer='approve', valid=None, request_id='R', authenticated=False)
