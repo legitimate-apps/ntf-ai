@@ -1978,7 +1978,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         priority=None, tags=None, attach=None, attach_url=None, markdown=False, poll_interval=None, cancel=None,
         on_tick=None, request_id=None, settle=True, ack=True, schema=None, strict=False, remind=None,
         escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time,
-        linked_only=False, accept=None):
+        linked_only=False, accept=None, click=None):
     check_topic(topic)
     if getattr(client, "topic_password", None) and (attach or attach_url):
         raise NtfError("encrypted attachments are not supported; send text without --attach or --attach-url", EXIT_USAGE)
@@ -2027,6 +2027,9 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
     title = title or "Your agent needs an answer"
     kw = dict(title=title, priority=priority, tags=all_tags, markdown=markdown, actions=actions,
               sequence_id=request_id)
+    if click:
+        # Opened when the question itself (not a button) is tapped; reminders reuse kw, the settle copy keeps it.
+        kw["click"] = click
     if avatar:
         kw["icon"] = avatar
     if any("#ask-v2=" in a.get("url", "") for a in actions):
@@ -2127,7 +2130,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
             return None
         line = outcome_line(answer, buttons, timeout, interrupted)
         # A dismissal settles like a timeout: the question loses its buttons, so no tap is left that nobody reads.
-        sid = settle_question(client, topic, sent, question, line, title, all_tags, markdown)
+        sid = settle_question(client, topic, sent, question, line, title, all_tags, markdown, click=click)
         if sid and interrupted:
             record_ask(dict(entry, final=dict(state="settled", settled_at=int(wall_clock()),
                        reminders_sent=reminders_sent[0])), path=getattr(client, "ledger_file", None))
@@ -2485,6 +2488,7 @@ ntf ask "Merge PR #42 into main?"                         # Approve / Reject but
 ntf ask --timeout 900 --button "Ship it=ship" --button "Wait=wait" --reject wait "Release now?"
 ntf ask --attach diff.png "Does this look right?"
 ntf ask --json "Which region?"                            # {"status":"answered","kind":"reply","answer":"eu-west",...}
+ntf ask --click https://example.com/draft/42 "Send it?"   # tapping the question itself opens the link (https, not yourapp://)
 ```
 
 It blocks until the person answers or the timeout passes, prints the answer on stdout and exits:
@@ -2916,6 +2920,9 @@ def mcp_tools():
              timeout_seconds={"type": "integer", "minimum": 5, "maximum": 86400,
                               "description": "Default 600."},
              ack={"type": "boolean", "description": "Send the one-line ack (tag ack) once answered (default true)."},
+             click={"type": "string", "description": "URL opened when the question itself (not a button) is tapped; "
+                    "NTF-AI opens http(s), mailto, tel and sms links, so use an https Universal Link to open your own "
+                    "app."},
              **common), "required": ["question"]},
          "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
         {"name": "ack", "title": "Confirm or update a note on a question (NTF-AI)",
@@ -3180,7 +3187,8 @@ class McpServer:
                   attach_url=attach_url, cancel=cancel, on_tick=tick, poll_interval=self.poll_interval,
                   ack=args.get("ack", True) is not False, schema=schema, remind=args.get("remind"),
                   escalate=args.get("escalate", False), agent_name=args.get("as", s.get("agent_name")),
-                  avatar=args.get("avatar", s.get("avatar")), wait=args.get("wait", True), strict=args.get("strict", False))
+                  avatar=args.get("avatar", s.get("avatar")), wait=args.get("wait", True), strict=args.get("strict", False),
+                  click=args.get("click"))
         if res["status"] == "timeout":
             text = f"No answer within {timeout} seconds. Do not treat this as approval; ask again or keep waiting."
         elif res["status"] in ("pending", "withdrawn"):
@@ -4047,6 +4055,8 @@ def build_parser(prog="ntf"):
                     help="answer that means no, exit 3 (default: reject)")
     sp.add_argument("--no-reply", action="store_true", help="accept button answers only; tags the question no-reply (from NTF-AI 1.26 no reply box)")
     sp.add_argument("--no-ack", action="store_true", help="don't send the ack (tag ack) once answered")
+    sp.add_argument("--click", metavar="URL", help="URL to open when the question itself (not a button) is tapped; "
+                                                   "NTF-AI opens http(s), mailto, tel and sms links")
     sp.add_argument("--timeout", type=float, default=600, help="seconds to wait (default 600)")
     sp.add_argument("--poll", type=float, metavar="SECONDS", help="poll at this interval instead of streaming")
     sp.add_argument("--download", metavar="DIR", help="save a photo or file attached to a written reply here")
@@ -4342,7 +4352,7 @@ def run(args, parser, stdin, out, env, as_json, prog):
                   priority=parse_priority(args.priority), tags=parse_tags(args.tags), attach=args.attach,
                   attach_url=args.attach_url, markdown=args.markdown, poll_interval=args.poll, ack=not args.no_ack,
                   schema=schema_from_args(args), strict=args.strict, remind=args.remind, escalate=args.escalate,
-                  agent_name=s.get("agent_name"), avatar=s.get("avatar"), wait=not args.no_wait)
+                  agent_name=s.get("agent_name"), avatar=s.get("avatar"), wait=not args.no_wait, click=args.click)
         note = banner_note(args.attach, args.filename) if args.attach else None
         if note:
             sys.stderr.write(safe_text(f"{prog}: note: {note}") + "\n")

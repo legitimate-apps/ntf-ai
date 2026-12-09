@@ -66,6 +66,7 @@ ntf ask "Merge PR #42 into main?"                         # Approve / Reject but
 ntf ask --timeout 900 --button "Ship it=ship" --button "Wait=wait" --reject wait "Release now?"
 ntf ask --attach diff.png "Does this look right?"
 ntf ask --json "Which region?"                            # {"status":"answered","kind":"reply","answer":"eu-west",...}
+ntf ask --click https://example.com/draft/42 "Send it?"   # tapping the question itself opens the link (https, not yourapp://)
 ```
 
 It blocks until the person answers or the timeout passes, prints the answer on stdout and exits:

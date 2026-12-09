@@ -127,7 +127,7 @@ class ReviewTests(unittest.TestCase):
             a=n.build_parser().parse_args(['ask','--spec','@'+str(f),'Q'])
             self.assertEqual(n.schema_from_args(a),dict(v=2,**schemas[0]))
         p=n.build_parser(); sub=next(a for a in p._actions if isinstance(a,n.argparse._SubParsersAction)).choices['ask']
-        self.assertLessEqual(sum(bool(a.option_strings) for a in sub._actions),34)
+        self.assertLessEqual(sum(bool(a.option_strings) for a in sub._actions),35)  # 35 from #143: --click is the ntfy field send already has, not a question-kind flag
         self.assertNotIn('--number',sub.format_help())
 
     def test_m1_comma_in_free_choice_label_is_atomic(self):

@@ -49,6 +49,7 @@ ntf send "Build finished"                     # tagged "agent"
 ntf send --attach screenshot.png "Here is the page after the fix"
 ntf ask "Merge PR 42 into main?"              # Approve/Reject or a written reply; exit 0 answered, 3 rejected, 4 timed out
 ntf ask --json --button "Ship it=ship" --button "Wait=wait" --reject wait "Release now?"
+ntf ask --click https://example.com/draft/42 "Send this draft?"   # tapping the question (not a button) opens the link
 ntf read --since 1h --no-agent --download ./inbox   # the person's messages; saves attached photos and prints paths
 ntf listen --no-agent --count 1               # wait for the next message from the person
 ntf setup                                     # install the agent skill (shows the plan and asks; --remove undoes it)
@@ -86,6 +87,11 @@ sheet, or, from NTF-AI 1.26, in the reply box on the question's page; that reply
 `re-<another id>` and still takes an untagged (compose-sheet) one; `--json` then gives `reply_to`, as `ntf read --json`
 and `ntf listen --json` do for tagged messages. `--no-reply` ignores written replies and tags the question `no-reply`,
 which hides that reply box.
+
+`ntf ask --click URL` (MCP `ask` `click`) sets the question's ntfy `click` field, as `ntf send --click` does: tapping
+the question itself, rather than one of its buttons, opens the link. Reminders and the timeout settle keep it, and on
+an encrypted topic it travels inside the ciphertext. NTF-AI opens http(s), mailto, tel and sms links and ignores other
+schemes, so to open your own app use an https Universal Link rather than a custom `yourapp://` scheme.
 
 The question carries the request id as its ntfy `sequence_id`. Once answered, `ntf ask` acks: a message on that
 sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note ("✓ Got: Approve", "✓ Got your reply";

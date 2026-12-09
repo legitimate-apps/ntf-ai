@@ -3,6 +3,13 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## Unreleased
+
+- `ntf ask --click URL` and MCP `ask` `click`: the question carries the ntfy `click` field, like `ntf send --click`,
+  so tapping the question itself (not a button) opens the link. Reminders and the timeout settle keep it; on an
+  encrypted topic it is inside the ciphertext. NTF-AI opens http(s), mailto, tel and sms links only, so open your
+  own app with an https Universal Link. Thanks to MoonCaves (#143).
+
 ## 0.7.1
 
 - Security: on an encrypted topic, each `ntf ask` button (default Approve/Reject, `--button`, `--choice`, typed
