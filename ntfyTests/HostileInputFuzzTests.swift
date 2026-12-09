@@ -7,6 +7,24 @@ import UserNotifications
 import XCTest
 @testable import ntfy
 
+/// Runs `work` again, up to three times in all, only while it stays over `budget`, and returns its
+/// result with the fastest time. A GitHub runner stall (0.82 s once for a 200-character Markdown
+/// message, 0.77 s for one Actions case) passes on the next try; a real blowup is over budget every
+/// time. Use it only for work that is safe to repeat and has no cache that would make a retry cheaper:
+/// pure parsing, formatting, decoding or scaling of the same input, with asserts kept outside `work`.
+func fastestRun<T>(under budget: TimeInterval, _ work: () throws -> T) rethrows -> (T, TimeInterval) {
+    var best = TimeInterval.infinity
+    var result: T?
+    for _ in 0..<3 {
+        let start = ProcessInfo.processInfo.systemUptime
+        let value = try work()
+        best = min(best, ProcessInfo.processInfo.systemUptime - start)
+        result = value
+        if best < budget { break }
+    }
+    return (result!, best)
+}
+
 // MARK: - 1. Wire Messages, Poll / NDJSON Parsers & Core Data Deduplication
 
 final class HostileMessageAndPollTests: XCTestCase {
@@ -30,9 +48,8 @@ final class HostileMessageAndPollTests: XCTestCase {
 
         for i in 0..<cases {
             let payload = HostileCorpus.hostileMessageJSON(rng: &rng, index: i)
-            let start = ProcessInfo.processInfo.systemUptime
-            let decoded = try? decoder.decode(Message.self, from: payload)
-            if let msg = decoded {
+            let (clamped, elapsed) = fastestRun(under: 1.0) { () -> Int16? in
+                guard let msg = try? decoder.decode(Message.self, from: payload) else { return nil }
                 // Round-trip userInfo and date formatting must never crash or hang.
                 let info = msg.toUserInfo()
                 _ = Message.from(userInfo: info)
@@ -45,10 +62,11 @@ final class HostileMessageAndPollTests: XCTestCase {
                 _ = msg.attachment?.displayName()
                 _ = msg.attachment?.isExpired()
                 _ = msg.attachment?.systemImageName()
-                _ = Store.clampPriority(msg.priority)
-                XCTAssertTrue((1...5).contains(Store.clampPriority(msg.priority)), "case \(i): priority clamp out of range")
+                return Store.clampPriority(msg.priority)
             }
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            if let clamped {
+                XCTAssertTrue((1...5).contains(clamped), "case \(i): priority clamp out of range")
+            }
             XCTAssertLessThan(elapsed, 1.0, "case \(i): Message JSON decode/format exceeded 1s budget (\(elapsed)s)")
         }
     }
@@ -59,18 +77,23 @@ final class HostileMessageAndPollTests: XCTestCase {
 
         for i in 0..<cases {
             let info = HostileCorpus.hostileUserInfo(rng: &rng, index: i, topic: "fuzz-topic", baseUrl: "https://example.invalid")
-            let start = ProcessInfo.processInfo.systemUptime
-            if let msg = Message.from(userInfo: info) {
-                let reencoded = msg.toUserInfo()
-                XCTAssertEqual(reencoded["id"] as? String, msg.id, "case \(i): id mismatch on toUserInfo")
-                _ = Message.normalizedDisplayBody(msg.message, encoding: info["encoding"] as? String)
-            }
-            // Also fuzz normalizedBody directly with hostile strings and encodings.
+            // Also fuzz normalizedBody directly with hostile strings and encodings (drawn before the
+            // timed work so a retry re-times the same input).
             let rawBody = HostileCorpus.randomString(rng: &rng, maxLen: 512)
             let enc = rng.pick([nil, "", "base64", "BASE64", "gzip", "jwe", "utf-8", HostileCorpus.randomString(rng: &rng, maxLen: 16)])
-            _ = Message.normalizedBody(rawBody, encoding: enc)
-            _ = Message.normalizedDisplayBody(rawBody, encoding: enc)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            let (ids, elapsed) = fastestRun(under: 0.5) { () -> (String?, String)? in
+                var ids: (String?, String)?
+                if let msg = Message.from(userInfo: info) {
+                    ids = (msg.toUserInfo()["id"] as? String, msg.id)
+                    _ = Message.normalizedDisplayBody(msg.message, encoding: info["encoding"] as? String)
+                }
+                _ = Message.normalizedBody(rawBody, encoding: enc)
+                _ = Message.normalizedDisplayBody(rawBody, encoding: enc)
+                return ids
+            }
+            if let (reencodedID, id) = ids {
+                XCTAssertEqual(reencodedID, id, "case \(i): id mismatch on toUserInfo")
+            }
             XCTAssertLessThan(elapsed, 0.5, "case \(i): Message.from(userInfo:) exceeded 0.5s budget")
         }
     }
@@ -124,9 +147,7 @@ final class HostileMessageAndPollTests: XCTestCase {
                 data = HostileCorpus.hostileMessageJSON(rng: &rng, index: i)
             }
 
-            let start = ProcessInfo.processInfo.systemUptime
-            let result = try? ApiService.singleMessage(from: data, id: targetID)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            let (result, elapsed) = fastestRun(under: 0.5) { try? ApiService.singleMessage(from: data, id: targetID) }
             XCTAssertLessThan(elapsed, 0.5, "case \(i): singleMessage exceeded 0.5s")
 
             if i % 10 == 2 {
@@ -356,7 +377,6 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
 
         let cases = 300
         for i in 0..<cases {
-            let start = ProcessInfo.processInfo.systemUptime
             let candidate: String
             switch i % 6 {
             case 0:
@@ -395,7 +415,12 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
                 icon: "https://evil.invalid/icon.png"
             )
 
-            let ingested = TopicEncryption.ingest(outer, key: key, topicEncrypted: true)
+            let ((ingested, unavailable), elapsed) = fastestRun(under: 0.5) {
+                (TopicEncryption.ingest(outer, key: key, topicEncrypted: true),
+                 // Key unavailable (e.g., before first unlock) must STILL fail closed: never .none!
+                 TopicEncryption.ingest(outer, key: nil, topicEncrypted: true))
+            }
+            XCTAssertLessThan(elapsed, 0.5, "case \(i): TopicEncryption.ingest exceeded 0.5s")
             switch ingested.encryption {
             case .none:
                 XCTFail("case \(i): message on encrypted topic must NEVER be classified as .none (ordinary plaintext)")
@@ -418,15 +443,10 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
                 XCTAssertFalse(TopicEncryption.isEncrypted(candidate), "case \(i): valid-shape JWE fell through as .unencrypted")
             }
 
-            // Key unavailable (e.g., before first unlock) must STILL fail closed: never .none!
-            let unavailable = TopicEncryption.ingest(outer, key: nil, topicEncrypted: true)
             XCTAssertNotEqual(unavailable.encryption, .none, "case \(i): unavailable key fell open to .none")
             if TopicEncryption.isEncrypted(candidate) {
                 XCTAssertEqual(unavailable.encryption, .locked, "case \(i): JWE with unavailable key must be locked")
             }
-
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
-            XCTAssertLessThan(elapsed, 0.5, "case \(i): TopicEncryption.ingest exceeded 0.5s")
         }
 
         // Verify replay detection: same valid JWE re-posted under a new message ID must be dropped!
@@ -584,6 +604,8 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
             let exp = expectation(description: "nse-\(i)")
             var deliveries = 0
             var deliveredContent: UNNotificationContent?
+            // Timed once, not with fastestRun: didReceive fetches from the loopback servers and the
+            // case counts deliveries, so a second run is a different request, not a re-timing.
             let start = ProcessInfo.processInfo.systemUptime
             service.didReceive(req) { output in
                 deliveries += 1
@@ -649,6 +671,7 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
         for i in 0..<cases {
             var info = HostileCorpus.hostileUserInfo(rng: &rng, index: i, topic: "resp-fuzz", baseUrl: "https://resp.invalid")
             info.removeValue(forKey: "actions") // avoid real outbound HTTP during response fuzz
+            // Timed once, not with fastestRun: the response handler opens URLs and draws from the RNG.
             let start = ProcessInfo.processInfo.systemUptime
             let exp = expectation(description: "resp-\(i)")
             delegate.handleNotificationResponse(
@@ -678,22 +701,6 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
 // MARK: - 3. Markdown Renderer, Attachment Policy & Code Syntax Highlighter
 
 final class HostileMarkdownAndHighlightTests: XCTestCase {
-    /// Runs `work` again, up to three times in all, only while it stays over `budget`, and returns
-    /// the fastest time. A runner stall (CI took 0.82 s once for a 200-character message) passes on
-    /// the next try; a real blowup is over budget every time.
-    private func fastestRun<T>(under budget: TimeInterval, _ work: () -> T) -> (T, TimeInterval) {
-        var best = TimeInterval.infinity
-        var result: T?
-        for _ in 0..<3 {
-            let start = ProcessInfo.processInfo.systemUptime
-            let value = work()
-            best = min(best, ProcessInfo.processInfo.systemUptime - start)
-            result = value
-            if best < budget { break }
-        }
-        return (result!, best)
-    }
-
     private func collectURLs(in blocks: [MarkdownBlock]) -> (links: [URL], loadableImages: [MarkdownImageInfo]) {
         var links: [URL] = []
         var images: [MarkdownImageInfo] = []
@@ -790,15 +797,13 @@ final class HostileMarkdownAndHighlightTests: XCTestCase {
 
         // Targeted stress: Deep nesting (800 levels of block quotes) must not stack overflow or hang!
         let deepQuote = String(repeating: "> ", count: 800) + "bottom"
-        let tDeep = ProcessInfo.processInfo.systemUptime
-        _ = MarkdownDocument.parse(deepQuote)
-        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - tDeep, 1.0, "800-deep nested blockquote exceeded 1s budget")
+        let (_, dtDeep) = fastestRun(under: 1.0) { MarkdownDocument.parse(deepQuote) }
+        XCTAssertLessThan(dtDeep, 1.0, "800-deep nested blockquote exceeded 1s budget (\(dtDeep)s)")
 
         // Targeted stress: Many bare URLs in a 200 KB body (checks quadratic linkifyBareURLs)
         let manyURLs = (0..<2500).map { "https://example.invalid/path/item/\($0)" }.joined(separator: " ")
-        let tUrls = ProcessInfo.processInfo.systemUptime
-        _ = MarkdownDocument.parse(manyURLs)
-        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - tUrls, 1.5, "2500 bare URLs exceeded 1.5s budget")
+        let (_, dtUrls) = fastestRun(under: 1.5) { MarkdownDocument.parse(manyURLs) }
+        XCTAssertLessThan(dtUrls, 1.5, "2500 bare URLs exceeded 1.5s budget (\(dtUrls)s)")
     }
 
     func testFuzzMarkdownAttachmentPolicyAndCodeHighlighter() async throws {
@@ -856,6 +861,8 @@ final class HostileMarkdownAndHighlightTests: XCTestCase {
             case 3: code = String(repeating: "let x = \"🔥\";\n", count: 500)
             default: code = HostileCorpus.randomString(rng: &rng, maxLen: 256)
             }
+            // Timed once, not with fastestRun: highlight(code:) caches its result, so a retry would
+            // time a cache hit and hide a slow highlight.
             let start = ProcessInfo.processInfo.systemUptime
             _ = CodeSyntaxHighlighter.normalizedLanguageTag(lang)
             _ = CodeSyntaxHighlighter.cheapLanguageGuess(for: code)
@@ -881,7 +888,6 @@ final class HostileActionsAndAgentTests: XCTestCase {
 
         let cases = 300
         for i in 0..<cases {
-            let start = ProcessInfo.processInfo.systemUptime
             // 1. Actions.parse with hostile JSON strings
             let rawActions: String
             switch i % 6 {
@@ -906,11 +912,11 @@ final class HostileActionsAndAgentTests: XCTestCase {
                 rawActions = "[]"
             }
 
-            let parsed = Actions.shared.parse(rawActions)
             let u = rng.pick(HostileCorpus.oddURLs)
-            let safeClick = ClickURL.url(from: u)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
-            XCTAssertLessThan(elapsed, 0.5, "case \(i): Actions/ClickURL fuzz exceeded 0.5s")
+            let ((parsed, safeClick), elapsed) = fastestRun(under: 0.5) {
+                (Actions.shared.parse(rawActions), ClickURL.url(from: u))
+            }
+            XCTAssertLessThan(elapsed, 0.5, "case \(i): Actions/ClickURL fuzz exceeded 0.5s (\(elapsed)s)")
 
             if let parsed {
                 for action in parsed {
@@ -956,7 +962,6 @@ final class HostileActionsAndAgentTests: XCTestCase {
         let cases = 300
 
         for i in 0..<cases {
-            let start = ProcessInfo.processInfo.systemUptime
             let jsonData: Data
             switch i % 10 {
             case 0:
@@ -995,48 +1000,57 @@ final class HostileActionsAndAgentTests: XCTestCase {
                 jsonData = HostileCorpus.randomBytes(rng: &rng, maxLen: 512)
             }
 
-            if let schema = AskSchema.decode(json: jsonData) {
-                XCTAssertLessThanOrEqual(jsonData.count, AskSchema.maxJSONBytes, "case \(i): oversized AskSchema accepted")
-                // Feed hostile answer bodies into schema.answer(fromBody:)
-                let rawAnswers = [
-                    "", " ", "ok", "ok,no", "ok,ok", "1e100", "1e-100", "-0.0000000001", "NaN", "Infinity",
-                    "{\"n\":true,\"t\":\"x\"}", "{\"n\":1e308,\"t\":\"x\"}", "{\"n\":5,\"t\":123}",
-                    HostileCorpus.randomString(rng: &rng, maxLen: 128),
-                ]
-                for body in rawAnswers {
-                    if let parsed = schema.answer(fromBody: body) {
-                        _ = schema.summary(parsed)
-                        _ = schema.body(for: parsed)
-                    }
-                }
-            }
-
-            // Carrier URL decoding via AskSchema.detect
-            let b64 = TopicEncryption.base64urlEncode(jsonData)
-            let carrier = Action(id: "c-\(i)", action: "view", label: "Answer",
-                                 url: "https://ntf-ai.app/docs/agents#ask-v2=\(b64)",
-                                 method: nil, headers: nil, body: nil, clear: nil)
-            _ = AskSchema.detect(in: [carrier])
-
-            // Fuzz AnswerMessage.readable (recursive JSON walker!)
+            // Draw every random input before the timed work, in the order the corpus always drew them,
+            // so a retry re-times the same case.
+            let schemaDecodes = AskSchema.decode(json: jsonData) != nil
+            let answerNoise = schemaDecodes ? HostileCorpus.randomString(rng: &rng, maxLen: 128) : ""
             let readableInput = i % 5 == 0
                 ? HostileCorpus.nestedJSON(depth: 150, objectMode: i % 2 == 0)
                 : HostileCorpus.randomString(rng: &rng, maxLen: 256)
-            _ = AnswerMessage.readable(readableInput)
-
-            // Fuzz AskNumbers & AskDates directly
             let numStr = rng.pick(["0", "-0", "1e308", "999999999999999999999999999999999999999999", "12.5", "12,5", "NaN", "inf", HostileCorpus.randomString(rng: &rng, maxLen: 32)])
-            if let dec = AskNumbers.parseWire(numStr) {
-                _ = AskNumbers.wire(dec)
-                _ = AskNumbers.onStep(dec, base: 0, step: Decimal(string: "0.01")!)
-                _ = AskNumbers.onStep(dec, base: 0, step: Decimal(string: "1e-30")!)
-            }
-            _ = AskNumbers.parseTyped(numStr, locale: Locale(identifier: "de_DE"))
-            for mode in [AskSchema.DateMode.date, .time, .datetime] {
-                _ = AskDates.parse(HostileCorpus.randomString(rng: &rng, maxLen: 40), mode: mode)
+            let dateInputs = (0..<3).map { _ in HostileCorpus.randomString(rng: &rng, maxLen: 40) }
+            if schemaDecodes {
+                XCTAssertLessThanOrEqual(jsonData.count, AskSchema.maxJSONBytes, "case \(i): oversized AskSchema accepted")
             }
 
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5, "case \(i): AskSchema fuzz exceeded 0.5s")
+            let (_, elapsed) = fastestRun(under: 0.5) {
+                if let schema = AskSchema.decode(json: jsonData) {
+                    // Feed hostile answer bodies into schema.answer(fromBody:)
+                    let rawAnswers = [
+                        "", " ", "ok", "ok,no", "ok,ok", "1e100", "1e-100", "-0.0000000001", "NaN", "Infinity",
+                        "{\"n\":true,\"t\":\"x\"}", "{\"n\":1e308,\"t\":\"x\"}", "{\"n\":5,\"t\":123}",
+                        answerNoise,
+                    ]
+                    for body in rawAnswers {
+                        if let parsed = schema.answer(fromBody: body) {
+                            _ = schema.summary(parsed)
+                            _ = schema.body(for: parsed)
+                        }
+                    }
+                }
+
+                // Carrier URL decoding via AskSchema.detect
+                let b64 = TopicEncryption.base64urlEncode(jsonData)
+                let carrier = Action(id: "c-\(i)", action: "view", label: "Answer",
+                                     url: "https://ntf-ai.app/docs/agents#ask-v2=\(b64)",
+                                     method: nil, headers: nil, body: nil, clear: nil)
+                _ = AskSchema.detect(in: [carrier])
+
+                // Fuzz AnswerMessage.readable (recursive JSON walker!)
+                _ = AnswerMessage.readable(readableInput)
+
+                // Fuzz AskNumbers & AskDates directly
+                if let dec = AskNumbers.parseWire(numStr) {
+                    _ = AskNumbers.wire(dec)
+                    _ = AskNumbers.onStep(dec, base: 0, step: Decimal(string: "0.01")!)
+                    _ = AskNumbers.onStep(dec, base: 0, step: Decimal(string: "1e-30")!)
+                }
+                _ = AskNumbers.parseTyped(numStr, locale: Locale(identifier: "de_DE"))
+                for (mode, text) in zip([AskSchema.DateMode.date, .time, .datetime], dateInputs) {
+                    _ = AskDates.parse(text, mode: mode)
+                }
+            }
+            XCTAssertLessThan(elapsed, 0.5, "case \(i): AskSchema fuzz exceeded 0.5s (\(elapsed)s)")
         }
 
         // Targeted check: AskNumbers.onStep with extreme Decimal overflow (value - base) / step -> Decimal.nan
@@ -1088,10 +1102,11 @@ final class HostileActionsAndAgentTests: XCTestCase {
             if i % 4 == 0 { bytes = Data([0x89, 0x50, 0x4E, 0x47]) + bytes }
             else if i % 4 == 1 { bytes = Data([0xFF, 0xD8, 0xFF]) + bytes }
             else if i % 4 == 2 { bytes = Data([0x00, 0x00, 0x00, 0x18]) + Data("ftypheic".utf8) + bytes }
-            let start = ProcessInfo.processInfo.systemUptime
-            _ = AgentAvatarStore.isAllowedImage(bytes, mimeType: "image/png")
-            _ = AgentAvatarStore.scaled(bytes)
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5, "case \(i): AgentAvatarStore.scaled exceeded 0.5s")
+            let (_, elapsed) = fastestRun(under: 0.5) { () -> Data? in
+                _ = AgentAvatarStore.isAllowedImage(bytes, mimeType: "image/png")
+                return AgentAvatarStore.scaled(bytes)
+            }
+            XCTAssertLessThan(elapsed, 0.5, "case \(i): AgentAvatarStore.scaled exceeded 0.5s (\(elapsed)s)")
         }
     }
 }
@@ -1104,7 +1119,6 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
         let cases = 300
 
         for i in 0..<cases {
-            let start = ProcessInfo.processInfo.systemUptime
             let raw: String
             switch i % 6 {
             case 0: raw = rng.pick(HostileCorpus.oddURLs)
@@ -1115,14 +1129,40 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
             default: raw = HostileCorpus.randomString(rng: &rng, maxLen: 200)
             }
 
-            if let url = URL(string: raw), let universal = TopicLink(url: url) {
+            // QR payload inputs, drawn before the timed work so a retry re-times the same case.
+            let base = rng.pick(HostileCorpus.oddURLs)
+            let topic = rng.pick(["alerts", "../evil", "a/b", "t?x=1#y", "docs", "", String(repeating: "a", count: 80)])
+
+            let (links, elapsed) = fastestRun(under: 0.5) { () -> (universal: TopicLink?, scanned: TopicLink?, qrPayload: String?, qrRoundTrip: TopicLink?) in
+                var universal: TopicLink?
+                if let url = URL(string: raw), let link = TopicLink(url: url) {
+                    universal = link
+                    _ = TopicLinkRoute.resolve(url, subscriptionURLs: ["https://ntfy-me.com/existing"])
+                }
+                let scanned = TopicLink(scanned: raw)
+                if scanned != nil {
+                    _ = TopicLinkRoute.resolve(scanned: raw, subscriptionURLs: ["https://ntfy-me.com/existing"])
+                }
+                // QR payload generation & URL helpers
+                let qrPayload = TopicQRCode.payload(baseUrl: base, topic: topic)
+                let qrRoundTrip = qrPayload.flatMap { TopicLink(scanned: $0) }
+                _ = HostedServer.canonicalBaseURL(raw)
+                _ = HostedServer.publicURL(raw)
+                _ = HostedServer.isOwnHost(raw)
+                _ = NtfyShAddress.canonicalize(raw)
+                _ = LocalNetworkHint.isLocalHost(raw)
+                _ = PublishCommand.simple(baseUrl: base, topic: topic)
+                return (universal, scanned, qrPayload, qrRoundTrip)
+            }
+            XCTAssertLessThan(elapsed, 0.5, "case \(i): TopicLink/QR fuzz exceeded 0.5s (\(elapsed)s)")
+
+            if let universal = links.universal {
                 XCTAssertTrue(isValidTopicName(universal.topic), "case \(i): Universal link produced invalid topic '\(universal.topic)' from \(raw)")
                 XCTAssertFalse(TopicLink.reservedNames.contains(universal.topic), "case \(i): Universal link accepted reserved name '\(universal.topic)'")
                 XCTAssertTrue(HostedServer.isOwnHost(universal.server), "case \(i): Universal link accepted non-hosted server \(universal.server)")
-                _ = TopicLinkRoute.resolve(url, subscriptionURLs: ["https://ntfy-me.com/existing"])
             }
 
-            if let scanned = TopicLink(scanned: raw) {
+            if let scanned = links.scanned {
                 XCTAssertTrue(isValidTopicName(scanned.topic), "case \(i): Scanned link produced invalid topic '\(scanned.topic)' from \(raw)")
                 XCTAssertFalse(TopicLink.reservedNames.contains(scanned.topic), "case \(i): Scanned link accepted reserved name '\(scanned.topic)'")
                 XCTAssertTrue(scanned.server.hasPrefix("http://") || scanned.server.hasPrefix("https://"),
@@ -1131,25 +1171,12 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
                 if let comps = URLComponents(string: scanned.server), let port = comps.port {
                     XCTAssertTrue((1...65535).contains(port), "case \(i): Scanned link accepted out-of-range port \(port) from \(raw)")
                 }
-                _ = TopicLinkRoute.resolve(scanned: raw, subscriptionURLs: ["https://ntfy-me.com/existing"])
             }
 
-            // QR payload generation & URL helpers
-            let base = rng.pick(HostileCorpus.oddURLs)
-            let topic = rng.pick(["alerts", "../evil", "a/b", "t?x=1#y", "docs", "", String(repeating: "a", count: 80)])
-            if let qrPayload = TopicQRCode.payload(baseUrl: base, topic: topic) {
+            if links.qrPayload != nil {
                 XCTAssertTrue(isValidTopicName(topic), "case \(i): TopicQRCode.payload accepted invalid topic '\(topic)'")
-                XCTAssertNotNil(TopicLink(scanned: qrPayload), "case \(i): TopicQRCode.payload did not round-trip through TopicLink")
+                XCTAssertNotNil(links.qrRoundTrip, "case \(i): TopicQRCode.payload did not round-trip through TopicLink")
             }
-
-            _ = HostedServer.canonicalBaseURL(raw)
-            _ = HostedServer.publicURL(raw)
-            _ = HostedServer.isOwnHost(raw)
-            _ = NtfyShAddress.canonicalize(raw)
-            _ = LocalNetworkHint.isLocalHost(raw)
-            _ = PublishCommand.simple(baseUrl: base, topic: topic)
-
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5, "case \(i): TopicLink/QR fuzz exceeded 0.5s")
         }
     }
 
@@ -1251,6 +1278,7 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
 
         let cases = 150
         for i in 0..<cases {
+            // Timed once, not with fastestRun: each case writes files, stages copies and draws from the RNG.
             let start = ProcessInfo.processInfo.systemUptime
             switch i % 8 {
             case 0:
@@ -1359,6 +1387,8 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
 
         let cases = 150
         for i in 0..<cases {
+            // Timed once, not with fastestRun: refresh() subscribes topics in the store, so a second
+            // refresh of the same profile takes the cheaper already-applied path.
             let start = ProcessInfo.processInfo.systemUptime
             let secretKey = "SUPER_SECRET_ADMIN_KEY_\(i)"
             let secretVal = "SUPER_SECRET_PASSWORD_\(i)"
