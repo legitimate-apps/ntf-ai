@@ -1,8 +1,9 @@
 name: iOS tests
 
 # Build the app and run the full unit suite on every push to main and every pull request,
-# including pull requests from forks. GitHub-hosted runners: free for public repositories, and a
-# fresh VM per run, so a pull request's code never runs on anyone's own machine.
+# including pull requests from forks. The runner comes from the repository variable NTFAI_MAC_RUNS_ON (JSON: a
+# label string or a list of labels) and defaults to GitHub-hosted macos-26. Point it at a self-hosted Mac only while
+# the repository is private: on a public repository anyone's pull request would run on that machine.
 #
 # The build uses the public defaults in Configuration/Base.xcconfig (no Local.xcconfig) and the
 # placeholder Firebase config from scripts/bootstrap.sh, exactly what a fresh clone gets. The tests
@@ -23,7 +24,7 @@ permissions:
 jobs:
   test:
     name: Build and test
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(vars.NTFAI_MAC_RUNS_ON || '"macos-26"') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -33,24 +34,34 @@ jobs:
         # Fix locally with: python3 scripts/ai-use-headers.py
         run: python3 scripts/ai-use-headers.py --check
 
-      - name: Pick an available iPhone simulator
-        # Don't hardcode a device name: the image's simulators change with Xcode updates, and a
-        # stale name fails with an unhelpful "destination not found". One awk, no pipeline, so
-        # `pipefail` can't abort the step before the emptiness check reports anything.
+      - name: Create a throwaway iPhone simulator
+        # A simulator of our own, deleted at the end, so a self-hosted Mac never boots or wipes a device another job
+        # or person is using. Newest iOS runtime the active Xcode's SDK can target, newest iPhone Pro it supports
+        # (simctl lists newest first). No hardcoded names: they change with Xcode updates.
         id: sim
         run: |
           set -euo pipefail
-          udid=$(xcrun simctl list devices available \
-                 | awk 'match($0, /^[[:space:]]+iPhone/) && match($0, /\(([0-9A-Fa-f-]{36})\)/) {
-                          print substr($0, RSTART+1, RLENGTH-2); exit
-                        }')
-          if [ -z "$udid" ]; then
-            echo "::error::No available iPhone simulator on this runner."
-            xcrun simctl list devices available || true
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          read -r runtime devtype < <(xcrun simctl list runtimes available -j | SDK="$sdk" python3 -c '
+          import json, os, sys
+          v = lambda s: [int(x) for x in s.split(".")]
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")
+                and v(r["version"])[:2] <= v(os.environ["SDK"])[:2]]
+          rs.sort(key=lambda r: v(r["version"]))
+          for r in reversed(rs):
+              phones = [d for d in r.get("supportedDeviceTypes", []) if d.get("productFamily") == "iPhone"]
+              pros = [d for d in phones if d["name"].endswith(" Pro")]
+              if phones:
+                  print(r["identifier"], (pros or phones)[0]["identifier"]); break
+          ') || true
+          if [ -z "${runtime:-}" ] || [ -z "${devtype:-}" ]; then
+            echo "::error::No iOS runtime up to SDK $sdk with an iPhone device type on this runner."
+            xcrun simctl list runtimes || true
             exit 1
           fi
+          udid=$(xcrun simctl create "ntfai-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$devtype" "$runtime")
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-          echo "Using simulator $udid"
+          echo "Using simulator $udid ($devtype, $runtime)"
 
       - name: Boot the simulator and wait for it to be ready
         # Booting inside `xcodebuild test` charges first-boot data migration to the tests' own
@@ -82,6 +93,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -configuration Debug \
             -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ENABLE_DEBUG_DYLIB=NO \
             test 2>&1 | tee "$RUNNER_TEMP/test.log"
 
@@ -108,3 +120,12 @@ jobs:
           name: xcodebuild-log
           path: ${{ runner.temp }}/test.log
           retention-days: 7
+
+      - name: Delete the simulator
+        # Simulators outlive the xcodebuild that boots them; on a self-hosted Mac a leftover one keeps burning CPU.
+        if: always() && steps.sim.outputs.udid != ''
+        env:
+          SIM_UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+          xcrun simctl delete "$SIM_UDID" || true
