@@ -1493,14 +1493,16 @@ final class ActionResultClearTests: XCTestCase {
         XCTAssertFalse(clears(check(baseUrl: "https://other.example")), "or for another server")
     }
 
-    func testAnUpdateAClearAndADeleteEachClearTheCheck() {
+    func testAnUpdateAndADeleteClearTheCheckButAReadClearDoesNot() {
         question()
-        save(Message(id: "q2", time: 110, event: "message", topic: "home", message: "Deploying…", sequenceID: "door"))
-        XCTAssertTrue(clears(check()), "an update on the sequence_id")
+        // The app's own read sync: tapping the button marks the message read and publishes a
+        // message_clear, which the next fetch stores. Seen on the simulator taking every ✅ (2026-12-08).
+        save(Message(id: "c1", time: 105, event: "message_clear", topic: "home", sequenceID: "door"))
+        XCTAssertFalse(clears(check()), "message_clear means read, not the sender's follow-up")
 
         removals = []
-        save(Message(id: "c1", time: 120, event: "message_clear", topic: "home", sequenceID: "door"))
-        XCTAssertTrue(clears(check()), "message_clear")
+        save(Message(id: "q2", time: 110, event: "message", topic: "home", message: "Deploying…", sequenceID: "door"))
+        XCTAssertTrue(clears(check()), "an update on the sequence_id")
 
         removals = []
         save(Message(id: "d1", time: 130, event: "message_delete", topic: "home", sequenceID: "door"))

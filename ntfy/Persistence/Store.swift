@@ -3145,9 +3145,13 @@ class Store: ObservableObject {
                         context.delete(row)
                     }
                 }
-                // The sender's clear or delete settles the message: an http button's ✅ on it goes too (#137).
+                // A delete is the sender settling the message: an http button's ✅ on it goes too (#137).
+                // A clear is not: this app sends one itself whenever a message is read here or on
+                // another device (the tap that posted the ✅ is one), so it would take every ✅ at
+                // the next fetch. `ntf` never settles with a clear for the same reason.
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
-                                                sequence: sequence, throughTime: message.time, clearsActionResult: true))
+                                                sequence: sequence, throughTime: message.time,
+                                                clearsActionResult: message.event == "message_delete"))
             } else if AgentAck.isAck(tags: message.tags), let row, !AgentAck.isAck(tags: parseAllTags(row.tags)), let version = row.id {
                 // An ack confirms the question on its sequence; it never replaces it. The question
                 // keeps its row, leaves Waiting, and its banner goes. The ack itself is never presented.
