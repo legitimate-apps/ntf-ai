@@ -103,6 +103,13 @@ class KeyedAnswers(unittest.TestCase):
         c = FakeClient(lambda c: [post('reply:R:' + other, 'X1'), post('reply:R:' + wrong, 'X2')])
         self.assertEqual(ask(c)['status'], 'timeout')
 
+    def test_non_ascii_forgery_is_ignored_not_a_crash(self):
+        # hmac.compare_digest raises TypeError on non-ASCII str: a posted body must never end the wait that way.
+        c = FakeClient(lambda c: [post('reply:R:\u00e9~x', 'U1'), post('reply:R:approve~\u00e9' + '0' * 31, 'U2'),
+                                  post('reply:R:\ud800~' + '0' * 32, 'U3'), tap(c, 'Approve')])
+        res = ask(c)
+        self.assertEqual((res['status'], res['answer'], res['message_id']), ('answered', 'approve', 'TAP'))
+
     def test_status_reads_the_keyed_answer_and_ignores_the_forgery(self):
         # --no-wait then `ntf status`, in another process with no ledger: the key is derived, not stored.
         c = FakeClient(lambda c: [post('reply:R:approve', 'F1'), tap(c, 'Reject')])

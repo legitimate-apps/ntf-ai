@@ -997,17 +997,24 @@ def answer_key(topic_key, request_id, answer):
     request id under the topic key. The buttons are plaintext http actions (they work from the Lock Screen), but the
     key exists only inside the question's ciphertext, so a body built from the topic name alone never matches. Derived
     rather than random so reminders, `ntf status` and another process agree on it without storing it."""
-    mac = hmac.new(topic_key, b"ntf-answer-key\x00" + str(request_id).encode("utf-8") + b"\x00" +
-                   str(answer).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
-    return f"{answer}{ANSWER_KEY_SEP}{mac}"
+    return f"{answer}{ANSWER_KEY_SEP}{_answer_mac(topic_key, request_id, answer)}"
+
+
+def _answer_mac(topic_key, request_id, answer):
+    return hmac.new(topic_key, b"ntf-answer-key\x00" + str(request_id).encode("utf-8", "surrogatepass") + b"\x00" +
+                    str(answer).encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:32]
 
 
 def unkey_answer(topic_key, request_id, keyed):
-    """The answer a keyed button body carries, or None when its key is not this question's."""
-    answer, sep, _ = keyed.rpartition(ANSWER_KEY_SEP)
-    if not sep or not topic_key:
+    """The answer a keyed button body carries, or None when its key is not this question's. The body is whatever
+    anyone posted, so this compares bytes: hmac.compare_digest raises TypeError on str with non-ASCII characters."""
+    if not topic_key or not isinstance(keyed, str):
         return None
-    return answer if hmac.compare_digest(answer_key(topic_key, request_id, answer), keyed) else None
+    answer, sep, mac = keyed.rpartition(ANSWER_KEY_SEP)
+    if not sep:
+        return None
+    return answer if hmac.compare_digest(_answer_mac(topic_key, request_id, answer).encode("ascii"),
+                                         mac.encode("utf-8", "surrogatepass")) else None
 
 
 def answer_mac_key(client, topic):
