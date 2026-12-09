@@ -348,7 +348,7 @@ struct NotificationListView: View {
                 encrypted: subscription.encrypted,
                 auth: publishAuth(baseUrl: baseUrl),
                 sendingTest: sendingTest,
-                onTest: { sendTestNotification(firstRun: true) },
+                onTest: sendSampleQuestion,
                 onCopy: showCopyConfirmation
             )
             .listRowSeparator(.hidden)
@@ -540,7 +540,49 @@ struct NotificationListView: View {
         shareRequest = .topic(subscription, store: store, onCopied: showCopyConfirmation)
     }
 
-    private func sendTestNotification(firstRun: Bool = false) {
+    /// A new topic's first button: a test approval with Approve and Decline (`SampleQuestion`).
+    private func sendSampleQuestion() {
+        guard !sendingTest, let baseUrl = subscription.baseUrl else { return }
+        // Never fall back to plaintext on an encrypted topic whose key can't be read right now.
+        let keyState = store.topicKeyState(for: subscription)
+        if keyState == .unavailable {
+            activeAlert = .encryptionUnavailable
+            showAlert = true
+            return
+        }
+        let question = SampleQuestion.question(baseUrl: baseUrl, topic: subscription.topicName())
+        let key = AnswerKey(baseUrl: baseUrl, topic: subscription.topicName(), sequence: question.requestID)
+        // Before the publish: the notification can arrive, and be answered, before the response does.
+        SampleQuestion.remember(key)
+        sendingTest = true
+        ApiService.shared.publish(
+            subscription: subscription,
+            user: store.getBasicUser(baseUrl: baseUrl),
+            message: SampleQuestion.body,
+            title: SampleQuestion.title,
+            priority: SampleQuestion.priority,
+            tags: question.tags,
+            options: question.options,
+            encryptionKey: keyState.key,
+            completionHandler: {
+                DispatchQueue.main.async {
+                    sendingTest = false
+                    subscriptionManager.pollWithOutcome(subscription, manual: true) { _ in }
+                }
+            },
+            failureHandler: { error in
+                DispatchQueue.main.async {
+                    SampleQuestion.claim(key)
+                    sendingTest = false
+                    publishError = error.userMessage
+                    activeAlert = .publishFailed
+                    showAlert = true
+                }
+            }
+        )
+    }
+
+    private func sendTestNotification() {
         guard !sendingTest else { return }
         guard let baseUrl = subscription.baseUrl else {
             Log.w(tag, "Cannot send test notification: subscription base URL is missing")
@@ -548,8 +590,8 @@ struct NotificationListView: View {
         }
 
         let possibleTags: Array<String> = ["warning", "skull", "success", "triangular_flag_on_post", "de", "us", "dog", "cat", "rotating_light", "bike", "backup", "rsync", "this-s-a-tag", "ios"]
-        let priority = firstRun ? FirstTopicTest.priority : Int.random(in: 1..<6)
-        let tags = firstRun ? [] : Array(possibleTags.shuffled().prefix(Int.random(in: 0..<4)))
+        let priority = Int.random(in: 1..<6)
+        let tags = Array(possibleTags.shuffled().prefix(Int.random(in: 0..<4)))
 
         // Never fall back to plaintext on an encrypted topic whose key can't be read right now.
         let keyState = store.topicKeyState(for: subscription)
@@ -563,8 +605,8 @@ struct NotificationListView: View {
         ApiService.shared.publish(
             subscription: subscription,
             user: user,
-            message: firstRun ? FirstTopicTest.body : String(localized: "This is a test notification from NTF-AI. It has a priority of \(priority). If you send another one, it may look different."),
-            title: firstRun ? FirstTopicTest.title : String(localized: "Test: You can set a title if you like"),
+            message: String(localized: "This is a test notification from NTF-AI. It has a priority of \(priority). If you send another one, it may look different."),
+            title: String(localized: "Test: You can set a title if you like"),
             priority: priority,
             tags: tags,
             // A topic with a password gets an encrypted test message, so this button also proves the
@@ -660,7 +702,7 @@ struct TopicPublishHelpView: View {
             Text(String(localized: "No messages yet"))
                 .font(.title3.bold())
             Button(action: onTest) {
-                Text(String(localized: "Send a test notification"))
+                Text(String(localized: "Send a test approval"))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
@@ -846,13 +888,6 @@ struct NotificationListView_Previews: PreviewProvider {
                 .environmentObject(store)
         }
     }
-}
-
-/// A first notification should use the default priority, so it does not arrive silently.
-enum FirstTopicTest {
-    static let priority = 3
-    static let title = String(localized: "NTF-AI test")
-    static let body = String(localized: "This is a test notification from NTF-AI. Your topic is ready.")
 }
 
 /// Day headers sit close to the rows around them instead of opening a wide gap at each day.

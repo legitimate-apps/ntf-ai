@@ -7364,11 +7364,94 @@ extension ntfyTests {
     }
 }
 
-final class FirstTopicTestTests: XCTestCase {
-    func testFirstNotificationUsesDefaultPriorityAndPlainAppCopy() {
-        XCTAssertEqual(FirstTopicTest.priority, 3)
-        XCTAssertEqual(FirstTopicTest.title, String(localized: "NTF-AI test"))
-        XCTAssertEqual(FirstTopicTest.body, String(localized: "This is a test notification from NTF-AI. Your topic is ready."))
+/// The new topic's test approval (1.39) is a real agent question on the wire (agent guide section 3).
+final class SampleQuestionTests: XCTestCase {
+    private let base = HostedServer.canonicalBaseURL // ntf-ai.app is stored as this
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func subscription(_ store: Store) -> Subscription {
+        store.saveSubscription(baseUrl: base, topic: "k7Qm2xR9")
+    }
+
+    func testTheQuestionCarriesItsRequestIdButtonsAndDeadline() {
+        let question = SampleQuestion.question(baseUrl: base, topic: "k7Qm2xR9", now: now)
+        XCTAssertNotNil(question.requestID.range(of: "^[0-9a-f]{16}$", options: .regularExpression))
+        XCTAssertNotEqual(question.requestID, SampleQuestion.question(baseUrl: base, topic: "k7Qm2xR9").requestID, "fresh every time")
+        XCTAssertEqual(question.options.sequenceID, question.requestID)
+        XCTAssertEqual(question.tags, ["agent", "no-reply", "exp-1800003600"])
+        XCTAssertEqual(question.options.actions.map(\.label), [String(localized: "Approve"), String(localized: "Decline")])
+        for (action, answer) in zip(question.options.actions, ["approve", "decline"]) {
+            XCTAssertEqual(action.action, "http")
+            XCTAssertEqual(action.method, "POST")
+            XCTAssertEqual(action.url, "https://ntfy-me.com/k7Qm2xR9-answers")
+            XCTAssertEqual(action.headers, ["Content-Type": "text/plain"])
+            XCTAssertEqual(action.body, "reply:\(question.requestID):\(answer)")
+        }
+        XCTAssertEqual(SampleQuestion.priority, 3, "a first notification must not arrive silently")
+        XCTAssertEqual(Store.testApprovalBody, "Build 2.4 passed all checks and is ready to ship.")
+    }
+
+    func testPlaintextSendsSequenceAndActionsAsAsciiHeaders() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        var question = SampleQuestion.question(baseUrl: base, topic: "k7Qm2xR9", requestID: "0123456789abcdef", now: now)
+        var options = question.options
+        options.actions[0].label = "Zatwierdź" // a translated label must survive the header
+        question = SampleQuestion.Question(requestID: question.requestID, tags: question.tags, options: options)
+        let request = try ApiService.shared.buildPublishRequest(subscription: subscription(store), user: nil, message: SampleQuestion.body,
+                                                                title: SampleQuestion.title, priority: 3, tags: question.tags,
+                                                                options: question.options).get()
+        XCTAssertEqual(request.url?.absoluteString, "https://ntfy-me.com/k7Qm2xR9")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sequence-ID"), "0123456789abcdef")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Tags"), "agent,no-reply,exp-1800003600")
+        let header = try XCTUnwrap(request.value(forHTTPHeaderField: "Actions"))
+        XCTAssertTrue(header.hasPrefix("["), "ntfy reads a header starting with [ as JSON")
+        XCTAssertTrue(header.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value <= 126 }, header)
+        let decoded = try JSONDecoder().decode([EncryptedPayload.ActionPayload].self, from: Data(header.utf8))
+        XCTAssertEqual(decoded, question.options.actions)
+    }
+
+    func testEncryptedTopicSealsTheButtonsAndNeverSendsThemInPlaintext() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let secret = Data(repeating: 5, count: 32)
+        let question = SampleQuestion.question(baseUrl: base, topic: "k7Qm2xR9", requestID: "0123456789abcdef", now: now)
+        let request = try ApiService.shared.buildPublishRequest(subscription: subscription(store), user: nil, message: SampleQuestion.body,
+                                                                title: SampleQuestion.title, priority: 3, tags: question.tags,
+                                                                options: question.options, encryptionKey: secret).get()
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Sequence-ID"), "0123456789abcdef", "the sequence stays outside")
+        XCTAssertEqual(request.value(forHTTPHeaderField: TopicEncryption.encodingHeaderName), TopicEncryption.encodingHeaderValue)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Actions"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "Title"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "Tags"))
+        let body = String(decoding: try XCTUnwrap(request.httpBody), as: UTF8.self)
+        XCTAssertFalse(body.contains("reply:") || body.contains("answers") || body.contains("Build 2.4"))
+        let payload = try TopicEncryption.decryptPayload(body, key: secret)
+        XCTAssertEqual(payload.actions, question.options.actions)
+        XCTAssertEqual(payload.tags, question.tags)
+        XCTAssertEqual(payload.title, SampleQuestion.title)
+
+        // The stand-in agent's ack: `agent,ack` outside as well, as ntf sends it.
+        var ackOptions = PublishOptions()
+        ackOptions.sequenceID = "0123456789abcdef"
+        let ack = try ApiService.shared.buildPublishRequest(subscription: subscription(store), user: nil,
+                                                            message: SampleQuestion.Answer.approve.ackNote, title: "", priority: 1,
+                                                            tags: ["agent", "ack"], options: ackOptions, encryptionKey: secret).get()
+        XCTAssertEqual(ack.value(forHTTPHeaderField: "Tags"), "agent,ack")
+        XCTAssertEqual(ack.value(forHTTPHeaderField: "X-Sequence-ID"), "0123456789abcdef")
+    }
+
+    func testOnlyAQuestionThisDeviceSentIsAckedAndOnlyOnce() {
+        let suite = "SampleQuestionTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = AnswerKey(baseUrl: base, topic: "k7Qm2xR9", sequence: "0123456789abcdef")
+        XCTAssertEqual(SampleQuestion.answer(inBody: "reply:0123456789abcdef:approve", requestID: key.sequence), .approve)
+        XCTAssertEqual(SampleQuestion.answer(inBody: "reply:0123456789abcdef:decline", requestID: key.sequence), .decline)
+        XCTAssertNil(SampleQuestion.answer(inBody: "reply:other:approve", requestID: key.sequence))
+        XCTAssertNil(SampleQuestion.answer(inBody: "reply:0123456789abcdef:maybe", requestID: key.sequence))
+        XCTAssertFalse(SampleQuestion.claim(key, defaults: defaults), "never sent here")
+        SampleQuestion.remember(key, defaults: defaults)
+        XCTAssertTrue(SampleQuestion.claim(AnswerKey(baseUrl: "https://ntfy-me.com/", topic: "k7Qm2xR9", sequence: key.sequence), defaults: defaults))
+        XCTAssertFalse(SampleQuestion.claim(key, defaults: defaults), "a second answer is not acked again")
     }
 }
 
@@ -7420,13 +7503,13 @@ final class LaunchExperiencePolicyTests: XCTestCase {
         let pushed = [Message(id: "p1", time: day, event: "message", topic: "review-gate", message: "backup ok"),
                       Message(id: "p2", time: day + 60, event: "message", topic: "review-gate", message: "backup ok"),
                       Message(id: "p3", time: day + 86_400 * 3, event: "message", topic: "review-gate", message: "disk ok")]
-        let test = Message(id: "t1", time: day + 86_400 * 6, event: "message", topic: "review-gate", message: FirstTopicTest.body)
+        let test = Message(id: "t1", time: day + 86_400 * 6, event: "message", topic: "review-gate", message: SampleQuestion.body)
         let polled = Message(id: "q1", time: day + 86_400 * 9, event: "message", topic: "review-gate", message: "polled")
         Store.shared.save(notificationsFromMessages: pushed + [test, polled], withSubscription: sub)
         XCTAssertEqual(Store.shared.presentedDeliveries().count, before.count, "polled rows are not presented")
         (pushed + [test]).forEach { Store.shared.recordPresentation(message: $0, baseUrl: "https://review.invalid") }
         let after = Store.shared.presentedDeliveries()
-        XCTAssertEqual(after.count - before.count, 3, "test messages don't count")
+        XCTAssertEqual(after.count - before.count, 3, "test messages, the test approval included, don't count")
         XCTAssertEqual(after.days - before.days, 2)
         XCTAssertTrue("This is a test notification from NTF-AI. It has a priority of 3.".hasPrefix(Store.testMessagePrefix))
     }

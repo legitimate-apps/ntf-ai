@@ -6,6 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.39.0 (unreleased)
 
+- A new topic's first button sends a test approval: it arrives as a notification with Approve and Decline, and tapping one shows the agent got your answer.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
 
 ## 1.38.0

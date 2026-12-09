@@ -91,11 +91,13 @@ struct ActionExecutor {
             var report: (Bool) -> Void = { _ in }
             if let answer {
                 answerLog.begin(answer, actionId: action.id)
-                let label = action.label, text = loggedReplyText
+                let label = action.label, text = loggedReplyText, tapped = action
                 report = { ok in
                     let record = {
                         if ok {
                             onAnswerSuccess?()
+                            // The new-topic test approval has no agent behind it; this device acks it.
+                            if text == nil { SampleQuestion.answered(answer, action: tapped, store: store) }
                             if !repeatable {
                                 store.notificationRemover(SequenceRemoval(baseUrl: answer.baseUrl, topic: answer.topic, sequence: answer.sequence))
                             }

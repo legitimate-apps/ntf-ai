@@ -167,6 +167,7 @@
 		AA1340000000000000000006 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1340000000000000000008 /* MarkdownDocument.swift */; };
 		AA1340000000000000000007 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1340000000000000000008 /* MarkdownDocument.swift */; };
 		948671482841B1430093C7A4 /* NotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948671462841B0B20093C7A4 /* NotificationContent.swift */; };
+		5A3C1E0000000000000000B1 /* SampleQuestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3C1E0000000000000000F1 /* SampleQuestion.swift */; };
 		9486714A2841D0CE0093C7A4 /* ActionExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948671492841D0CE0093C7A4 /* ActionExecutor.swift */; };
 		94A3F7C8283734D900C48E79 /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A3F7C7283734D900C48E79 /* SubscriptionManager.swift */; };
 		123B00000000000000000001 /* ManagedConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 123A00000000000000000001 /* ManagedConfiguration.swift */; };
@@ -431,6 +432,7 @@
 		94867142283EC9950093C7A4 /* Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actions.swift; sourceTree = "<group>"; };
 		948671462841B0B20093C7A4 /* NotificationContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationContent.swift; sourceTree = "<group>"; };
 		AA1340000000000000000008 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		5A3C1E0000000000000000F1 /* SampleQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleQuestion.swift; sourceTree = "<group>"; };
 		948671492841D0CE0093C7A4 /* ActionExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionExecutor.swift; sourceTree = "<group>"; };
 		94A3F7C7283734D900C48E79 /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
 		123A00000000000000000001 /* ManagedConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagedConfiguration.swift; sourceTree = "<group>"; };
@@ -770,6 +772,7 @@
 				B71D6E0000000000000000C1 /* SelfHostedWakeCheck.swift */,
 				C11800010000000000000003 /* ClearThrough.swift */,
 				948671492841D0CE0093C7A4 /* ActionExecutor.swift */,
+				5A3C1E0000000000000000F1 /* SampleQuestion.swift */,
 				D3151EA4AE89DD0DC417C7D2 /* AnswerLog.swift */,
 				2E1C0B012FF0000100A52946 /* NotificationResponseRelay.swift */,
 				B41DCA4C2F0F12323B64C2F2 /* ComposeModel.swift */,
@@ -1116,6 +1119,7 @@
 				A18000120000000000000001 /* RetentionSettingsView.swift in Sources */,
 				F11900000000000000000003 /* TopicMuteView.swift in Sources */,
 				9486714A2841D0CE0093C7A4 /* ActionExecutor.swift in Sources */,
+				5A3C1E0000000000000000B1 /* SampleQuestion.swift in Sources */,
 				858C5BC7EB1A4A5092D8CF79 /* SearchView.swift in Sources */,
 				0522C9CE8030CC70DF85A5E6 /* InboxView.swift in Sources */,
 				477477D830D6B013E64E307D /* ConnectAgentView.swift in Sources */,

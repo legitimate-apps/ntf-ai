@@ -1527,15 +1527,18 @@ class Store: ObservableObject {
         return outcome ?? .alert
     }
 
-    /// Starts both test-message bodies in `FirstTopicTest` and the topic menu; they prove nothing to the review gate.
+    /// Starts the topic menu's test-message body; it proves nothing to the review gate.
     static let testMessagePrefix = "This is a test notification from NTF-AI"
+
+    /// The body of the new-topic test approval (`SampleQuestion`, main app only); it proves nothing either.
+    static let testApprovalBody = "Build 2.4 passed all checks and is ready to ship."
 
     /// Historical text can remain in saved messages; keep excluding it after the rename.
     private static let legacyTestMessagePrefix = "This is a test notification from NTFY me"
 
     /// All shipped languages and names, including test messages saved before a language change.
     static let testMessagePrefixes: [String] = {
-        [testMessagePrefix, legacyTestMessagePrefix].flatMap { prefix in
+        [testMessagePrefix, legacyTestMessagePrefix, testApprovalBody].flatMap { prefix in
             Bundle.main.localizations.compactMap { language in
                 Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))?
                     .localizedString(forKey: prefix, value: prefix, table: nil)

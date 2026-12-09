@@ -302,11 +302,16 @@ class ApiService {
               !options.delay.contains(where: { $0.isNewline }),
               !(options.fileURL != nil && !options.attachmentURL.isEmpty) else { return .failure(.invalidPublishOptions) }
         if !options.delay.isEmpty { request.setValue(PublishOptions.header(options.delay), forHTTPHeaderField: "Delay") }
+        if !options.sequenceID.isEmpty {
+            guard options.sequenceID.range(of: "^[-_A-Za-z0-9]{1,64}$", options: .regularExpression) != nil else { return .failure(.invalidPublishOptions) }
+            request.setValue(options.sequenceID, forHTTPHeaderField: "X-Sequence-ID")
+        }
         if let encryptionKey {
             guard !options.hasAttachment else { return .failure(.encryptedAttachment) }
             var payload = TopicEncryption.payload(message: message, title: title, priority: priority, tags: tags)
             payload.click = options.clickURL.isEmpty ? nil : options.clickURL
             payload.markdown = options.markdown ? true : nil
+            payload.actions = options.actions.isEmpty ? nil : options.actions
             let body: String
             do {
                 body = try TopicEncryption.encrypt(payload, key: encryptionKey)
@@ -326,9 +331,13 @@ class ApiService {
             // filters on them server-side still sees its answer (agent protocol v2, SPEC 2). So do a
             // dismissed receipt's (`agent`, `dis`, from 1.33), so an older ntf reading the outer
             // tags never takes it for a written answer. Only the ciphertext's tags are trusted.
+            // An ack's `agent,ack` too, as `ntf` sends them, so the extension keeps it silent even
+            // before it can decrypt.
             let dismissal = tags.contains(where: ProtocolTag.isDismissed)
+            let ack = AgentAck.isAck(tags: tags)
             let outer = tags.filter { ProtocolTag.isReply($0) || ProtocolTag.isAnswer($0)
-                || dismissal && (ProtocolTag.isDismissed($0) || $0.lowercased() == "agent") }
+                || dismissal && (ProtocolTag.isDismissed($0) || $0.lowercased() == "agent")
+                || ack && (AgentAck.isAck($0) || $0.lowercased() == "agent") }
             if !outer.isEmpty { request.setValue(PublishOptions.header(outer.joined(separator: ",")), forHTTPHeaderField: "Tags") }
             request.httpBody = Data(body.utf8)
             return .success(request)
@@ -340,6 +349,10 @@ class ApiService {
         if !options.clickURL.isEmpty { request.setValue(PublishOptions.header(options.clickURL), forHTTPHeaderField: "Click") }
         if !options.attachmentURL.isEmpty { request.setValue(PublishOptions.header(options.attachmentURL), forHTTPHeaderField: "Attach") }
         if options.markdown { request.setValue("yes", forHTTPHeaderField: "Markdown") }
+        if !options.actions.isEmpty {
+            guard let json = PublishOptions.asciiJSON(options.actions) else { return .failure(.invalidPublishOptions) }
+            request.setValue(json, forHTTPHeaderField: "Actions")
+        }
         if let file = options.fileURL {
             guard let limit = options.attachmentLimit, limit > 0,
                   let values = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
@@ -1078,6 +1091,11 @@ struct PublishOptions {
     var markdown = false
     var fileURL: URL?
     var attachmentLimit: Int64?
+    /// ntfy's `sequence_id` (sent as `X-Sequence-ID`): a question's request id, or the question an
+    /// ack confirms. Empty sends none.
+    var sequenceID = ""
+    /// Action buttons. Inside the ciphertext on an encrypted topic, else an `Actions` header.
+    var actions: [EncryptedPayload.ActionPayload] = []
 
     var hasAttachment: Bool { fileURL != nil || !attachmentURL.isEmpty }
 
@@ -1098,6 +1116,19 @@ struct PublishOptions {
             return min(size, max(0, remaining))
         }
         return size
+    }
+
+    /// JSON with every non-ASCII character escaped (`\u00e9`), so a translated button label fits
+    /// in an HTTP header as it is. ntfy reads an `Actions` header that starts with `[` as JSON.
+    static func asciiJSON<T: Encodable>(_ value: T) -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else { return nil }
+        var out = ""
+        for unit in text.utf16 {
+            if unit < 0x20 || unit > 0x7E { out += String(format: "\\u%04x", unit) } else { out.unicodeScalars.append(Unicode.Scalar(unit)!) }
+        }
+        return out
     }
 
     static func header(_ value: String) -> String {
