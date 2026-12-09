@@ -58,7 +58,10 @@ final class FcmTeardownLedgerTests: XCTestCase {
     private func drain() {
         let done = expectation(description: "queued subscribe rounds finish")
         DispatchQueue.main.async { DispatchQueue.main.async { done.fulfill() } }
-        wait(for: [done], timeout: 3)
+        // An ordering barrier, not a speed check: the queued blocks run in microseconds, but the hosted app
+        // can hold the main thread for seconds on a loaded CI runner (5.3 s on 2026-12-09, run 48337710646),
+        // so the timeout only has to catch a real hang.
+        wait(for: [done], timeout: 30)
     }
     private func reconciler(_ fake: Subscriber, liveness: (() -> Set<String>?)? = nil) -> FcmSubscriptionReconciler {
         FcmSubscriptionReconciler(store: store, subscriber: fake, defaults: defaults,

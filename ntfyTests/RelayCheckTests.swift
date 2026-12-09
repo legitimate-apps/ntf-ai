@@ -28,7 +28,7 @@ final class RelayCheckTests: XCTestCase {
     private func drain() {
         let tick = expectation(description: "main queue callbacks")
         DispatchQueue.main.async { tick.fulfill() }
-        wait(for: [tick], timeout: 2)
+        wait(for: [tick], timeout: 30) // a barrier; only a hang should fail it
     }
     private func prepare(_ check: RelayCheck) {
         check.prepare(baseUrl: "https://private.example/ntfy", topic: "topic")

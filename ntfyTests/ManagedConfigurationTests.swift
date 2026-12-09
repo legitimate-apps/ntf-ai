@@ -291,7 +291,7 @@ final class ManagedConfigurationAuditTests: XCTestCase {
 
         let drained = expectation(description: "main queue drain")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        wait(for: [drained], timeout: 30) // a barrier; only a hang should fail it
 
         let feedback = defaults.dictionary(forKey: ManagedConfiguration.feedbackKey)
         let errors = feedback?["errors"] as? [String] ?? []

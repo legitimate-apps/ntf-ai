@@ -1276,7 +1276,7 @@ final class BackgroundMaintenanceTests: XCTestCase {
     private func drainMain() {
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        wait(for: [drained], timeout: 30) // a barrier; only a hang should fail it
     }
 
     private func prune(_ store: Store, now: Date) -> Result<Int, Error> {

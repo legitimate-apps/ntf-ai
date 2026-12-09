@@ -3816,7 +3816,7 @@ final class ntfyTests: XCTestCase {
     private func drainMainQueue() {
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
+        wait(for: [drained], timeout: 30) // a barrier; only a hang should fail it
     }
 
     /// Reuse `Store.shared`, which is already backed by an in-memory store under
@@ -9966,7 +9966,7 @@ extension AlertedTests {
             wait(for: [completed], timeout: 2)
             let settle = expectation(description: "main queue drains")
             DispatchQueue.main.async { settle.fulfill() }
-            wait(for: [settle], timeout: 2)
+            wait(for: [settle], timeout: 30) // a barrier; only a hang should fail it
             XCTAssertEqual(syncs, granted ? 1 : 0, "granted=\(granted)")
             XCTAssertEqual(ended, granted ? 1 : 0, "granted=\(granted)")
         }
