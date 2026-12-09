@@ -805,6 +805,7 @@ struct MarkdownRemoteImageView: View {
 
     @StateObject private var loader = MarkdownRemoteImageLoader()
     @State private var fullscreenImage: PresentedMarkdownImage?
+    @State private var imageCodes: [DetectedImageCode] = []
 
     private struct PresentedMarkdownImage: Identifiable {
         let id = UUID()
@@ -965,6 +966,10 @@ struct MarkdownRemoteImageView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(info.alt.isEmpty ? String(localized: "Open image") : info.alt)
+            .imageCodeContextMenu(imageCodes)
+            .task(id: ObjectIdentifier(image)) {
+                imageCodes = await ImageCodeDetector.codes(in: image)
+            }
 
             if !info.alt.isEmpty {
                 Text(info.alt)

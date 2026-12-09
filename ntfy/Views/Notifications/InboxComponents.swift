@@ -1377,6 +1377,7 @@ struct CompactAttachmentThumbnail: View {
     @State private var fullscreenImage: PresentedCompactImage?
     @State private var presentation: NotificationRowView.AttachmentPresentation?
     @State private var shareRequest: ShareRequest?
+    @State private var imageCodes: [DetectedImageCode] = []
 
     private var progressState: AttachmentProgressState {
         controller.progressState(for: notification)
@@ -1422,7 +1423,10 @@ struct CompactAttachmentThumbnail: View {
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel(localFileUrl: localFileUrl))
         .accessibilityIdentifier("compact-attachment-thumbnail")
-        .contextMenu { menuItems(localFileUrl: localFileUrl) }
+        .contextMenu {
+            ImageCodeMenuItems(codes: imageCodes, onCopy: onCopy)
+            menuItems(localFileUrl: localFileUrl)
+        }
         .shareSheet($shareRequest)
         .fullScreenCover(item: $fullscreenImage) { item in
             AttachmentFullscreenImageView(image: item.image)
@@ -1435,6 +1439,10 @@ struct CompactAttachmentThumbnail: View {
         }
         .task(id: localFileUrl?.path) {
             await loader.load(from: localFileUrl)
+        }
+        .task(id: isDownloading ? nil : localFileUrl?.path) {
+            guard !isDownloading, let localFileUrl else { return }
+            imageCodes = await ImageCodeDetector.codes(inFileAt: localFileUrl)
         }
         .task(id: "\(notification.id ?? "")|\(localFileUrl?.path ?? "")") {
             autoDownloadIfNeeded(localFileUrl: localFileUrl)

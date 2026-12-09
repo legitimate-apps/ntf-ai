@@ -19,6 +19,7 @@ struct NotificationAttachmentSectionView: View {
     let onSave: (URL) -> Void
     let onCopy: () -> Void
     @State private var isPreparingAutoDownload = false
+    @State private var imageCodes: [DetectedImageCode] = []
     
     private var currentProgressState: AttachmentProgressState {
         controller.progressState(for: notification)
@@ -29,12 +30,18 @@ struct NotificationAttachmentSectionView: View {
 
         VStack(alignment: .leading, spacing: 6) {
             if shouldShowImagePreview(resolvedLocalFileUrl: resolvedLocalFileUrl) {
-                // Long-press holds what the overlay button used to: Open, Share, Save, Copy URL.
-                NotificationAttachmentImageView(
-                    localFileUrl: resolvedLocalFileUrl,
-                    isLoading: notification.isAttachmentDownloading(overrideState: currentProgressState)
-                )
-                .contextMenu { attachmentMenuItems(localFileUrl: resolvedLocalFileUrl) }
+                // Long-press holds what the overlay button used to: Open, Share, Save, Copy URL. A QR code in
+                // the picture puts its own Open, Copy Link and Share first, as Photos does.
+                let isLoading = notification.isAttachmentDownloading(overrideState: currentProgressState)
+                NotificationAttachmentImageView(localFileUrl: resolvedLocalFileUrl, isLoading: isLoading)
+                    .contextMenu {
+                        ImageCodeMenuItems(codes: imageCodes, onCopy: onCopy)
+                        attachmentMenuItems(localFileUrl: resolvedLocalFileUrl)
+                    }
+                    .task(id: isLoading ? nil : resolvedLocalFileUrl?.path) {
+                        guard !isLoading, let url = resolvedLocalFileUrl else { return }
+                        imageCodes = await ImageCodeDetector.codes(inFileAt: url)
+                    }
             } else if shouldShowImagePlaceholder(resolvedLocalFileUrl: resolvedLocalFileUrl),
                       shouldShowLoadingPlaceholder(resolvedLocalFileUrl: resolvedLocalFileUrl) {
                 // Downloading: hold the space the image will take so the row doesn't jump.

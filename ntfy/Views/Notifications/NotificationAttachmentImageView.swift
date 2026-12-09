@@ -255,6 +255,8 @@ private struct ZoomableImageScrollView: UIViewRepresentable {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(imageView)
         context.coordinator.imageView = imageView
+        // Long press: Live Text (a QR code's Open, Copy Link, Share; text selection), or the code menu fallback.
+        context.coordinator.codeInteraction.attach(to: imageView, image: image)
 
         NSLayoutConstraint.activate([
             imageView.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
@@ -270,6 +272,9 @@ private struct ZoomableImageScrollView: UIViewRepresentable {
 
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
         context.coordinator.imageView?.image = image
+        if let imageView = context.coordinator.imageView {
+            context.coordinator.codeInteraction.attach(to: imageView, image: image)
+        }
         scrollView.zoomScale = 1
     }
 
@@ -277,8 +282,10 @@ private struct ZoomableImageScrollView: UIViewRepresentable {
         Coordinator()
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate {
         weak var imageView: UIImageView?
+        let codeInteraction = ImageCodeInteraction()
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
             imageView
