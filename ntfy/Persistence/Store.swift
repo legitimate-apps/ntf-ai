@@ -2280,7 +2280,8 @@ class Store: ObservableObject {
                                                                 version: version)))
                             question.read = true
                             removals.append(SequenceRemoval(baseUrl: baseUrl, topic: topic,
-                                                            sequence: sequence, throughTime: message.time, keepingID: message.id))
+                                                            sequence: sequence, throughTime: message.time, keepingID: message.id,
+                                                            clearsActionResult: true))
                             context.delete(notification)
                             removed = true
                         } else {
@@ -3144,8 +3145,9 @@ class Store: ObservableObject {
                         context.delete(row)
                     }
                 }
+                // The sender's clear or delete settles the message: an http button's ✅ on it goes too (#137).
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
-                                                sequence: sequence, throughTime: message.time))
+                                                sequence: sequence, throughTime: message.time, clearsActionResult: true))
             } else if AgentAck.isAck(tags: message.tags), let row, !AgentAck.isAck(tags: parseAllTags(row.tags)), let version = row.id {
                 // An ack confirms the question on its sequence; it never replaces it. The question
                 // keeps its row, leaves Waiting, and its banner goes. The ack itself is never presented.
@@ -3158,7 +3160,8 @@ class Store: ObservableObject {
                 }
                 row.read = true
                 removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
-                                                sequence: sequence, throughTime: message.time, keepingID: message.id))
+                                                sequence: sequence, throughTime: message.time, keepingID: message.id,
+                                                clearsActionResult: true))
                 if isPush { acknowledgedPush = (message.id, row.title) }
             } else if row == nil, let target = DismissReceipt.dismissedSequence(tags: message.tags),
                       let question = questionRow(answeredBy: target, in: rowsCarrying(target)), let version = question.id,
@@ -3217,8 +3220,10 @@ class Store: ObservableObject {
                 if row == nil { notification.read = false }
                 else {
                     detachAttachmentLocalFile(for: notification, pendingFileCleanup: &pendingFileCleanup)
+                    // The sender's follow-up on this sequence: the ✅ its button posted has done its job (#137).
                     removals.append(SequenceRemoval(baseUrl: subscription.baseUrl ?? "", topic: message.topic,
-                                                    sequence: sequence, throughTime: message.time, keepingID: message.id))
+                                                    sequence: sequence, throughTime: message.time, keepingID: message.id,
+                                                    clearsActionResult: true))
                 }
                 notification.alerted = false // This event has not been handed to the notification system yet.
                 notification.sequenceKey = sequenceKey

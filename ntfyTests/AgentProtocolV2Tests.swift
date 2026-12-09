@@ -1431,3 +1431,113 @@ extension DeferredLogWriteTests {
         XCTAssertNil(reader.record(forKey: ackKey("one"), version: "q1"), "the app cleared its own")
     }
 }
+
+/// From 1.39 (#137, MoonCaves): the "✅ <label>" an http button posts goes once the sender acknowledges
+/// or follows up on that same message, and stays otherwise. Red on 31d6222 (no tag, no clear).
+final class ActionResultClearTests: XCTestCase {
+    private var store: Store!
+    private var subscription: Subscription!
+    private var removals: [SequenceRemoval] = []
+    private var suite = "action-result-\(UUID().uuidString)"
+
+    override func setUp() {
+        super.setUp()
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let shared = UserDefaults(suiteName: suite)!
+        store.ackLog = AckLog(defaults: shared)
+        store.reminderLog = ReminderLog(defaults: shared)
+        store.reminderDefaults = shared
+        store.notificationRemover = { [unowned self] in self.removals.append($0) }
+        subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "home")
+    }
+
+    override func tearDown() {
+        UserDefaults().removePersistentDomain(forName: suite)
+        store = nil
+        super.tearDown()
+    }
+
+    private let approve = Action(id: "ok", action: "http", label: "Approve", url: "https://agents.example/home",
+                                 method: "POST", headers: nil, body: "approve", clear: nil)
+
+    private func save(_ message: Message) {
+        _ = store.save(notificationsFromMessages: [message], withSubscription: subscription)
+        store.context.processPendingChanges()
+    }
+
+    /// The ✅ as `notifyActionResult` tags it after a tap on the message with this sequence.
+    private func check(_ sequence: String = "door", topic: String = "home",
+                       baseUrl: String = "https://agents.example") -> [AnyHashable: Any] {
+        let key = AnswerKey(baseUrl: baseUrl, topic: topic, sequence: sequence, version: "q1")
+        return ActionExecutor.resultTag(for: key)?.userInfo ?? [:]
+    }
+
+    /// Would any removal the store asked for take this ✅ off the screen?
+    private func clears(_ userInfo: [AnyHashable: Any]) -> Bool { removals.contains { $0.matches(userInfo: userInfo) } }
+
+    private func question() {
+        save(Message(id: "q1", time: 100, event: "message", topic: "home", message: "Deploy?",
+                     tags: ["agent"], actions: [approve], sequenceID: "door"))
+        removals = []
+    }
+
+    func testTheSendersAckClearsTheCheckForThatQuestionOnly() {
+        question()
+        save(Message(id: "a1", time: 110, event: "message", topic: "home", message: "Got: Approve",
+                     tags: ["agent", "ack"], sequenceID: "door"))
+        XCTAssertTrue(clears(check()), "the agent's ack on the same sequence_id removes the ✅")
+        XCTAssertTrue(clears(check(baseUrl: "https://agents.example/")), "the same server, written differently")
+        XCTAssertFalse(clears(check("other")), "a ✅ for another question stays")
+        XCTAssertFalse(clears(check(topic: "work")), "or for another topic")
+        XCTAssertFalse(clears(check(baseUrl: "https://other.example")), "or for another server")
+    }
+
+    func testAnUpdateAClearAndADeleteEachClearTheCheck() {
+        question()
+        save(Message(id: "q2", time: 110, event: "message", topic: "home", message: "Deploying…", sequenceID: "door"))
+        XCTAssertTrue(clears(check()), "an update on the sequence_id")
+
+        removals = []
+        save(Message(id: "c1", time: 120, event: "message_clear", topic: "home", sequenceID: "door"))
+        XCTAssertTrue(clears(check()), "message_clear")
+
+        removals = []
+        save(Message(id: "d1", time: 130, event: "message_delete", topic: "home", sequenceID: "door"))
+        XCTAssertTrue(clears(check()), "message_delete")
+    }
+
+    func testNothingButTheSendersFollowUpClearsTheCheck() {
+        question()
+        save(Message(id: "n1", time: 110, event: "message", topic: "home", message: "Something else", sequenceID: "lights"))
+        XCTAssertFalse(clears(check()), "a new message on another sequence")
+        // The person's own answer, echoed back, is not the agent confirming it.
+        save(Message(id: "r1", time: 111, event: "message", topic: "home", message: "approve", tags: ["re-door", "ans"]))
+        XCTAssertFalse(clears(check()), "the person's own answer")
+        // Answering removes the question's banner (ActionExecutor), and deleting history removes its banners: never the ✅.
+        XCTAssertFalse(SequenceRemoval(baseUrl: "https://agents.example", topic: "home", sequence: "door").matches(userInfo: check()))
+        XCTAssertFalse(clears(check()), "no ack: the ✅ stays exactly as before")
+    }
+
+    func testOnlyASuccessIsTaggedAndATagNeverReadsAsAMessage() {
+        XCTAssertNil(ActionExecutor.resultTag(for: nil), "no message, no tag: the ✅ stays")
+        let userInfo = check()
+        XCTAssertNil(Message.from(userInfo: userInfo), "the ✅ is never mistaken for a message")
+        XCTAssertEqual(ActionResultTag(userInfo: userInfo),
+                       ActionResultTag(baseUrl: "https://agents.example", topic: "home", sequence: "door"))
+    }
+
+    func testAFollowUpBeforeTheResponseIsRememberedForTheCheck() {
+        let settled = ActionResultSettled(defaults: UserDefaults(suiteName: suite)!)
+        let tag = ActionResultTag(baseUrl: "https://agents.example", topic: "home", sequence: "door")
+        let tapped = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(settled.isSettled(tag, since: tapped))
+        SequenceRemoval(baseUrl: "https://agents.example/", topic: "home", sequence: "door",
+                        clearsActionResult: true).noteSettled(settled)
+        XCTAssertTrue(settled.isSettled(tag, since: tapped), "an ack that beat the response: no ✅ is posted")
+        XCTAssertFalse(settled.isSettled(tag, since: Date().addingTimeInterval(60)), "an older ack doesn't stop a newer tap's ✅")
+        SequenceRemoval(baseUrl: "https://agents.example", topic: "home", sequence: "lights").noteSettled(settled)
+        XCTAssertFalse(settled.isSettled(ActionResultTag(baseUrl: "https://agents.example", topic: "home", sequence: "lights"),
+                                         since: tapped), "the person's own actions record nothing")
+    }
+}

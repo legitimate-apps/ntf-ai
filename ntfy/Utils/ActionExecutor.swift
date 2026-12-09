@@ -107,7 +107,7 @@ struct ActionExecutor {
                 }
             }
             http(action, baseUrl: baseUrl, credentialStore: credentialStore,
-                 repeatable: repeatable,
+                 repeatable: repeatable, resultTag: resultTag(for: answer), tappedAt: Date(),
                  execution: execution, report: report, completion: completion)
             return execution
         case "copy":
@@ -259,18 +259,21 @@ struct ActionExecutor {
     }
 
     private static func http(_ action: Action, baseUrl: String?, credentialStore: CredentialStoring,
-                             repeatable: Bool, execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
+                             repeatable: Bool, resultTag: ActionResultTag?, tappedAt: Date,
+                             execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard let request = makeHTTPRequest(action, baseUrl: baseUrl, credentialStore: credentialStore) else {
             Log.w(tag, "Unable to execute HTTP action, no or invalid URL", action.id)
             report(false)
             completion()
             return
         }
-        perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable, attempt: 1, execution: execution, report: report, completion: completion)
+        perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable,
+                resultTag: resultTag, tappedAt: tappedAt, attempt: 1, execution: execution, report: report, completion: completion)
     }
 
     private static func perform(_ request: URLRequest, action: Action, baseUrl: String?,
-                                credentialStore: CredentialStoring, repeatable: Bool, attempt: Int, execution: Progress,
+                                credentialStore: CredentialStoring, repeatable: Bool, resultTag: ActionResultTag?, tappedAt: Date,
+                                attempt: Int, execution: Progress,
                                 report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard !execution.isCancelled else { report(false); completion(); return }
         let server = cooldownServer(for: request, baseUrl: baseUrl)
@@ -301,7 +304,8 @@ struct ActionExecutor {
             if let delay = retryDelay(response: response, error: error, attempt: attempt) {
                 Log.w(self.tag, "HTTP \(method) action not processed, retrying in \(delay)s")
                 DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
-                    perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable, attempt: attempt + 1, execution: execution, report: report, completion: completion)
+                    perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable,
+                            resultTag: resultTag, tappedAt: tappedAt, attempt: attempt + 1, execution: execution, report: report, completion: completion)
                 }
                 return
             }
@@ -311,7 +315,7 @@ struct ActionExecutor {
                 Log.d(self.tag, "HTTP \(method) action succeeded", response)
                 recordOutcome(actionId: action.id, success: true, repeatable: repeatable)
                 report(true)
-                notifyActionResult(action, success: true, detail: nil, completion: completion)
+                notifyActionResult(action, success: true, detail: nil, resultTag: resultTag, tappedAt: tappedAt, completion: completion)
             case .failure(let reason):
                 Log.e(self.tag, "HTTP \(method) action failed: \(reason)")
                 report(false)
@@ -484,13 +488,35 @@ struct ActionExecutor {
     static var onActionResultForTesting: ((Action, Bool, String?) -> Void)?
     #endif
 
+    /// The message a ✅ belongs to: the tapped message's server, topic and sequence (its id when it
+    /// has none). Nil without one, so the ✅ simply stays, as before 1.39.
+    static func resultTag(for answer: AnswerKey?) -> ActionResultTag? {
+        guard let answer, !answer.topic.isEmpty, !answer.sequence.isEmpty else { return nil }
+        return ActionResultTag(baseUrl: answer.baseUrl, topic: answer.topic, sequence: answer.sequence)
+    }
+
     /// Posts a local notification so the user sees whether an action succeeded — the
     /// only feedback channel that works from a banner tap, where there is no in-app UI.
-    private static func notifyActionResult(_ action: Action, success: Bool, detail: String?, completion: @escaping () -> Void) {
+    /// From 1.39 (#137) a ✅ is tagged with its message and removed once the sender acknowledges or
+    /// follows up on it (`ActionResultTag`). A "⚠️ failed" is never tagged: an ack can't tell this
+    /// device's failed request from an answer sent another way, and the failure is the person's
+    /// only sign that this tap did nothing.
+    private static func notifyActionResult(_ action: Action, success: Bool, detail: String?,
+                                           resultTag: ActionResultTag? = nil, tappedAt: Date = Date(),
+                                           settled: ActionResultSettled = .shared,
+                                           completion: @escaping () -> Void) {
         #if DEBUG
         onActionResultForTesting?(action, success, detail)
         #endif
+        let posted = success ? resultTag : nil
+        if let posted, settled.isSettled(posted, since: tappedAt) {
+            // The sender confirmed before this request's response came back: nothing left to show.
+            Log.d(tag, "Not posting the ✅: its message was already acknowledged or followed up")
+            completion()
+            return
+        }
         let content = UNMutableNotificationContent()
+        if let posted { content.userInfo = posted.userInfo }
         content.title = success ? "✅ \(action.label)" : String(localized: "⚠️ \(action.label) failed")
         if !success, let detail = detail {
             content.body = detail
@@ -504,6 +530,8 @@ struct ActionExecutor {
             if let error = error {
                 Log.e(tag, "Unable to post action-result notification", error)
             }
+            // A follow-up stored while this was being added found no ✅ to remove: take it now.
+            if let posted, settled.isSettled(posted, since: tappedAt) { posted.removeDelivered() }
         }
     }
 

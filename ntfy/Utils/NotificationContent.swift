@@ -708,8 +708,13 @@ struct SequenceRemoval {
     let sequence: String
     var throughTime: Int64? = nil
     var keepingID: String? = nil
+    /// From 1.39 (#137): set when the sender itself moved this sequence on (an ack, an update, a
+    /// clear or a delete), so the "✅ <label>" an http button on it posted goes too. Never set for
+    /// the person's own answer or dismissal, or for local history deletes.
+    var clearsActionResult = false
 
     func matches(userInfo: [AnyHashable: Any]) -> Bool {
+        if let tag = ActionResultTag(userInfo: userInfo) { return clearsActionResult && tag.isSettled(by: self) }
         guard let message = Message.from(userInfo: userInfo), message.event == "message",
               normalizeBaseUrl(userInfo["base_url"] as? String ?? Config.appBaseUrl) == normalizeBaseUrl(baseUrl),
               message.topic == topic, message.sequence == sequence, message.id != keepingID else { return false }
@@ -722,6 +727,7 @@ struct SequenceRemoval {
 
     static func removeDelivered(_ removals: [SequenceRemoval]) {
         guard !removals.isEmpty else { return }
+        removals.forEach { $0.noteSettled() }
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { notifications in
             let ids = notifications.filter { banner in removals.contains { $0.matches(userInfo: banner.request.content.userInfo) } }.map { $0.request.identifier }
@@ -746,11 +752,95 @@ struct SequenceRemoval {
     }
 
     func removeDelivered() {
+        noteSettled()
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { notifications in
             let ids = self.identifiers(in: notifications.map(\.request))
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
+    }
+    /// Records the settle before the banner sweep, so a ✅ whose request is still in flight finds
+    /// it when it lands and is never posted for an already-confirmed answer.
+    func noteSettled(_ settled: ActionResultSettled = .shared) {
+        guard clearsActionResult else { return }
+        settled.record(ActionResultTag(baseUrl: baseUrl, topic: topic, sequence: sequence))
+    }
+}
+
+/// From 1.39 (#137, thanks to MoonCaves): which message's http button produced the "✅ <label>"
+/// notification. A successful button posts it as the only feedback a banner tap gets; once the
+/// sender acknowledges or follows up on that same message (same server, topic and sequence_id,
+/// the message id when it has none) the ✅ has done its job and is removed, by the app or by the
+/// extension, whichever stores the follow-up. A "⚠️ failed" result carries no tag and stays.
+/// Own keys, not `base_url`/`topic`: the ✅ must never parse as a message anywhere.
+struct ActionResultTag: Equatable {
+    static let baseUrlKey = "action_result_base_url"
+    static let topicKey = "action_result_topic"
+    static let sequenceKey = "action_result_sequence"
+
+    let baseUrl: String
+    let topic: String
+    let sequence: String
+
+    init(baseUrl: String, topic: String, sequence: String) {
+        self.baseUrl = baseUrl
+        self.topic = topic
+        self.sequence = sequence
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let baseUrl = userInfo[Self.baseUrlKey] as? String, let topic = userInfo[Self.topicKey] as? String,
+              let sequence = userInfo[Self.sequenceKey] as? String, !topic.isEmpty, !sequence.isEmpty else { return nil }
+        self.init(baseUrl: baseUrl, topic: topic, sequence: sequence)
+    }
+
+    var userInfo: [String: String] { [Self.baseUrlKey: baseUrl, Self.topicKey: topic, Self.sequenceKey: sequence] }
+
+    /// Server-normalized, so `https://ntf-ai.app/` and `https://ntf-ai.app` are one server.
+    var key: String { "\(normalizeBaseUrl(baseUrl))|\(topic)|\(sequence)" }
+
+    /// The decision: does this removal take this ✅ away? Only a sender's follow-up on the same
+    /// message does; a ✅ for another question, topic or server stays.
+    func isSettled(by removal: SequenceRemoval) -> Bool {
+        removal.clearsActionResult && removal.topic == topic && removal.sequence == sequence
+            && normalizeBaseUrl(removal.baseUrl) == normalizeBaseUrl(baseUrl)
+    }
+
+    /// Removes this ✅ if it is still the one on screen (a newer result for another message
+    /// replaces it under the same identifier and must stay).
+    func removeDelivered(center: UNUserNotificationCenter = .current()) {
+        center.getDeliveredNotifications { delivered in
+            let ids = delivered.filter { ActionResultTag(userInfo: $0.request.content.userInfo) == self }.map(\.request.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+}
+
+/// When a sender last settled each message, in the app group so the app and the extension share
+/// it. Covers the follow-up that lands before the button's own response does: the removal then
+/// found no ✅ to take, so the ✅ checks here before and after it is posted. Small and short-lived.
+final class ActionResultSettled {
+    static let shared = ActionResultSettled(defaults: UserDefaults(suiteName: Config.appGroupId) ?? .standard)
+    static let defaultsKey = "actionResultSettled"
+    static let keepFor: TimeInterval = 15 * 60
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+
+    init(defaults: UserDefaults) { self.defaults = defaults }
+
+    func record(_ tag: ActionResultTag, at now: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        var entries = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double]) ?? [:]
+        entries = entries.filter { now.timeIntervalSince1970 - $0.value < Self.keepFor }
+        entries[tag.key] = now.timeIntervalSince1970
+        defaults.set(entries, forKey: Self.defaultsKey)
+    }
+
+    /// True when the sender settled this message at or after `since` (the tap).
+    func isSettled(_ tag: ActionResultTag, since: Date) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let at = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double])?[tag.key] else { return false }
+        return at >= since.timeIntervalSince1970
     }
 }
 
