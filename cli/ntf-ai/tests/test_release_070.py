@@ -504,7 +504,7 @@ class CodexHook(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(n.VERSION, '0.7.2')
+        self.assertEqual(n.VERSION, '0.7.3')
 
 
 if __name__ == '__main__':

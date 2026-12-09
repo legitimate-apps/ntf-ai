@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 LEAD = ("NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, NTF-AI or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"

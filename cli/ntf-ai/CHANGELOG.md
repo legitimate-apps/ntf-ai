@@ -3,7 +3,7 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
-## Unreleased
+## 0.7.3
 
 - From ntf 0.7.3, `ntf hook install codex` sends Codex PermissionRequest events to NTF-AI. Trust the installed
   command in Codex. Approve requires an authenticated answer on an encrypted topic. Deny stops the action.
