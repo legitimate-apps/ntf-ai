@@ -708,9 +708,10 @@ struct SequenceRemoval {
     let sequence: String
     var throughTime: Int64? = nil
     var keepingID: String? = nil
-    /// From 1.39 (#137): set when the sender itself moved this sequence on (an ack, an update, a
-    /// clear or a delete), so the "✅ <label>" an http button on it posted goes too. Never set for
-    /// the person's own answer or dismissal, or for local history deletes.
+    /// From 1.39 (#137): set when the sender itself moved this sequence on (an ack, an update or a
+    /// delete; not a clear, which this app sends itself on read), so the "✅ <label>" an http button
+    /// on it posted goes too. Never set for the person's own answer or dismissal, or for local
+    /// history deletes.
     var clearsActionResult = false
 
     func matches(userInfo: [AnyHashable: Any]) -> Bool {
