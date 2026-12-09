@@ -17,6 +17,23 @@ private final class BridgeStubProtocol: URLProtocol {
     }
     private static var recorded: [Sent] = []
     private static let lock = NSLock()
+    /// XCTest keeps every finished test case, and so its bridge, alive until the run ends, and an
+    /// earlier test's admission retry or status follow can still fire. Each test's sessions carry
+    /// its generation (`session()`); a request from an earlier test fails here unrecorded, so it
+    /// can't land in a later test's `sent` (CI 2026-12-09: a bodiless stray after the watch POST).
+    private static let generationHeader = "X-Bridge-Stub-Test"
+    private static var generation = UUID().uuidString
+    /// Starts a test: a new generation and nothing recorded.
+    static func beginTest() {
+        lock.lock(); generation = UUID().uuidString; recorded = []; lock.unlock()
+    }
+    /// A session answered by this stub for the current test only.
+    static func session() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [BridgeStubProtocol.self]
+        lock.lock(); config.httpAdditionalHeaders = [generationHeader: generation]; lock.unlock()
+        return URLSession(configuration: config)
+    }
     /// Requests get no answer until cancelled or `releaseHeld()`.
     static var holdRequests: Bool {
         get { lock.lock(); defer { lock.unlock() }; return holding }
@@ -39,7 +56,13 @@ private final class BridgeStubProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let sent = Sent(request: request, body: request.httpBody ?? Self.read(request.httpBodyStream))
-        Self.lock.lock(); Self.recorded.append(sent)
+        Self.lock.lock()
+        guard request.value(forHTTPHeaderField: Self.generationHeader) == Self.generation else {
+            Self.lock.unlock()
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+            return
+        }
+        Self.recorded.append(sent)
         let hold = Self.holding
         if hold { Self.held.append((self, Thread.current)) }
         Self.lock.unlock()
@@ -102,7 +125,7 @@ final class NtfyShBridgeTests: XCTestCase {
         suite = "NtfyShBridgeTests.\(UUID())"
         defaults = UserDefaults(suiteName: suite)
         stateDirectory = BridgeTestState.directory()
-        BridgeStubProtocol.sent = []
+        BridgeStubProtocol.beginTest()
         BridgeStubProtocol.reply = { request in
             request.url?.path.hasSuffix("/auth") == true
                 ? .success((200, [:], #"{"success":true}"#))
@@ -117,9 +140,7 @@ final class NtfyShBridgeTests: XCTestCase {
     }
 
     private func makeBridge() -> NtfyShBridge {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BridgeStubProtocol.self]
-        return NtfyShBridge(store: store, defaults: defaults, session: URLSession(configuration: config),
+        return NtfyShBridge(store: store, defaults: defaults, session: BridgeStubProtocol.session(),
                             appBaseUrl: "https://ntfy-me.com", now: { [unowned self] in self.clock }, stateDirectory: stateDirectory)
     }
 
@@ -403,9 +424,7 @@ final class NtfyShBridgeTests: XCTestCase {
     // MARK: Users who never open the app (A3)
 
     private func extensionBridge() -> NtfyShBridge {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BridgeStubProtocol.self]
-        return NtfyShBridge(store: store, defaults: defaults, session: URLSession(configuration: config),
+        return NtfyShBridge(store: store, defaults: defaults, session: BridgeStubProtocol.session(),
                             appBaseUrl: "https://ntfy-me.com", now: { [unowned self] in self.clock },
                             stateDirectory: stateDirectory, isExtension: true)
     }
@@ -1582,11 +1601,7 @@ extension NtfyShBridgeTests {
         BridgeStubProtocol.sent.filter { $0.request.httpMethod == "POST" && $0.request.url?.path == "/v1/ntfai/watch" }.count
     }
 
-    private func stubSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BridgeStubProtocol.self]
-        return URLSession(configuration: config)
-    }
+    private func stubSession() -> URLSession { BridgeStubProtocol.session() }
 
     private func until(_ timeout: TimeInterval = 3, _ condition: () -> Bool) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -2187,9 +2202,7 @@ extension NtfyShBridgeTests {
     /// the next list. Now the refusal is kept in force in the process and saved with the next write.
     func testALockTimeoutWhileSavingARefusalKeepsTheNameOutOfTheNextPost() throws {
         let path = NSTemporaryDirectory() + "bridge-refusal-\(UUID()).lock"
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [BridgeStubProtocol.self]
-        bridge = NtfyShBridge(store: store, defaults: defaults, session: URLSession(configuration: config),
+        bridge = NtfyShBridge(store: store, defaults: defaults, session: BridgeStubProtocol.session(),
                               appBaseUrl: "https://ntfy-me.com", now: { [unowned self] in self.clock },
                               lock: SharedFileLock(path: path), stateDirectory: stateDirectory)
         _ = store.saveUser(baseUrl: "https://ntfy.sh", username: "u", password: "p")
