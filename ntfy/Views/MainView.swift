@@ -64,7 +64,10 @@ struct MainView: View {
             }
             .background(SearchShortcut(tab: $tab, focusRequested: $searchFocusRequested))
             .task(id: scenePhase) {
-                guard scenePhase == .active, linkRequest == nil else { return }
+                if scenePhase == .background { ReviewPrompt.shared.noteLeftFront() }
+                guard scenePhase == .active else { return }
+                ReviewPrompt.shared.noteBackInFront()
+                guard linkRequest == nil else { return }
                 launchExperience.prepare(hasSubscriptions: !(store.getSubscriptions() ?? []).isEmpty)
                 do { try await Task.sleep(nanoseconds: 600_000_000) } catch { return }
                 guard movedTopicsNotice.isEmpty, !isPresenting, !launchExperience.presentWhatsNew() else { return }

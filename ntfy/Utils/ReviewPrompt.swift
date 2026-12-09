@@ -4,6 +4,7 @@ import Foundation
 import UIKit
 import StoreKit
 import UserNotifications
+import CoreData
 
 /// When to ask "Enjoying NTF-AI?" (operator, 2026-11-19). Yes asks the system for the App Store
 /// review sheet, which iOS may silently not show (three times a year at most, never in TestFlight).
@@ -11,14 +12,22 @@ import UserNotifications
 enum ReviewPromptPolicy {
     static let minimumInstallAge: TimeInterval = 7 * 24 * 60 * 60
     static let minimumLaunches = 5
+    /// Days notifications arrived on, the sign of use for someone who answers from the Lock Screen and seldom
+    /// starts the app: either this or the launches is enough.
+    static let minimumNotificationDays = 3
     static let dislikeQuietPeriod: TimeInterval = 120 * 24 * 60 * 60
+    /// Apple shows its review sheet at most three times in 365 days, so asking again sooner after a Yes only
+    /// repeats the question (releases come every few days).
+    static let yesQuietPeriod: TimeInterval = 122 * 24 * 60 * 60
 
     struct Inputs {
         var current: String
         var lastPrompted: String?
         var lastDislike: Date?
+        var lastYes: Date?
         var firstLaunch: Date?
         var launchCount: Int
+        var notificationDays: Int
         /// A notification arrived or an agent question was answered in this app session.
         var goodMomentThisSession: Bool
         var crashSinceLastLaunch: Bool
@@ -31,7 +40,9 @@ enum ReviewPromptPolicy {
     static func shouldAsk(_ i: Inputs) -> Bool {
         guard let firstLaunch = i.firstLaunch, i.now.timeIntervalSince(firstLaunch) >= minimumInstallAge else { return false }
         if let lastDislike = i.lastDislike, i.now.timeIntervalSince(lastDislike) < dislikeQuietPeriod { return false }
-        return i.launchCount >= minimumLaunches && i.lastPrompted != i.current && i.goodMomentThisSession
+        if let lastYes = i.lastYes, i.now.timeIntervalSince(lastYes) < yesQuietPeriod { return false }
+        let used = i.launchCount >= minimumLaunches || i.notificationDays >= minimumNotificationDays
+        return used && i.lastPrompted != i.current && i.goodMomentThisSession
             && !i.crashSinceLastLaunch && !i.questionWaiting && i.notificationsAuthorized && i.topicsHealthy
     }
 }
@@ -41,6 +52,8 @@ final class ReviewPrompt: ObservableObject {
     static let launchCountKey = "reviewLaunchCount"
     static let launchStartKey = "reviewLastLaunchStart"
     static let dislikeKey = "reviewLastDislikeDate"
+    static let yesKey = "reviewLastYesDate"
+    static let leftFrontKey = "reviewLastLeftFront"
     /// Shared with the review request this replaces, so a version that already asked never asks again.
     static let promptedKey = LaunchExperience.reviewKey
 
@@ -48,13 +61,18 @@ final class ReviewPrompt: ObservableObject {
     private(set) var goodMoment = false
     private var previousLaunchStart: Date?
     private var launched = false
+    /// Looks left for this good moment while delivery health is still unknown (see `considerAsking`).
+    private var healthChecks = 0
     private let defaults: UserDefaults
     private let current: String
+    private let store: () -> Store
 
     init(defaults: UserDefaults = .standard,
-         current: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0") {
+         current: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
+         store: @escaping () -> Store = { Store.shared }) {
         self.defaults = defaults
         self.current = current
+        self.store = store
     }
 
     /// Once per process.
@@ -70,17 +88,38 @@ final class ReviewPrompt: ObservableObject {
     func noteGoodMoment() {
         DispatchQueue.main.async {
             self.goodMoment = true
+            self.healthChecks = 0
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.considerAsking() }
+        }
+    }
+
+    /// The app went to the background: notifications stored after this arrived while it was away.
+    func noteLeftFront(now: Date = Date()) {
+        defaults.set(now, forKey: Self.leftFrontKey)
+    }
+
+    /// The app came to the front. A notification that arrived while it was away is a good moment too, so
+    /// someone who reads and answers on the Lock Screen can be asked on the occasions they open the app.
+    func noteBackInFront() {
+        healthChecks = 0
+        if !goodMoment, let away = defaults.object(forKey: Self.leftFrontKey) as? Date,
+           store().hasNotification(after: away) {
+            goodMoment = true
         }
     }
 
     func inputs(now: Date, crashArrival: Date?, questionWaiting: Bool,
                 notificationsAuthorized: Bool, topicsHealthy: Bool) -> ReviewPromptPolicy.Inputs {
         let crashed = crashArrival.map { crash in previousLaunchStart.map { crash >= $0 } ?? true } ?? false
+        let firstLaunch = defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date
+        let launches = defaults.integer(forKey: Self.launchCountKey)
+        // Counted only when the launches fall short: it reads the store.
+        let days = launches >= ReviewPromptPolicy.minimumLaunches ? 0
+            : firstLaunch.map { store().notificationDays(since: $0) } ?? 0
         return .init(current: current, lastPrompted: defaults.string(forKey: Self.promptedKey),
                      lastDislike: defaults.object(forKey: Self.dislikeKey) as? Date,
-                     firstLaunch: defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date,
-                     launchCount: defaults.integer(forKey: Self.launchCountKey),
+                     lastYes: defaults.object(forKey: Self.yesKey) as? Date,
+                     firstLaunch: firstLaunch, launchCount: launches, notificationDays: days,
                      goodMomentThisSession: goodMoment, crashSinceLastLaunch: crashed,
                      questionWaiting: questionWaiting, notificationsAuthorized: notificationsAuthorized,
                      topicsHealthy: topicsHealthy, now: now)
@@ -96,7 +135,18 @@ final class ReviewPrompt: ObservableObject {
                                          questionWaiting: !WaitingObservable.shared.notifications.isEmpty,
                                          notificationsAuthorized: settings.authorizationStatus == .authorized,
                                          topicsHealthy: LaunchExperience.topicsHealthy())
-                guard ReviewPromptPolicy.shouldAsk(inputs), !FeedbackCenter.screenBusy() else { return }
+                guard ReviewPromptPolicy.shouldAsk(inputs), !FeedbackCenter.screenBusy(), !FeedbackCenter.editingText() else {
+                    // Delivery health is known only once this launch has polled every topic, which can take longer
+                    // than the moment's 2.5 s after a tap opens the app; look again for a while rather than let the
+                    // moment pass with nothing left to ask again.
+                    var polled = inputs
+                    polled.topicsHealthy = true
+                    if !inputs.topicsHealthy, ReviewPromptPolicy.shouldAsk(polled), self.healthChecks < 6 {
+                        self.healthChecks += 1
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.considerAsking() }
+                    }
+                    return
+                }
                 self.defaults.set(self.current, forKey: Self.promptedKey)
                 Log.d("ReviewPrompt", "Asking whether the app is enjoyed, version \(self.current)")
                 self.asking = true
@@ -104,7 +154,8 @@ final class ReviewPrompt: ObservableObject {
         }
     }
 
-    func answeredYes() {
+    func answeredYes(now: Date = Date()) {
+        defaults.set(now, forKey: Self.yesKey)
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }) else { return }
         Task { @MainActor in
@@ -126,5 +177,29 @@ extension DiagnosticReportStore {
         return reports.filter { $0.kind == .crash }.compactMap { report in
             (try? file(for: report)).flatMap { try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate }
         }.max()
+    }
+}
+
+extension Store {
+    /// Whether a notification stored here was sent after `date` (message time, seconds).
+    func hasNotification(after date: Date) -> Bool {
+        let request = NSFetchRequest<NSFetchRequestResult>(entityName: "Notification")
+        request.predicate = NSPredicate(format: "time > %lld", Int64(date.timeIntervalSince1970))
+        request.fetchLimit = 1
+        return ((try? context.count(for: request)) ?? 0) > 0
+    }
+
+    /// How many different local days the stored notifications sent since `since` fall on. Read as
+    /// dictionaries, one column, so a busy topic never materializes rows.
+    func notificationDays(since: Date, calendar: Calendar = .current) -> Int {
+        let request = NSFetchRequest<NSDictionary>(entityName: "Notification")
+        request.resultType = .dictionaryResultType
+        request.propertiesToFetch = ["time"]
+        request.predicate = NSPredicate(format: "time >= %lld", Int64(since.timeIntervalSince1970))
+        request.fetchLimit = 5000
+        let rows = (try? context.fetch(request)) ?? []
+        return Set(rows.compactMap { row in
+            (row["time"] as? NSNumber).map { calendar.startOfDay(for: Date(timeIntervalSince1970: $0.doubleValue)) }
+        }).count
     }
 }

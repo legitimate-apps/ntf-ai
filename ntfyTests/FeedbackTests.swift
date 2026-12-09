@@ -364,8 +364,8 @@ final class ReviewPromptTests: XCTestCase {
     private let day: TimeInterval = 86_400
 
     private func inputs(_ change: (inout ReviewPromptPolicy.Inputs) -> Void = { _ in }) -> ReviewPromptPolicy.Inputs {
-        var i = ReviewPromptPolicy.Inputs(current: "1.28.0", lastPrompted: nil, lastDislike: nil,
-                                          firstLaunch: now.addingTimeInterval(-7 * day), launchCount: 5,
+        var i = ReviewPromptPolicy.Inputs(current: "1.28.0", lastPrompted: nil, lastDislike: nil, lastYes: nil,
+                                          firstLaunch: now.addingTimeInterval(-7 * day), launchCount: 5, notificationDays: 0,
                                           goodMomentThisSession: true, crashSinceLastLaunch: false,
                                           questionWaiting: false, notificationsAuthorized: true,
                                           topicsHealthy: true, now: now)
@@ -390,6 +390,49 @@ final class ReviewPromptTests: XCTestCase {
         XCTAssertTrue(ReviewPromptPolicy.shouldAsk(inputs { $0.lastDislike = self.now.addingTimeInterval(-120 * self.day) }))
         XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.notificationsAuthorized = false }))
         XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.topicsHealthy = false }))
+        XCTAssertTrue(ReviewPromptPolicy.shouldAsk(inputs { $0.launchCount = 2; $0.notificationDays = 3 }),
+                      "notifications on three days count as use without five launches")
+        XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.launchCount = 2; $0.notificationDays = 2 }))
+        XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs {
+            $0.lastPrompted = "1.27.0"; $0.lastYes = self.now.addingTimeInterval(-121 * self.day)
+        }), "a Yes keeps the question away past the next versions (Apple's sheet: three a year)")
+        XCTAssertTrue(ReviewPromptPolicy.shouldAsk(inputs { $0.lastYes = self.now.addingTimeInterval(-122 * self.day) }))
+    }
+
+    /// The store reads behind the two new signs of use: a notification sent while the app was away, and
+    /// the days notifications arrived on since the first launch (seconds, local days, nothing before install).
+    func testStoreSignsOfUse() {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let context = store.context
+        let subscription = Subscription(context: context)
+        subscription.baseUrl = "https://ntf-ai.app"
+        subscription.topic = "review-signs"
+        let today = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600)
+        for (i, daysAgo) in [12, 6, 6, 3, 1].enumerated() {
+            let n = ntfy.Notification(context: context)
+            n.id = "review-signs-\(i)"
+            n.time = Int64(today.addingTimeInterval(-Double(daysAgo) * day).timeIntervalSince1970)
+            n.message = "m\(i)"
+            n.subscription = subscription
+        }
+        // Saved, as the app's notifications always are: the day count reads the store as dictionaries,
+        // and a dictionary fetch never sees a context's unsaved inserts.
+        XCTAssertNoThrow(try context.save())
+        let suite = "ReviewPromptTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(today.addingTimeInterval(-10 * day), forKey: LaunchExperience.firstLaunchKey)
+        defaults.set(2, forKey: ReviewPrompt.launchCountKey)
+        let prompt = ReviewPrompt(defaults: defaults, current: "1.28.0", store: { store })
+        XCTAssertEqual(prompt.inputs(now: today, crashArrival: nil, questionWaiting: false, notificationsAuthorized: true,
+                                     topicsHealthy: true).notificationDays, 3, "days 6, 3 and 1; day 12 is before install")
+
+        prompt.noteLeftFront(now: today)
+        prompt.noteBackInFront()
+        XCTAssertFalse(prompt.goodMoment, "nothing arrived while away")
+        prompt.noteLeftFront(now: today.addingTimeInterval(-2 * day))
+        prompt.noteBackInFront()
+        XCTAssertTrue(prompt.goodMoment, "yesterday's notification arrived while the app was away")
     }
 
     func testLaunchesAreCountedOncePerProcessAndCrashesAreSinceThePreviousLaunch() {
