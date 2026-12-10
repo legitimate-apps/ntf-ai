@@ -35,7 +35,7 @@ final class AgentProtocolV2Tests: XCTestCase {
     }
 
     private func carrier(data: Data, id: String = "ask", host: String = "ntf-ai.app") -> Action {
-        Action(id: id, action: "view", label: "Answer in NTF-AI",
+        Action(id: id, action: "view", label: "Answer in notif",
                url: "https://\(host)/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(data),
                method: nil, headers: nil, body: nil, clear: nil)
     }
@@ -650,7 +650,7 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
     func testADismissalFromAnotherDeviceEndsWaitingWithNoRowAndNoAlert() throws {
         save(prompt("p1"))
         let receipt = Message(id: "d1", time: Int64(clock.timeIntervalSince1970 + 20), event: "message", topic: "approvals",
-                              message: "Dismissed in NTF-AI", priority: 1, tags: ["agent", "dis", "re-sb-1"])
+                              message: "Dismissed in notif", priority: 1, tags: ["agent", "dis", "re-sb-1"])
         XCTAssertEqual(save(receipt).map(\.id), [], "never alerts")
         XCTAssertEqual(rows.compactMap(\.id), ["p1"], "no row of its own")
         XCTAssertEqual(waiting(at: clock.addingTimeInterval(30)), [], "out of Waiting here too")
@@ -661,9 +661,9 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
     func testADismissalOfAnotherQuestionOrAnOlderVersionDoesNotEndIt() {
         save(prompt("p1", offset: 60))
         let other = Message(id: "d1", time: Int64(clock.timeIntervalSince1970 + 70), event: "message", topic: "approvals",
-                            message: "Dismissed in NTF-AI", priority: 1, tags: ["agent", "dis", "re-sb-9"])
+                            message: "Dismissed in notif", priority: 1, tags: ["agent", "dis", "re-sb-9"])
         let older = Message(id: "d2", time: Int64(clock.timeIntervalSince1970 + 30), event: "message", topic: "approvals",
-                            message: "Dismissed in NTF-AI", priority: 1, tags: ["agent", "dis", "re-sb-1"])
+                            message: "Dismissed in notif", priority: 1, tags: ["agent", "dis", "re-sb-1"])
         XCTAssertEqual(save(other, older).map(\.id), [], "quiet")
         XCTAssertEqual(waiting(at: clock.addingTimeInterval(90)), ["p1"])
         XCTAssertTrue(rows.filter { $0.id != "p1" }.allSatisfy(\.read), "kept as quiet, read rows")
@@ -672,13 +672,13 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
     /// The receipt agents see: on the question's topic, `agent,dis,re-<seq>`, priority 1. Encrypted,
     /// its protocol tags also go outside so an older ntf never takes it for a written answer.
     func testTheDismissedReceiptOnTheWire() throws {
-        let plain = try XCTUnwrap(ApiService.shared.publishRequest(subscription: subscription, user: nil, message: "Dismissed in NTF-AI",
+        let plain = try XCTUnwrap(ApiService.shared.publishRequest(subscription: subscription, user: nil, message: "Dismissed in notif",
                                                                     title: "", priority: 1, tags: ["agent", "dis", "re-sb-1"]))
         XCTAssertEqual(plain.url?.absoluteString, "https://agents.example/approvals")
         XCTAssertEqual(plain.value(forHTTPHeaderField: "Tags"), "agent,dis,re-sb-1")
         XCTAssertEqual(plain.value(forHTTPHeaderField: "Priority"), "1")
         let secret = Data(repeating: 7, count: 32)
-        let sealed = try XCTUnwrap(ApiService.shared.publishRequest(subscription: subscription, user: nil, message: "Dismissed in NTF-AI",
+        let sealed = try XCTUnwrap(ApiService.shared.publishRequest(subscription: subscription, user: nil, message: "Dismissed in notif",
                                                                      title: "", priority: 1, tags: ["agent", "dis", "re-sb-1"],
                                                                      encryptionKey: secret))
         XCTAssertEqual(sealed.value(forHTTPHeaderField: "Tags"), "agent,dis,re-sb-1", "outside too")

@@ -48,7 +48,7 @@ class DocsAgree(unittest.TestCase):
             self.assertIn('0.4.0', texts[name])
         if GUIDE:
             guide = check_docs.brand(check_docs.read(GUIDE), GUIDE)
-            self.assertIn('From NTF-AI 1.27 and ntf 0.4.0', guide)
+            self.assertIn('From notif 1.27 and ntf 0.4.0', guide)
             for word in ('#ask-v2', 'ntf status', 'ntf withdraw', 'agent_retention_seconds'):
                 self.assertIn(word, guide)
 
@@ -119,7 +119,7 @@ class DocsAgree(unittest.TestCase):
             if name in ('ntf ask --help',):
                 continue
             with self.subTest(surface=name):
-                self.assertRegex(text, r'(?i)from NTF-AI 1\.32 and ntf 0\.5\.0')
+                self.assertRegex(text, r'(?i)from notif 1\.32 and ntf 0\.5\.0')
                 self.assertIn('5 MB', text)
         for name in ('SKILL.md', 'README.md', 'AGENTS-snippet.md', 'guide'):
             if name in texts:
@@ -129,7 +129,7 @@ class DocsAgree(unittest.TestCase):
         if GUIDE:
             whats_new = texts['guide'].split("## What's new for agents", 1)[1]
             bullets = [l for l in whats_new.split('\n## ', 1)[0].splitlines() if l.strip().startswith('- ')]
-            self.assertTrue(any('From NTF-AI 1.32 and ntf 0.5.0:' in b for b in bullets))
+            self.assertTrue(any('From notif 1.32 and ntf 0.5.0:' in b for b in bullets))
 
     def test_060_dismissal_deadline_and_mac_catch_up_are_documented(self):
         n = check_docs.load_cli(ROOT)
@@ -140,9 +140,9 @@ class DocsAgree(unittest.TestCase):
             if name in texts:
                 with self.subTest(surface=name):
                     text = texts[name]
-                    self.assertIn('From NTF-AI 1.33 and ntf 0.6.0', text)
+                    self.assertIn('From notif 1.33 and ntf 0.6.0', text)
                     self.assertIn('agent,dis,re-<', text)
-                    self.assertIn('Dismissed in NTF-AI', text)
+                    self.assertIn('Dismissed in notif', text)
                     self.assertRegex(text, r'exits? 8 dismissed|8 dismissed')
                     self.assertIn('Expired', text)
         for name in ('SKILL.md', 'README.md', 'guide'):
@@ -152,12 +152,12 @@ class DocsAgree(unittest.TestCase):
                         self.assertIn(term, texts[name])
         tools = {t['name']: t['description'] for t in n.mcp_tools()}
         for tool in ('ask', 'status'):
-            self.assertIn('From NTF-AI 1.33 and ntf 0.6.0', tools[tool])
+            self.assertIn('From notif 1.33 and ntf 0.6.0', tools[tool])
         if GUIDE:
             whats_new = texts['guide'].split("## What's new for agents", 1)[1]
             bullets = [l for l in whats_new.splitlines() if l.strip().startswith('- ')]
-            self.assertTrue(bullets[0].strip().startswith(('- **From NTF-AI 1.', '- **From ntf 0.')), bullets[0][:80])
-            self.assertTrue(any('NTF-AI 1.33' in b and 'ntf 0.6.0' in b for b in bullets))
+            self.assertTrue(bullets[0].strip().startswith(('- **From notif 1.', '- **From ntf 0.')), bullets[0][:80])
+            self.assertTrue(any('notif 1.33' in b and 'ntf 0.6.0' in b for b in bullets))
 
     def test_mcp_launcher_names_are_not_ntf_subcommands(self):
         n = check_docs.load_cli(ROOT)
@@ -229,10 +229,10 @@ class PlantedMismatches(unittest.TestCase):
     ]
     TEXT = [  # (file, old, new, expected fragment)
         ("skill/ntf-ai/SKILL.md", "`3` rejected", "`5` rejected", "exit 5 means rejected"),
-        ("README.md", "from NTF-AI 1.26, ", "", "1.26 behaviour without saying so"),
+        ("README.md", "from notif 1.26, ", "", "1.26 behaviour without saying so"),
         ("skill/ntf-ai/SKILL.md", "clear (`PUT .../<request id>/clear`, a\n   `message_clear`)", "clear", "message_clear"),
         ("AGENTS-snippet.md", "without the `agent` tag", "without a tag", "without the `agent` tag"),
-        ("skill/ntf-ai/SKILL.md", "tag; from NTF-AI 1.26 one\n   typed", "tag; one\n   typed", "1.26 behaviour without saying so"),
+        ("skill/ntf-ai/SKILL.md", "tag; from notif 1.26 one\n   typed", "tag; one\n   typed", "1.26 behaviour without saying so"),
         ("README.md", "tagged\n`re-<sequence_id>`", "tagged\n`reply-<sequence_id>`", "writes the reply tag"),
     ]
 

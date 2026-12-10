@@ -74,7 +74,7 @@ enum LocalNetworkHint {
 
     static func message(for error: Error, baseUrl: String) -> String? {
         guard (error as? URLError)?.code == .notConnectedToInternet, isLocalHost(baseUrl) else { return nil }
-        return String(localized: "NTF-AI couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > NTF-AI, then tap Subscribe again.")
+        return String(localized: "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.")
     }
 }
 
@@ -280,12 +280,12 @@ enum ProtocolTag {
 
 /// The receipt the app publishes, from 1.33, when the person clears a question from Waiting on you
 /// (one at a time or with Clear all): a message on the question's topic tagged `agent,dis,re-<sequence>`,
-/// priority 1, body "Dismissed in NTF-AI". The agent sees the question was dismissed rather than
+/// priority 1, body "Dismissed in notif". The agent sees the question was dismissed rather than
 /// answered, and every other device of the person's drops it from Waiting too. It is never an answer.
 /// `agent` keeps ntf 0.5 and older, which take any untagged or `re-<id>` message as a written answer,
 /// from reading it as one. A stock ntfy client shows it as one quiet line.
 enum DismissReceipt {
-    static let body = "Dismissed in NTF-AI"
+    static let body = "Dismissed in notif"
     static let priority = 1
 
     static func tags(sequence: String) -> [String] {
@@ -860,7 +860,7 @@ enum PublishCommand {
     }
 
     static func simple(baseUrl: String, topic: String, auth: Auth = .none) -> String {
-        command(["-d", "Hello from NTF-AI"], baseUrl: baseUrl, topic: topic, auth: auth)
+        command(["-d", "Hello from notif"], baseUrl: baseUrl, topic: topic, auth: auth)
     }
 
     /// An agent's first message, tagged `agent` as the agent guide teaches, so written replies

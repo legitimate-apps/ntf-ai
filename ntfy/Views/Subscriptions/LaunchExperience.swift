@@ -14,6 +14,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
         ReleaseNotes(version: "1.38.0", bullets: [
+            String(localized: "NTF-AI is now called notif. Your topics, messages and settings stay as they are."),
             String(localized: "After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it.")
         ]),
         ReleaseNotes(version: "1.37.0", bullets: [

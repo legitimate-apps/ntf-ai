@@ -1,6 +1,6 @@
 # ntfy.sh iOS - Getting Started with Development
 
-> **NTF-AI:** the app's built-in server comes from the `APP_BASE_URL` build setting (Info.plist
+> **notif:** the app's built-in server comes from the `APP_BASE_URL` build setting (Info.plist
 > `AppBaseURL`, app and NSE), which is `https://ntfy-me.com`: the same server as ntf-ai.app, kept
 > under that address for compatibility. Subscriptions on that server bind their raw
 > topic name in FCM; every other server binds a hash of its topic URL. Release archives are checked with

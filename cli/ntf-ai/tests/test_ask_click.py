@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """`ntf ask --click URL` (issue #143): the question carries the ntfy `click` field, like `ntf send --click`.
 
-NTF-AI opens it when the question itself, not one of its buttons, is tapped. Reminders and the timeout settle
+notif opens it when the question itself, not one of its buttons, is tapped. Reminders and the timeout settle
 republish the question on the same sequence, so they must keep the link or the replaced notification loses it.
 """
 import os

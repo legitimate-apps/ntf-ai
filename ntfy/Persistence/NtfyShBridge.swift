@@ -2799,12 +2799,12 @@ enum NtfyShBridgeCopy {
     static var settingFooter: String {
         // The full detail (credential checks, Check again, opt-out) is on the privacy page the footer links to;
         // inline it filled over half the iPad screen at accessibility sizes (persona review 2026-12-07, operator's pick).
-        String(localized: "NTF-AI sends \(serverName) this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.")
+        String(localized: "notif sends \(serverName) this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.")
     }
 
     /// Notification status, under the bridge rows, shown only with topics using the bridge (review-130b #10).
     static var renewalNote: String {
-        String(localized: "For these topics, opening the app lets it set up or repair banners. NTF-AI also keeps this device's list current in the background when the system allows it, which isn't guaranteed.")
+        String(localized: "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed.")
     }
 
     static var instantBanners: String { String(localized: "Instant banners") }
@@ -2831,7 +2831,7 @@ enum NtfyShBridgeCopy {
         case .waitingToCheck:
             text = String(localized: "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait.")
         case .refused:
-            text = String(localized: "\(serverName) couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. NTF-AI checks again when it next runs, about once a day. Until then, new messages show when you open the app.")
+            text = String(localized: "\(serverName) couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.")
         case .invalidName:
             text = String(localized: "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app.")
         case .overCap:
@@ -2839,15 +2839,15 @@ enum NtfyShBridgeCopy {
         case .bridgeOff:
             text = String(localized: "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app.")
         case .removalPending:
-            text = String(localized: "Asking \(serverName) to stop watching this device's topics. If it hasn't confirmed yet, NTF-AI asks again the next time it runs.")
+            text = String(localized: "Asking \(serverName) to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.")
         case .bridgeUnavailable:
-            text = String(localized: "\(serverName) couldn't take this device's list. NTF-AI tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.")
+            text = String(localized: "\(serverName) couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.")
         case .admissionLimited(let until):
             text = "\(outcome(.admissionLimited)) · \(until.formatted(date: .abbreviated, time: .shortened))"
         case .registering:
             text = String(localized: "Being added to what \(serverName) watches. Once it accepts the list, a message to this topic can wake this device.")
         case .notRegistered:
-            text = String(localized: "\(serverName) no longer has this device's list. NTF-AI sends it again the next time it runs; if banners don't return, open NTF-AI.")
+            text = String(localized: "\(serverName) no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.")
         case .upstreamPending where selfHosted:
             // Its topics reach the bridge as hashes on ntfy.sh; the user never named an ntfy.sh topic.
             text = String(localized: "\(serverName) may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.")
@@ -2875,7 +2875,7 @@ enum NtfyShBridgeCopy {
         case .needsLogin:
             return String(localized: "This topic needs a login on its server, so \(serverName) doesn't watch it. Your login never leaves this device. New messages show when you open the app.")
         case .refused:
-            return String(localized: "\(serverName) couldn't watch this topic on its server. NTF-AI checks again when it next runs. Until then, new messages show when you open the app.")
+            return String(localized: "\(serverName) couldn't watch this topic on its server. notif checks again when it next runs. Until then, new messages show when you open the app.")
         case .checking:
             return String(localized: "Checking, without your login, whether anyone can read this topic on its server. Until then, new messages show when you open the app.")
         case .localOnly:
@@ -2918,11 +2918,11 @@ enum NtfyShBridgeCopy {
     static var servers: String { String(localized: "Servers") }
 
     static var checkAgain: String { String(localized: "Check again") }
-    static var checkArmed: String { String(localized: "NTF-AI will try to check the next eligible message it fetches for this topic within 24 hours.") }
+    static var checkArmed: String { String(localized: "notif will try to check the next eligible message it fetches for this topic within 24 hours.") }
 
     /// Notification status while ntfy-me.com still holds names this device no longer sends (review-130c C2).
     static func removing(_ count: Int) -> String { String(localized: "Removing \(count) topics from \(serverName)") }
-    static var removalUnconfirmed: String { String(localized: "\(serverName) hasn't confirmed yet. NTF-AI asks again the next time it runs.") }
+    static var removalUnconfirmed: String { String(localized: "\(serverName) hasn't confirmed yet. notif asks again the next time it runs.") }
 
     static var on: String { String(localized: "On") }
     static var off: String { String(localized: "Off") }

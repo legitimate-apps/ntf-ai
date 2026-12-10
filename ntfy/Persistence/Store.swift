@@ -1528,7 +1528,7 @@ class Store: ObservableObject {
     }
 
     /// Starts the topic menu's test-message body; it proves nothing to the review gate.
-    static let testMessagePrefix = "This is a test notification from NTF-AI"
+    static let testMessagePrefix = "This is a test notification from notif"
 
     /// The body of the new-topic test approval (`SampleQuestion`, main app only); it proves nothing either.
     static let testApprovalBody = "Build 2.4 passed all checks and is ready to ship."

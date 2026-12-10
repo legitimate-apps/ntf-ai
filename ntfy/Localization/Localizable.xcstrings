@@ -518,49 +518,49 @@
         }
       }
     },
-    "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.": {
+    "notif sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI sendet %@ die ID dieser Installation, die Namen deiner ntfy.sh-Themen und einen Hash jedes Themas auf deinen anderen Servern, damit es dieses Gerät wecken kann. Nachrichtentexte werden nicht gespeichert."
+            "value": "notif sendet %@ die ID dieser Installation, die Namen deiner ntfy.sh-Themen und einen Hash jedes Themas auf deinen anderen Servern, damit es dieses Gerät wecken kann. Nachrichtentexte werden nicht gespeichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text."
+            "value": "notif sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI envía a %@ el ID de esta instalación, los nombres de tus tópicos de ntfy.sh y un hash de cada tópico de tus otros servidores, para poder activar este dispositivo. No guarda el texto de los mensajes."
+            "value": "notif envía a %@ el ID de esta instalación, los nombres de tus tópicos de ntfy.sh y un hash de cada tópico de tus otros servidores, para poder activar este dispositivo. No guarda el texto de los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI envoie à %@ l’identifiant de cette installation, les noms de vos sujets ntfy.sh et une empreinte de chaque sujet de vos autres serveurs, afin de pouvoir réveiller cet appareil. Aucun texte de message n’est conservé."
+            "value": "notif envoie à %@ l’identifiant de cette installation, les noms de vos sujets ntfy.sh et une empreinte de chaque sujet de vos autres serveurs, afin de pouvoir réveiller cet appareil. Aucun texte de message n’est conservé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI invia a %@ l’ID di questa installazione, i nomi dei tuoi argomenti ntfy.sh e un hash di ogni argomento sugli altri tuoi server, per poter riattivare questo dispositivo. Non conserva il testo dei messaggi."
+            "value": "notif invia a %@ l’ID di questa installazione, i nomi dei tuoi argomenti ntfy.sh e un hash di ogni argomento sugli altri tuoi server, per poter riattivare questo dispositivo. Non conserva il testo dei messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI stuurt %@ de ID van deze installatie, de namen van je ntfy.sh-onderwerpen en een hash van elk onderwerp op je andere servers, zodat het dit apparaat kan wekken. Berichttekst wordt niet bewaard."
+            "value": "notif stuurt %@ de ID van deze installatie, de namen van je ntfy.sh-onderwerpen en een hash van elk onderwerp op je andere servers, zodat het dit apparaat kan wekken. Berichttekst wordt niet bewaard."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI wysyła do %@ identyfikator tej instalacji, nazwy Twoich tematów ntfy.sh i skrót każdego tematu z innych Twoich serwerów, aby móc wybudzić to urządzenie. Nie przechowuje treści wiadomości."
+            "value": "notif wysyła do %@ identyfikator tej instalacji, nazwy Twoich tematów ntfy.sh i skrót każdego tematu z innych Twoich serwerów, aby móc wybudzić to urządzenie. Nie przechowuje treści wiadomości."
           }
         }
       }
@@ -755,49 +755,95 @@
         }
       }
     },
-    "NTF-AI keeps trying while it's open. Pull down to try now.": {
+    "notif keeps trying while it's open. Pull down to try now.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI keeps trying while it's open. Pull down to try now."
+            "value": "notif keeps trying while it's open. Pull down to try now."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI versucht es weiter, solange die App offen ist. Zum erneuten Versuch nach unten ziehen."
+            "value": "notif versucht es weiter, solange die App offen ist. Zum erneuten Versuch nach unten ziehen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI sigue intentándolo mientras está abierta. Desliza hacia abajo para intentarlo ahora."
+            "value": "notif sigue intentándolo mientras está abierta. Desliza hacia abajo para intentarlo ahora."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI réessaie tant qu'elle est ouverte. Tirez vers le bas pour réessayer maintenant."
+            "value": "notif réessaie tant qu'elle est ouverte. Tirez vers le bas pour réessayer maintenant."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI continua a riprovare finché è aperta. Trascina verso il basso per riprovare ora."
+            "value": "notif continua a riprovare finché è aperta. Trascina verso il basso per riprovare ora."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI blijft het proberen zolang de app open is. Trek omlaag om het nu te proberen."
+            "value": "notif blijft het proberen zolang de app open is. Trek omlaag om het nu te proberen."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI próbuje dalej, dopóki jest otwarta. Przeciągnij w dół, aby spróbować teraz."
+            "value": "notif próbuje dalej, dopóki jest otwarta. Przeciągnij w dół, aby spróbować teraz."
+          }
+        }
+      }
+    },
+    "NTF-AI is now called notif. Your topics, messages and settings stay as they are.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI is now called notif. Your topics, messages and settings stay as they are."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI heißt jetzt notif. Deine Themen, Nachrichten und Einstellungen bleiben, wie sie sind."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI ahora se llama notif. Tus tópicos, mensajes y ajustes siguen como estaban."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI ora si chiama notif. Argomenti, messaggi e impostazioni restano come sono."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI nazywa się teraz notif. Twoje tematy, wiadomości i ustawienia pozostają bez zmian."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI heet nu notif. Je onderwerpen, berichten en instellingen blijven zoals ze zijn."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NTF-AI s’appelle désormais notif. Vos sujets, messages et réglages restent tels quels."
           }
         }
       }
@@ -1956,49 +2002,49 @@
         }
       }
     },
-    "%@ couldn't watch this topic on its server. NTF-AI checks again when it next runs. Until then, new messages show when you open the app.": {
+    "%@ couldn't watch this topic on its server. notif checks again when it next runs. Until then, new messages show when you open the app.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ couldn't watch this topic on its server. NTF-AI checks again when it next runs. Until then, new messages show when you open the app."
+            "value": "%@ couldn't watch this topic on its server. notif checks again when it next runs. Until then, new messages show when you open the app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte dieses Thema auf seinem Server nicht beobachten. NTF-AI prüft es beim nächsten Ausführen erneut. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "%@ konnte dieses Thema auf seinem Server nicht beobachten. notif prüft es beim nächsten Ausführen erneut. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo vigilar este tópico en su servidor. NTF-AI lo comprobará de nuevo la próxima vez que se ejecute. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
+            "value": "%@ no pudo vigilar este tópico en su servidor. notif lo comprobará de nuevo la próxima vez que se ejecute. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu surveiller ce sujet sur son serveur. NTF-AI vérifiera à nouveau lors de sa prochaine exécution. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "%@ n’a pas pu surveiller ce sujet sur son serveur. notif vérifiera à nouveau lors de sa prochaine exécution. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non è riuscito a osservare questo argomento sul suo server. NTF-AI riproverà alla prossima esecuzione. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
+            "value": "%@ non è riuscito a osservare questo argomento sul suo server. notif riproverà alla prossima esecuzione. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon dit onderwerp op de server niet in de gaten houden. NTF-AI controleert het opnieuw wanneer het weer draait. Tot dan verschijnen nieuwe berichten als je de app opent."
+            "value": "%@ kon dit onderwerp op de server niet in de gaten houden. notif controleert het opnieuw wanneer het weer draait. Tot dan verschijnen nieuwe berichten als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie mógł obserwować tego tematu na jego serwerze. NTF-AI sprawdzi ponownie przy następnym uruchomieniu. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "%@ nie mógł obserwować tego tematu na jego serwerze. notif sprawdzi ponownie przy następnym uruchomieniu. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
           }
         }
       }
@@ -7269,49 +7315,49 @@
         }
       }
     },
-    "Critical alerts were not allowed. You can enable them for NTF-AI in the Settings app under Notifications.": {
+    "Critical alerts were not allowed. You can enable them for notif in the Settings app under Notifications.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Critical alerts were not allowed. You can enable them for NTF-AI in the Settings app under Notifications."
+            "value": "Critical alerts were not allowed. You can enable them for notif in the Settings app under Notifications."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kritische Hinweise wurden nicht erlaubt. Du kannst sie für NTF-AI in der App „Einstellungen“ unter Mitteilungen aktivieren."
+            "value": "Kritische Hinweise wurden nicht erlaubt. Du kannst sie für notif in der App „Einstellungen“ unter Mitteilungen aktivieren."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se permitieron las alertas críticas. Puedes activarlas para NTF-AI en la app Ajustes, en Notificaciones."
+            "value": "No se permitieron las alertas críticas. Puedes activarlas para notif en la app Ajustes, en Notificaciones."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gli avvisi critici non sono consentiti. Puoi attivarli per NTF-AI nell’app Impostazioni, sotto Notifiche."
+            "value": "Gli avvisi critici non sono consentiti. Puoi attivarli per notif nell’app Impostazioni, sotto Notifiche."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie zezwolono na alerty krytyczne. Możesz je włączyć dla NTF-AI w aplikacji Ustawienia, w sekcji Powiadomienia."
+            "value": "Nie zezwolono na alerty krytyczne. Możesz je włączyć dla notif w aplikacji Ustawienia, w sekcji Powiadomienia."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kritieke meldingen zijn niet toegestaan. Je kunt ze voor NTF-AI aanzetten in de app Instellingen, onder Meldingen."
+            "value": "Kritieke meldingen zijn niet toegestaan. Je kunt ze voor notif aanzetten in de app Instellingen, onder Meldingen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les alertes critiques n’ont pas été autorisées. Vous pouvez les activer pour NTF-AI dans l’app Réglages, sous Notifications."
+            "value": "Les alertes critiques n’ont pas été autorisées. Vous pouvez les activer pour notif dans l’app Réglages, sous Notifications."
           }
         }
       }
@@ -13053,143 +13099,143 @@
         }
       }
     },
-    "NTF-AI is built on these open-source projects.": {
+    "notif is built on these open-source projects.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI is built on these open-source projects."
+            "value": "notif is built on these open-source projects."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI basiert auf diesen Open-Source-Projekten."
+            "value": "notif basiert auf diesen Open-Source-Projekten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI está basada en estos proyectos de código abierto."
+            "value": "notif está basada en estos proyectos de código abierto."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI si basa su questi progetti open source."
+            "value": "notif si basa su questi progetti open source."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI korzysta z tych projektów open source."
+            "value": "notif korzysta z tych projektów open source."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI gebruikt deze opensourceprojecten."
+            "value": "notif gebruikt deze opensourceprojecten."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI repose sur ces projets open source."
+            "value": "notif repose sur ces projets open source."
           }
         }
       }
     },
-    "NTF-AI needs camera access to scan a QR code. You can allow it in Settings, or type the topic and server in instead.": {
+    "notif needs camera access to scan a QR code. You can allow it in Settings, or type the topic and server in instead.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI needs camera access to scan a QR code. You can allow it in Settings, or type the topic and server in instead."
+            "value": "notif needs camera access to scan a QR code. You can allow it in Settings, or type the topic and server in instead."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI benötigt Kamerazugriff zum Scannen von QR-Codes. Du kannst ihn in den Einstellungen erlauben oder Thema und Server von Hand eingeben."
+            "value": "notif benötigt Kamerazugriff zum Scannen von QR-Codes. Du kannst ihn in den Einstellungen erlauben oder Thema und Server von Hand eingeben."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI necesita acceso a la cámara para escanear un código QR. Puedes permitirlo en Ajustes o introducir el tópico y el servidor manualmente."
+            "value": "notif necesita acceso a la cámara para escanear un código QR. Puedes permitirlo en Ajustes o introducir el tópico y el servidor manualmente."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI richiede l'accesso alla fotocamera per scansionare un codice QR. Puoi consentirlo in Impostazioni o inserire argomento e server a mano."
+            "value": "notif richiede l'accesso alla fotocamera per scansionare un codice QR. Puoi consentirlo in Impostazioni o inserire argomento e server a mano."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI potrzebuje dostępu do aparatu, aby zeskanować kod QR. Możesz zezwolić na to w Ustawieniach lub wpisać temat i serwer ręcznie."
+            "value": "notif potrzebuje dostępu do aparatu, aby zeskanować kod QR. Możesz zezwolić na to w Ustawieniach lub wpisać temat i serwer ręcznie."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI heeft cameratoegang nodig om een QR-code te scannen. Je kunt dit toestaan in Instellingen of het onderwerp en de server zelf invullen."
+            "value": "notif heeft cameratoegang nodig om een QR-code te scannen. Je kunt dit toestaan in Instellingen of het onderwerp en de server zelf invullen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI a besoin d’accéder à l’appareil photo pour scanner un code QR. Autorisez cet accès dans Réglages ou saisissez le sujet et le serveur."
+            "value": "notif a besoin d’accéder à l’appareil photo pour scanner un code QR. Autorisez cet accès dans Réglages ou saisissez le sujet et le serveur."
           }
         }
       }
     },
-    "NTF-AI test": {
+    "notif test": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI test"
+            "value": "notif test"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI-Test"
+            "value": "notif-Test"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prueba de NTF-AI"
+            "value": "Prueba de notif"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prova NTF-AI"
+            "value": "Prova notif"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test NTF-AI"
+            "value": "Test notif"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI-test"
+            "value": "notif-test"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test NTF-AI"
+            "value": "Test notif"
           }
         }
       }
@@ -21775,191 +21821,191 @@
         }
       }
     },
-    "This is a test notification from NTF-AI": {
+    "This is a test notification from notif": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is a test notification from NTF-AI"
+            "value": "This is a test notification from notif"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies ist eine Testnachricht von NTF-AI"
+            "value": "Dies ist eine Testnachricht von notif"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta es una notificación de prueba de NTF-AI"
+            "value": "Esta es una notificación de prueba de notif"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa è una notifica di prova da NTF-AI"
+            "value": "Questa è una notifica di prova da notif"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To jest powiadomienie testowe z NTF-AI"
+            "value": "To jest powiadomienie testowe z notif"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit is een testmelding van NTF-AI"
+            "value": "Dit is een testmelding van notif"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceci est une notification de test de NTF-AI"
+            "value": "Ceci est une notification de test de notif"
           }
         }
       },
       "comment": "Prefix used to exclude app-generated test messages from delivery evidence. Translated test messages must begin with its translation."
     },
-    "This is a test notification from NTF-AI (wake-up forwarding check).": {
+    "This is a test notification from notif (wake-up forwarding check).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is a test notification from NTF-AI (wake-up forwarding check)."
+            "value": "This is a test notification from notif (wake-up forwarding check)."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies ist eine Testnachricht von NTF-AI (Weiterleitungsprüfung)."
+            "value": "Dies ist eine Testnachricht von notif (Weiterleitungsprüfung)."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta es una notificación de prueba de NTF-AI (comprobación de reenvío de avisos)."
+            "value": "Esta es una notificación de prueba de notif (comprobación de reenvío de avisos)."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa è una notifica di prova da NTF-AI (controllo dell'inoltro del risveglio)."
+            "value": "Questa è una notifica di prova da notif (controllo dell'inoltro del risveglio)."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To jest powiadomienie testowe z NTF-AI (test przekazywania sygnałów wybudzenia)."
+            "value": "To jest powiadomienie testowe z notif (test przekazywania sygnałów wybudzenia)."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit is een testmelding van NTF-AI (controle van doorgestuurde activeringssignalen)."
+            "value": "Dit is een testmelding van notif (controle van doorgestuurde activeringssignalen)."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceci est une notification de test de NTF-AI (vérification du relais des demandes de réveil)."
+            "value": "Ceci est une notification de test de notif (vérification du relais des demandes de réveil)."
           }
         }
       }
     },
-    "This is a test notification from NTF-AI. It has a priority of %lld. If you send another one, it may look different.": {
+    "This is a test notification from notif. It has a priority of %lld. If you send another one, it may look different.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is a test notification from NTF-AI. It has a priority of %lld. If you send another one, it may look different."
+            "value": "This is a test notification from notif. It has a priority of %lld. If you send another one, it may look different."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies ist eine Testnachricht von NTF-AI mit Priorität %lld. Eine weitere Testnachricht kann anders aussehen."
+            "value": "Dies ist eine Testnachricht von notif mit Priorität %lld. Eine weitere Testnachricht kann anders aussehen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta es una notificación de prueba de NTF-AI. Tiene prioridad %lld. Si envías otra, puede verse diferente."
+            "value": "Esta es una notificación de prueba de notif. Tiene prioridad %lld. Si envías otra, puede verse diferente."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa è una notifica di prova da NTF-AI. Ha priorità %lld. La prossima potrebbe avere un aspetto diverso."
+            "value": "Questa è una notifica di prova da notif. Ha priorità %lld. La prossima potrebbe avere un aspetto diverso."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To jest powiadomienie testowe z NTF-AI. Ma priorytet %lld. Następne może wyglądać inaczej."
+            "value": "To jest powiadomienie testowe z notif. Ma priorytet %lld. Następne może wyglądać inaczej."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit is een testmelding van NTF-AI. De prioriteit is %lld. Een volgende testmelding kan er anders uitzien."
+            "value": "Dit is een testmelding van notif. De prioriteit is %lld. Een volgende testmelding kan er anders uitzien."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceci est une notification de test de NTF-AI. Sa priorité est de %lld. Une autre notification peut avoir un aspect différent."
+            "value": "Ceci est une notification de test de notif. Sa priorité est de %lld. Une autre notification peut avoir un aspect différent."
           }
         }
       }
     },
-    "This is a test notification from NTF-AI. Your topic is ready.": {
+    "This is a test notification from notif. Your topic is ready.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is a test notification from NTF-AI. Your topic is ready."
+            "value": "This is a test notification from notif. Your topic is ready."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dies ist eine Testnachricht von NTF-AI. Dein Thema ist bereit."
+            "value": "Dies ist eine Testnachricht von notif. Dein Thema ist bereit."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta es una notificación de prueba de NTF-AI. Tu tópico está listo."
+            "value": "Esta es una notificación de prueba de notif. Tu tópico está listo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa è una notifica di prova da NTF-AI. Il tuo argomento è pronto."
+            "value": "Questa è una notifica di prova da notif. Il tuo argomento è pronto."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To jest powiadomienie testowe z NTF-AI. Twój temat jest gotowy."
+            "value": "To jest powiadomienie testowe z notif. Twój temat jest gotowy."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit is een testmelding van NTF-AI. Je onderwerp is klaar voor gebruik."
+            "value": "Dit is een testmelding van notif. Je onderwerp is klaar voor gebruik."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceci est une notification de test de NTF-AI. Votre sujet est prêt."
+            "value": "Ceci est une notification de test de notif. Votre sujet est prêt."
           }
         }
       }
@@ -23845,50 +23891,50 @@
       },
       "comment": "Mute until tomorrow at the displayed local time. The argument is already formatted with the user's clock settings."
     },
-    "Update NTF-AI to answer this here": {
+    "Update notif to answer this here": {
       "comment": "Status line on a question this version can't show natively; it still has its other buttons",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update NTF-AI to answer this here"
+            "value": "Update notif to answer this here"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktualisiere NTF-AI, um hier zu antworten"
+            "value": "Aktualisiere notif, um hier zu antworten"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actualiza NTF-AI para responder aquí"
+            "value": "Actualiza notif para responder aquí"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mettez à jour NTF-AI pour répondre ici"
+            "value": "Mettez à jour notif pour répondre ici"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiorna NTF-AI per rispondere qui"
+            "value": "Aggiorna notif per rispondere qui"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Werk NTF-AI bij om hier te antwoorden"
+            "value": "Werk notif bij om hier te antwoorden"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zaktualizuj NTF-AI, aby odpowiedzieć tutaj"
+            "value": "Zaktualizuj notif, aby odpowiedzieć tutaj"
           }
         }
       }
@@ -26004,49 +26050,49 @@
         }
       }
     },
-    "NTF-AI support": {
+    "notif support": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI support"
+            "value": "notif support"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI-Hilfe"
+            "value": "notif-Hilfe"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soporte de NTF-AI"
+            "value": "Soporte de notif"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assistenza NTF-AI"
+            "value": "Assistenza notif"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pomoc NTF-AI"
+            "value": "Pomoc notif"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI-ondersteuning"
+            "value": "notif-ondersteuning"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assistance NTF-AI"
+            "value": "Assistance notif"
           }
         }
       }
@@ -26759,49 +26805,49 @@
         }
       }
     },
-    "Open NTF-AI and subscribe to a topic first. Then share this item again.": {
+    "Open notif and subscribe to a topic first. Then share this item again.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open NTF-AI and subscribe to a topic first. Then share this item again."
+            "value": "Open notif and subscribe to a topic first. Then share this item again."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne NTF-AI und abonniere zuerst ein Thema. Teile dieses Objekt danach erneut."
+            "value": "Öffne notif und abonniere zuerst ein Thema. Teile dieses Objekt danach erneut."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre NTF-AI y suscríbete a un tópico primero. Luego vuelve a compartir este elemento."
+            "value": "Abre notif y suscríbete a un tópico primero. Luego vuelve a compartir este elemento."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri NTF-AI e iscriviti prima a un argomento. Poi condividi di nuovo questo elemento."
+            "value": "Apri notif e iscriviti prima a un argomento. Poi condividi di nuovo questo elemento."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz NTF-AI i najpierw zasubskrybuj temat. Następnie udostępnij ten element ponownie."
+            "value": "Otwórz notif i najpierw zasubskrybuj temat. Następnie udostępnij ten element ponownie."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open NTF-AI en abonneer je eerst op een onderwerp. Deel dit onderdeel daarna opnieuw."
+            "value": "Open notif en abonneer je eerst op een onderwerp. Deel dit onderdeel daarna opnieuw."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvrez NTF-AI et abonnez-vous d’abord à un sujet. Partagez ensuite cet élément à nouveau."
+            "value": "Ouvrez notif et abonnez-vous d’abord à un sujet. Partagez ensuite cet élément à nouveau."
           }
         }
       }
@@ -26947,49 +26993,49 @@
         }
       }
     },
-    "Share to NTF-AI": {
+    "Share to notif": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share to NTF-AI"
+            "value": "Share to notif"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit NTF-AI teilen"
+            "value": "Mit notif teilen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir con NTF-AI"
+            "value": "Compartir con notif"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condividi con NTF-AI"
+            "value": "Condividi con notif"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnij w NTF-AI"
+            "value": "Udostępnij w notif"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delen met NTF-AI"
+            "value": "Delen met notif"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager avec NTF-AI"
+            "value": "Partager avec notif"
           }
         }
       }
@@ -29104,49 +29150,49 @@
         }
       }
     },
-    "A topic you subscribe to in NTF-AI.": {
+    "A topic you subscribe to in notif.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A topic you subscribe to in NTF-AI."
+            "value": "A topic you subscribe to in notif."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein in NTF-AI abonniertes Thema."
+            "value": "Ein in notif abonniertes Thema."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un tópico al que te suscribes en NTF-AI."
+            "value": "Un tópico al que te suscribes en notif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un argomento sottoscritto in NTF-AI."
+            "value": "Un argomento sottoscritto in notif."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temat subskrybowany w NTF-AI."
+            "value": "Temat subskrybowany w notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Een onderwerp waarop je in NTF-AI bent geabonneerd."
+            "value": "Een onderwerp waarop je in notif bent geabonneerd."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un sujet que vous suivez dans NTF-AI."
+            "value": "Un sujet que vous suivez dans notif."
           }
         }
       }
@@ -29292,49 +29338,49 @@
         }
       }
     },
-    "Topics could not be read. Unlock your device and open NTF-AI, then try again.": {
+    "Topics could not be read. Unlock your device and open notif, then try again.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Topics could not be read. Unlock your device and open NTF-AI, then try again."
+            "value": "Topics could not be read. Unlock your device and open notif, then try again."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Themen konnten nicht gelesen werden. Entsperre dein Gerät, öffne NTF-AI und versuche es erneut."
+            "value": "Die Themen konnten nicht gelesen werden. Entsperre dein Gerät, öffne notif und versuche es erneut."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudieron leer los tópicos. Desbloquea el dispositivo, abre NTF-AI y vuelve a intentarlo."
+            "value": "No se pudieron leer los tópicos. Desbloquea el dispositivo, abre notif y vuelve a intentarlo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossibile leggere gli argomenti. Sblocca il dispositivo e apri NTF-AI, poi riprova."
+            "value": "Impossibile leggere gli argomenti. Sblocca il dispositivo e apri notif, poi riprova."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie można odczytać tematów. Odblokuj urządzenie i otwórz NTF-AI, a następnie spróbuj ponownie."
+            "value": "Nie można odczytać tematów. Odblokuj urządzenie i otwórz notif, a następnie spróbuj ponownie."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De onderwerpen konden niet worden gelezen. Ontgrendel je apparaat, open NTF-AI en probeer het opnieuw."
+            "value": "De onderwerpen konden niet worden gelezen. Ontgrendel je apparaat, open notif en probeer het opnieuw."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de lire les sujets. Déverrouillez votre appareil et ouvrez NTF-AI, puis réessayez."
+            "value": "Impossible de lire les sujets. Déverrouillez votre appareil et ouvrez notif, puis réessayez."
           }
         }
       }
@@ -29433,49 +29479,49 @@
         }
       }
     },
-    "This topic is no longer subscribed. Choose another topic or subscribe again in NTF-AI. Nothing was sent.": {
+    "This topic is no longer subscribed. Choose another topic or subscribe again in notif. Nothing was sent.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This topic is no longer subscribed. Choose another topic or subscribe again in NTF-AI. Nothing was sent."
+            "value": "This topic is no longer subscribed. Choose another topic or subscribe again in notif. Nothing was sent."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Thema ist nicht mehr abonniert. Wähle ein anderes Thema oder abonniere es erneut in NTF-AI. Es wurde nichts gesendet."
+            "value": "Dieses Thema ist nicht mehr abonniert. Wähle ein anderes Thema oder abonniere es erneut in notif. Es wurde nichts gesendet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya no estás suscrito a este tópico. Elige otro o vuelve a suscribirte en NTF-AI. No se envió nada."
+            "value": "Ya no estás suscrito a este tópico. Elige otro o vuelve a suscribirte en notif. No se envió nada."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo argomento non è più sottoscritto. Scegline un altro o sottoscrivilo di nuovo in NTF-AI. Non è stato inviato nulla."
+            "value": "Questo argomento non è più sottoscritto. Scegline un altro o sottoscrivilo di nuovo in notif. Non è stato inviato nulla."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten temat nie jest już subskrybowany. Wybierz inny lub zasubskrybuj go ponownie w NTF-AI. Nic nie wysłano."
+            "value": "Ten temat nie jest już subskrybowany. Wybierz inny lub zasubskrybuj go ponownie w notif. Nic nie wysłano."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je bent niet meer op dit onderwerp geabonneerd. Kies een ander onderwerp of abonneer je opnieuw in NTF-AI. Er is niets verstuurd."
+            "value": "Je bent niet meer op dit onderwerp geabonneerd. Kies een ander onderwerp of abonneer je opnieuw in notif. Er is niets verstuurd."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne suivez plus ce sujet. Choisissez un autre sujet ou suivez-le à nouveau dans NTF-AI. Rien n’a été envoyé."
+            "value": "Vous ne suivez plus ce sujet. Choisissez un autre sujet ou suivez-le à nouveau dans notif. Rien n’a été envoyé."
           }
         }
       }
@@ -31255,49 +31301,49 @@
         }
       }
     },
-    "This topic is no longer subscribed. Choose another topic or subscribe again in NTF-AI.": {
+    "This topic is no longer subscribed. Choose another topic or subscribe again in notif.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This topic is no longer subscribed. Choose another topic or subscribe again in NTF-AI."
+            "value": "This topic is no longer subscribed. Choose another topic or subscribe again in notif."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Thema ist nicht mehr abonniert. Wähle ein anderes Thema oder abonniere es erneut in NTF-AI."
+            "value": "Dieses Thema ist nicht mehr abonniert. Wähle ein anderes Thema oder abonniere es erneut in notif."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya no estás suscrito a este tópico. Elige otro tópico o vuelve a suscribirte en NTF-AI."
+            "value": "Ya no estás suscrito a este tópico. Elige otro tópico o vuelve a suscribirte en notif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non sei più iscritto a questo argomento. Scegli un altro argomento o iscriviti di nuovo in NTF-AI."
+            "value": "Non sei più iscritto a questo argomento. Scegli un altro argomento o iscriviti di nuovo in notif."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie subskrybujesz już tego tematu. Wybierz inny temat lub zasubskrybuj ponownie w NTF-AI."
+            "value": "Nie subskrybujesz już tego tematu. Wybierz inny temat lub zasubskrybuj ponownie w notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je bent niet meer geabonneerd op dit onderwerp. Kies een ander onderwerp of abonneer je opnieuw in NTF-AI."
+            "value": "Je bent niet meer geabonneerd op dit onderwerp. Kies een ander onderwerp of abonneer je opnieuw in notif."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous n’êtes plus abonné à ce sujet. Choisissez un autre sujet ou abonnez-vous à nouveau dans NTF-AI."
+            "value": "Vous n’êtes plus abonné à ce sujet. Choisissez un autre sujet ou abonnez-vous à nouveau dans notif."
           }
         }
       }
@@ -38790,49 +38836,49 @@
         }
       }
     },
-    "NTF-AI brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply.": {
+    "notif brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply."
+            "value": "notif brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI holt deine KI-Agenten und Skripte in einen Posteingang: Ihre Benachrichtigungen kommen an, und du antwortest mit einem Tippen oder einer Nachricht."
+            "value": "notif holt deine KI-Agenten und Skripte in einen Posteingang: Ihre Benachrichtigungen kommen an, und du antwortest mit einem Tippen oder einer Nachricht."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI reúne tus agentes de IA y scripts en una sola bandeja: recibes sus notificaciones y respondes con un toque o un mensaje."
+            "value": "notif reúne tus agentes de IA y scripts en una sola bandeja: recibes sus notificaciones y respondes con un toque o un mensaje."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI riunisce i tuoi agenti IA e script in un'unica casella: le loro notifiche arrivano e rispondi con un tocco o un messaggio."
+            "value": "notif riunisce i tuoi agenti IA e script in un'unica casella: le loro notifiche arrivano e rispondi con un tocco o un messaggio."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI zbiera Twoich agentów AI i skrypty w jednej skrzynce: ich powiadomienia docierają, a Ty odpowiadasz dotknięciem lub wiadomością."
+            "value": "notif zbiera Twoich agentów AI i skrypty w jednej skrzynce: ich powiadomienia docierają, a Ty odpowiadasz dotknięciem lub wiadomością."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI brengt je AI-agents en scripts samen in één inbox: hun meldingen komen binnen en je antwoordt met een tik of een bericht."
+            "value": "notif brengt je AI-agents en scripts samen in één inbox: hun meldingen komen binnen en je antwoordt met een tik of een bericht."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI réunit vos agents IA et scripts dans une seule boîte de réception : leurs notifications arrivent, et vous répondez d'un toucher ou d'un message."
+            "value": "notif réunit vos agents IA et scripts dans une seule boîte de réception : leurs notifications arrivent, et vous répondez d'un toucher ou d'un message."
           }
         }
       }
@@ -38884,96 +38930,96 @@
         }
       }
     },
-    "Share NTF-AI": {
+    "Share notif": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share NTF-AI"
+            "value": "Share notif"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI teilen"
+            "value": "notif teilen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir NTF-AI"
+            "value": "Compartir notif"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condividi NTF-AI"
+            "value": "Condividi notif"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnij NTF-AI"
+            "value": "Udostępnij notif"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI delen"
+            "value": "notif delen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager NTF-AI"
+            "value": "Partager notif"
           }
         }
       }
     },
-    "Subscribe to “%@” in NTF-AI or any ntfy app.": {
+    "Subscribe to “%@” in notif or any ntfy app.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Subscribe to “%@” in NTF-AI or any ntfy app."
+            "value": "Subscribe to “%@” in notif or any ntfy app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abonniere „%@“ in NTF-AI oder einer anderen ntfy-App."
+            "value": "Abonniere „%@“ in notif oder einer anderen ntfy-App."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suscríbete a «%@» en NTF-AI o en cualquier app de ntfy."
+            "value": "Suscríbete a «%@» en notif o en cualquier app de ntfy."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iscriviti a «%@» in NTF-AI o in qualsiasi app ntfy."
+            "value": "Iscriviti a «%@» in notif o in qualsiasi app ntfy."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Subskrybuj „%@” w NTF-AI lub dowolnej aplikacji ntfy."
+            "value": "Subskrybuj „%@” w notif lub dowolnej aplikacji ntfy."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abonneer je op ‘%@’ in NTF-AI of een andere ntfy-app."
+            "value": "Abonneer je op ‘%@’ in notif of een andere ntfy-app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abonnez-vous à « %@ » dans NTF-AI ou toute autre app ntfy."
+            "value": "Abonnez-vous à « %@ » dans notif ou toute autre app ntfy."
           }
         }
       }
@@ -39354,49 +39400,49 @@
         }
       }
     },
-    "Enjoying NTF-AI?": {
+    "Enjoying notif?": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enjoying NTF-AI?"
+            "value": "Enjoying notif?"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gefällt dir NTF-AI?"
+            "value": "Gefällt dir notif?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Te gusta NTF-AI?"
+            "value": "¿Te gusta notif?"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ti piace NTF-AI?"
+            "value": "Ti piace notif?"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Podoba ci się NTF-AI?"
+            "value": "Podoba ci się notif?"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bevalt NTF-AI je?"
+            "value": "Bevalt notif je?"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous aimez NTF-AI ?"
+            "value": "Vous aimez notif ?"
           }
         }
       }
@@ -41576,50 +41622,50 @@
         }
       }
     },
-    "NTF-AI couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > NTF-AI, then tap Subscribe again.": {
+    "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.": {
       "comment": "Subscribe error for a server on the local network when iOS refused the connection because Local Network access isn't allowed yet.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > NTF-AI, then tap Subscribe again."
+            "value": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > NTF-AI, und tippe dann erneut auf „Abonnieren“."
+            "value": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und tippe dann erneut auf „Abonnieren“."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > NTF-AI, y luego toca Suscribirse de nuevo."
+            "value": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y luego toca Suscribirse de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > NTF-AI, puis touchez à nouveau S’abonner."
+            "value": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis touchez à nouveau S’abonner."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > NTF-AI, poi tocca di nuovo Iscriviti."
+            "value": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi tocca di nuovo Iscriviti."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > NTF-AI, en tik dan opnieuw op Abonneren."
+            "value": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en tik dan opnieuw op Abonneren."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > NTF-AI, a następnie ponownie stuknij Subskrybuj."
+            "value": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie ponownie stuknij Subskrybuj."
           }
         }
       }
@@ -41765,96 +41811,96 @@
         }
       }
     },
-    "%@ couldn't take this device's list. NTF-AI tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.": {
+    "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ couldn't take this device's list. NTF-AI tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app."
+            "value": "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte die Liste dieses Geräts nicht annehmen. NTF-AI versucht es erneut, wenn es das nächste Mal läuft. Bis dahin erscheinen Nachrichten, die über ntfy.sh kämen, wenn du die App öffnest."
+            "value": "%@ konnte die Liste dieses Geräts nicht annehmen. notif versucht es erneut, wenn es das nächste Mal läuft. Bis dahin erscheinen Nachrichten, die über ntfy.sh kämen, wenn du die App öffnest."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo aceptar la lista de este dispositivo. NTF-AI lo vuelve a intentar la próxima vez que se ejecute. Hasta entonces, los mensajes que llegarían por ntfy.sh aparecen al abrir la app."
+            "value": "%@ no pudo aceptar la lista de este dispositivo. notif lo vuelve a intentar la próxima vez que se ejecute. Hasta entonces, los mensajes que llegarían por ntfy.sh aparecen al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu accepter la liste de cet appareil. NTF-AI réessaie à sa prochaine exécution. En attendant, les messages qui passeraient par ntfy.sh s’affichent à l’ouverture de l’app."
+            "value": "%@ n’a pas pu accepter la liste de cet appareil. notif réessaie à sa prochaine exécution. En attendant, les messages qui passeraient par ntfy.sh s’affichent à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non ha potuto accettare l’elenco di questo dispositivo. NTF-AI riprova alla prossima esecuzione. Fino ad allora i messaggi che arriverebbero tramite ntfy.sh compaiono quando apri l’app."
+            "value": "%@ non ha potuto accettare l’elenco di questo dispositivo. notif riprova alla prossima esecuzione. Fino ad allora i messaggi che arriverebbero tramite ntfy.sh compaiono quando apri l’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon de lijst van dit apparaat niet aannemen. NTF-AI probeert het opnieuw wanneer het weer draait. Tot dan verschijnen berichten die via ntfy.sh zouden komen als je de app opent."
+            "value": "%@ kon de lijst van dit apparaat niet aannemen. notif probeert het opnieuw wanneer het weer draait. Tot dan verschijnen berichten die via ntfy.sh zouden komen als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie mógł przyjąć listy tego urządzenia. NTF-AI spróbuje ponownie przy najbliższej okazji, gdy aplikacja będzie działać. Do tego czasu wiadomości, które przyszłyby przez ntfy.sh, pojawią się po otwarciu aplikacji."
+            "value": "%@ nie mógł przyjąć listy tego urządzenia. notif spróbuje ponownie przy najbliższej okazji, gdy aplikacja będzie działać. Do tego czasu wiadomości, które przyszłyby przez ntfy.sh, pojawią się po otwarciu aplikacji."
           }
         }
       }
     },
-    "%@ no longer has this device's list. NTF-AI sends it again the next time it runs; if banners don't return, open NTF-AI.": {
+    "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no longer has this device's list. NTF-AI sends it again the next time it runs; if banners don't return, open NTF-AI."
+            "value": "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat die Liste dieses Geräts nicht mehr. NTF-AI sendet sie erneut, wenn es das nächste Mal läuft; falls keine Banner zurückkommen, öffne NTF-AI."
+            "value": "%@ hat die Liste dieses Geräts nicht mehr. notif sendet sie erneut, wenn es das nächste Mal läuft; falls keine Banner zurückkommen, öffne notif."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ya no tiene la lista de este dispositivo. NTF-AI la vuelve a enviar la próxima vez que se ejecute; si los avisos no vuelven, abre NTF-AI."
+            "value": "%@ ya no tiene la lista de este dispositivo. notif la vuelve a enviar la próxima vez que se ejecute; si los avisos no vuelven, abre notif."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a plus la liste de cet appareil. NTF-AI la renvoie à sa prochaine exécution ; si les bannières ne reviennent pas, ouvrez NTF-AI."
+            "value": "%@ n’a plus la liste de cet appareil. notif la renvoie à sa prochaine exécution ; si les bannières ne reviennent pas, ouvrez notif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non ha più l’elenco di questo dispositivo. NTF-AI lo invia di nuovo alla prossima esecuzione; se i banner non tornano, apri NTF-AI."
+            "value": "%@ non ha più l’elenco di questo dispositivo. notif lo invia di nuovo alla prossima esecuzione; se i banner non tornano, apri notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ heeft de lijst van dit apparaat niet meer. NTF-AI stuurt hem opnieuw wanneer het weer draait; komen de meldingen niet terug, open dan NTF-AI."
+            "value": "%@ heeft de lijst van dit apparaat niet meer. notif stuurt hem opnieuw wanneer het weer draait; komen de meldingen niet terug, open dan notif."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie ma już listy tego urządzenia. NTF-AI wyśle ją ponownie przy najbliższej okazji, gdy aplikacja będzie działać; jeśli banery nie wrócą, otwórz NTF-AI."
+            "value": "%@ nie ma już listy tego urządzenia. notif wyśle ją ponownie przy najbliższej okazji, gdy aplikacja będzie działać; jeśli banery nie wrócą, otwórz notif."
           }
         }
       }
@@ -42000,49 +42046,49 @@
         }
       }
     },
-    "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, NTF-AI asks again the next time it runs.": {
+    "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, NTF-AI asks again the next time it runs."
+            "value": "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI bittet %@, die Themen dieses Geräts nicht mehr zu beobachten. Hat der Dienst das noch nicht bestätigt, fragt NTF-AI erneut, wenn es das nächste Mal läuft."
+            "value": "notif bittet %@, die Themen dieses Geräts nicht mehr zu beobachten. Hat der Dienst das noch nicht bestätigt, fragt notif erneut, wenn es das nächste Mal läuft."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pidiendo a %@ que deje de vigilar los tópicos de este dispositivo. Si aún no lo ha confirmado, NTF-AI lo vuelve a pedir la próxima vez que se ejecute."
+            "value": "Pidiendo a %@ que deje de vigilar los tópicos de este dispositivo. Si aún no lo ha confirmado, notif lo vuelve a pedir la próxima vez que se ejecute."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à %@ de cesser de surveiller les sujets de cet appareil. S’il ne l’a pas encore confirmé, NTF-AI redemande à sa prochaine exécution."
+            "value": "Demande à %@ de cesser de surveiller les sujets de cet appareil. S’il ne l’a pas encore confirmé, notif redemande à sa prochaine exécution."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richiesta a %@ di smettere di osservare gli argomenti di questo dispositivo. Se non l’ha ancora confermato, NTF-AI lo chiede di nuovo alla prossima esecuzione."
+            "value": "Richiesta a %@ di smettere di osservare gli argomenti di questo dispositivo. Se non l’ha ancora confermato, notif lo chiede di nuovo alla prossima esecuzione."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI vraagt %@ om de onderwerpen van dit apparaat niet langer in de gaten te houden. Als dat nog niet is bevestigd, vraagt NTF-AI het opnieuw wanneer het weer draait."
+            "value": "notif vraagt %@ om de onderwerpen van dit apparaat niet langer in de gaten te houden. Als dat nog niet is bevestigd, vraagt notif het opnieuw wanneer het weer draait."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI prosi %@ o zaprzestanie obserwowania tematów tego urządzenia. Jeśli jeszcze tego nie potwierdził, NTF-AI poprosi ponownie przy najbliższej okazji, gdy aplikacja będzie działać."
+            "value": "notif prosi %@ o zaprzestanie obserwowania tematów tego urządzenia. Jeśli jeszcze tego nie potwierdził, notif poprosi ponownie przy najbliższej okazji, gdy aplikacja będzie działać."
           }
         }
       }
@@ -42208,49 +42254,49 @@
         }
       }
     },
-    "%@ hasn't confirmed yet. NTF-AI asks again the next time it runs.": {
+    "%@ hasn't confirmed yet. notif asks again the next time it runs.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hasn't confirmed yet. NTF-AI asks again the next time it runs."
+            "value": "%@ hasn't confirmed yet. notif asks again the next time it runs."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat das noch nicht bestätigt. NTF-AI fragt erneut, wenn es das nächste Mal läuft."
+            "value": "%@ hat das noch nicht bestätigt. notif fragt erneut, wenn es das nächste Mal läuft."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ aún no lo ha confirmado. NTF-AI lo vuelve a pedir la próxima vez que se ejecute."
+            "value": "%@ aún no lo ha confirmado. notif lo vuelve a pedir la próxima vez que se ejecute."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ne l’a pas encore confirmé. NTF-AI redemande à sa prochaine exécution."
+            "value": "%@ ne l’a pas encore confirmé. notif redemande à sa prochaine exécution."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non l’ha ancora confermato. NTF-AI lo chiede di nuovo alla prossima esecuzione."
+            "value": "%@ non l’ha ancora confermato. notif lo chiede di nuovo alla prossima esecuzione."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ heeft het nog niet bevestigd. NTF-AI vraagt het opnieuw wanneer het weer draait."
+            "value": "%@ heeft het nog niet bevestigd. notif vraagt het opnieuw wanneer het weer draait."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ jeszcze tego nie potwierdził. NTF-AI poprosi ponownie przy najbliższej okazji, gdy aplikacja będzie działać."
+            "value": "%@ jeszcze tego nie potwierdził. notif poprosi ponownie przy najbliższej okazji, gdy aplikacja będzie działać."
           }
         }
       }
@@ -42443,49 +42489,49 @@
         }
       }
     },
-    "For these topics, opening the app lets it set up or repair banners. NTF-AI also keeps this device's list current in the background when the system allows it, which isn't guaranteed.": {
+    "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For these topics, opening the app lets it set up or repair banners. NTF-AI also keeps this device's list current in the background when the system allows it, which isn't guaranteed."
+            "value": "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diese Themen gilt: Wenn du die App öffnest, kann sie Banner einrichten oder reparieren. NTF-AI hält die Liste dieses Geräts außerdem im Hintergrund aktuell, wenn das System es zulässt, was nicht garantiert ist."
+            "value": "Für diese Themen gilt: Wenn du die App öffnest, kann sie Banner einrichten oder reparieren. notif hält die Liste dieses Geräts außerdem im Hintergrund aktuell, wenn das System es zulässt, was nicht garantiert ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para estos tópicos, abrir la app le permite configurar o reparar los avisos. NTF-AI también mantiene al día la lista de este dispositivo en segundo plano cuando el sistema lo permite, algo que no está garantizado."
+            "value": "Para estos tópicos, abrir la app le permite configurar o reparar los avisos. notif también mantiene al día la lista de este dispositivo en segundo plano cuando el sistema lo permite, algo que no está garantizado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour ces sujets, ouvrir l’app lui permet de configurer ou de réparer les bannières. NTF-AI tient aussi à jour la liste de cet appareil en arrière-plan quand le système le permet, ce qui n’est pas garanti."
+            "value": "Pour ces sujets, ouvrir l’app lui permet de configurer ou de réparer les bannières. notif tient aussi à jour la liste de cet appareil en arrière-plan quand le système le permet, ce qui n’est pas garanti."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per questi argomenti, aprire l’app le permette di configurare o riparare i banner. NTF-AI mantiene anche aggiornato in background l’elenco di questo dispositivo quando il sistema lo consente, il che non è garantito."
+            "value": "Per questi argomenti, aprire l’app le permette di configurare o riparare i banner. notif mantiene anche aggiornato in background l’elenco di questo dispositivo quando il sistema lo consente, il che non è garantito."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voor deze onderwerpen kan de app meldingen instellen of herstellen als je hem opent. NTF-AI houdt de lijst van dit apparaat ook op de achtergrond bij als het systeem dat toestaat, wat niet gegarandeerd is."
+            "value": "Voor deze onderwerpen kan de app meldingen instellen of herstellen als je hem opent. notif houdt de lijst van dit apparaat ook op de achtergrond bij als het systeem dat toestaat, wat niet gegarandeerd is."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W przypadku tych tematów otwarcie aplikacji pozwala jej skonfigurować lub naprawić banery. NTF-AI aktualizuje też listę tego urządzenia w tle, gdy system na to pozwala, co nie jest gwarantowane."
+            "value": "W przypadku tych tematów otwarcie aplikacji pozwala jej skonfigurować lub naprawić banery. notif aktualizuje też listę tego urządzenia w tle, gdy system na to pozwala, co nie jest gwarantowane."
           }
         }
       }
@@ -42584,49 +42630,49 @@
         }
       }
     },
-    "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. NTF-AI checks again when it next runs, about once a day. Until then, new messages show when you open the app.": {
+    "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. NTF-AI checks again when it next runs, about once a day. Until then, new messages show when you open the app."
+            "value": "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte dieses Thema auf ntfy.sh nicht beobachten, daher bekommt es vorerst keine sofortigen Banner. NTF-AI prüft erneut, wenn es das nächste Mal läuft, etwa einmal am Tag. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "%@ konnte dieses Thema auf ntfy.sh nicht beobachten, daher bekommt es vorerst keine sofortigen Banner. notif prüft erneut, wenn es das nächste Mal läuft, etwa einmal am Tag. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo vigilar este tópico en ntfy.sh, así que por ahora no recibe avisos instantáneos. NTF-AI vuelve a comprobarlo la próxima vez que se ejecute, más o menos una vez al día. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
+            "value": "%@ no pudo vigilar este tópico en ntfy.sh, así que por ahora no recibe avisos instantáneos. notif vuelve a comprobarlo la próxima vez que se ejecute, más o menos una vez al día. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu surveiller ce sujet sur ntfy.sh : il ne reçoit donc pas de bannières instantanées pour l’instant. NTF-AI vérifie de nouveau à sa prochaine exécution, environ une fois par jour. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "%@ n’a pas pu surveiller ce sujet sur ntfy.sh : il ne reçoit donc pas de bannières instantanées pour l’instant. notif vérifie de nouveau à sa prochaine exécution, environ une fois par jour. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non è riuscito a osservare questo argomento su ntfy.sh, quindi per ora non riceve banner immediati. NTF-AI verifica di nuovo alla prossima esecuzione, circa una volta al giorno. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
+            "value": "%@ non è riuscito a osservare questo argomento su ntfy.sh, quindi per ora non riceve banner immediati. notif verifica di nuovo alla prossima esecuzione, circa una volta al giorno. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon dit onderwerp op ntfy.sh niet in de gaten houden, dus het krijgt voorlopig geen directe meldingen. NTF-AI controleert opnieuw wanneer het weer draait, ongeveer eens per dag. Tot dan verschijnen nieuwe berichten als je de app opent."
+            "value": "%@ kon dit onderwerp op ntfy.sh niet in de gaten houden, dus het krijgt voorlopig geen directe meldingen. notif controleert opnieuw wanneer het weer draait, ongeveer eens per dag. Tot dan verschijnen nieuwe berichten als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie mógł obserwować tego tematu na ntfy.sh, więc na razie nie dostaje natychmiastowych banerów. NTF-AI sprawdzi ponownie przy najbliższej okazji, gdy aplikacja będzie działać, mniej więcej raz na dobę. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "%@ nie mógł obserwować tego tematu na ntfy.sh, więc na razie nie dostaje natychmiastowych banerów. notif sprawdzi ponownie przy najbliższej okazji, gdy aplikacja będzie działać, mniej więcej raz na dobę. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
           }
         }
       }
@@ -43340,49 +43386,49 @@
         }
       }
     },
-    "NTF-AI will try to check the next eligible message it fetches for this topic within 24 hours.": {
+    "notif will try to check the next eligible message it fetches for this topic within 24 hours.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI will try to check the next eligible message it fetches for this topic within 24 hours."
+            "value": "notif will try to check the next eligible message it fetches for this topic within 24 hours."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI versucht, die nächste geeignete Nachricht zu prüfen, die es innerhalb von 24 Stunden für dieses Thema abruft."
+            "value": "notif versucht, die nächste geeignete Nachricht zu prüfen, die es innerhalb von 24 Stunden für dieses Thema abruft."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI intentará comprobar el siguiente mensaje apto que obtenga para este tópico en las próximas 24 horas."
+            "value": "notif intentará comprobar el siguiente mensaje apto que obtenga para este tópico en las próximas 24 horas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI essaiera de vérifier le prochain message admissible qu’il récupère pour ce sujet dans les 24 heures."
+            "value": "notif essaiera de vérifier le prochain message admissible qu’il récupère pour ce sujet dans les 24 heures."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI proverà a controllare il prossimo messaggio idoneo che recupera per questo argomento entro 24 ore."
+            "value": "notif proverà a controllare il prossimo messaggio idoneo che recupera per questo argomento entro 24 ore."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI probeert het volgende geschikte bericht te controleren dat het binnen 24 uur voor dit onderwerp ophaalt."
+            "value": "notif probeert het volgende geschikte bericht te controleren dat het binnen 24 uur voor dit onderwerp ophaalt."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI spróbuje sprawdzić następną kwalifikującą się wiadomość, którą pobierze dla tego tematu w ciągu 24 godzin."
+            "value": "notif spróbuje sprawdzić następną kwalifikującą się wiadomość, którą pobierze dla tego tematu w ciągu 24 godzin."
           }
         }
       }

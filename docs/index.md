@@ -1,15 +1,15 @@
 ---
-title: NTF-AI
-description: "NTF-AI is a free, actively maintained iOS app for ntfy. Get a push notification on your iPhone from any computer, script or server with one curl command."
+title: notif
+description: "notif is a free, actively maintained iOS app for ntfy. Get a push notification on your iPhone from any computer, script or server with one curl command."
 ---
 
-# NTF-AI
+# notif
 
 Get a push notification on your iPhone or iPad from any computer, script, server or cron job with one
-HTTP request. NTF-AI is an actively maintained iOS app for [ntfy](https://ntfy.sh), the open-source
+HTTP request. notif is an actively maintained iOS app for [ntfy](https://ntfy.sh), the open-source
 push-notification service, forked from
 [binwiederhier/ntfy-ios](https://github.com/binwiederhier/ntfy-ios). It's free on the App Store as
-[NTF-AI](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=gh-docs&mt=8). It is not affiliated with or endorsed
+[notif](https://apps.apple.com/us/app/id6787782178?pt=128929335&ct=gh-docs&mt=8). It is not affiliated with or endorsed
 by ntfy.sh or the ntfy project.
 
 ```sh
@@ -26,8 +26,8 @@ Install the app, subscribe to a long random topic on ntf-ai.app, and add
 `curl -d "done" https://ntf-ai.app/<topic>` to the end of the script (or `long-command; curl -d "exit $?" https://ntf-ai.app/<topic>`).
 Recipes for Windows PowerShell, Python, cron, GitHub Actions and Home Assistant are on [ntf-ai.app](https://ntf-ai.app/?ref=gh-docs).
 
-**How is NTF-AI different from the official ntfy iOS app?**
-Both speak the ntfy protocol. NTF-AI is a fork that ships frequent updates. It adds end-to-end
+**How is notif different from the official ntfy iOS app?**
+Both speak the ntfy protocol. notif is a fork that ships frequent updates. It adds end-to-end
 encrypted topics, pinned topics, display names, a guided first-run setup with a "Send a test
 notification" button, and many reliability fixes from ntfy's iOS issue backlog. See the
 [changelog](https://github.com/legitimate-apps/ntf-ai/blob/main/CHANGELOG.md).

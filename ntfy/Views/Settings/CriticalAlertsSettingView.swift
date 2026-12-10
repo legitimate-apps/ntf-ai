@@ -115,7 +115,7 @@ struct CriticalAlertsSettingView: View {
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text(String(localized: "Critical alerts were not allowed. You can enable them for NTF-AI in the Settings app under Notifications."))
+            Text(String(localized: "Critical alerts were not allowed. You can enable them for notif in the Settings app under Notifications."))
         }
     }
 

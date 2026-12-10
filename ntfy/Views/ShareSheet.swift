@@ -35,7 +35,7 @@ enum ShareContent {
         // A login written into the server address would ride along in the curl and ntf commands.
         guard let parts = URLComponents(string: baseUrl), parts.user == nil, parts.password == nil,
               let link = TopicQRCode.payload(baseUrl: baseUrl, topic: topic) else { return nil }
-        let invite = String(localized: "Subscribe to “\(displayName)” in NTF-AI or any ntfy app.")
+        let invite = String(localized: "Subscribe to “\(displayName)” in notif or any ntfy app.")
         var notes: [String] = []
         if encrypted {
             // The password stays out of the link and the QR code, as it always has: anyone holding
@@ -54,7 +54,7 @@ enum ShareContent {
     }
 
     static var appMessage: String {
-        String(localized: "NTF-AI brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply.")
+        String(localized: "notif brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply.")
     }
 
     /// A message as text: its title, body and click link, each on its own paragraph. A locked
@@ -94,7 +94,7 @@ enum NtfCommand {
     static let defaultServer = HostedServer.publicBaseURL
 
     static func send(baseUrl: String, topic: String, encrypted: Bool,
-                     message: String = "Hello from NTF-AI") -> String {
+                     message: String = "Hello from notif") -> String {
         let url = PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
         let server = url.hasSuffix("/" + topic) ? String(url.dropLast(topic.count + 1)) : url
         var parts = ["ntf", "send"]
@@ -252,7 +252,7 @@ struct ShareRequest: Identifiable {
 
     static func app() -> ShareRequest {
         let url = URL(string: ShareContent.appURL)
-        return ShareRequest(items: [ShareTextItem(words: ShareContent.appMessage, link: url, title: "NTF-AI")]
+        return ShareRequest(items: [ShareTextItem(words: ShareContent.appMessage, link: url, title: "notif")]
                                 + (url.map { [ShareLinkItem(url: $0)] } ?? []))
     }
 
@@ -265,7 +265,7 @@ struct ShareRequest: Identifiable {
                                         attachmentLink: notification.messageAttachment()?.url, hasFile: file != nil)
         // The text goes first so the sheet's header names the message, not the attached file.
         let header = notification.formatTitle().flatMap { $0.isEmpty ? nil : $0 }
-            ?? notification.subscription?.shortDisplayName() ?? "NTF-AI"
+            ?? notification.subscription?.shortDisplayName() ?? "notif"
         let items: [Any] = (text.isEmpty ? [] : [ShareTextItem(words: text, link: nil, title: header)])
             + (file.map { [$0] } ?? [])
         return items.isEmpty ? nil : ShareRequest(items: items, onCopied: onCopied)

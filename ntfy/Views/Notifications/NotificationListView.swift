@@ -605,7 +605,7 @@ struct NotificationListView: View {
         ApiService.shared.publish(
             subscription: subscription,
             user: user,
-            message: String(localized: "This is a test notification from NTF-AI. It has a priority of \(priority). If you send another one, it may look different."),
+            message: String(localized: "This is a test notification from notif. It has a priority of \(priority). If you send another one, it may look different."),
             title: String(localized: "Test: You can set a title if you like"),
             priority: priority,
             tags: tags,

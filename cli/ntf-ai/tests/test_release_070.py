@@ -280,8 +280,8 @@ class HookCommand(unittest.TestCase):
 
 
 class SenderName(unittest.TestCase):
-    """NTF-AI shows an @name message as a message from that agent; on the Lock Screen iOS shows the name and not the
-    title (Test iPhone, NTF-AI 1.31, 2026-12-05). The name carries the project, and it must always be a valid name:
+    """notif shows an @name message as a message from that agent; on the Lock Screen iOS shows the name and not the
+    title (Test iPhone, notif 1.31, 2026-12-05). The name carries the project, and it must always be a valid name:
     an invalid one would make the hook fail, silently, on every prompt in that folder."""
     def test_names_the_project_and_subagent_and_is_always_valid(self):
         cases = {'/w/shop': 'Claude Code - shop',

@@ -408,10 +408,10 @@ final class ntfyTests: XCTestCase {
     // macOS 27 names an installed iPhone/iPad app's /Applications folder after the app bundle
     // (CFBundleName and the .app folder), not CFBundleDisplayName, so a product named "ntfy" showed
     // as ntfy in Finder, Spotlight and Launchpad. The module stays "ntfy" for Core Data class names.
-    func testAppBundleIsNamedNTFAIWhileModuleStaysNtfy() {
-        XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "NTF-AI.app")
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "NTF-AI")
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "NTF-AI")
+    func testAppBundleIsNamedNotifWhileModuleStaysNtfy() {
+        XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "notif.app")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "notif")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "notif")
         XCTAssertTrue(String(reflecting: ApiService.self).hasPrefix("ntfy."), String(reflecting: ApiService.self))
     }
 
@@ -5979,7 +5979,7 @@ final class ntfyTests: XCTestCase {
         // While locked, an E2E ans for q1, an E2E dis for q2, and a standalone E2E ack arrive.
         secrets.failReads = errSecInteractionNotAllowed
         let ansCipher = try sealed(EncryptedPayload(message: "prod", tags: ["re-q1", "ans"]), key: key)
-        let disCipher = try sealed(EncryptedPayload(message: "Dismissed in NTF-AI", tags: ["agent", "dis", "re-q2"]), key: key)
+        let disCipher = try sealed(EncryptedPayload(message: "Dismissed in notif", tags: ["agent", "dis", "re-q2"]), key: key)
         let standaloneAckCipher = try sealed(EncryptedPayload(message: "✓ Got: Approve", tags: ["agent", "ack"]), key: key)
         _ = store.save(notificationsFromMessages: [
             Message(id: "ans-1", time: t + 2, event: "message", topic: topic, message: ansCipher, tags: ["re-q1", "ans"]),
@@ -7511,7 +7511,7 @@ final class LaunchExperiencePolicyTests: XCTestCase {
         let after = Store.shared.presentedDeliveries()
         XCTAssertEqual(after.count - before.count, 3, "test messages, the test approval included, don't count")
         XCTAssertEqual(after.days - before.days, 2)
-        XCTAssertTrue("This is a test notification from NTF-AI. It has a priority of 3.".hasPrefix(Store.testMessagePrefix))
+        XCTAssertTrue("This is a test notification from notif. It has a priority of 3.".hasPrefix(Store.testMessagePrefix))
     }
 
     func testSessionPersistsFirstLaunchAndWhatsNewTakesTheForeground() {

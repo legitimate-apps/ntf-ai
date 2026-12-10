@@ -31,7 +31,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI_DIR = os.path.dirname(HERE)
 
-# Behaviour that only NTF-AI 1.26 has. Until 1.26 is the only version people run, a paragraph that names one of these
+# Behaviour that only notif 1.26 has. Until 1.26 is the only version people run, a paragraph that names one of these
 # must say which version brought it, so a 1.25 user is never told they can do something they can't.
 APP_126_TERMS = ("Waiting on you", "reply box", "You replied")
 APP_126_MARK = "1.26"
@@ -102,7 +102,7 @@ def facts_from_cli(n, cli_dir):
     n.send_ack(rec, "T", "RID", "")
     f["ack"] = {k: rec.calls[0].get(k) for k in ("tags", "priority", "sequence_id", "body")}
     f["ack_tag"] = [t for t in f["ack"]["tags"] if t != n.AGENT_TAG][0]
-    # Written replies that name their question (from NTF-AI 1.26): the tag prefix `ntf ask` matches, checked against
+    # Written replies that name their question (from notif 1.26): the tag prefix `ntf ask` matches, checked against
     # what match_answer does, and the tag `ntf ask --no-reply` puts on its question.
     prefix = n.REPLY_TAG_PREFIX
     probe = lambda tag: n.match_answer({"event": "message", "id": tag, "topic": "t", "message": "x", "tags": [tag]},
@@ -195,7 +195,7 @@ def cli_surfaces(n, cli_dir):
 
 
 def brand(text, guide_path):
-    name = "NTF-AI"
+    name = "notif"
     brand_file = os.path.join(os.path.dirname(os.path.dirname(guide_path)), "ntfyme-brand.json")
     if os.path.exists(brand_file):
         name = json.loads(read(brand_file))["name"]

@@ -3,7 +3,7 @@
 1. E2E strict fails closed: an answer that does not prove the topic password never resolves a strict ask, and a
    non-strict plain ask says so and exits 7.
 2. An encrypted answer is authenticated only when its encrypted payload names this question (`re-<request id>`)
-   and the server received it no earlier than the question. NTF-AI 1.26 and 1.27 both encrypt the `re-` tag.
+   and the server received it no earlier than the question. notif 1.26 and 1.27 both encrypt the `re-` tag.
 3. Text from the topic cannot drive the terminal: C0/C1 controls print as a visible \\xNN; JSON is unchanged.
 """
 import contextlib

@@ -1088,31 +1088,31 @@ final class NtfyShBridgeTests: XCTestCase {
         "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to %@. With no upstream, messages arrive when you refresh. See %@.",
         "For instant banners from your own server, set upstream-base-url to %@. https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See %@.",
         "Instant banners for ntfy.sh and other servers",
-        "NTF-AI sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.", "Privacy details",
-        "For these topics, opening the app lets it set up or repair banners. NTF-AI also keeps this device's list current in the background when the system allows it, which isn't guaranteed.",
+        "notif sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.", "Privacy details",
+        "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed.",
         "A server whose upstream is %@ can still wake this device directly, if that server is set up for it and push works on this device.",
         "Instant banners", "No topics watched yet", "%lld topics watched", "Show %lld more",
         "This topic on ntfy.sh can't be read without a login, so it gets no instant banners. With your login saved, its messages show when you open the app or refresh.",
         "Checking whether this topic is public on ntfy.sh. Until then, new messages show when you open the app.",
         "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait.",
-        "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. NTF-AI checks again when it next runs, about once a day. Until then, new messages show when you open the app.",
+        "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.",
         "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app.",
         "Over the limit of 100 topics per list, so new messages show when you open the app.",
         "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app.",
-        "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, NTF-AI asks again the next time it runs.",
-        "%@ couldn't take this device's list. NTF-AI tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.",
+        "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.",
+        "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.",
         "Being added to what %@ watches. Once it accepts the list, a message to this topic can wake this device.",
-        "%@ no longer has this device's list. NTF-AI sends it again the next time it runs; if banners don't return, open NTF-AI.",
+        "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.",
         "%@ may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.",
         "This device hasn't finished push setup for this topic yet. Until then, new messages show when you open the app.",
         "No recent forwarding confirmed for this topic. Tap Check again to check the next eligible message.",
-        "Check again", "NTF-AI will try to check the next eligible message it fetches for this topic within 24 hours.", "Pending", "Unavailable, will retry",
+        "Check again", "notif will try to check the next eligible message it fetches for this topic within 24 hours.", "Pending", "Unavailable, will retry",
         "This message isn't available from %@ right now. It may have expired, the server may not keep messages, or it may not have arrived there yet.",
         "The relay didn’t confirm a wake-up for the last checked message. If this keeps happening, ask your server admin to check the forwarding settings.",
         "Last registration", "Never", "Bridge connection",
         "Checking…", "Accepted", "Rejected by the server", "Rate limited, will retry", "Bridge full, will retry",
         "Server error, will retry", "No connection, will retry", "Connected", "Some topics may be waiting for push", "Waiting to retry", "Waiting to retry after %@",
-        "Removing %lld topics from %@", "%@ hasn't confirmed yet. NTF-AI asks again the next time it runs.", "Watch limit reached, will retry",
+        "Removing %lld topics from %@", "%@ hasn't confirmed yet. notif asks again the next time it runs.", "Watch limit reached, will retry",
         "Not registered yet", "Couldn't check", "%@, %@", "On", "Off",
         "This relay does not offer an automatic check. On your server, check upstream-base-url (https://ntfy.sh with instant banners on in Settings, or https://ntf-ai.app), its canonical base-url, and outbound HTTPS. No automatic result is available.",
         "No newer forwarded wake-up was observed during this check (about 10 seconds). Check upstream-base-url (https://ntfy.sh with instant banners on in Settings, or https://ntf-ai.app), the canonical base-url, outbound HTTPS, and the relay's status. Network or FCM trouble, delays, or evicted history can give the same result.",
@@ -1163,29 +1163,29 @@ final class NtfyShBridgeTests: XCTestCase {
                         "This message is no longer on %@, or the server doesn't keep messages.",
                         "Being added to what %@ watches. Instant banners start once it accepts the list.",
                         "Checking with ntfy.sh whether anyone can read this topic. Until then, new messages show when you open the app.",
-                        "Instant banners start once NTF-AI has been opened after installing or updating. NTF-AI keeps this device's list current in the background when the system allows it, which isn't guaranteed; if banners stop, open NTF-AI.",
+                        "Instant banners start once notif has been opened after installing or updating. notif keeps this device's list current in the background when the system allows it, which isn't guaranteed; if banners stop, open notif.",
                         // Retired in fix round 3 (review-130c C8, C9).
-                        "ntfy.sh didn't let NTF-AI check this topic, so it gets no instant banners for now. NTF-AI checks again when it next runs, about once a day. Until then, new messages show when you open the app.",
-                        "Removing this device's topics from %@. NTF-AI tries again the next time it runs.",
+                        "ntfy.sh didn't let notif check this topic, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.",
+                        "Removing this device's topics from %@. notif tries again the next time it runs.",
                         "%@ isn't watching ntfy.sh for this device right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, new messages show when you open the app.",
                         "Not watching ntfy.sh right now", "Will check again shortly",
-                        "NTF-AI checks the next message from this server that arrives within a day.",
+                        "notif checks the next message from this server that arrives within a day.",
                         // Retired in fix round 4 (review-130d D6, D8).
                         "Topics added as http://ntfy.sh or www.ntfy.sh get instant banners too.",
                         "Notification status lists each topic that won't get instant banners and why, including a self-hosted server that isn't set up for them.",
                         "Background wake-ups now renew instant banners, so you rarely need to open the app to keep them.",
                         // Retired in fix round 5 (review-130e E1, E2, E7, E8).
                         "Public ntfy.sh topics get instant banners even with an ntfy.sh login saved. A topic that needs that login says so, and its messages show when you open the app.",
-                        "When the system wakes NTF-AI in the background, it now renews instant banners, so you rarely need to open the app to keep them.",
-                        "Waiting to check whether this topic is public on ntfy.sh. NTF-AI checks a few topics each time it runs, and this one is waiting its turn. Until then, new messages show when you open the app.",
+                        "When the system wakes notif in the background, it now renews instant banners, so you rarely need to open the app to keep them.",
+                        "Waiting to check whether this topic is public on ntfy.sh. notif checks a few topics each time it runs, and this one is waiting its turn. Until then, new messages show when you open the app.",
                         "No wake-up arrived for recent messages, so this server isn't set up for instant banners. Ask its admin to set upstream-base-url to https://ntfy.sh and base-url to exactly %@, the address this app uses. Until then, new messages show when you open the app.",
                         "No recent forwarding confirmed for this server. If banners don't come, its upstream-base-url may not be https://ntfy.sh, or its base-url may not be exactly %@. Check again to test with the next message.",
-                        "NTF-AI checks the next eligible message from this server that arrives within 24 hours."] {
+                        "notif checks the next eligible message from this server that arrives within 24 hours."] {
             XCTAssertFalse(keys.contains(retired), retired)
         }
         XCTAssertFalse(keys.contains { $0.hasPrefix("%@ watches your ntfy.sh topics") })
         XCTAssertFalse(keys.contains { $0.contains("within about a day") })
-        XCTAssertFalse(keys.contains { $0.contains("For your other servers, NTF-AI may ask") })
+        XCTAssertFalse(keys.contains { $0.contains("For your other servers, notif may ask") })
         XCTAssertFalse(keys.contains { $0.contains("isn't set up for instant banners") }, "no setup verdict from one lookup (review-130e E2)")
     }
 
@@ -4223,7 +4223,7 @@ extension NotificationServiceExpiryTests {
         let sub = store.saveSubscription(baseUrl: baseUrl, topic: "welcome_q7x")
         var saved = Message(id: "test_q7x", time: Int64(Date().timeIntervalSince1970), event: "message", topic: "welcome_q7x",
                             message: "This is a test notification")
-        saved.title = "NTF-AI test"
+        saved.title = "notif test"
         _ = store.save(notificationsFromMessages: [saved], withSubscription: sub)
         let service = NotificationService(); service.makeStore = { store }
         // Every read fails as it did on the device: a network error.
@@ -4233,7 +4233,7 @@ extension NotificationServiceExpiryTests {
         service.didReceive(pollRequest("test_q7x", hash: topicHash(baseUrl: baseUrl, topic: "welcome_q7x"))) { output = $0; delivered.fulfill() }
         wait(for: [delivered], timeout: 10)
         XCTAssertEqual(output?.body, "This is a test notification")
-        XCTAssertEqual(output?.title, "NTF-AI test")
+        XCTAssertEqual(output?.title, "notif test")
         XCTAssertNotEqual(output?.body, DeliveryHealthCopy.fetchFailure(topic: "welcome_q7x"))
         withExtendedLifetime(service) {}
     }

@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ntf-ai"
 dynamic = ["version"]
-description = "NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol."
+description = "notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "NTF-AI" }]
+authors = [{ name = "notif" }]
 requires-python = ">=3.9"
 dependencies = []
 keywords = ["ntfy", "notifications", "push", "ai", "agents", "mcp", "cli"]

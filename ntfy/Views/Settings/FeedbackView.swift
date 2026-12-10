@@ -92,7 +92,7 @@ struct FeedbackHost: ViewModifier {
             .onAppear(perform: FeedbackDebug.start)
             #endif
             .background(EmptyView().alert(isPresented: $review.asking) {
-                Alert(title: Text(String(localized: "Enjoying NTF-AI?")),
+                Alert(title: Text(String(localized: "Enjoying notif?")),
                       primaryButton: .default(Text(String(localized: "Yes"))) { review.answeredYes() },
                       secondaryButton: .default(Text(String(localized: "Not really"))) { review.answeredNotReally() })
             })

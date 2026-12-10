@@ -11,7 +11,7 @@
 	<key>AppKeychainGroup</key>
 	<string>$(APP_KEYCHAIN_GROUP)</string>
 	<key>CFBundleDisplayName</key>
-	<string>NTF-AI</string>
+	<string>notif</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

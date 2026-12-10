@@ -206,7 +206,7 @@ enum InboxUnreachable {
         default: return String(localized: "Can't reach \(hosts.count) servers", comment: "Inbox notice when several servers are down.")
         }
     }
-    static let detail = String(localized: "NTF-AI keeps trying while it's open. Pull down to try now.")
+    static let detail = String(localized: "notif keeps trying while it's open. Pull down to try now.")
 }
 
 struct InboxUnreachableRow: View {

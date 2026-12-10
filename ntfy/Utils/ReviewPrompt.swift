@@ -6,7 +6,7 @@ import StoreKit
 import UserNotifications
 import CoreData
 
-/// When to ask "Enjoying NTF-AI?" (operator, 2026-11-19). Yes asks the system for the App Store
+/// When to ask "Enjoying notif?" (operator, 2026-11-19). Yes asks the system for the App Store
 /// review sheet, which iOS may silently not show (three times a year at most, never in TestFlight).
 /// Not really opens the feedback form instead.
 enum ReviewPromptPolicy {
