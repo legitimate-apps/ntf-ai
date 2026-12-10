@@ -6,6 +6,17 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.39.0 (unreleased)
 
+- Compact layout and the other switches inside menus work again on iOS 26 and 27. Thanks to jamokoo (#115)
+- The Search tab shows its search field again on iOS 27, and Select messages selects messages again.
+- Messages you read now show as read on your other devices every time, including after Mark all read (#134).
+- Long press a QR code in a notification image to open, copy or share its link.
+- Answers you type to an agent's question from the Lock Screen reach the agent as answers, the same as answers from inside the app.
+- A topic no longer stays on "Can't reach the server" once its messages arrive again.
+- New topics get instant banners again after the relay's device limit ends. Before, they could wait weeks.
+- Busy topics with thousands of messages save without freezing the app, and iOS is less likely to stop notif in the background.
+- Add topic takes a pasted topic address, and a topic you already have skips the agent step.
+- On a Mac: copied text pastes into other apps, keyboard shortcuts work, and Quick Look opens one window.
+- Fixes for delivery, self-hosted servers, Markdown and the notification extension, found by a bug hunt with a test for each.
 - A new topic's first button sends a test approval: it arrives as a notification with Approve and Decline, and tapping one shows the agent got your answer.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
 
