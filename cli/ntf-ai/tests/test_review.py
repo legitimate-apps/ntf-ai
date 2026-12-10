@@ -159,7 +159,7 @@ class ReviewTests(unittest.TestCase):
         canonical=n.derive_topic_key('pw','https://ntfy-me.com','t')
         self.assertNotEqual(n.derive_topic_key('pw','http://ntf-ai.app:8443','t'),canonical)
         self.assertNotEqual(n.derive_topic_key('pw','https://ntf-ai.app/prefix','t'),canonical)
-        self.assertEqual(n.derive_topic_key('pw','https://notif.APP:443','t'),canonical)
+        self.assertEqual(n.derive_topic_key('pw','https://NTF-AI.APP:443','t'),canonical)
 
     def test_m3b_ask_warns_once_on_first_undecryptable_message(self):
         c=n.Client('https://ntf-ai.app'); c.topic_password='right'
