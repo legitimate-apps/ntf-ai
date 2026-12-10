@@ -16,7 +16,7 @@ struct AboutView: View {
         Group {
             // Word of mouth is how most people find the app: one tap to the share sheet.
             Button { shareRequest = .app() } label: {
-                ValueRow(String(localized: "Share NTF-AI"), value: "") {
+                ValueRow(String(localized: "Share notif"), value: "") {
                     // Anchored on the glyph, so the iPad popover points at it, not mid-row.
                     RowAccessoryGlyph(systemName: AppSymbol.share)
                         .shareSheet($shareRequest)
@@ -28,7 +28,7 @@ struct AboutView: View {
             linkRow(String(localized: "Getting started"), detail: shortUrl(url: normalizeBaseUrl(Config.helpUrl)),
                     url: Config.helpUrl)
             // The support page explains how to reach us.
-            linkRow(String(localized: "Get help or report a bug"), detail: String(localized: "NTF-AI support"),
+            linkRow(String(localized: "Get help or report a bug"), detail: String(localized: "notif support"),
                     url: Config.supportUrl)
             NavigationLink(String(localized: "Diagnostic reports")) { DiagnosticReportsView() }
             // Only a build with an App Store id (APP_STORE_ID) has a listing to rate.

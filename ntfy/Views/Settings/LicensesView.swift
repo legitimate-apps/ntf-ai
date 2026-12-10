@@ -9,7 +9,7 @@ struct OpenSourceComponent: Identifiable, Hashable {
     let licenseName: String
     let notice: String         // copyright line(s), plus the license text when it is short
     let licenseText: String?   // the shared Apache-2.0 or PolyForm Shield text, stored once
-    /// NTF-AI's own entry: listed first, in its own section, above the projects it builds on.
+    /// notif's own entry: listed first, in its own section, above the projects it builds on.
     var isThisApp = false
 
     var id: String { name }
@@ -45,7 +45,7 @@ struct LicensesView: View {
             Section {
                 ForEach(OpenSourceLicenses.components.filter(\.isThisApp)) { row($0) }
             }
-            Section(footer: Text(String(localized: "NTF-AI is built on these open-source projects."))) {
+            Section(footer: Text(String(localized: "notif is built on these open-source projects."))) {
                 ForEach(OpenSourceLicenses.components.filter { !$0.isThisApp }) { row($0) }
             }
         }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Shared CommonMark + GFM test fixtures for NTF-AI issue #74 renderer bake-off and regression tests.",
+  "description": "Shared CommonMark + GFM test fixtures for notif issue #74 renderer bake-off and regression tests.",
   "fixtures": [
     {
       "id": "01-headings",

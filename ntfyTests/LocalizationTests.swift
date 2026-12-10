@@ -103,12 +103,12 @@ final class LocalizationTests: XCTestCase {
             "Your server's upstream-base-url must be https://ntfy.sh, with instant banners on in Settings, or %@. Its configured base-url must exactly match the server address used for this subscription, including scheme, port, path and spelling. The relay keeps only recent acceptance times (up to 2 minutes); it does not report device delivery.",
             "%@ received a wake-up for this topic at %@, and FCM accepted it. This does not prove your device received it or that this test caused the wake-up.",
             "The server sign-in is unavailable. Unlock your device or sign in again in Settings. Nothing was sent.",
-            "Topics could not be read. Unlock your device and open NTF-AI, then try again.",
+            "Topics could not be read. Unlock your device and open notif, then try again.",
             "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline.",
             "New messages won't show while your device is locked. Tap Open Settings, then turn on Lock Screen.",
             "Allow notifications so each message sent to %@ shows up on your lock screen, even when the app is closed. You'll be asked for permission next.",
             "Allow notifications so messages sent to the topics you added show up on your lock screen, even when the app is closed. You'll be asked for permission next.",
-            "Critical alerts were not allowed. You can enable them for NTF-AI in the Settings app under Notifications.",
+            "Critical alerts were not allowed. You can enable them for notif in the Settings app under Notifications.",
             "Priority 4 and 5 messages are Time Sensitive. They can break through Focus and the Notification Summary when allowed in the Settings app, including your Focus settings.",
             "Your device provides reports after some crashes, hangs or resource issues. They may arrive later and do not cover every incident.",
             "Date shown is the end of the reporting period. The JSON file contains call stacks and technical metadata. You can attach it to a bug report.",
@@ -369,7 +369,7 @@ final class LocalizationTests: XCTestCase {
             }
             let permission = bundle.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist")
             XCTAssertNotEqual(permission, "NSCameraUsageDescription")
-            XCTAssertTrue(permission.contains("NTF-AI"))
+            XCTAssertTrue(permission.contains("notif"))
         }
     }
 
@@ -458,24 +458,24 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testLocalNetworkPermissionAndSubscribeHintResolveInEveryBundledLanguage() throws {
-        let key = "NTF-AI couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > NTF-AI, then tap Subscribe again."
+        let key = "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again."
         let hint: [String: String] = [
-            "de": "NTF-AI konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > NTF-AI, und tippe dann erneut auf „Abonnieren“.",
-            "en": "NTF-AI couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > NTF-AI, then tap Subscribe again.",
-            "es": "NTF-AI no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > NTF-AI, y luego toca Suscribirse de nuevo.",
-            "fr": "NTF-AI n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > NTF-AI, puis touchez à nouveau S’abonner.",
-            "it": "NTF-AI non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > NTF-AI, poi tocca di nuovo Iscriviti.",
-            "nl": "NTF-AI kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > NTF-AI, en tik dan opnieuw op Abonneren.",
-            "pl": "NTF-AI nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > NTF-AI, a następnie ponownie stuknij Subskrybuj."
+            "de": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und tippe dann erneut auf „Abonnieren“.",
+            "en": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.",
+            "es": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y luego toca Suscribirse de nuevo.",
+            "fr": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis touchez à nouveau S’abonner.",
+            "it": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi tocca di nuovo Iscriviti.",
+            "nl": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en tik dan opnieuw op Abonneren.",
+            "pl": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie ponownie stuknij Subskrybuj."
         ]
         let permission: [String: String] = [
-            "de": "NTF-AI verbindet sich nur mit ntfy-Servern",
-            "en": "NTF-AI connects to ntfy servers on your local network",
-            "es": "NTF-AI se conecta a servidores ntfy",
-            "fr": "NTF-AI se connecte aux serveurs ntfy",
-            "it": "NTF-AI si collega ai server ntfy",
-            "nl": "NTF-AI maakt alleen verbinding met ntfy-servers",
-            "pl": "NTF-AI łączy się z serwerami ntfy"
+            "de": "notif verbindet sich nur mit ntfy-Servern",
+            "en": "notif connects to ntfy servers on your local network",
+            "es": "notif se conecta a servidores ntfy",
+            "fr": "notif se connecte aux serveurs ntfy",
+            "it": "notif si collega ai server ntfy",
+            "nl": "notif maakt alleen verbinding met ntfy-servers",
+            "pl": "notif łączy się z serwerami ntfy"
         ]
         XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(hint.keys))
         for (language, text) in hint {
@@ -490,15 +490,15 @@ final class LocalizationTests: XCTestCase {
     func testVersion138ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.38.0" })
         XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.38.0", "the newest release leads")
-        XCTAssertEqual(release.bullets.count, 1)
+        XCTAssertEqual(release.bullets.count, 2)
         let expected: [String: [String]] = [
-            "en": ["After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it."],
-            "de": ["Nach „Alle als gelesen markieren“ oder „Alle entfernen“ öffnet ein Tippen auf die Leiste mit „Widerrufen“ nicht mehr die Nachricht dahinter."],
-            "es": ["Tras «Marcar todo como leído» o «Quitar todas», tocar la barra de «Deshacer» ya no abre el mensaje que hay detrás."],
-            "it": ["Dopo «Segna tutto come letto» o «Rimuovi tutte», toccare la barra «Annulla» non apre più il messaggio sottostante."],
-            "pl": ["Po „Oznacz wszystkie jako przeczytane” lub „Wyczyść wszystkie” dotknięcie paska „Cofnij” nie otwiera już wiadomości pod nim."],
-            "nl": ["Na ‘Alles als gelezen markeren’ of ‘Alles wissen’ opent een tik op de balk met ‘Ongedaan maken’ niet meer het bericht erachter."],
-            "fr": ["Après « Tout marquer comme lu » ou « Tout effacer », toucher la barre « Annuler » n’ouvre plus le message situé derrière."],
+            "en": ["NTF-AI is now called notif. Your topics, messages and settings stay as they are.", "After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it."],
+            "de": ["NTF-AI heißt jetzt notif. Deine Themen, Nachrichten und Einstellungen bleiben, wie sie sind.", "Nach „Alle als gelesen markieren“ oder „Alle entfernen“ öffnet ein Tippen auf die Leiste mit „Widerrufen“ nicht mehr die Nachricht dahinter."],
+            "es": ["NTF-AI ahora se llama notif. Tus tópicos, mensajes y ajustes siguen como estaban.", "Tras «Marcar todo como leído» o «Quitar todas», tocar la barra de «Deshacer» ya no abre el mensaje que hay detrás."],
+            "it": ["NTF-AI ora si chiama notif. Argomenti, messaggi e impostazioni restano come sono.", "Dopo «Segna tutto come letto» o «Rimuovi tutte», toccare la barra «Annulla» non apre più il messaggio sottostante."],
+            "pl": ["NTF-AI nazywa się teraz notif. Twoje tematy, wiadomości i ustawienia pozostają bez zmian.", "Po „Oznacz wszystkie jako przeczytane” lub „Wyczyść wszystkie” dotknięcie paska „Cofnij” nie otwiera już wiadomości pod nim."],
+            "nl": ["NTF-AI heet nu notif. Je onderwerpen, berichten en instellingen blijven zoals ze zijn.", "Na ‘Alles als gelezen markeren’ of ‘Alles wissen’ opent een tik op de balk met ‘Ongedaan maken’ niet meer het bericht erachter."],
+            "fr": ["NTF-AI s’appelle désormais notif. Vos sujets, messages et réglages restent tels quels.", "Après « Tout marquer comme lu » ou « Tout effacer », toucher la barre « Annuler » n’ouvre plus le message situé derrière."],
         ]
         XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
         XCTAssertEqual(release.bullets, expected["en"])
@@ -823,7 +823,7 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(value("%lld notifications", 0), "0 Benachrichtigungen")
         XCTAssertEqual(value("%lld notifications", 23), "23 Benachrichtigungen")
         XCTAssertEqual(bundle.localizedString(forKey: "Notification state synchronized", value: nil, table: nil), "Benachrichtigungsstatus synchronisiert")
-        // The upstream MIT entry, by name: NTF-AI's own entry leads the list since 1.27.
+        // The upstream MIT entry, by name: notif's own entry leads the list since 1.27.
         let canonicalMIT = try XCTUnwrap(OpenSourceLicenses.components.first { $0.name == "ntfy for iOS" }).notice
         XCTAssertTrue(canonicalMIT.contains("Permission is hereby granted"))
         let plugIns = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
@@ -831,15 +831,15 @@ final class LocalizationTests: XCTestCase {
         let extensionBundle = try XCTUnwrap(Bundle(url: extensionURL))
         let extensionGerman = try XCTUnwrap(extensionBundle.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:)))
         XCTAssertEqual(extensionGerman.localizedString(forKey: "Notification state synchronized", value: nil, table: nil), "Benachrichtigungsstatus synchronisiert")
-        XCTAssertEqual(bundle.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist"), "NTF-AI nutzt die Kamera nur, um QR-Codes für Themen zu scannen, die du abonnieren möchtest.")
+        XCTAssertEqual(bundle.localizedString(forKey: "NSCameraUsageDescription", value: nil, table: "InfoPlist"), "notif nutzt die Kamera nur, um QR-Codes für Themen zu scannen, die du abonnieren möchtest.")
         // Review eligibility uses this prefix in every bundled language, including old messages.
         // A future translator can fix an inconsistent prefix entirely in the catalog.
         for language in Bundle.main.localizations where language != "Base" {
             let localized = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
             let prefix = localized.localizedString(forKey: Store.testMessagePrefix, value: nil, table: nil)
             for key in [
-                "This is a test notification from NTF-AI. Your topic is ready.",
-                "This is a test notification from NTF-AI. It has a priority of %lld. If you send another one, it may look different."
+                "This is a test notification from notif. Your topic is ready.",
+                "This is a test notification from notif. It has a priority of %lld. If you send another one, it may look different."
             ] {
                 XCTAssertTrue(localized.localizedString(forKey: key, value: nil, table: nil).hasPrefix(prefix),
                               "\(language): test-message copy must retain its translated prefix")

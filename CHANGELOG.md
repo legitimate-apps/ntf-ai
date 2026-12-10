@@ -1,11 +1,12 @@
 # Changelog
 
-User-facing release notes for **NTF-AI** (formerly NTFY me - Next Gen). These are the notes that go
+User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTFY me - Next Gen before that). These are the notes that go
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
 ## 1.38.0
 
+- NTF-AI is now called notif. Your topics, messages and settings stay as they are.
 - After Mark all read or Clear all, tapping the Undo bar no longer opens the message behind it.
 
 ## 1.37.0

@@ -1415,7 +1415,7 @@ class Store: ObservableObject {
     }
 
     /// Starts both test-message bodies in `FirstTopicTest` and the topic menu; they prove nothing to the review gate.
-    static let testMessagePrefix = "This is a test notification from NTF-AI"
+    static let testMessagePrefix = "This is a test notification from notif"
 
     /// Historical text can remain in saved messages; keep excluding it after the rename.
     private static let legacyTestMessagePrefix = "This is a test notification from NTFY me"

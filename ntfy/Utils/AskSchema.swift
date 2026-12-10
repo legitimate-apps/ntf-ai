@@ -578,7 +578,7 @@ extension AskSchema {
     /// own topic. Other links ("Open PR") stay (SPEC 4, version rules).
     /// What a surface shows of a question's actions: a typed question hides its carrier and the old
     /// answer paths (`visibleActions`); one this build can't render hides only its carrier, whose
-    /// "Answer in NTF-AI" means nothing inside NTF-AI, and keeps the old answers it can still send.
+    /// "Answer in notif" means nothing inside notif, and keeps the old answers it can still send.
     static func shownActions(_ actions: [Action], detection: Detection, sequence: String?, topicURL: String?) -> [Action] {
         switch detection {
         case .none:

@@ -15,7 +15,7 @@ extension Notification {
 
     /// The buttons and links a surface shows. A typed question hides its `ask-v2` link and the old
     /// answer paths it carries for older apps; other links ("Open PR") stay (SPEC 4). One this build
-    /// can't render keeps its old answers but drops the link, which only says to answer in NTF-AI
+    /// can't render keeps its old answers but drops the link, which only says to answer in notif
     /// (DESIGN-REVIEW-v2 F7).
     func shownActions(_ detection: AskSchema.Detection? = nil) -> [Action] {
         let detection = detection ?? askDetection
@@ -71,12 +71,12 @@ struct AskStatusLine: View {
         if case .unsupported = detection {
             if let store = Config.appStoreListingUrl.flatMap(URL.init(string:)) {
                 Link(destination: store) {
-                    Self.row("arrow.down.app", Text("Update NTF-AI to answer this here"))
+                    Self.row("arrow.down.app", Text("Update notif to answer this here"))
                         .foregroundColor(InboxColor.ink)
                 }
                 .accessibilityIdentifier("ask-update-app")
             } else {
-                Self.row("arrow.down.app", Text("Update NTF-AI to answer this here"))
+                Self.row("arrow.down.app", Text("Update notif to answer this here"))
                     .foregroundColor(.secondary)
                     .accessibilityIdentifier("ask-update-app")
             }

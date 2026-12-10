@@ -557,7 +557,7 @@ struct NotificationListView: View {
         ApiService.shared.publish(
             subscription: subscription,
             user: user,
-            message: firstRun ? FirstTopicTest.body : String(localized: "This is a test notification from NTF-AI. It has a priority of \(priority). If you send another one, it may look different."),
+            message: firstRun ? FirstTopicTest.body : String(localized: "This is a test notification from notif. It has a priority of \(priority). If you send another one, it may look different."),
             title: firstRun ? FirstTopicTest.title : String(localized: "Test: You can set a title if you like"),
             priority: priority,
             tags: tags,
@@ -844,8 +844,8 @@ struct NotificationListView_Previews: PreviewProvider {
 /// A first notification should use the default priority, so it does not arrive silently.
 enum FirstTopicTest {
     static let priority = 3
-    static let title = String(localized: "NTF-AI test")
-    static let body = String(localized: "This is a test notification from NTF-AI. Your topic is ready.")
+    static let title = String(localized: "notif test")
+    static let body = String(localized: "This is a test notification from notif. Your topic is ready.")
 }
 
 /// Day headers sit close to the rows around them instead of opening a wide gap at each day.

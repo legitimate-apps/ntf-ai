@@ -302,7 +302,7 @@ Use means anything you do with the software requiring one of your licenses.
 
     static let components: [OpenSourceComponent] = [
         OpenSourceComponent(
-            name: "NTF-AI",
+            name: "notif",
             detail: "This app, published by Legitimate LLC",
             licenseName: "PolyForm Shield License 1.0.0",
             notice: #"""

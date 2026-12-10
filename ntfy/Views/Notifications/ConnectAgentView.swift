@@ -18,7 +18,7 @@ enum AgentInstructions {
         // Every line must be true: a self-hosted server may speak plain HTTP.
         let scheme = URL(string: url)?.scheme?.lowercased() == "https" ? "HTTPS" : "HTTP"
         var lines = [
-            "Send me phone notifications with NTF-AI. It speaks the ntfy protocol over plain \(scheme): no SDK or API key.",
+            "Send me phone notifications with notif. It speaks the ntfy protocol over plain \(scheme): no SDK or API key.",
             "",
             "Topic URL: \(url)",
             "Treat it as a password: anyone who knows it can read and send. Keep it out of repos, logs and transcripts.",

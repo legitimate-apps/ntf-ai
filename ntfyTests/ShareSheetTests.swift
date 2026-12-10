@@ -28,14 +28,14 @@ final class ShareSheetTests: XCTestCase {
                                        encrypted: false, needsLogin: false)!
         XCTAssertEqual(topic.link, "https://ntfy.home.io/garage")
         XCTAssertTrue(topic.curl!.hasSuffix(" 'https://ntfy.home.io/garage'"), topic.curl!)
-        XCTAssertEqual(topic.ntf, "ntf send --server 'https://ntfy.home.io' --topic 'garage' 'Hello from NTF-AI'")
+        XCTAssertEqual(topic.ntf, "ntf send --server 'https://ntfy.home.io' --topic 'garage' 'Hello from notif'")
     }
 
     func testAServerWithAPathPrefixKeepsItInTheNtfServer() {
         let topic = ShareContent.topic(baseUrl: "http://lan.box:8080/ntfy", topic: "t", displayName: "t",
                                        encrypted: false, needsLogin: false)!
         XCTAssertEqual(topic.link, "http://lan.box:8080/ntfy/t")
-        XCTAssertEqual(topic.ntf, "ntf send --server 'http://lan.box:8080/ntfy' --topic 't' 'Hello from NTF-AI'")
+        XCTAssertEqual(topic.ntf, "ntf send --server 'http://lan.box:8080/ntfy' --topic 't' 'Hello from notif'")
     }
 
     func testAnUnsafeServerAddressSharesNothing() {
@@ -49,14 +49,14 @@ final class ShareSheetTests: XCTestCase {
     // MARK: Commands
 
     func testTheHostedNtfCommandLeavesOutTheDefaultServer() {
-        XCTAssertEqual(hosted().ntf, "ntf send --topic 'alerts-abc' 'Hello from NTF-AI'")
-        XCTAssertEqual(hosted().curl, "curl -d 'Hello from NTF-AI' 'https://ntf-ai.app/alerts-abc'")
+        XCTAssertEqual(hosted().ntf, "ntf send --topic 'alerts-abc' 'Hello from notif'")
+        XCTAssertEqual(hosted().curl, "curl -d 'Hello from notif' 'https://ntf-ai.app/alerts-abc'")
     }
 
     func testAnEncryptedTopicHasNoCurlAndItsNtfCommandFailsWithoutThePassword() {
         let topic = hosted(encrypted: true)
         XCTAssertNil(topic.curl, "curl would send plaintext to an encrypted topic")
-        XCTAssertEqual(topic.ntf, "ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from NTF-AI'")
+        XCTAssertEqual(topic.ntf, "ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'")
     }
 
     func testCredentialsNeverReachTheSharedTextOrCommands() {
@@ -79,8 +79,8 @@ final class ShareSheetTests: XCTestCase {
 
     func testTheTopicTextInvitesThenLinksThenNotes() {
         let plain = hosted()
-        XCTAssertEqual(plain.text, "Subscribe to “Alerts” in NTF-AI or any ntfy app.\nhttps://ntf-ai.app/alerts-abc")
-        XCTAssertEqual(plain.words, "Subscribe to “Alerts” in NTF-AI or any ntfy app.")
+        XCTAssertEqual(plain.text, "Subscribe to “Alerts” in notif or any ntfy app.\nhttps://ntf-ai.app/alerts-abc")
+        XCTAssertEqual(plain.words, "Subscribe to “Alerts” in notif or any ntfy app.")
         let encrypted = hosted(encrypted: true)
         let lines = encrypted.text.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 3)

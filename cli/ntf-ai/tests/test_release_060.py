@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""ntf 0.6.0 with NTF-AI 1.33: the dismissed receipt.
+"""ntf 0.6.0 with notif 1.33: the dismissed receipt.
 
-When the person clears a question from Waiting on you, NTF-AI 1.33 publishes on the question's topic a message with
-body `Dismissed in NTF-AI`, tags `agent,dis,re-<sequence>`, priority 1. `ntf ask` stops waiting and exits 8
+When the person clears a question from Waiting on you, notif 1.33 publishes on the question's topic a message with
+body `Dismissed in notif`, tags `agent,dis,re-<sequence>`, priority 1. `ntf ask` stops waiting and exits 8
 (dismissed), `ntf status` reports dismissed with its time, `ntf read` says what it is, and the MCP tools report it.
 A dismissal is never an answer and never approval. On an encrypted topic only `dis`/`re-` inside the ciphertext count.
 
 Deadlines and reminders: `--expires` and `--remind` already publish an ask-v2 schema carrying `exp` and `rem`, which
-NTF-AI 1.33 reads first, so ntf adds no `exp-`/`rem-` tag (pinned below so a duplicate does not creep in).
+notif 1.33 reads first, so ntf adds no `exp-`/`rem-` tag (pinned below so a duplicate does not creep in).
 """
 import contextlib
 import io
@@ -22,7 +22,7 @@ sys.path.insert(0, os.environ.get('NTF_CLI_DIR', str(Path(__file__).resolve().pa
 import ntf_ai as n
 
 ASKED = 1000
-DISMISS = dict(event='message', id='D1', topic='t', time=ASKED + 5, priority=1, message='Dismissed in NTF-AI',
+DISMISS = dict(event='message', id='D1', topic='t', time=ASKED + 5, priority=1, message='Dismissed in notif',
                tags=['agent', 'dis', 're-R'])
 
 
@@ -78,7 +78,7 @@ class MatchDismissal(unittest.TestCase):
 
     def test_decoded_inner_tags_identify_the_dismissal(self):
         c = encrypted_client()
-        outer = dict(DISMISS, tags=['agent', 'dis', 're-R'], message=seal(c, 'Dismissed in NTF-AI', ['agent', 'dis', 're-R']))
+        outer = dict(DISMISS, tags=['agent', 'dis', 're-R'], message=seal(c, 'Dismissed in notif', ['agent', 'dis', 're-R']))
         m, auth = c.decode_answer(outer)
         self.assertTrue(auth)
         self.assertEqual(self.match(m, encrypted=True, authenticated=auth)['kind'], 'dismissed')

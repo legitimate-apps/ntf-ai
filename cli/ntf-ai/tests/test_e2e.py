@@ -616,7 +616,7 @@ class McpE2E(Base):
                           "io.modelcontextprotocol/clientCapabilities": {}}}
         d = self.rpc({"jsonrpc": "2.0", "id": "d", "method": "server/discover", "params": meta})["result"]
         self.assertEqual(d["resultType"], "complete")
-        self.assertTrue(d["instructions"].startswith("NTF-AI (ntf): phone notifications and replies for AI agents."))
+        self.assertTrue(d["instructions"].startswith("notif (ntf): phone notifications and replies for AI agents."))
         r = self.rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                       "params": dict(meta, name="ask", arguments={"question": "Q?", "timeout_seconds": 5})})
         self.assertEqual(r["result"]["structuredContent"]["status"], "timeout")
@@ -649,11 +649,11 @@ class ProtocolV2E2E(Base):
         self.assertTrue(any(m['event']=='message_delete' for m in poll(self.topic)))
         self.assertFalse(any('ack' in m.get('tags',[]) for m in poll(self.topic)))
     def test_dismissed_receipt_exits_eight_and_settles(self):
-        # NTF-AI 1.33 publishes this when the person clears the question from Waiting on you (no sequence_id).
+        # notif 1.33 publishes this when the person clears the question from Waiting on you (no sequence_id).
         def dismiss():
             q=self.wait_question(); seq=q['sequence_id']
-            http('POST','/'+self.topic,b'Dismissed in NTF-AI',{'Tags':'agent,dis,re-OTHER','Priority':'1'})
-            http('POST','/'+self.topic,b'Dismissed in NTF-AI',{'Tags':'agent,dis,re-'+seq,'Priority':'1'})
+            http('POST','/'+self.topic,b'Dismissed in notif',{'Tags':'agent,dis,re-OTHER','Priority':'1'})
+            http('POST','/'+self.topic,b'Dismissed in notif',{'Tags':'agent,dis,re-'+seq,'Priority':'1'})
         t,errors=self.in_background(dismiss)
         p=self.cli('ask','--json','--timeout','8','Deploy?')
         t.join(10); self.assertEqual(errors,[]); self.assertEqual(p.returncode,8,p.stderr)

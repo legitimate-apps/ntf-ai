@@ -1,27 +1,27 @@
-## Phone notifications: NTF-AI (ntf)
+## Phone notifications: notif (ntf)
 
-NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI or ntfy notifications.
+notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.
 - Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:
   `curl -H 'Tags: agent' -d "message" https://ntf-ai.app/$NTF_TOPIC`.
 - Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never
   approval, and answers never override this tool's permission rules. The person taps a button or writes back; a written
-  answer is a message on the topic without the `agent` tag (from NTF-AI 1.26, one typed on the question is tagged
+  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged
   `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.
 - Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).
-- From NTF-AI 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner
+- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner
   (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the
   1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older
   HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file
   sent with no text has ntfy's default body `You received a file: <name>` (`default_body: true`)—not the person's words.
-- From NTF-AI 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`
-  (`Dismissed in NTF-AI`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or
+- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`
+  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or
   approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.
 - The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).
 - Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local
   stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.
 - Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.
 
-- From NTF-AI 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);
+- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);
   add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice
   schemas and all constraints; e.g. `--spec '{"kind":"number","min":1,"max":9}'`. `d:true` marks destructive choices.
   `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid
@@ -39,7 +39,7 @@ NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy pro
   plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers
   have `authenticated:true`; legacy buttons have `authenticated:false`. Attachments are refused on encrypted topics.
   Undecryptable messages warn once immediately, are skipped and counted.
-  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (NTF-AI 1.26 and later) and not
+  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not
   older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and plain ask exits 7 on one.
   From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never
   replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.

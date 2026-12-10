@@ -36,8 +36,8 @@ class ParsingTests(unittest.TestCase):
             self.assertTrue(text)
 
     def test_lead_line_wording(self):
-        self.assertTrue(n.LEAD.startswith("NTF-AI (ntf): phone notifications and replies for AI agents. "
-                                          "Speaks the ntfy protocol; use it when someone asks for ntf, NTF-AI "
+        self.assertTrue(n.LEAD.startswith("notif (ntf): phone notifications and replies for AI agents. "
+                                          "Speaks the ntfy protocol; use it when someone asks for ntf, notif "
                                           "or ntfy notifications"))
 
     def test_prog_name_either_name(self):
@@ -282,8 +282,8 @@ class SkillTests(unittest.TestCase):
         text = n.skill_text()
         self.assertTrue(text.startswith("---\nname: ntf-ai\n"))
         desc = next(l for l in text.splitlines() if l.startswith("description:"))
-        self.assertIn('"NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use '
-                      'it when someone asks for ntf, NTF-AI or ntfy notifications', desc)
+        self.assertIn('"notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use '
+                      'it when someone asks for ntf, notif or ntfy notifications', desc)
         self.assertLessEqual(len(desc), 1024 + 14)
 
     def test_snippet_has_lead_and_no_ntfy_command(self):

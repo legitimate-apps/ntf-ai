@@ -1,4 +1,4 @@
-"""Launch compatibility (2026-11-17): NTF-AI 1.26 answers ntf 0.4's typed questions with a written reply.
+"""Launch compatibility (2026-11-17): notif 1.26 answers ntf 0.4's typed questions with a written reply.
 
 Seen live on ntfy-me.com: a 1.26 user replying "2" to a four-way choice got plain `ntf ask` to print "2", not the
 choice's answer key, and nothing said the answer came by the fallback path. The agent must get the same answer

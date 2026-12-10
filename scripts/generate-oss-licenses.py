@@ -56,7 +56,7 @@ def main() -> None:
     shield = re.sub(r"\[([^\]]+)\]\(#[^)]*\)", r"\1", shield)
     shield = re.sub(r"^<(https://[^>]+)>$", r"\1", shield, flags=re.M)
     shield = shield.replace("***", "").replace("**", "").replace("`", "")
-    this_app = ("NTF-AI", "This app, published by Legitimate LLC", "PolyForm Shield License 1.0.0",
+    this_app = ("notif", "This app, published by Legitimate LLC", "PolyForm Shield License 1.0.0",
                 "Copyright \u00a9 2026 Legitimate LLC\n\n" + notice_line + "\n\nFrom version 1.33 this app is "
                 "licensed under the PolyForm Shield License 1.0.0. Versions published before 1.33 keep the license "
                 "they were published under. The full text follows.")

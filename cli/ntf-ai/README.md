@@ -1,7 +1,7 @@
-# ntf: the NTF-AI command
+# ntf: the notif command
 
-NTF-AI (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for
-ntf, NTF-AI or ntfy notifications.
+notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for
+ntf, notif or ntfy notifications.
 
 `ntf_ai.py` is one Python 3 file with no dependencies. Install it as `ntf-ai` and, if you like, the short name `ntf`.
 It is not the ntfy project's `ntfy` CLI. The open protocol also works with `curl`; encrypted payloads need an encrypted sender. See the
@@ -28,7 +28,7 @@ After installing, these four commands are the complete setup. No account or serv
 
 ```sh
 ntf topic new --save
-ntf link                         # open this link on the phone with NTF-AI; confirm Subscribe
+ntf link                         # open this link on the phone with notif; confirm Subscribe
 ntf send 'Hello from my agent'
 ntf ask 'Did it arrive?'          # tap Approve on the phone; this command prints approve
 ```
@@ -60,7 +60,7 @@ The topic comes from `--topic`, `NTF_TOPIC` or the saved config. The server defa
 `--server` or `NTF_SERVER` for any other ntfy server, with `--token`/`NTF_TOKEN` or `--user name:password`/`NTF_USER`
 where it needs auth. `--json` prints machine-readable output.
 
-From NTF-AI 1.32 and ntf 0.5.0, attach screenshots, renders and files (`--attach` or MCP `attach`) instead of describing
+From notif 1.32 and ntf 0.5.0, attach screenshots, renders and files (`--attach` or MCP `attach`) instead of describing
 them. An image at most 5 MB shows as the picture in the notification banner (PNG, JPEG and GIF; send PNG or JPEG for the
 banner) and in the app's message list and page (which also show HEIC and WebP, auto-downloading up to the person's
 "Download attachments" setting, default 5 MB from 1.32). Larger images and other files show as a tappable file row, and
@@ -81,7 +81,7 @@ messages hide the topic and credentials.
 
 `ntf ask` uses the reply protocol in the guide: buttons POST `reply:<request id>:<answer>` to `<topic>-answers`, and a
 written reply is a message on the main topic without the `agent` tag. The person writes one from the topic's compose
-sheet, or, from NTF-AI 1.26, in the reply box on the question's page; that reply is tagged
+sheet, or, from notif 1.26, in the reply box on the question's page; that reply is tagged
 `re-<sequence_id>`, naming its question. `ntf ask` takes a reply tagged `re-<its request id>`, skips one tagged
 `re-<another id>` and still takes an untagged (compose-sheet) one; `--json` then gives `reply_to`, as `ntf read --json`
 and `ntf listen --json` do for tagged messages. `--no-reply` ignores written replies and tags the question `no-reply`,
@@ -89,7 +89,7 @@ which hides that reply box.
 
 The question carries the request id as its ntfy `sequence_id`. Once answered, `ntf ask` acks: a message on that
 sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note ("✓ Got: Approve", "✓ Got your reply";
-"✓ Got it" from `ntf ack` with no note). From NTF-AI 1.26 the app shows it as a silent receipt on the question;
+"✓ Got it" from `ntf ack` with no note). From notif 1.26 the app shows it as a silent receipt on the question;
 `--no-ack` turns it off. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
 outcome line, no buttons, priority 1, so the question reads as closed on every client.
 
@@ -122,14 +122,14 @@ This uses the existing Swift, Node and Python interop tools. The CLI itself need
 `tools/check_docs.py` takes each protocol fact from the code (tag, answers topic, button body, exit codes, receipt lines,
 settle update, MCP tools, commands and flags) and fails when any text above disagrees. Set `NTF_AI_GUIDE` to the agent
 guide's `agents.md` to check the guide and its built pages too, and run its recipe against `NTF_E2E_SERVER`;
-`NTF_AI_APP_SRC` adds the app's Waiting rule. Text about app behaviour that only NTF-AI 1.26 has must name 1.26.
+`NTF_AI_APP_SRC` adds the app's Waiting rule. Text about app behaviour that only notif 1.26 has must name 1.26.
 
 ## Agent protocol v2
 
-From NTF-AI 1.27 and ntf 0.4.0, use a choice for a fixed set of answers, a number for a bounded quantity, a date for
+From notif 1.27 and ntf 0.4.0, use a choice for a fixed set of answers, a number for a bounded quantity, a date for
 scheduling, text for a short string, or a form for 1-6 related fields. Simple single choices with at most 3 options
-keep the 0.3.0 wire bytes. Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in NTF-AI"
-action. Older clients get buttons or a Reply link plus a readable body hint. From NTF-AI 1.26 the ordinary reply box
+keep the 0.3.0 wire bytes. Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
+action. Older clients get buttons or a Reply link plus a readable body hint. From notif 1.26 the ordinary reply box
 continues to work; native controls require 1.27.
 
 ```sh
@@ -159,7 +159,7 @@ characters (default 200); `placeholder` is at most 60. A form's `fields` array h
 and the corresponding kind constraints, plus `opt:true` for optional fields. Nested forms and multi-choice fields
 are not supported. Schemas are limited to 1536 UTF-8 bytes; option/field labels to 40 characters.
 
-Free replies keep the NTF-AI 1.26 behavior. The 1.27 app sends structured answers on the main topic with tags `re-<request id>,ans`. Without `ans` the result
+Free replies keep the notif 1.26 behavior. The 1.27 app sends structured answers on the main topic with tags `re-<request id>,ans`. Without `ans` the result
 stays `kind: reply`. `--json` returns the raw `answer`, normalized `value`, `type`, `valid`, `authenticated`, and
 `reply_to` for tagged replies. Free replies accept option keys, labels (case-insensitive) or 1-based numbers; multi
 choice numbers are comma-separated. Number answers use a dot, dates use ISO format, and forms accept a JSON object
@@ -167,7 +167,7 @@ or one `Label: value` line per field. Invalid JSON results retain `valid: false`
 `--strict` keeps waiting instead.
 From ntf 0.4.0, plain output and the MCP text print a valid typed answer the way the 1.27 answer form sends it (the choice key, keys
 comma-separated, the number, date or text, a form as compact JSON), whichever app answered. When a written reply answered a
-typed question (NTF-AI before 1.27, or another ntfy app), stderr says so and how it was read, e.g. `read '2' as 'staging'`;
+typed question (notif before 1.27, or another ntfy app), stderr says so and how it was read, e.g. `read '2' as 'staging'`;
 under `--json` that answer is `kind: reply`.
 `--no-reply` removes the fallback reply link and ignores free replies, while native structured answers still work;
 it warns for free-form kinds because older clients then have no answer path. Exit 5 means withdrawn and exit 8
@@ -176,18 +176,18 @@ dismissed (0.6.0); existing exit codes remain 0 answered, 3 rejected, 4 timed ou
 `--expires` accepts 60s to 7d and caps the wait at the schema's `exp` deadline. A timeout still settles at priority 1
 with no actions. `--remind` accepts at most 3 offsets at least 5 minutes apart, such as 5m,15m. While the agent keeps
 waiting, it republishes the same sequence/body with increasing `rem`; `--escalate` raises priority by one per reminder,
-capped at 4 (an explicit 5 stays 5). From NTF-AI 1.27 the app can alert for these reminders; older apps keep updates
+capped at 4 (an explicit 5 stays 5). From notif 1.27 the app can alert for these reminders; older apps keep updates
 silent. `--no-wait` publishes and prints the request id (JSON returns pending), with no background reminders; use status to read the answer later.
 
-From NTF-AI 1.33 and ntf 0.6.0: when the person clears a question from Waiting on you (one at a time, or Clear all
+From notif 1.33 and ntf 0.6.0: when the person clears a question from Waiting on you (one at a time, or Clear all
 once its 6 s Undo window has passed), the app publishes a dismissed receipt on the question's topic: body
-`Dismissed in NTF-AI`, tags `agent,dis,re-<request id>` (the reply tag from NTF-AI 1.26), priority 1, no title (on an encrypted topic it is encrypted
+`Dismissed in notif`, tags `agent,dis,re-<request id>` (the reply tag from notif 1.26), priority 1, no title (on an encrypted topic it is encrypted
 like the app's answers, and only tags inside the ciphertext count). `ntf ask` stops waiting, replaces the question
 with a copy that has no buttons, explains on stderr and exits 8 dismissed (`--json` status `dismissed` with
 `dismissed_at`); MCP `ask` returns status dismissed. A dismissal is never an answer and never approval. `ntf status`
 reports `dismissed` with `dismissed_at`, but an answer that arrives later still wins, since the phone keeps the buttons
 usable. `ntf read` labels the receipt (`dismissed` in `--json`); `--no-agent` hides it. ntf 0.5.x ignores it and waits
-until its timeout. At the `--expires` deadline (schema `exp`) NTF-AI 1.33 takes the question out of Waiting on you,
+until its timeout. At the `--expires` deadline (schema `exp`) notif 1.33 takes the question out of Waiting on you,
 shows its buttons as Expired, refuses a banner tap and removes its banner, on the phone's own clock with no message
 from the agent. Without ntf, tag a plain-button question `exp-<unix seconds>` for the same, and tag an update on its
 sequence `rem-<n>` (1-3) to alert as a reminder; ntf needs neither tag, since `--expires` and `--remind` already put
@@ -201,10 +201,10 @@ from the publication's server Unix timestamp, so local clock skew and an expired
 is mode 600, pruned at 30 days, and stores schemas, request metadata and observed outcomes. Answer text is stored
 only for plain topics; encrypted asks save outcome state and timestamps without the answer. A write failure warns
 and the ask keeps waiting. Without server caching, untagged legacy replies in the poll/publish window are ambiguous;
-use replies tagged `re-<request id>` (from NTF-AI 1.26) when questions overlap.
+use replies tagged `re-<request id>` (from notif 1.26) when questions overlap.
 `ntf status --topic TOPIC <request id>` works without a ledger; its answers have `valid: null`. Keep the ledger private.
 
-From NTF-AI 1.26 free replies still use `re-<request id>`; without `ans` they have normal retention.
+From notif 1.26 free replies still use `re-<request id>`; without `ans` they have normal retention.
 Question bodies, ordinary messages and free replies expire after 12 hours. On servers advertising `agent_retention_seconds: 691200`, structured
 `ans,re-<id>` answers, `agent,ack` receipts, clear/delete events and `-answers` topic rows are kept 8 days; older servers default to 12 hours. Past advertised retention, status reports unknown unless it has an observed
 outcome or linked server evidence. It reads `agent_retention_seconds` when advertised; this CLI does not change
@@ -237,7 +237,7 @@ environment variable; `--password-file PATH` reads a UTF-8 file, trimming only t
 never go in command arguments. Keep the password file private. Config `"topics":{"TOPIC":{"e2e":true}}` requires a
 password for that topic, so a missing secret fails before publishing. The private ledger stores metadata and schemas, but omits observed answer text for encrypted asks.
 
-The format matches NTF-AI 1.26 and later: AES-256-GCM compact JWE, PBKDF2-HMAC-SHA256 with 50,000 rounds, and a random 12-byte IV.
+The format matches notif 1.26 and later: AES-256-GCM compact JWE, PBKDF2-HMAC-SHA256 with 50,000 rounds, and a random 12-byte IV.
 The bare public alias on its standard HTTP/HTTPS port derives with `https://ntfy-me.com/<topic>`. Other server
 URLs use the exact spelling stored in the app (including host case and any path or custom port), without trailing
 slashes; use the same spelling in both clients. Message,
@@ -245,7 +245,7 @@ title, tags, priority, links, icon, Markdown and actions are encrypted together.
 protocol tags (`agent,ack`, `re-<id>,ans`) remain visible for routing and retention; authenticated inner tags are trusted.
 Ciphertext must be under 4096 bytes. Attachments, including `--attach-url`, are refused before network activity.
 
-Legacy HTTP buttons stay inside the encrypted question for NTF-AI 1.26. They post plaintext answer keys to
+Legacy HTTP buttons stay inside the encrypted question for notif 1.26. They post plaintext answer keys to
 `<topic>-answers`; those answers report `authenticated: false`. `--e2e-strict` omits the buttons and sends a native
 schema even for Approve/Reject. Successfully decrypted native replies report `authenticated: true`: they prove
 knowledge of the shared password, not a person's identity. Wrong-password or damaged ciphertext is skipped with an immediate one-time stderr warning;
@@ -253,7 +253,7 @@ ask/status JSON includes `undecryptable`, and read/listen reports the count on s
 
 From ntf 0.4.1, an encrypted answer is `authenticated: true` only when its encrypted payload carries
 `re-<request id>` and the server received it no earlier than the question, so an old encrypted reply cannot be
-replayed into a new ask. NTF-AI 1.26 and 1.27 both encrypt that tag (replies typed on the question's page, and 1.27
+replayed into a new ask. notif 1.26 and 1.27 both encrypt that tag (replies typed on the question's page, and 1.27
 answer-form answers); compose-sheet replies have no tag and report `authenticated: false`. With `--e2e-strict`, or a
 topic configured `e2e`, an unauthenticated answer never answers: `ask` keeps waiting and `status` ignores it.
 Otherwise plain `ask` prints it on an encrypted topic, warns on stderr and exits 7 (unauthenticated answer); `--json`

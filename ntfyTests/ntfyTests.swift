@@ -408,10 +408,10 @@ final class ntfyTests: XCTestCase {
     // macOS 27 names an installed iPhone/iPad app's /Applications folder after the app bundle
     // (CFBundleName and the .app folder), not CFBundleDisplayName, so a product named "ntfy" showed
     // as ntfy in Finder, Spotlight and Launchpad. The module stays "ntfy" for Core Data class names.
-    func testAppBundleIsNamedNTFAIWhileModuleStaysNtfy() {
-        XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "NTF-AI.app")
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "NTF-AI")
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "NTF-AI")
+    func testAppBundleIsNamedNotifWhileModuleStaysNtfy() {
+        XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "notif.app")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String, "notif")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "notif")
         XCTAssertTrue(String(reflecting: ApiService.self).hasPrefix("ntfy."), String(reflecting: ApiService.self))
     }
 
@@ -7261,8 +7261,8 @@ extension ntfyTests {
 final class FirstTopicTestTests: XCTestCase {
     func testFirstNotificationUsesDefaultPriorityAndPlainAppCopy() {
         XCTAssertEqual(FirstTopicTest.priority, 3)
-        XCTAssertEqual(FirstTopicTest.title, String(localized: "NTF-AI test"))
-        XCTAssertEqual(FirstTopicTest.body, String(localized: "This is a test notification from NTF-AI. Your topic is ready."))
+        XCTAssertEqual(FirstTopicTest.title, String(localized: "notif test"))
+        XCTAssertEqual(FirstTopicTest.body, String(localized: "This is a test notification from notif. Your topic is ready."))
     }
 }
 
@@ -7322,7 +7322,7 @@ final class LaunchExperiencePolicyTests: XCTestCase {
         let after = Store.shared.presentedDeliveries()
         XCTAssertEqual(after.count - before.count, 3, "test messages don't count")
         XCTAssertEqual(after.days - before.days, 2)
-        XCTAssertTrue("This is a test notification from NTF-AI. It has a priority of 3.".hasPrefix(Store.testMessagePrefix))
+        XCTAssertTrue("This is a test notification from notif. It has a priority of 3.".hasPrefix(Store.testMessagePrefix))
     }
 
     func testSessionPersistsFirstLaunchAndWhatsNewTakesTheForeground() {

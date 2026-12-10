@@ -155,7 +155,7 @@ final class WaitingStoreTests: XCTestCase {
         XCTAssertEqual(beforeDeadline, ["expiring", "dismissed"] + openByRecency)
         XCTAssertEqual(waitingIDs, ["dismissed"] + openByRecency)
 
-        save(message("receipt", sequence: "receipt", age: 5, text: "Dismissed in NTF-AI",
+        save(message("receipt", sequence: "receipt", age: 5, text: "Dismissed in notif",
                      tags: ["agent", "dis", "re-dismissed"]))
         XCTAssertEqual(waitingIDs, openByRecency)
     }
@@ -960,7 +960,7 @@ final class AnswerRowTests: XCTestCase {
 
     private func carrier(_ schema: [String: Any]) -> Action {
         let data = try! JSONSerialization.data(withJSONObject: schema, options: [.sortedKeys])
-        return Action(id: "ask", action: "view", label: "Answer in NTF-AI",
+        return Action(id: "ask", action: "view", label: "Answer in notif",
                       url: "https://ntf-ai.app/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(data),
                       method: nil, headers: nil, body: nil, clear: nil)
     }

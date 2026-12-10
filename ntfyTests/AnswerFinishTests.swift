@@ -5,7 +5,7 @@ import UserNotifications
 import SwiftUI
 @testable import ntfy
 
-/// NTF-AI 1.27 finish round: click URLs, the fallback for a question this build can't render, the
+/// notif 1.27 finish round: click URLs, the fallback for a question this build can't render, the
 /// typed-answer copy, and the What's New and Licenses entries.
 final class AnswerFinishTests: XCTestCase {
     // MARK: click URLs
@@ -46,7 +46,7 @@ final class AnswerFinishTests: XCTestCase {
     // MARK: a question this build can't render
 
     func testAQuestionThisBuildCantRenderDropsOnlyItsAnswerInNTFAILink() {
-        let carrier = Action(id: "ask", action: "view", label: "Answer in NTF-AI",
+        let carrier = Action(id: "ask", action: "view", label: "Answer in notif",
                              url: "https://ntf-ai.app/docs/agents#ask-v2=eyJ2IjozfQ", method: nil, headers: nil, body: nil, clear: nil)
         let old = Action(id: "h1", action: "http", label: "Canary", url: "https://ntfy-me.com/deploys-answers",
                          method: "POST", headers: nil, body: "reply:q7:canary", clear: nil)
@@ -75,13 +75,13 @@ final class AnswerFinishTests: XCTestCase {
     }
 }
 
-/// The Licenses screen leads with NTF-AI's own entry: PolyForm Shield 1.0.0 from 1.33, Legitimate LLC as
+/// The Licenses screen leads with notif's own entry: PolyForm Shield 1.0.0 from 1.33, Legitimate LLC as
 /// the copyright holder, with the license's Required Notice line and its full text.
 final class ThisAppLicenseTests: XCTestCase {
     func testTheAppsOwnLicenseEntryLeadsTheLicenses() throws {
         let first = try XCTUnwrap(OpenSourceLicenses.components.first)
         XCTAssertTrue(first.isThisApp)
-        XCTAssertEqual(first.name, "NTF-AI")
+        XCTAssertEqual(first.name, "notif")
         XCTAssertEqual(first.licenseName, "PolyForm Shield License 1.0.0")
         XCTAssertTrue(first.fullText.contains("Copyright \u{00A9} 2026 Legitimate LLC"))
         XCTAssertTrue(first.fullText.contains("Required Notice: Copyright Legitimate LLC (https://ntf-ai.app)"))

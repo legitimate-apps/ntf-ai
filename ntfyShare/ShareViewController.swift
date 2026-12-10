@@ -95,7 +95,7 @@ private struct ShareView: View {
         NavigationView {
             Form {
                 if model.topics.isEmpty {
-                    Section { Text(String(localized: "Open NTF-AI and subscribe to a topic first. Then share this item again.")) }
+                    Section { Text(String(localized: "Open notif and subscribe to a topic first. Then share this item again.")) }
                 } else {
                     // Names only in the picker; the chosen topic's address once, as the footer.
                     Section(footer: model.selected.map { Text($0.shortUrlString()) }) {
@@ -137,7 +137,7 @@ private struct ShareView: View {
                 if compose.busy { ProgressView(String(localized: "Sending…")) }
             }
             .disabled(compose.busy)
-            .navigationTitle(String(localized: "Share to NTF-AI"))
+            .navigationTitle(String(localized: "Share to notif"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

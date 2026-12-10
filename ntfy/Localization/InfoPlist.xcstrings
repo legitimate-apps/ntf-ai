@@ -8,43 +8,43 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI uses the camera only to scan QR codes for topics you want to subscribe to."
+            "value": "notif uses the camera only to scan QR codes for topics you want to subscribe to."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI nutzt die Kamera nur, um QR-Codes für Themen zu scannen, die du abonnieren möchtest."
+            "value": "notif nutzt die Kamera nur, um QR-Codes für Themen zu scannen, die du abonnieren möchtest."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI usa la cámara solo para escanear códigos QR de los tópicos a los que quieras suscribirte."
+            "value": "notif usa la cámara solo para escanear códigos QR de los tópicos a los que quieras suscribirte."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI usa la fotocamera solo per scansionare i codici QR degli argomenti a cui vuoi iscriverti."
+            "value": "notif usa la fotocamera solo per scansionare i codici QR degli argomenti a cui vuoi iscriverti."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI używa aparatu tylko do skanowania kodów QR tematów, które chcesz subskrybować."
+            "value": "notif używa aparatu tylko do skanowania kodów QR tematów, które chcesz subskrybować."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI gebruikt de camera alleen om QR-codes te scannen voor onderwerpen waarop je je wilt abonneren."
+            "value": "notif gebruikt de camera alleen om QR-codes te scannen voor onderwerpen waarop je je wilt abonneren."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI utilise l’appareil photo uniquement pour scanner les codes QR des sujets auxquels vous souhaitez vous abonner."
+            "value": "notif utilise l’appareil photo uniquement pour scanner les codes QR des sujets auxquels vous souhaitez vous abonner."
           }
         }
       }
@@ -56,43 +56,43 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI connects to ntfy servers on your local network, such as one you run at home, only when you subscribe to them."
+            "value": "notif connects to ntfy servers on your local network, such as one you run at home, only when you subscribe to them."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI verbindet sich nur mit ntfy-Servern in deinem lokalen Netzwerk, etwa einem, den du zu Hause betreibst, wenn du sie abonnierst."
+            "value": "notif verbindet sich nur mit ntfy-Servern in deinem lokalen Netzwerk, etwa einem, den du zu Hause betreibst, wenn du sie abonnierst."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI se conecta a servidores ntfy de tu red local, como uno que tengas en casa, solo cuando te suscribes a ellos."
+            "value": "notif se conecta a servidores ntfy de tu red local, como uno que tengas en casa, solo cuando te suscribes a ellos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI se connecte aux serveurs ntfy de votre réseau local, comme celui que vous hébergez chez vous, uniquement lorsque vous vous y abonnez."
+            "value": "notif se connecte aux serveurs ntfy de votre réseau local, comme celui que vous hébergez chez vous, uniquement lorsque vous vous y abonnez."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI si collega ai server ntfy della tua rete locale, come quello che gestisci a casa, solo quando ti iscrivi."
+            "value": "notif si collega ai server ntfy della tua rete locale, come quello che gestisci a casa, solo quando ti iscrivi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI maakt alleen verbinding met ntfy-servers in je lokale netwerk, zoals een server die je thuis draait, als je je erop abonneert."
+            "value": "notif maakt alleen verbinding met ntfy-servers in je lokale netwerk, zoals een server die je thuis draait, als je je erop abonneert."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "NTF-AI łączy się z serwerami ntfy w Twojej sieci lokalnej, na przykład z serwerem, który prowadzisz w domu, tylko gdy je subskrybujesz."
+            "value": "notif łączy się z serwerami ntfy w Twojej sieci lokalnej, na przykład z serwerem, który prowadzisz w domu, tylko gdy je subskrybujesz."
           }
         }
       }
