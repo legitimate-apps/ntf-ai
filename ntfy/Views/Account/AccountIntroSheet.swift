@@ -192,7 +192,7 @@ private struct BenefitRow: View {
 }
 
 /// The three buttons pinned to the bottom safe area, or nothing when they scroll with the text.
-private struct PinnedButtons<Buttons: View>: ViewModifier {
+struct PinnedButtons<Buttons: View>: ViewModifier {
     let pinned: Bool
     let buttons: Buttons
 
@@ -213,7 +213,7 @@ private struct PinnedButtons<Buttons: View>: ViewModifier {
 }
 
 /// iPhone: the large detent with its grabber. iPad and the Mac present a form sheet on their own.
-private struct SheetChrome: ViewModifier {
+struct SheetChrome: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 16.0, *) {
             if #available(iOS 18.0, *) {

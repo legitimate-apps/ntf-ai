@@ -14,6 +14,7 @@ struct AppMain: App {
         NetworkCatchUp.shared.start()
         // Optional accounts: sync saved topics on launch and when active, push local changes.
         AccountCenter.shared.start()
+        AccountFlow.shared.install()
         Log.d(tag, "Launching ntfy 🥳. Welcome!")
         Log.d(tag, "Base URL is \(Config.appBaseUrl), user agent is \(ApiService.userAgent)")
     }

@@ -18,6 +18,7 @@ struct MainView: View {
     @State private var searchFocusRequested = false
     @ObservedObject private var launchExperience = LaunchExperience.shared
     @ObservedObject private var accountIntro = AccountIntro.shared
+    @ObservedObject private var accountFlow = AccountFlow.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Topics `RetiredDefaultServerMigration` moved to ntf-ai.app that the user hasn't been told about.
@@ -59,6 +60,13 @@ struct MainView: View {
                                   onSignIn: { accountIntro.choose(.signIn) },
                                   onNotNow: { accountIntro.choose(.notNow) })
             }
+            // Sign up, sign in, the recovery code and the account page (the intro's buttons and the avatar).
+            .sheet(item: $accountFlow.route, onDismiss: {
+                // A private topic tapped on the account page opens once the sheet is gone.
+                if let url = accountFlow.takePendingTopic() { delegate.selectedBaseUrl = url }
+            }) { route in
+                AccountFlowSheet(route: route, flow: accountFlow)
+            }
             .onAppear {
                 if linkRequest == nil, delegate.selectedBaseUrl == nil {
                     movedTopicsNotice = RetiredDefaultServerMigration.pendingNoticeTopics(defaults: appGroupDefaults)
@@ -90,6 +98,8 @@ struct MainView: View {
                 // The account intro and the review question wait for a quiet moment, never over a sheet.
                 do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
                 guard linkRequest == nil, !isPresenting else { return }
+                // An unfinished recovery code asks for the password before anything else is offered.
+                if accountFlow.checkAtLaunch() { return }
                 // Once after real use (DESIGN-account-sheet.md); it takes this launch's quiet moment.
                 if !FeedbackCenter.editingText(),
                    accountIntro.autoShowIfDue(openedForNotification: delegate.selectedBaseUrl != nil) { return }

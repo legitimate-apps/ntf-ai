@@ -68,6 +68,9 @@ final class AccountSession: ObservableObject {
     @Published private(set) var canReserveTopics = false
     /// The account's access tokens (this device's, agents', the CLI's), from the last GET /v1/account.
     @Published private(set) var tokens: [AccountInfo.Token] = []
+    /// False when the last GET /v1/account left "tokens" out (a notif server that couldn't read key scopes
+    /// fails closed that way): the list is unknown, not empty.
+    @Published private(set) var tokensListed = false
     /// A recovery code exists that the server doesn't know yet (registering it needs the password).
     /// The UI should ask for the password; signing in or changing the password registers it.
     @Published private(set) var recoveryCodePending = false
@@ -744,6 +747,7 @@ final class AccountSession: ObservableObject {
         username = nil
         vaultState = .unknown
         tokens = []
+        tokensListed = false
         canReserveTopics = false
     }
 
@@ -753,6 +757,7 @@ final class AccountSession: ObservableObject {
         if privateTopicRefusal == .noReservations, info.tier != nil { privateTopicRefusal = nil }
         canReserveTopics = info.canReserveTopics
         tokens = info.tokens ?? []
+        tokensListed = info.tokens != nil
     }
 
     // MARK: Access tokens
