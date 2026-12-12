@@ -121,7 +121,7 @@ struct UserEditorView: View {
         let enteredSecret = passwordForUserEdit(
             enteredPassword: login.secret, storedPassword: nil, isNewUser: isNewUser
         )
-        let replacement = enteredSecret.map { _ in login.credential }
+        let replacement = enteredSecret.map { _ in AccountCredentialGate.prepare(login.credential, baseURL: baseUrl) }
             ?? store.getBasicUser(baseUrl: baseUrl).map { current in
                 current.isAccessToken ? current : .basic(username: login.username, password: current.password)
             }

@@ -31,9 +31,17 @@ private final class FakeAccountServer {
     }
     var mintLimit = 10
     var recoveryFails = false
+    /// 500 leaves the outcome unknown; a 4xx is a definite refusal.
+    var recoveryFailStatus = 500
+    /// Leave the ETag off vault reads.
+    var omitETag = false
     /// The next N vault writes fail with 500.
     var vaultPutFailures = 0
     var onRecoveryPut: (() -> Void)?
+    /// Called before a request is handled, outside the state lock.
+    var hold: ((URLRequest) -> Void)?
+    /// Called after a request is handled and before its answer is delivered, outside the lock.
+    var holdAnswer: ((URLRequest) -> Void)?
     var recoverRateLimited = false
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
@@ -131,7 +139,7 @@ private final class FakeAccountServer {
             return ok(["topic": topic], status: 201)
         case ("PUT", "/v1/account/recovery"):
             onRecoveryPut?()
-            if recoveryFails { return fail(500, 50001) }
+            if recoveryFails { return fail(recoveryFailStatus, recoveryFailStatus * 100 + 1) }
             guard let password = json["password"] as? String, password == passwords[user] else { return fail(401, 40101) }
             recoverySecrets[user] = json["recovery_secret"] as? String
             vaultPutFailures = vaultPutFailuresAfterRecoveryPut
@@ -140,7 +148,7 @@ private final class FakeAccountServer {
         case ("GET", "/v1/account/vault"):
             guard vaultSupported else { return fail(404, 40401) }
             guard let stored = vault[user] else { return (204, [:], Data()) }
-            return (200, ["ETag": stored.etag], stored.data)
+            return (200, omitETag ? [:] : ["ETag": stored.etag], stored.data)
         case ("PUT", "/v1/account/vault"):
             guard vaultSupported else { return fail(404, 40401) }
             beforeVaultPut?()
@@ -181,13 +189,26 @@ private final class FakeAccountProtocol: URLProtocol {
             }
             stream.close()
         }
-        let (status, headers, data) = FakeAccountServer.current.handle(request, body: body)
-        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
+        // Answered off the loading thread, so a test can hold one request while others go through.
+        let request = self.request
+        FakeAccountProtocol.queue.async {
+            let server = FakeAccountServer.current
+            server.hold?(request)
+            FakeAccountProtocol.lock.lock()
+            let (status, headers, data) = server.handle(request, body: body)
+            FakeAccountProtocol.lock.unlock()
+            server.holdAnswer?(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: data)
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
     }
     override func stopLoading() {}
+    /// Requests run concurrently; the lock serializes the fake server's state, and `hold` runs
+    /// outside it so a test can park one request while others go through.
+    static let queue = DispatchQueue(label: "FakeAccountProtocol", attributes: .concurrent)
+    static let lock = NSLock()
 }
 
 private final class MemoryKeyStore: AccountKeyStoring {
@@ -829,7 +850,10 @@ final class AccountsCoreTests: XCTestCase {
         let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
         let code = try XCTUnwrap(codeValue)
         server.recoveryFails = false
-        let again = device(keys: keys, defaults: defaults)
+        // Signed in already counts as signed in (H2), so the next sign-in is after a reinstall:
+        // the keychain survives, defaults and the database don't.
+        _ = defaults
+        let again = device(keys: keys)
         try await again.session.signIn(username: "alex", password: "pw")
         XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
         XCTAssertFalse(again.session.recoveryCodePending)
@@ -877,6 +901,7 @@ final class AccountsCoreTests: XCTestCase {
         let secretBefore = server.recoverySecrets["alex"]
 
         server.recoveryFails = true
+        server.recoveryFailStatus = 400
         let newPhone = device()
         let newCode = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
         XCTAssertNil(newCode)
@@ -937,6 +962,7 @@ final class AccountsCoreTests: XCTestCase {
         server.setVault(try VaultCrypto.replacingRecoveryWraps(start, with: VaultCrypto.recoveryWraps(start) + [extra]), user: "alex")
 
         server.recoveryFails = true
+        server.recoveryFailStatus = 400
         server.onRecoveryPut = { [server] in server.vaultPutFailures = 2 }   // the immediate prunes fail too
         let newPhone = device()
         let rotated = try await newPhone.session.recover(username: "alex", recoveryCode: code, newPassword: "fresh")
@@ -1045,12 +1071,295 @@ final class AccountsCoreTests: XCTestCase {
         keys.keys = keysAtCrash
         server.setVault(try XCTUnwrap(vaultAtCrash), user: "alex")
 
-        let again = device(keys: keys, defaults: defaults)
+        let again = device(keys: keys) // a reinstall: the keychain survives
         let shownValue = try await again.session.signIn(username: "alex", password: "fresh-password")
         let shown = try XCTUnwrap(shownValue, "sign-in hands back the fresh code")
         let blob = try XCTUnwrap(server.vault["alex"]?.data)
         XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
         XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: shown))
         XCTAssertFalse(again.session.recoveryCodeNeedsReset)
+    }
+
+    @MainActor
+    func testSyncDuringAHeldRotationDoesNotLeaveTheResetFlagStuck() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        let newPhone = device()
+        let session = newPhone.session
+        var flagDuringRotation: Bool?
+        // Hold the server step until a sync has run in this process.
+        server.hold = { [server] request in
+            guard request.httpMethod == "PUT", request.url?.path == "/v1/account/recovery" else { return }
+            server.hold = nil
+            let done = DispatchSemaphore(value: 0)
+            Task { @MainActor in
+                await session.sync()
+                flagDuringRotation = session.recoveryCodeNeedsReset
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + 10)
+        }
+        let shown = try await session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh-password")
+        XCTAssertNotNil(shown)
+        XCTAssertEqual(flagDuringRotation, false, "this process's own rotation isn't an unresolved one")
+        XCTAssertFalse(session.recoveryCodeNeedsReset)
+        await session.sync()
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1, "pruning still runs")
+    }
+
+    @MainActor
+    func testUnresolvedRotationStillPrunesUnrelatedWraps() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        let keys = MemoryKeyStore(), defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        var keysAtCrash: [String: Data] = [:]
+        var vaultAtCrash: Data?
+        server.onRecoveryPut = { [server] in keysAtCrash = keys.keys; vaultAtCrash = server.vault["alex"]?.data }
+        _ = try await device(keys: keys, defaults: defaults, store: store).session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh-password")
+        server.onRecoveryPut = nil
+        keys.keys = keysAtCrash
+        let crashed = try XCTUnwrap(vaultAtCrash)
+        let pair = try VaultCrypto.recoveryWraps(crashed)
+        XCTAssertEqual(pair.count, 2)
+        let stale = VaultCrypto.newRecoveryCode()
+        let key = try VaultCrypto.unwrap(crashed, recoveryCode: oldCode)
+        let third = try VaultCrypto.recoveryWrap(for: stale, in: crashed, masterKey: key)
+        server.setVault(try VaultCrypto.replacingRecoveryWraps(crashed, with: pair + [third]), user: "alex")
+
+        let relaunched = device(keys: keys, defaults: defaults, store: store)
+        await relaunched.session.sync()
+        XCTAssertTrue(relaunched.session.recoveryCodeNeedsReset)
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob), pair, "exactly the old and new wraps")
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: stale))
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+    }
+
+    // MARK: Independent review of #156 (bbcaecc)
+
+    /// H1: the older login screens (Settings > Users, protected-topic add, in-topic login) never
+    /// send a pinned server the typed password, and ntf-ai.app is pinned on a fresh install.
+    @MainActor
+    func testLegacyLoginScreensSendThePinnedServerTheDerivedSecret() async throws {
+        let fresh = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+        let typed = ServerCredential.basic(username: "alex", password: "typed-secret")
+        for host in ["https://ntf-ai.app", "https://ntf-ai.app/", "https://ntfy-me.com"] {
+            XCTAssertNotNil(fresh.authPin(baseURL: host), host)
+            let expected = AccountCrypto.authSecret(password: "typed-secret", baseURL: normalizeBaseUrl(host), username: "alex", iterations: 1_000)!
+            XCTAssertEqual(AccountCredentialGate.prepare(typed, baseURL: host, records: fresh, iterations: 1_000),
+                           .basic(username: "alex", password: expected), host)
+        }
+        XCTAssertEqual(AccountCredentialGate.prepare(typed, baseURL: base, records: fresh, iterations: 1_000), typed, "unpinned stock server")
+        XCTAssertEqual(AccountCredentialGate.prepare(.accessToken("tk_1"), baseURL: "https://ntf-ai.app", records: fresh), .accessToken("tk_1"))
+
+        // A server that pinned itself at sign-up: the gated login is the one the account accepts.
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let phone = device(defaults: defaults)
+        try await phone.session.signUp(username: "alex", password: "typed-secret")
+        server.requests = []
+        let gated = AccountCredentialGate.prepare(typed, baseURL: base, records: AccountRecords(defaults: defaults), iterations: 1_000)
+        let info = try await client(gated).account()
+        XCTAssertEqual(info.username, "alex")
+        assertNoRawPassword("typed-secret")
+    }
+
+    /// H2: signing in over a signed-in account would carry its private topics into the other one.
+    @MainActor
+    func testSignInWhileSignedInIsRefusedAndKeepsTheSession() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        server.passwords["sam"] = AccountCrypto.authSecret(password: "pw2", baseURL: base, username: "sam", iterations: 1_000)
+        server.requests = []
+        do {
+            try await phone.session.signIn(username: "sam", password: "pw2")
+            XCTFail("must refuse")
+        } catch { XCTAssertEqual(error as? AccountError, .alreadySignedIn) }
+        do {
+            _ = try await phone.session.recover(username: "sam", recoveryCode: VaultCrypto.newRecoveryCode(), newPassword: "x")
+            XCTFail("must refuse")
+        } catch { XCTAssertEqual(error as? AccountError, .alreadySignedIn) }
+        do {
+            _ = try await phone.session.signUp(username: "newbie", password: "pw3")
+            XCTFail("must refuse")
+        } catch { XCTAssertEqual(error as? AccountError, .alreadySignedIn) }
+        XCTAssertTrue(server.requests.isEmpty, "refused before any request")
+        XCTAssertNil(server.passwords["newbie"])
+        XCTAssertEqual(phone.session.username, "alex")
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+    }
+
+    /// M1: only a 404 means stock. A 200 without the known scheme is an error.
+    func testCapabilitiesWithoutTheKnownAuthSchemeAreAnErrorNotStock() async throws {
+        for body in [#"{"version":1}"#, #"{"version":1,"auth_kdf":"notif-auth-v2","vault":true}"#, #"{"version":1,"auth_kdf":null}"#, #"{"version":1,"auth_kdf":""}"#] {
+            server.capabilities = body
+            do {
+                _ = try await client().capabilities()
+                XCTFail(body)
+            } catch {
+                XCTAssertEqual(error as? AccountError, .decodeFailed, body)
+            }
+        }
+        server.capabilities = nil
+        let stock = try await client().capabilities()
+        XCTAssertEqual(stock, .stock)
+    }
+
+    /// M2: a sync that was waiting on the server when the user signed out writes nothing.
+    @MainActor
+    func testSignOutDuringASyncDoesNotBringTheAccountBack() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let phone = device(defaults: defaults)
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.subscriptions["alex"] = [("from-other-device", "Other")]
+        let session = phone.session
+        // The account answer is computed with a live token, then delivered after sign-out.
+        server.holdAnswer = { [server] request in
+            guard request.httpMethod == "GET", request.url?.path == "/v1/account" else { return }
+            server.holdAnswer = nil
+            let done = DispatchSemaphore(value: 0)
+            Task { @MainActor in
+                await session.signOut()
+                done.signal()
+            }
+            _ = done.wait(timeout: .now() + 10)
+        }
+        let started = Date()
+        await session.sync()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 8, "the hold must not have timed out")
+        XCTAssertNil(server.holdAnswer, "the hold ran")
+        XCTAssertFalse(session.isSignedIn)
+        XCTAssertNil(AccountRecords(defaults: defaults).record(baseURL: base))
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: "from-other-device"))
+        XCTAssertNil(phone.store.getBasicUser(baseUrl: base))
+    }
+
+    /// M3: a 5xx (or timeout, 408, 429, network) on the server step is not a refusal: the server
+    /// may hold the new code, so both stay and the password issues a fresh one.
+    @MainActor
+    func testRotationWithAnUnknownOutcomeKeepsBothCodesAndAsksForThePassword() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        server.recoveryFails = true // 500
+        let newPhone = device()
+        let shown = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
+        XCTAssertNil(shown)
+        XCTAssertFalse(newPhone.session.recoveryRotationFailed, "not a refusal")
+        XCTAssertTrue(newPhone.session.recoveryCodeNeedsReset)
+        await newPhone.session.sync()
+        var blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 2, "both codes the server might hold")
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+
+        server.recoveryFails = false
+        let freshValue = try await newPhone.session.resetRecoveryCode(password: "fresh")
+        let fresh = try XCTUnwrap(freshValue)
+        XCTAssertFalse(newPhone.session.recoveryCodeNeedsReset)
+        blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: fresh))
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+    }
+
+    /// M3: the manual reset writes the in-flight record too. A refusal leaves things as they were;
+    /// an unknown outcome keeps the current code and the fresh one.
+    @MainActor
+    func testManualResetRefusedOrUnknownNeverLosesAWorkingCode() async throws {
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue)
+        server.recoveryFails = true
+        server.recoveryFailStatus = 400
+        do { _ = try await phone.session.resetRecoveryCode(password: "pw"); XCTFail("refused") } catch {}
+        XCTAssertFalse(phone.session.recoveryCodeNeedsReset)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 1)
+
+        server.recoveryFailStatus = 503
+        do { _ = try await phone.session.resetRecoveryCode(password: "pw"); XCTFail("unknown") } catch {}
+        XCTAssertTrue(phone.session.recoveryCodeNeedsReset)
+        await phone.session.sync()
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 2)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: code))
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+    }
+
+    /// M5: each wrap costs a key derivation to try; a blob with more than four is refused up front.
+    func testVaultWithTooManyWrapsIsRejectedBeforeAnyDerivation() throws {
+        let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: created.blob) as? [String: Any])
+        func blob(_ field: String, copies: Int) throws -> Data {
+            var copy = object
+            copy[field] = Array(repeating: (object[field] as! [Any])[0], count: copies)
+            return try JSONSerialization.data(withJSONObject: copy)
+        }
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob("pw", copies: 4), password: "pw", iterationRange: lowIterations))
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob("pw", copies: 5), password: "pw", iterationRange: lowIterations)) {
+            XCTAssertEqual($0 as? VaultError, .malformed)
+        }
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob("rc", copies: 5), recoveryCode: created.recoveryCode)) {
+            XCTAssertEqual($0 as? VaultError, .malformed)
+        }
+    }
+
+    /// M6: a password change on a device whose vault isn't open would strand the vault.
+    @MainActor
+    func testPasswordChangeNeedsTheVaultOpenOrNoVault() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let phone = device(defaults: defaults, store: store)
+        try await phone.session.signUp(username: "alex", password: "old")
+        let serverSecret = server.passwords["alex"]
+
+        // This device lost its key and the vault doesn't open with the password: refuse.
+        server.setVault(try VaultCrypto.create(password: "someone-else", iterations: 1_000).blob, user: "alex")
+        let locked = device(keys: MemoryKeyStore(), defaults: defaults, store: store)
+        do {
+            try await locked.session.changePassword(current: "old", new: "new")
+            XCTFail("must refuse")
+        } catch { XCTAssertEqual(error as? AccountError, .vaultLocked) }
+        XCTAssertEqual(server.passwords["alex"], serverSecret, "password unchanged")
+
+        // A vault the password opens: it is opened, then re-wrapped with the new password.
+        let created = try VaultCrypto.create(password: "old", iterations: 1_000)
+        server.setVault(created.blob, user: "alex")
+        let reopened = device(keys: MemoryKeyStore(), defaults: defaults, store: store)
+        try await reopened.session.changePassword(current: "old", new: "new")
+        XCTAssertNoThrow(try VaultCrypto.unwrap(XCTUnwrap(server.vault["alex"]?.data), password: "new", iterationRange: lowIterations))
+
+        // No vault at all: the change goes ahead.
+        server.vault["alex"] = nil
+        try await device(keys: MemoryKeyStore(), defaults: defaults, store: store).session.changePassword(current: "new", new: "newer")
+        XCTAssertEqual(server.passwords["alex"], AccountCrypto.authSecret(password: "newer", baseURL: base, username: "alex", iterations: 1_000))
+    }
+
+    /// Low: an agent key is never a full token because capabilities weren't loaded yet.
+    @MainActor
+    func testAgentKeyLoadsCapabilitiesFirst() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let keys = MemoryKeyStore()
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        try await device(keys: keys, defaults: defaults, store: store).session.signUp(username: "alex", password: "pw")
+        defaults.removeObject(forKey: "accountCapabilities.v1")
+        let relaunched = device(keys: keys, defaults: defaults, store: store)
+        XCTAssertNil(relaunched.session.capabilities)
+        let key = try await relaunched.session.createAgentKey(label: "claude")
+        XCTAssertEqual(server.tokenScopes[key.token], "messaging")
+    }
+
+    /// Low: a vault read without an ETag is an error; the client never writes If-Match: *.
+    func testVaultReadWithoutAnETagIsAnError() async throws {
+        server.tokens["tk"] = "alex"
+        server.setVault(Data("{}".utf8), user: "alex")
+        server.omitETag = true
+        do {
+            _ = try await VaultRemote(client: client(.accessToken("tk"))).fetch()
+            XCTFail("must refuse")
+        } catch { XCTAssertEqual(error as? AccountError, .missingETag) }
     }
 }

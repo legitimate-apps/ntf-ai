@@ -99,6 +99,8 @@ enum VaultCrypto {
     /// Iteration counts a vault may ask for. Outside this a blob is malformed: too few would be a
     /// weak derivation a tampered blob could ask for, too many would hang the app.
     static let allowedIterations: ClosedRange<UInt32> = 100_000...10_000_000
+    /// At most this many password wraps and this many recovery wraps (normally one, two mid-change).
+    static let maxWraps = 4
 
     static func unwrap(_ data: Data, password: String, iterationRange: ClosedRange<UInt32> = allowedIterations) throws -> SymmetricKey {
         let blob = try decode(data)
@@ -229,7 +231,7 @@ enum VaultCrypto {
         return status == kCCSuccess ? SymmetricKey(data: key) : nil
     }
 
-    private static func recoveryWrap(_ masterKey: SymmetricKey, code: String) throws -> RecoveryWrap {
+    static func recoveryWrap(_ masterKey: SymmetricKey, code: String) throws -> RecoveryWrap {
         let raw = masterKey.withUnsafeBytes { Data($0) }
         return RecoveryWrap(box: try sealBox(raw, key: AccountCrypto.recoveryWrapKey(code: code), aad: recoveryAAD))
     }
@@ -248,6 +250,8 @@ enum VaultCrypto {
         guard let version = try? JSONDecoder().decode(Version.self, from: data) else { throw VaultError.malformed }
         guard version.v == Self.version else { throw VaultError.unsupportedVersion(version.v) }
         guard let blob = try? JSONDecoder().decode(Blob.self, from: data), !blob.pw.isEmpty else { throw VaultError.malformed }
+        // Each wrap costs a key derivation to try; more than a handful is a hostile or broken blob.
+        guard blob.pw.count <= maxWraps, blob.rc.count <= maxWraps else { throw VaultError.malformed }
         return blob
     }
 
@@ -306,7 +310,7 @@ struct VaultRemote {
     enum Fetched: Equatable {
         case unsupported
         case empty
-        case blob(Data, etag: String?)
+        case blob(Data, etag: String)
     }
 
     let client: AccountClient
@@ -317,7 +321,10 @@ struct VaultRemote {
         case 404: return .unsupported
         case 204: return .empty
         case 200 where response.data.isEmpty: return .empty
-        case 200: return .blob(response.data, etag: response.header("ETag"))
+        case 200:
+            // Without an ETag every write would be unconditional and could drop another device's change.
+            guard let etag = response.header("ETag"), !etag.isEmpty else { throw AccountError.missingETag }
+            return .blob(response.data, etag: etag)
         default: throw AccountError.from(status: response.status, body: response.data)
         }
     }
@@ -398,7 +405,7 @@ struct AccountVault {
             change(&contents)
             let sealed = try VaultCrypto.seal(contents, into: data, masterKey: masterKey)
             do {
-                try await remote.put(sealed, ifMatch: etag ?? "*")
+                try await remote.put(sealed, ifMatch: etag)
                 return contents
             } catch AccountError.preconditionFailed {
                 continue
@@ -413,12 +420,19 @@ struct AccountVault {
             guard case .blob(let data, let etag) = try await remote.fetch() else { throw AccountError.notSupported }
             let next = try change(data)
             do {
-                try await remote.put(next, ifMatch: etag ?? "*")
+                try await remote.put(next, ifMatch: etag)
                 return
             } catch AccountError.preconditionFailed {
                 continue
             }
         }
         throw AccountError.preconditionFailed
+    }
+}
+
+/// Key derivation (PBKDF2, HKDF) off the main thread, so a sign-in or a hostile blob can't freeze the UI.
+enum CryptoWork {
+    static func run<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await Task.detached(priority: .userInitiated, operation: body).value
     }
 }

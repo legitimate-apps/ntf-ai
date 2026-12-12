@@ -357,7 +357,7 @@ struct SubscriptionAddView: View {
         guard let ticket = session.beginCheck(baseUrl: target.baseUrl, topic: target.topic) else { return }
         loading = true
         loginError = nil
-        let user = login.credential
+        let user = AccountCredentialGate.prepare(login.credential, baseURL: ticket.baseUrl)
         // See subscribeOrShowLoginAction: the handler is off-main, so hop before touching @State or Core Data.
         ApiService.shared.checkAuth(baseUrl: ticket.baseUrl, topic: ticket.topic, user: user) { result in
             DispatchQueue.main.async {

@@ -112,11 +112,28 @@ enum AccountError: Error, Equatable {
     case notSupported              // 404: the server has no accounts (or this endpoint)
     case preconditionFailed        // 412
     case wrongRecoveryCode         // 401 on POST /v1/account/recover
+    /// An account is signed in on this server already; sign out first.
+    case alreadySignedIn
+    /// The vault came back without an ETag, so a write could overwrite another device's change.
+    case missingETag
+    /// The vault exists but this device can't open it (needs the password or recovery code).
+    case vaultLocked
     /// The server once advertised notif-auth-v1 and now doesn't. Signing in would mean sending it the
     /// typed password, so the app refuses: "This server changed how sign-in works."
     case authSchemeChanged
     case vaultTooLarge             // 413 (41390): the vault is over the server's 64 KiB
     case server(status: Int, code: Int?, message: String?)
+
+    /// A definite answer that the server refused (a 4xx other than 408 and 429). Timeouts, 5xx,
+    /// 408, 429 and network errors leave the outcome unknown: the server may have applied it.
+    static func isDefiniteRefusal(_ error: Error) -> Bool {
+        guard let error = error as? AccountError else { return false }
+        switch error {
+        case .network, .rateLimited, .decodeFailed, .missingETag: return false
+        case .server(let status, _, _): return (400..<500).contains(status) && status != 408 && status != 429
+        default: return true
+        }
+    }
 
     static func from(status: Int, body: Data?) -> AccountError {
         struct Wire: Decodable { let code: Int?; let error: String? }
@@ -175,11 +192,14 @@ struct AccountClient {
         case 200:
             // A server's answer must carry a version >= 1 and, if present, a string auth_kdf. A JSON
             // body without them (a proxy's error page, `{}`) is not a notif server, and not "stock" either.
+            // auth_kdf must be one this build knows: missing or unknown is an error, never "stock",
+            // since stock would mean sending the typed password.
             struct Wire: Decodable {
                 let version: Int
                 let auth_kdf: String?
             }
             guard let wire = try? JSONDecoder().decode(Wire.self, from: response.data), wire.version >= 1,
+                  wire.auth_kdf == AccountCapabilities.authKdfV1,
                   let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: response.data) else {
                 throw AccountError.decodeFailed
             }

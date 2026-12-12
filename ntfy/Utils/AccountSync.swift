@@ -164,8 +164,12 @@ final class AccountRecords {
     /// plain date per server, so no change to the capabilities format can erase it. Once set, the
     /// server never gets a typed password again. A cached notif-auth-v1 entry without a pin (an
     /// earlier build) counts as one.
+    /// Servers pinned in the app itself, so a fresh install or reinstall never probes them unpinned.
+    static let builtInPins: Set<String> = [normalizeBaseUrl(HostedServer.publicBaseURL)]
+
     func authPin(baseURL: String) -> Date? {
         let key = normalizeBaseUrl(baseURL)
+        if Self.builtInPins.contains(key) { return .distantPast }
         if let pins = defaults.dictionary(forKey: authPinsKey), let date = pins[key] as? Date { return date }
         return storedCapabilities()[key]?.derivesAuthSecret == true ? .distantPast : nil
     }
@@ -279,5 +283,19 @@ final class AccountSyncStream: NSObject, URLSessionDataDelegate {
             self.onSync() // Catch up on anything sent while disconnected.
             self.connect()
         }
+    }
+}
+
+/// The one gate for user credentials typed into the app's other login screens (Settings > Users,
+/// a protected topic's login). On a server pinned to notif-auth-v1 the account password never goes
+/// out: it becomes the derived auth secret before it is checked, stored or sent.
+enum AccountCredentialGate {
+    static func prepare(_ credential: ServerCredential, baseURL: String,
+                        records: AccountRecords = AccountRecords(defaults: .standard),
+                        iterations: UInt32 = AccountCrypto.authIterations) -> ServerCredential {
+        guard case .basic(let username, let password) = credential, records.authPin(baseURL: baseURL) != nil,
+              let secret = AccountCrypto.authSecret(password: password, baseURL: normalizeBaseUrl(baseURL),
+                                                    username: username, iterations: iterations) else { return credential }
+        return .basic(username: username, password: secret)
     }
 }
