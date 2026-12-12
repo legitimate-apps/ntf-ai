@@ -476,6 +476,24 @@ enum AccountServerID {
     /// The app's own server: https on the default port, no path, under either name or its www form.
     static func isOwnOrigin(_ value: String) -> Bool { validated(value) == HostedServer.canonicalBaseURL }
 
+    /// Scheme, host and port, read leniently (userinfo, query, fragment and path ignored): what a pin
+    /// covers. nil when there is no host at all.
+    static func origin(_ value: String) -> (scheme: String, host: String, port: Int?)? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let parts = URLComponents(string: withScheme), let scheme = parts.scheme?.lowercased(),
+              var host = parts.host?.lowercased() else { return nil }
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty else { return nil }
+        let port = parts.port == (scheme == "https" ? 443 : scheme == "http" ? 80 : nil) ? nil : parts.port
+        return (scheme, host, port)
+    }
+
+    static func isOwnHost(_ value: String) -> Bool {
+        guard let host = origin(value)?.host else { return false }
+        return HostedServer.isOwnHost("https://" + host)
+    }
+
     private static func isOwnOrigin(scheme: String, host: String, port: Int?, path: String) -> Bool {
         let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         return scheme == "https" && port == nil && path.isEmpty && HostedServer.hosts.contains(bare)

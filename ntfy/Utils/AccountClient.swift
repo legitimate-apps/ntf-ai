@@ -114,6 +114,9 @@ enum AccountError: Error, Equatable {
     case wrongRecoveryCode         // 401 on POST /v1/account/recover
     /// An account is signed in on this server already; sign out first.
     case alreadySignedIn
+    /// Another spelling of the app's own server (http, a port, a path, userinfo). Only the exact
+    /// https origin gets account credentials.
+    case useOwnServerURL
     /// The vault came back without an ETag, so a write could overwrite another device's change.
     case missingETag
     /// The vault exists but this device can't open it (needs the password or recovery code).

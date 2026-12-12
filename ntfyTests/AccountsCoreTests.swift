@@ -1155,18 +1155,18 @@ final class AccountsCoreTests: XCTestCase {
         for host in ["https://ntf-ai.app", "https://ntf-ai.app/", "https://ntfy-me.com"] {
             XCTAssertNotNil(fresh.authPin(baseURL: host), host)
             let expected = AccountCrypto.authSecret(password: "typed-secret", baseURL: normalizeBaseUrl(host), username: "alex", iterations: 1_000)!
-            XCTAssertEqual(AccountCredentialGate.prepare(typed, baseURL: host, records: fresh, iterations: 1_000),
+            XCTAssertEqual(try AccountCredentialGate.prepare(typed, baseURL: host, records: fresh, iterations: 1_000),
                            .basic(username: "alex", password: expected), host)
         }
-        XCTAssertEqual(AccountCredentialGate.prepare(typed, baseURL: base, records: fresh, iterations: 1_000), typed, "unpinned stock server")
-        XCTAssertEqual(AccountCredentialGate.prepare(.accessToken("tk_1"), baseURL: "https://ntf-ai.app", records: fresh), .accessToken("tk_1"))
+        XCTAssertEqual(try AccountCredentialGate.prepare(typed, baseURL: base, records: fresh, iterations: 1_000), typed, "unpinned stock server")
+        XCTAssertEqual(try AccountCredentialGate.prepare(.accessToken("tk_1"), baseURL: "https://ntf-ai.app", records: fresh), .accessToken("tk_1"))
 
         // A server that pinned itself at sign-up: the gated login is the one the account accepts.
         let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
         let phone = device(defaults: defaults)
         try await phone.session.signUp(username: "alex", password: "typed-secret")
         server.requests = []
-        let gated = AccountCredentialGate.prepare(typed, baseURL: base, records: AccountRecords(defaults: defaults), iterations: 1_000)
+        let gated = try AccountCredentialGate.prepare(typed, baseURL: base, records: AccountRecords(defaults: defaults), iterations: 1_000)
         let info = try await client(gated).account()
         XCTAssertEqual(info.username, "alex")
         assertNoRawPassword("typed-secret")
@@ -1368,42 +1368,52 @@ final class AccountsCoreTests: XCTestCase {
         } catch { XCTAssertEqual(error as? AccountError, .missingETag) }
     }
 
-    /// Every spelling of a server is one server: one pin, one salt. A different path, scheme or
-    /// port is a different server.
-    func testServerSpellingsShareOnePinAndOneSalt() {
-        let fresh = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+    /// Salt identity: the canonical id, path included. Two servers behind one host differ.
+    func testServerSaltIdentityKeepsThePath() {
         func salt(_ url: String) -> String? { AccountCrypto.authSecret(password: "pw", baseURL: url, username: "a", iterations: 1_000) }
-        for spelling in ["https://ntf-ai.app", "https://NTF-AI.app", "https://ntf-ai.app:443/", "https://www.ntf-ai.app",
-                         "https://ntf-ai.app.", "HTTPS://Ntfy-Me.com/", "ntf-ai.app", " https://ntf-ai.app/ "] {
-            XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
-            XCTAssertEqual(AccountServerID.canonical(spelling), "https://ntfy-me.com", spelling)
-            XCTAssertEqual(salt(spelling), salt("https://ntf-ai.app"), spelling)
-        }
-        for other in ["http://ntf-ai.app", "https://ntf-ai.app:8080", "https://ntf-ai.app/prefix",
-                      "https://ntf-ai.app.example.com", "https://notntf-ai.app", "https://example.org"] {
-            XCTAssertNil(fresh.authPin(baseURL: other), other)
-            XCTAssertNotEqual(AccountServerID.canonical(other), "https://ntfy-me.com", other)
-            XCTAssertNotEqual(salt(other), salt("https://ntf-ai.app"), other)
-        }
-        XCTAssertEqual(AccountServerID.canonical("https://ntf-ai.app:8080/"), "https://ntf-ai.app:8080")
-        XCTAssertEqual(AccountServerID.canonical("http://NTF-AI.app:80"), "http://ntf-ai.app")
-
-        XCTAssertNotEqual(salt("https://host.example/a"), salt("https://host.example/b"), "two servers behind one host")
+        XCTAssertEqual(salt("https://NTF-AI.app:443/"), salt("https://ntf-ai.app"))
+        XCTAssertNotEqual(salt("https://host.example/a"), salt("https://host.example/b"))
+        XCTAssertEqual(salt("https://Host.Example.:443/a/"), salt("https://host.example/a"))
         XCTAssertEqual(AccountServerID.canonical("https://Host.Example:443/A/"), "https://host.example/A", "path case kept")
-
-        fresh.pinAuth(baseURL: "https://Example.org:443/")
-        for spelling in ["https://example.org", "https://EXAMPLE.org.", "https://example.org/", "example.org"] {
-            XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
-            XCTAssertEqual(salt(spelling), salt("https://example.org"), spelling)
-        }
-        XCTAssertNil(fresh.authPin(baseURL: "https://example.org:8443"), "another port is another server")
-        XCTAssertNil(fresh.authPin(baseURL: "https://example.org/ntfy"), "another path is another server")
-
+        XCTAssertEqual(AccountServerID.canonical("https://ntf-ai.app:8080/"), "https://ntf-ai.app:8080", "not collapsed")
+        XCTAssertEqual(AccountServerID.canonical("http://NTF-AI.app:80"), "http://ntf-ai.app", "not collapsed")
         for bad in ["https://user:pw@example.org", "https://example.org/?x=1", "https://example.org/#frag", "https://"] {
             XCTAssertNil(AccountServerID.validated(bad), bad)
         }
-        XCTAssertEqual(AccountCredentialGate.prepare(.basic(username: "a", password: "typed"), baseURL: "https://u@ntf-ai.app", records: fresh),
-                       .basic(username: "a", password: "typed"), "not an account server: nothing derived, nothing pinned")
+    }
+
+    /// Pin coverage decides whether a typed password may leave the device. It fails closed.
+    func testPinCoverageFailsClosed() throws {
+        let records = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+        let typed = ServerCredential.basic(username: "alex", password: "typed")
+        func derived(_ server: String) -> ServerCredential {
+            .basic(username: "alex", password: AccountCrypto.authSecret(password: "typed", baseURL: server, username: "alex", iterations: 1_000)!)
+        }
+        func prepare(_ url: String) throws -> ServerCredential {
+            try AccountCredentialGate.prepare(typed, baseURL: url, records: records, iterations: 1_000)
+        }
+        // Own host: only the exact https origin derives; every other spelling is refused.
+        for url in ["https://NTF-AI.app:443/", "https://ntf-ai.app", "https://www.ntf-ai.app", "https://ntf-ai.app.", "https://ntfy-me.com/"] {
+            XCTAssertEqual(try prepare(url), derived("https://ntf-ai.app"), url)
+        }
+        for url in ["http://ntf-ai.app", "https://www.ntf-ai.app:8443/x", "https://u@ntf-ai.app", "https://ntf-ai.app/?q",
+                    "https://ntf-ai.app/prefix", "https://ntf-ai.app:8080", "http://ntfy-me.com"] {
+            XCTAssertThrowsError(try prepare(url), url) { XCTAssertEqual($0 as? AccountError, .useOwnServerURL, url) }
+            XCTAssertNotNil(records.authPin(baseURL: url), url)
+        }
+        // Another host: a pin covers its origin, every path and variant.
+        records.pinAuth(baseURL: "https://self.example")
+        XCTAssertEqual(try prepare("https://self.example/sub"), derived("https://self.example/sub"))
+        XCTAssertNotEqual(try prepare("https://self.example/sub"), try prepare("https://self.example"), "its own salt")
+        XCTAssertEqual(try prepare("https://SELF.example.:443/"), derived("https://self.example"))
+        XCTAssertThrowsError(try prepare("https://u@self.example")) { XCTAssertEqual($0 as? AccountError, .invalidRequest) }
+        XCTAssertThrowsError(try prepare("https://self.example/?q=1"))
+        XCTAssertEqual(try prepare("https://self.example:8443"), typed, "another port is another origin")
+        XCTAssertEqual(try prepare("http://self.example"), typed, "another scheme is another origin")
+        // Not own, not pinned: stock, unchanged (self-hosted http on a LAN).
+        XCTAssertEqual(try prepare("http://192.168.1.5"), typed)
+        XCTAssertNil(records.authPin(baseURL: "http://192.168.1.5"))
+        XCTAssertEqual(try AccountCredentialGate.prepare(.accessToken("tk"), baseURL: "http://ntf-ai.app", records: records), .accessToken("tk"))
     }
 
     /// A write past the wrap limit is refused before it reaches the server; every device would

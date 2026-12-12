@@ -160,24 +160,54 @@ final class AccountRecords {
         return all
     }
 
-    /// When this server first advertised notif-auth-v1. Kept apart from the cached capabilities as a
-    /// plain date per server, so no change to the capabilities format can erase it. Once set, the
-    /// server never gets a typed password again. A cached notif-auth-v1 entry without a pin (an
-    /// earlier build) counts as one.
-    /// The app's own origin (ntf-ai.app or ntfy-me.com, www too, https, no port or path) is pinned in code, so a
-    /// fresh install or reinstall never probes it unpinned.
+    /// What a typed password for this URL may become. Fails closed:
+    /// - the app's own host in any form: exactly the canonical https origin derives; any other
+    ///   spelling (http, a port, a path, userinfo, query) is refused, never passed through;
+    /// - another host with a pin on the same scheme, host and port: derives with this URL's own
+    ///   canonical salt, or is refused if the URL isn't a valid account server;
+    /// - anything else: stock, the typed password as before (self-hosted http on a LAN included).
+    enum Coverage: Equatable {
+        case derive(server: String)
+        case refuse(AccountError)
+        case stock
+    }
+
+    func coverage(baseURL: String) -> Coverage {
+        if AccountServerID.isOwnHost(baseURL) {
+            return AccountServerID.isOwnOrigin(baseURL) ? .derive(server: HostedServer.canonicalBaseURL) : .refuse(.useOwnServerURL)
+        }
+        guard let origin = AccountServerID.origin(baseURL), pinnedOrigins().contains(where: { $0 == origin }) else { return .stock }
+        guard let server = AccountServerID.validated(baseURL) else { return .refuse(.invalidRequest) }
+        return .derive(server: server)
+    }
+
+    /// When this server first advertised notif-auth-v1 (any URL on the same origin counts). Kept
+    /// apart from the cached capabilities as a plain date per server, so no change to either format
+    /// can erase it. Once set, the origin never gets a typed password again. A cached
+    /// notif-auth-v1 entry without a pin (an earlier build) counts as one. The app's own origin is
+    /// pinned in code, so a fresh install or reinstall never probes it unpinned.
     func authPin(baseURL: String) -> Date? {
-        let key = AccountServerID.canonical(baseURL)
-        if AccountServerID.isOwnOrigin(baseURL) { return .distantPast }
-        if let pins = defaults.dictionary(forKey: authPinsKey),
-           let date = pins.first(where: { AccountServerID.canonical($0.key) == key })?.value as? Date { return date }
-        return storedCapabilities()[key]?.derivesAuthSecret == true ? .distantPast : nil
+        switch coverage(baseURL: baseURL) {
+        case .stock: return nil
+        case .refuse, .derive:
+            if AccountServerID.isOwnHost(baseURL) { return .distantPast }
+            guard let origin = AccountServerID.origin(baseURL) else { return .distantPast }
+            let pins = defaults.dictionary(forKey: authPinsKey) ?? [:]
+            let dates = pins.compactMap { key, value in AccountServerID.origin(key).flatMap { $0 == origin ? value as? Date : nil } }
+            return dates.min() ?? .distantPast
+        }
+    }
+
+    private func pinnedOrigins() -> [(scheme: String, host: String, port: Int?)] {
+        let pins = (defaults.dictionary(forKey: authPinsKey) ?? [:]).keys
+        let cached = storedCapabilities().filter { $0.value.derivesAuthSecret }.keys
+        return (Array(pins) + Array(cached)).compactMap(AccountServerID.origin)
     }
 
     func pinAuth(baseURL: String, at date: Date = Date()) {
         var pins = defaults.dictionary(forKey: authPinsKey) ?? [:]
         let key = AccountServerID.canonical(baseURL)
-        guard !pins.keys.contains(where: { AccountServerID.canonical($0) == key }) else { return } // the first date stays
+        guard pins[key] == nil else { return } // the first date stays
         pins[key] = date
         defaults.set(pins, forKey: authPinsKey)
     }
@@ -290,13 +320,28 @@ final class AccountSyncStream: NSObject, URLSessionDataDelegate {
 /// a protected topic's login). On a server pinned to notif-auth-v1 the account password never goes
 /// out: it becomes the derived auth secret before it is checked, stored or sent.
 enum AccountCredentialGate {
+    /// Throws when the URL is our own server spelled any other way, or a pinned origin's URL that
+    /// isn't a valid account server: the typed password must not go out, and there is no salt.
     static func prepare(_ credential: ServerCredential, baseURL: String,
                         records: AccountRecords = AccountRecords(defaults: .standard),
-                        iterations: UInt32 = AccountCrypto.authIterations) -> ServerCredential {
-        guard case .basic(let username, let password) = credential, AccountServerID.validated(baseURL) != nil,
-              records.authPin(baseURL: baseURL) != nil,
-              let secret = AccountCrypto.authSecret(password: password, baseURL: AccountServerID.canonical(baseURL),
-                                                    username: username, iterations: iterations) else { return credential }
-        return .basic(username: username, password: secret)
+                        iterations: UInt32 = AccountCrypto.authIterations) throws -> ServerCredential {
+        guard case .basic(let username, let password) = credential else { return credential }
+        switch records.coverage(baseURL: baseURL) {
+        case .stock:
+            return credential
+        case .refuse(let error):
+            throw error
+        case .derive(let server):
+            guard let secret = AccountCrypto.authSecret(password: password, baseURL: server, username: username,
+                                                        iterations: iterations) else { throw AccountError.invalidRequest }
+            return .basic(username: username, password: secret)
+        }
+    }
+
+    static func message(for error: Error) -> String {
+        if (error as? AccountError) == .useOwnServerURL {
+            return String(localized: "Use https://ntf-ai.app for your notif account.")
+        }
+        return String(localized: "This server address can't be used with an account. Remove anything after the server name and try again.")
     }
 }

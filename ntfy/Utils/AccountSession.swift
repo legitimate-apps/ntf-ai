@@ -171,6 +171,7 @@ final class AccountSession: ObservableObject {
     func loadCapabilities() async throws -> AccountCapabilities {
         // Userinfo, a query or a fragment can't be part of an account server's identity.
         guard AccountServerID.validated(baseURL) != nil else { throw AccountError.invalidRequest }
+        if case .refuse(let error) = records.coverage(baseURL: baseURL) { throw error }
         let isPinned = records.authPin(baseURL: baseURL) != nil
         // With a pin, the cached capabilities may be gone or unreadable; the pin alone still means
         // notif-auth-v1.
