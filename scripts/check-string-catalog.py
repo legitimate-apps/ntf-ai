@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+# Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 """Every string the app shows must be in ntfy/Localization/Localizable.xcstrings.
 
 A command-line build doesn't add new `String(localized:)` keys to the catalog (Xcode's editor does), so a string
