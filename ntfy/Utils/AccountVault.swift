@@ -53,8 +53,28 @@ enum VaultCrypto {
     struct Blob: Codable, Equatable {
         var v: Int
         var pw: [PasswordWrap]
-        var rc: RecoveryWrap
+        /// Usually one wrap; two only while a code is being rotated. Blobs written with a single
+        /// `rc` object still decode.
+        var rc: [RecoveryWrap]
         var data: Data
+
+        init(v: Int, pw: [PasswordWrap], rc: [RecoveryWrap], data: Data) {
+            self.v = v; self.pw = pw; self.rc = rc; self.data = data
+        }
+
+        enum CodingKeys: String, CodingKey { case v, pw, rc, data }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            v = try c.decode(Int.self, forKey: .v)
+            pw = try c.decode([PasswordWrap].self, forKey: .pw)
+            if let many = try? c.decode([RecoveryWrap].self, forKey: .rc) {
+                rc = many
+            } else {
+                rc = [try c.decode(RecoveryWrap.self, forKey: .rc)]
+            }
+            data = try c.decode(Data.self, forKey: .data)
+        }
     }
 
     private static let passwordAAD = Data("notif-vault-v1/password".utf8)
@@ -71,7 +91,7 @@ enum VaultCrypto {
         let masterKey = SymmetricKey(size: .bits256)
         let blob = Blob(v: version,
                         pw: [try passwordWrap(masterKey, password: password, iterations: iterations)],
-                        rc: try recoveryWrap(masterKey, code: recoveryCode),
+                        rc: [try recoveryWrap(masterKey, code: recoveryCode)],
                         data: try sealBox(JSONEncoder().encode(contents), key: masterKey, aad: dataAAD))
         return (try encode(blob), masterKey, recoveryCode)
     }
@@ -95,10 +115,10 @@ enum VaultCrypto {
     static func unwrap(_ data: Data, recoveryCode: String) throws -> SymmetricKey {
         let blob = try decode(data)
         let key = AccountCrypto.recoveryWrapKey(code: recoveryCode)
-        guard let raw = try? openBox(blob.rc.box, key: key, aad: recoveryAAD), raw.count == 32 else {
-            throw VaultError.wrongRecoveryCode
+        for wrap in blob.rc {
+            if let raw = try? openBox(wrap.box, key: key, aad: recoveryAAD), raw.count == 32 { return SymmetricKey(data: raw) }
         }
-        return SymmetricKey(data: raw)
+        throw VaultError.wrongRecoveryCode
     }
 
     static func open(_ data: Data, masterKey: SymmetricKey) throws -> VaultContents {
@@ -137,11 +157,19 @@ enum VaultCrypto {
         return try encode(blob)
     }
 
-    /// A new recovery box for `code`, after checking `masterKey` is this vault's key.
-    static func replacingRecoveryWrap(_ data: Data, masterKey: SymmetricKey, code: String) throws -> Data {
-        var blob = try decode(data)
+    /// The recovery wraps, for a rotation to add one and later keep or drop it.
+    static func recoveryWraps(_ data: Data) throws -> [RecoveryWrap] { try decode(data).rc }
+
+    /// A recovery box for `code`, after checking `masterKey` is this vault's key.
+    static func recoveryWrap(for code: String, in data: Data, masterKey: SymmetricKey) throws -> RecoveryWrap {
         _ = try open(data, masterKey: masterKey)
-        blob.rc = try recoveryWrap(masterKey, code: code)
+        return try recoveryWrap(masterKey, code: code)
+    }
+
+    static func replacingRecoveryWraps(_ data: Data, with wraps: [RecoveryWrap]) throws -> Data {
+        guard !wraps.isEmpty else { throw VaultError.malformed }
+        var blob = try decode(data)
+        blob.rc = wraps
         return try encode(blob)
     }
 

@@ -716,6 +716,7 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: newCode))
         let blob = try XCTUnwrap(server.vault["alex"]?.data)
         XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1, "the old wrap is dropped once the server accepts")
         let key = try VaultCrypto.unwrap(blob, recoveryCode: newCode)
         XCTAssertNotNil(try VaultCrypto.open(blob, masterKey: key).topics[topic.url])
 
@@ -847,5 +848,43 @@ final class AccountsCoreTests: XCTestCase {
         let full = try await stock.session.createAgentKey(label: "ha")
         XCTAssertNil(server.tokenScopes[full.token])
         XCTAssertFalse(stock.session.agentKeysAreScoped)
+    }
+
+    // MARK: Rotation is all or nothing
+
+    @MainActor
+    func testRefusedRotationKeepsTheOldCodeAndNeverShowsTheNewOne() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let secretBefore = server.recoverySecrets["alex"]
+
+        server.recoveryFails = true
+        let newPhone = device()
+        let newCode = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
+        XCTAssertNil(newCode)
+        XCTAssertTrue(newPhone.session.recoveryRotationFailed)
+        XCTAssertFalse(newPhone.session.recoveryCodePending, "a rotation never goes pending")
+        XCTAssertEqual(server.recoverySecrets["alex"], secretBefore)
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        let key = try VaultCrypto.unwrap(blob, recoveryCode: oldCode)
+        XCTAssertNotNil(try VaultCrypto.open(blob, masterKey: key).topics[topic.url])
+
+        server.recoveryFails = false
+        let third = device()
+        let rotated = try await third.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "again")
+        XCTAssertNotNil(rotated, "the old code still recovers the account")
+    }
+
+    func testSingleRecoveryWrapBlobsStillDecode() throws {
+        let created = try VaultCrypto.create(password: "pw", iterations: 100_000)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: created.blob) as? [String: Any])
+        let wraps = try XCTUnwrap(json["rc"] as? [Any])
+        json["rc"] = wraps[0]
+        let legacy = try JSONSerialization.data(withJSONObject: json)
+        XCTAssertEqual(try VaultCrypto.unwrap(legacy, recoveryCode: created.recoveryCode).withUnsafeBytes { Data($0) },
+                       created.masterKey.withUnsafeBytes { Data($0) })
     }
 }

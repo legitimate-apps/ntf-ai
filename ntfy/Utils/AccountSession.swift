@@ -71,6 +71,9 @@ final class AccountSession: ObservableObject {
     /// A recovery code exists that the server doesn't know yet (registering it needs the password).
     /// The UI should ask for the password; signing in or changing the password registers it.
     @Published private(set) var recoveryCodePending = false
+    /// The last recovery-code rotation (after `recover`) didn't complete: the current code still
+    /// works and no new one was issued.
+    @Published private(set) var recoveryRotationFailed = false
     /// Why the server last refused a new private topic, until the account's reservations drop.
     @Published private(set) var privateTopicRefusal: PrivateTopicAvailability.Reason?
     private var reservationsAtRefusal = 0
@@ -280,24 +283,50 @@ final class AccountSession: ObservableObject {
         return await rotateRecoveryCode(authSecret: signedIn.authSecret)
     }
 
-    /// Vault first, then the server, as at creation: the server's secret only ever matches a code
-    /// that opens the vault. A failed registration stays pending and is retried on sync.
+    /// All or nothing, like a password change. The vault briefly holds wraps for both codes; the
+    /// new secret goes to the server (one immediate retry); then the old wrap is dropped and the new
+    /// code returned. If the server refuses, the new wrap is dropped, nothing goes pending, the
+    /// current code keeps working, and `recoveryRotationFailed` says so. The new code is never shown.
     private func rotateRecoveryCode(authSecret: String) async -> String? {
+        recoveryRotationFailed = false
         let client = makeClient(token)
         let code = VaultCrypto.newRecoveryCode()
+        let secret = AccountCrypto.recoveryAuth(code: code)
+        var vault: AccountVault?
+        var newWrap: VaultCrypto.RecoveryWrap?
         if capabilities?.vault == true {
-            guard vaultState == .ready, let masterKey else { return nil }
+            guard vaultState == .ready, let masterKey else {
+                recoveryRotationFailed = true
+                return nil
+            }
+            let opened = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
             do {
-                try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob {
-                    try VaultCrypto.replacingRecoveryWrap($0, masterKey: masterKey, code: code)
+                try await opened.updateBlob { blob in
+                    let wrap = try VaultCrypto.recoveryWrap(for: code, in: blob, masterKey: masterKey)
+                    newWrap = wrap
+                    return try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob) + [wrap])
                 }
             } catch {
                 lastError = error as? AccountError
+                recoveryRotationFailed = true
                 return nil
             }
+            vault = opened
         }
-        keyStore.setMasterKey(Data(code.utf8), account: pendingRecoveryID)
-        await registerPendingRecoverySecret(client: client, authSecret: authSecret)
+        var registered = false
+        for _ in 0..<2 where !registered {
+            registered = (try? await client.setRecoverySecret(secret, password: authSecret)) != nil
+        }
+        if let vault, let newWrap {
+            try? await vault.updateBlob { blob in
+                let wraps = try VaultCrypto.recoveryWraps(blob)
+                return try VaultCrypto.replacingRecoveryWraps(blob, with: registered ? [newWrap] : wraps.filter { $0 != newWrap })
+            }
+        }
+        guard registered else {
+            recoveryRotationFailed = true
+            return nil
+        }
         return code
     }
 
@@ -517,14 +546,21 @@ final class AccountSession: ObservableObject {
             recoveryCodePending = false
             return
         }
-        do {
-            try await client.setRecoverySecret(AccountCrypto.recoveryAuth(code: code), password: authSecret)
-            keyStore.deleteMasterKey(account: pendingRecoveryID)
-            recoveryCodePending = false
-        } catch {
-            recoveryCodePending = true
-            lastError = error as? AccountError
+        var failure: Error?
+        for _ in 0..<2 {
+            do {
+                try await client.setRecoverySecret(AccountCrypto.recoveryAuth(code: code), password: authSecret)
+                keyStore.deleteMasterKey(account: pendingRecoveryID)
+                recoveryCodePending = false
+                return
+            } catch {
+                failure = error
+            }
         }
+        // The code is still shown (it also opens the vault), but the UI must say it can't reset
+        // the password until this clears.
+        recoveryCodePending = true
+        lastError = failure as? AccountError
     }
 
     private func keep(_ key: SymmetricKey) {
