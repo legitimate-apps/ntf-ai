@@ -178,7 +178,7 @@ final class TopicInviteCenter: ObservableObject {
         }
         TopicPublisher.send(subscription: subscription, store: store, message: answer.rawValue, title: "",
                             priority: TopicInviteAnswer.priority, tags: TopicInviteAnswer.tags(sequence: key.sequence)) { result in
-            if case .failure = result { Log.w("TopicInviteCenter", "Invitation answer not sent") }
+            if case .failure(let failure) = result { Log.w("TopicInviteCenter", "Invitation answer not sent", failure.message) }
             DispatchQueue.main.async {
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
             }
@@ -263,6 +263,7 @@ struct TopicInviteCard: View {
             controls(status)
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemGroupedBackground)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.08)))
         .disabled(disabled)
@@ -277,10 +278,9 @@ struct TopicInviteCard: View {
             HStack(spacing: 10) {
                 joinButton(String(localized: "Join"))
                 Button(String(localized: "Dismiss")) { center.dismiss(notification, invite) }
-                    .buttonStyle(.bordered)
+                    .answerButtonStyle(.secondary, expands: false)
                     .accessibilityIdentifier("topic-invite-dismiss")
             }
-            .controlSize(.regular)
         case .joining:
             HStack(spacing: 8) {
                 ProgressView()
@@ -292,7 +292,7 @@ struct TopicInviteCard: View {
                     .font(.subheadline.weight(.semibold)).foregroundColor(.green)
                 Spacer(minLength: 0)
                 Button(String(localized: "Open")) { center.join(notification, invite, publishes: false, opensTopic: true) }
-                    .buttonStyle(.bordered)
+                    .answerButtonStyle(.secondary, expands: false)
                     .accessibilityIdentifier("topic-invite-open")
             }
         case .dismissed:
@@ -320,10 +320,8 @@ struct TopicInviteCard: View {
     }
 
     private func joinButton(_ title: String) -> some View {
-        Button { center.join(notification, invite) } label: {
-            Text(title).frame(minWidth: 64)
-        }
-        .buttonStyle(.borderedProminent)
+        Button(title) { center.join(notification, invite) }
+            .answerButtonStyle(.primary, expands: false)
         .accessibilityIdentifier("topic-invite-join")
     }
 }
@@ -397,14 +395,12 @@ struct TopicInvitationRow: View {
                 ProgressView()
             } else {
                 Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .answerButtonStyle(.primary, expands: false)
                     .accessibilityIdentifier("invitation-row-join")
                 Button { center.dismiss(held.notification, held.invite) } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .answerButtonStyle(.secondary, expands: false)
                 .accessibilityLabel(String(localized: "Dismiss"))
                 .accessibilityIdentifier("invitation-row-dismiss")
             }
