@@ -35,10 +35,13 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
     }
 
     private var accessibilitySize: Bool { dynamicTypeSize.isAccessibilitySize }
+    /// Room under the last field while the keyboard is up, so it can scroll clear of the pinned buttons.
+    @State private var keyboardUp = false
     private var alignment: HorizontalAlignment { centered ? .center : .leading }
     private var textAlignment: TextAlignment { centered ? .center : .leading }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: alignment, spacing: 0) {
                 HStack {
@@ -78,7 +81,20 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
             .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
             .padding(.horizontal, 28)
             .padding(.top, short ? 4 : 10)
-            .padding(.bottom, 16)
+            .padding(.bottom, keyboardUp && !accessibilitySize ? 96 : 16)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        // The keyboard's own scroll clears the keyboard but not the pinned buttons above it; a focused field
+        // asks to sit mid-screen instead.
+        .environment(\.accountScrollTo, AccountScrollTo { id in
+            // Again once the AutoFill bar has grown the keyboard.
+            for delay in [0.35, 0.9] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+        })
         }
         .modifier(PinnedButtons(pinned: !accessibilitySize) {
             buttons.frame(maxWidth: AccountIntroSheet.maxContentWidth).frame(maxWidth: .infinity, alignment: .leading)
@@ -121,6 +137,22 @@ struct CircleIconButton: View {
     }
 }
 
+/// Scrolls an account screen to one of its fields (by identifier). Set by `AccountScreen`.
+struct AccountScrollTo {
+    let action: (String) -> Void
+}
+
+private struct AccountScrollToKey: EnvironmentKey {
+    static let defaultValue: AccountScrollTo? = nil
+}
+
+extension EnvironmentValues {
+    var accountScrollTo: AccountScrollTo? {
+        get { self[AccountScrollToKey.self] }
+        set { self[AccountScrollToKey.self] = newValue }
+    }
+}
+
 /// A labelled text field on a soft fill, the way the system's own account forms draw them.
 struct AccountField: View {
     enum Kind { case username, newPassword, password, code, plain }
@@ -130,11 +162,14 @@ struct AccountField: View {
     var kind: Kind = .plain
     var prompt: String?
     var identifier: String
+    @FocusState private var focused: Bool
+    @Environment(\.accountScrollTo) private var scrollTo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
             field
+                .focused($focused)
                 .font(kind == .code ? .system(.body, design: .monospaced) : .body)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 50)
@@ -142,6 +177,8 @@ struct AccountField: View {
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(identifier)
         }
+        .id(identifier)
+        .onChange(of: focused) { if $0 { scrollTo?.action(identifier) } }
     }
 
     @ViewBuilder private var field: some View {
@@ -295,7 +332,8 @@ struct SecretCard: View {
             .accessibilityLabel(secret.filter { $0 != "-" }.map { String($0) }.joined(separator: " "))
             .accessibilityIdentifier("secret-value")
 
-            HStack(spacing: 10) {
+            // Side by side, or one under the other at accessibility sizes so neither label breaks per letter.
+            let actions = Group {
                 copyButton
                 Button {
                     share = ShareRequest(items: [shareText])
@@ -305,6 +343,11 @@ struct SecretCard: View {
                 .answerButtonStyle(.secondary)
                 .accessibilityIdentifier("secret-save")
                 .shareSheet($share)
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 10) { actions }
+            } else {
+                HStack(spacing: 10) { actions }
             }
         }
         .padding(18)
