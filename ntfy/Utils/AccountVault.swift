@@ -137,6 +137,14 @@ enum VaultCrypto {
         return try encode(blob)
     }
 
+    /// A new recovery box for `code`, after checking `masterKey` is this vault's key.
+    static func replacingRecoveryWrap(_ data: Data, masterKey: SymmetricKey, code: String) throws -> Data {
+        var blob = try decode(data)
+        _ = try open(data, masterKey: masterKey)
+        blob.rc = try recoveryWrap(masterKey, code: code)
+        return try encode(blob)
+    }
+
     // MARK: Recovery code
 
     /// 128 random bits as 26 Crockford base32 characters in groups of four: `7K2M-...-QX`.

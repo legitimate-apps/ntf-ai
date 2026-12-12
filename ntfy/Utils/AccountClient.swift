@@ -62,6 +62,8 @@ struct AccountCapabilities: Codable, Equatable {
     var vault: Bool = false
     var recovery: Bool = false
     var privateMint: Bool = false
+    /// Tokens can be limited to messaging (`ntf_ai_scope`).
+    var agentScope: Bool = false
 
     static let stock = AccountCapabilities()
     static let authKdfV1 = "notif-auth-v1"
@@ -69,7 +71,7 @@ struct AccountCapabilities: Codable, Equatable {
     var derivesAuthSecret: Bool { authKdf == Self.authKdfV1 }
 
     enum CodingKeys: String, CodingKey {
-        case version, authKdf = "auth_kdf", vault, recovery, privateMint = "private_mint"
+        case version, authKdf = "auth_kdf", vault, recovery, privateMint = "private_mint", agentScope = "agent_scope"
     }
 
     init(version: Int = 0, authKdf: String? = nil, vault: Bool = false, recovery: Bool = false, privateMint: Bool = false) {
@@ -83,6 +85,7 @@ struct AccountCapabilities: Codable, Equatable {
         vault = (try? c.decode(Bool.self, forKey: .vault)) ?? false
         recovery = (try? c.decode(Bool.self, forKey: .recovery)) ?? false
         privateMint = (try? c.decode(Bool.self, forKey: .privateMint)) ?? false
+        agentScope = (try? c.decode(Bool.self, forKey: .agentScope)) ?? false
     }
 }
 
@@ -109,6 +112,7 @@ enum AccountError: Error, Equatable {
     /// The server once advertised notif-auth-v1 and now doesn't. Signing in would mean sending it the
     /// typed password, so the app refuses: "This server changed how sign-in works."
     case authSchemeChanged
+    case vaultTooLarge             // 413 (41390): the vault is over the server's 64 KiB
     case server(status: Int, code: Int?, message: String?)
 
     static func from(status: Int, body: Data?) -> AccountError {
@@ -121,6 +125,7 @@ enum AccountError: Error, Equatable {
         case (_, 40026): return .wrongPassword
         case (_, 40902): return .topicReserved
         case (_, 42907): return .reservationLimit
+        case (413, _): return .vaultTooLarge
         case (401, _), (403, _): return .unauthorized
         case (404, _): return .notSupported
         case (412, _): return .preconditionFailed
@@ -217,10 +222,21 @@ struct AccountClient {
         try await expectOK(send("DELETE", "/v1/account/token", headers: token.map { ["X-Token": $0] } ?? [:]))
     }
 
-    /// POST /v1/account/token as the signed-in account: an access token for an agent, the CLI or
-    /// Home Assistant. `expires` is a Unix time; 0 never expires. Listing is `account().tokens`.
-    func createAccessToken(label: String, expires: Int64 = 0) async throws -> AccountInfo.Token {
-        let response = try await send("POST", "/v1/account/token", json: ["label": label, "expires": expires])
+    /// What a token created for someone else may do. notif servers with `agent_scope` honour
+    /// `.messaging`: publish, subscribe and poll, nothing on the account.
+    enum TokenScope: Equatable {
+        /// Everything the account can do, as stock ntfy tokens.
+        case full
+        /// `"ntf_ai_scope":"messaging"`: no tokens, vault, recovery, reservations, password or mint.
+        case messaging
+    }
+
+    /// POST /v1/account/token as the signed-in account. `expires` is a Unix time; 0 never expires.
+    /// Listing is `account().tokens`. The scope has no default, so every caller decides.
+    func createAccessToken(label: String, expires: Int64 = 0, scope: TokenScope) async throws -> AccountInfo.Token {
+        var json: [String: Any] = ["label": label, "expires": expires]
+        if scope == .messaging { json["ntf_ai_scope"] = "messaging" }
+        let response = try await send("POST", "/v1/account/token", json: json)
         try expectOK(response)
         guard let token = try? JSONDecoder().decode(AccountInfo.Token.self, from: response.data) else { throw AccountError.decodeFailed }
         return token
@@ -229,8 +245,9 @@ struct AccountClient {
     // MARK: Recovery (notif servers, `recovery` capability)
 
     /// PUT /v1/account/recovery: the server stores a bcrypt of `AccountCrypto.recoveryAuth(code:)`.
-    func setRecoverySecret(_ secret: String) async throws {
-        try await expectOK(send("PUT", "/v1/account/recovery", json: ["recovery_secret": secret]))
+    /// It also wants the account's (derived) password, so a stolen token alone can't reset it.
+    func setRecoverySecret(_ secret: String, password: String) async throws {
+        try await expectOK(send("PUT", "/v1/account/recovery", json: ["recovery_secret": secret, "password": password]))
     }
 
     /// POST /v1/account/recover, unauthenticated. On 200 the password is changed and every token revoked.
@@ -249,6 +266,8 @@ struct AccountClient {
     func mintPrivateTopic() async throws -> String {
         struct Wire: Decodable { let topic: String }
         let response = try await send("POST", "/v1/ntf-ai/private-topics")
+        // 401 here is "no tier" (the token was just used for the account); 429 42907 is "full".
+        if response.status == 401 { throw AccountError.reservationsNotAllowed }
         try expectOK(response)
         guard let topic = try? JSONDecoder().decode(Wire.self, from: response.data).topic, isValidTopicName(topic) else {
             throw AccountError.decodeFailed

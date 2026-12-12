@@ -8,7 +8,7 @@ import XCTest
 private final class FakeAccountServer {
     static var current = FakeAccountServer()
 
-    var capabilities: String? = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true}"#
+    var capabilities: String? = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true,"agent_scope":true}"#
     var capabilitiesStatus = 200
     var vaultSupported = true
     var reservationsAllowed = true
@@ -25,7 +25,14 @@ private final class FakeAccountServer {
 
     private func next() -> Int { counter += 1; return counter }
 
-    func setVault(_ data: Data, user: String) { vault[user] = (data, "e\(next())") }
+    /// Server ETags are quoted 32-hex strings; the client must send them back byte for byte.
+    func setVault(_ data: Data, user: String) {
+        vault[user] = (data, "\"" + String(format: "%032x", next()) + "\"")
+    }
+    var mintLimit = 10
+    var recoveryFails = false
+    var tokenScopes: [String: String] = [:]
+    var mintNeedsTier = false
 
     func handle(_ request: URLRequest, body: Data) -> (Int, [String: String], Data) {
         let method = request.httpMethod ?? "GET"
@@ -68,6 +75,7 @@ private final class FakeAccountServer {
         case ("POST", "/v1/account/token"):
             let token = "tk_\(next())"
             tokens[token] = user
+            tokenScopes[token] = json["ntf_ai_scope"] as? String
             return ok(["token": token, "label": json["label"] ?? "", "expires": json["expires"] ?? 0])
         case ("DELETE", "/v1/account/token"):
             let token = request.value(forHTTPHeaderField: "X-Token") ?? String(auth!.dropFirst(7))
@@ -104,10 +112,14 @@ private final class FakeAccountServer {
             reservations[user, default: []].append(json["topic"] as! String)
             return ok()
         case ("POST", "/v1/ntf-ai/private-topics"):
+            if mintNeedsTier { return fail(401, 40101) }
+            if (reservations[user]?.count ?? 0) >= mintLimit { return fail(429, 42907) }
             let topic = "p-" + VaultCrypto.randomBytes(16).map { String(format: "%02x", $0) }.joined()
             reservations[user, default: []].append(topic)
             return ok(["topic": topic], status: 201)
         case ("PUT", "/v1/account/recovery"):
+            if recoveryFails { return fail(500, 50001) }
+            guard let password = json["password"] as? String, password == passwords[user] else { return fail(401, 40101) }
             recoverySecrets[user] = json["recovery_secret"] as? String
             return ok()
         case ("GET", "/v1/account/vault"):
@@ -118,10 +130,15 @@ private final class FakeAccountServer {
             guard vaultSupported else { return fail(404, 40401) }
             beforeVaultPut?()
             beforeVaultPut = nil
-            if request.value(forHTTPHeaderField: "If-None-Match") == "*", vault[user] != nil { return fail(412, 41201) }
-            if let match = request.value(forHTTPHeaderField: "If-Match"), match != "*", match != vault[user]?.etag { return fail(412, 41201) }
+            let create = request.value(forHTTPHeaderField: "If-None-Match") == "*"
+            let match = request.value(forHTTPHeaderField: "If-Match")
+            if !create && match == nil { return fail(428, 42890) }
+            if body.isEmpty { return fail(400, 40001) }
+            if body.count > 64 * 1024 { return fail(413, 41390) }
+            if create, vault[user] != nil { return fail(412, 41201) }
+            if let match, match != "*", match != vault[user]?.etag { return fail(412, 41201) }
             setVault(body, user: user)
-            return (200, ["ETag": vault[user]!.etag], Data())
+            return (create ? 201 : 204, ["ETag": vault[user]!.etag], Data())
         default:
             if method == "DELETE", path.hasPrefix("/v1/account/reservation/") {
                 let topic = String(path.dropFirst("/v1/account/reservation/".count))
@@ -478,7 +495,7 @@ final class AccountsCoreTests: XCTestCase {
     func testAccessTokensCanBeCreatedListedAndDeleted() async throws {
         let phone = device()
         try await phone.session.signUp(username: "alex", password: "pw")
-        let token = try await phone.session.createAccessToken(label: "agent")
+        let token = try await phone.session.createAgentKey(label: "agent")
         XCTAssertTrue(phone.session.tokens.contains { $0.token == token.token })
         try await phone.session.deleteAccessToken(token.token)
         XCTAssertNil(server.tokens[token.token])
@@ -681,5 +698,154 @@ final class AccountsCoreTests: XCTestCase {
                 XCTAssertEqual(error as? AccountError, .decodeFailed, body)
             }
         }
+    }
+
+    // MARK: Server contract details (1b135aa2f)
+
+    @MainActor
+    func testRecoveryRotatesTheCodeSoTheOldOneStopsWorking() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+
+        let newPhone = device()
+        let newCodeValue = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
+        let newCode = try XCTUnwrap(newCodeValue)
+        XCTAssertNotEqual(VaultCrypto.normalizeRecoveryCode(newCode), VaultCrypto.normalizeRecoveryCode(oldCode))
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: newCode))
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+        let key = try VaultCrypto.unwrap(blob, recoveryCode: newCode)
+        XCTAssertNotNil(try VaultCrypto.open(blob, masterKey: key).topics[topic.url])
+
+        let third = device()
+        do {
+            try await third.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "again")
+            XCTFail("the used code must be retired")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .wrongRecoveryCode)
+        }
+    }
+
+    @MainActor
+    func testFullOrTierlessAccountSaysWhyPrivateTopicsAreUnavailable() async throws {
+        server.mintLimit = 1
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        _ = try await phone.session.createPrivateTopic(displayName: nil)
+        do {
+            _ = try await phone.session.createPrivateTopic(displayName: nil)
+            XCTFail("over the limit")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .reservationLimit)
+        }
+        XCTAssertEqual(phone.session.privateTopicAvailability, .unavailable(.limitReached))
+        // Freeing a slot (a topic deleted elsewhere) clears it on the next sync.
+        server.reservations["alex"] = []
+        await phone.session.sync()
+        XCTAssertEqual(phone.session.privateTopicAvailability, .available(.accountVault))
+
+        server.mintNeedsTier = true
+        do {
+            _ = try await phone.session.createPrivateTopic(displayName: nil)
+            XCTFail("no tier")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .reservationsNotAllowed)
+        }
+        XCTAssertEqual(phone.session.privateTopicAvailability, .unavailable(.noReservations))
+    }
+
+    func testVaultSendsTheQuotedETagBackExactly() async throws {
+        server.tokens["tk"] = "alex"
+        let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+        let remote = VaultRemote(client: client(.accessToken("tk")))
+        let etagValue = try await remote.put(created.blob, ifMatch: nil)
+        let etag = try XCTUnwrap(etagValue)
+        XCTAssertTrue(etag.hasPrefix("\"") && etag.count == 34, etag)
+        try await AccountVault(remote: remote, masterKey: created.masterKey).update { $0.topics["x"] = "y" }
+        let put = try XCTUnwrap(server.requests.last { $0.method == "PUT" })
+        XCTAssertEqual(put.path, "/v1/account/vault")
+        XCTAssertEqual(server.requests.filter { $0.method == "PUT" }.count, 2)
+        XCTAssertEqual(try VaultCrypto.open(server.vault["alex"]!.data, masterKey: created.masterKey).topics, ["x": "y"])
+    }
+
+    // MARK: Recovery registration needs the password; agent keys are scoped
+
+    @MainActor
+    func testRecoverySecretIsSentWithTheDerivedPassword() async throws {
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue)
+        let put = try XCTUnwrap(server.requests.last { $0.path == "/v1/account/recovery" })
+        XCTAssertEqual(put.body["password"] as? String, AccountCrypto.authSecret(password: "pw", baseURL: base, username: "alex", iterations: 1_000))
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+        XCTAssertFalse(phone.session.recoveryCodePending)
+    }
+
+    @MainActor
+    func testUnregisteredRecoveryCodeWaitsForTheTypedPasswordNotABackgroundSync() async throws {
+        server.recoveryFails = true
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue)
+        XCTAssertTrue(phone.session.recoveryCodePending)
+        XCTAssertNil(server.recoverySecrets["alex"])
+
+        server.recoveryFails = false
+        server.requests = []
+        await phone.session.sync()
+        XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/recovery" }, "sync has no password to send")
+        XCTAssertTrue(phone.session.recoveryCodePending)
+
+        try await phone.session.changePassword(current: "pw", new: "pw2")
+        XCTAssertFalse(phone.session.recoveryCodePending)
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+    }
+
+    @MainActor
+    func testPendingRecoveryCodeIsRegisteredAtTheNextSignIn() async throws {
+        server.recoveryFails = true
+        let keys = MemoryKeyStore()
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let phone = device(keys: keys, defaults: defaults)
+        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue)
+        server.recoveryFails = false
+        let again = device(keys: keys, defaults: defaults)
+        try await again.session.signIn(username: "alex", password: "pw")
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+        XCTAssertFalse(again.session.recoveryCodePending)
+    }
+
+    @MainActor
+    func testAgentKeysAreMessagingScopedOnNotifServersAndRefusedWhereTheyCantBe() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let deviceToken = try XCTUnwrap(server.tokens.keys.first)
+        XCTAssertNil(server.tokenScopes[deviceToken], "the device's own token stays full")
+        let key = try await phone.session.createAgentKey(label: "claude")
+        XCTAssertEqual(server.tokenScopes[key.token], "messaging")
+        XCTAssertTrue(phone.session.agentKeysAreScoped)
+
+        FakeAccountServer.current = FakeAccountServer()
+        server.capabilities = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true}"#
+        let older = device()
+        try await older.session.signUp(username: "sam", password: "pw")
+        do {
+            _ = try await older.session.createAgentKey(label: "claude")
+            XCTFail("a notif server that can't scope keys gets no agent key")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .notSupported)
+        }
+
+        FakeAccountServer.current = FakeAccountServer()
+        server.capabilities = nil
+        server.vaultSupported = false
+        let stock = device()
+        try await stock.session.signUp(username: "kim", password: "pw")
+        let full = try await stock.session.createAgentKey(label: "ha")
+        XCTAssertNil(server.tokenScopes[full.token])
+        XCTAssertFalse(stock.session.agentKeysAreScoped)
     }
 }

@@ -24,6 +24,8 @@ enum PrivateTopicAvailability: Equatable {
         case noReservations
         /// The vault is locked on this device; the recovery code opens it.
         case vaultLocked
+        /// The account has as many private topics as its tier allows (notif free tier: 10).
+        case limitReached
     }
 }
 
@@ -66,12 +68,20 @@ final class AccountSession: ObservableObject {
     @Published private(set) var canReserveTopics = false
     /// The account's access tokens (this device's, agents', the CLI's), from the last GET /v1/account.
     @Published private(set) var tokens: [AccountInfo.Token] = []
+    /// A recovery code exists that the server doesn't know yet (registering it needs the password).
+    /// The UI should ask for the password; signing in or changing the password registers it.
+    @Published private(set) var recoveryCodePending = false
+    /// Why the server last refused a new private topic, until the account's reservations drop.
+    @Published private(set) var privateTopicRefusal: PrivateTopicAvailability.Reason?
+    private var reservationsAtRefusal = 0
+    private var reservationCount = 0
 
     var isSignedIn: Bool { username != nil }
 
     var privateTopicAvailability: PrivateTopicAvailability {
         guard isSignedIn else { return .unavailable(.notSignedIn) }
         if vaultState == .needsRecoveryCode { return .unavailable(.vaultLocked) }
+        if let privateTopicRefusal { return .unavailable(privateTopicRefusal) }
         let caps = capabilities ?? .stock
         guard caps.privateMint || canReserveTopics else { return .unavailable(.noReservations) }
         return .available(caps.vault && vaultState != .unsupported ? .accountVault : .thisDeviceOnly)
@@ -216,10 +226,10 @@ final class AccountSession: ObservableObject {
     /// Returns a recovery code only when this sign-in created one.
     @discardableResult
     func signIn(username: String, password: String) async throws -> String? {
-        try await signIn(username: username, password: password, recoveryCode: nil)
+        try await signIn(username: username, password: password, recoveryCode: nil).newCode
     }
 
-    private func signIn(username: String, password: String, recoveryCode: String?) async throws -> String? {
+    private func signIn(username: String, password: String, recoveryCode: String?) async throws -> (newCode: String?, authSecret: String) {
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         let token = try await run {
             try await makeClient(nil).createToken(username: username, password: secret, label: deviceLabel)
@@ -243,23 +253,52 @@ final class AccountSession: ObservableObject {
         self.username = info.username
         absorb(info)
         lastError = nil
-        let newCode = await openVault(password: password, recoveryCode: recoveryCode)
+        // The typed password is here: a code still waiting for the server can be registered now.
+        await registerPendingRecoverySecret(client: makeClient(credential), authSecret: secret)
+        let newCode = await openVault(password: password, recoveryCode: recoveryCode, authSecret: secret)
         await sync()
         startWatching()
-        return newCode
+        return (newCode, secret)
     }
 
     /// Forgot the password: the recovery code sets a new one (notif servers, `recovery` capability).
     /// The server revokes every token, so other devices sign in again with the new password. The
     /// vault opens with the code and is re-wrapped for the new password.
-    func recover(username: String, recoveryCode: String, newPassword: String) async throws {
+    ///
+    /// The server doesn't retire a used code, so this replaces it: a new code wraps the vault and is
+    /// registered with the server. The return value is that new code, to show once ("Your old
+    /// recovery code no longer works"). Nil if the rotation failed; the old code then still works.
+    @discardableResult
+    func recover(username: String, recoveryCode: String, newPassword: String) async throws -> String? {
         let caps = try await loadCapabilities()
         guard caps.recovery else { throw AccountError.notSupported }
         let secret = try await serverPassword(newPassword, username: username, capabilities: caps)
         try await run {
             try await makeClient(nil).recover(username: username, recoverySecret: AccountCrypto.recoveryAuth(code: recoveryCode), newPassword: secret)
         }
-        _ = try await signIn(username: username, password: newPassword, recoveryCode: recoveryCode)
+        let signedIn = try await signIn(username: username, password: newPassword, recoveryCode: recoveryCode)
+        return await rotateRecoveryCode(authSecret: signedIn.authSecret)
+    }
+
+    /// Vault first, then the server, as at creation: the server's secret only ever matches a code
+    /// that opens the vault. A failed registration stays pending and is retried on sync.
+    private func rotateRecoveryCode(authSecret: String) async -> String? {
+        let client = makeClient(token)
+        let code = VaultCrypto.newRecoveryCode()
+        if capabilities?.vault == true {
+            guard vaultState == .ready, let masterKey else { return nil }
+            do {
+                try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob {
+                    try VaultCrypto.replacingRecoveryWrap($0, masterKey: masterKey, code: code)
+                }
+            } catch {
+                lastError = error as? AccountError
+                return nil
+            }
+        }
+        keyStore.setMasterKey(Data(code.utf8), account: pendingRecoveryID)
+        await registerPendingRecoverySecret(client: client, authSecret: authSecret)
+        return code
     }
 
     /// Revokes the token on the server (best effort) and forgets the account here. Topics stay
@@ -304,9 +343,11 @@ final class AccountSession: ObservableObject {
     /// through sync and the vault; one whose key lived only on this device can't come back.
     private func forgetLocally(removing privateRows: [Subscription] = []) {
         privateRows.forEach(unsubscribeLocally)
+        privateTopicRefusal = nil
         stopWatching()
         keyStore.deleteMasterKey(account: keyID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
+        recoveryCodePending = false
         if let user = store.getUser(baseUrl: baseURL) { store.delete(user: user) }
         records.set(nil, baseURL: baseURL)
         username = nil
@@ -316,6 +357,9 @@ final class AccountSession: ObservableObject {
     }
 
     private func absorb(_ info: AccountInfo) {
+        reservationCount = info.reservations?.count ?? 0
+        if privateTopicRefusal == .limitReached, reservationCount < reservationsAtRefusal { privateTopicRefusal = nil }
+        if privateTopicRefusal == .noReservations, info.tier != nil { privateTopicRefusal = nil }
         canReserveTopics = info.canReserveTopics
         tokens = info.tokens ?? []
     }
@@ -324,8 +368,24 @@ final class AccountSession: ObservableObject {
 
     /// A token for an agent, the CLI or Home Assistant. On notif servers these are the only way in
     /// for other ntfy clients, since the typed password never reaches the server.
-    func createAccessToken(label: String, expires: Int64 = 0) async throws -> AccountInfo.Token {
-        let created = try await run { try await makeClient(token).createAccessToken(label: label, expires: expires) }
+    /// Whether keys made here are limited to messaging. False on stock servers, whose tokens can
+    /// do everything the account can (the UI should say so).
+    var agentKeysAreScoped: Bool { capabilities?.agentScope == true }
+
+    /// A key for an agent, the CLI or Home Assistant. On a notif server it is always a messaging
+    /// key (publish, subscribe, poll; nothing on the account), and a notif server that can't scope
+    /// keys gets none. Stock servers only have full tokens.
+    func createAgentKey(label: String, expires: Int64 = 0) async throws -> AccountInfo.Token {
+        let caps = capabilities ?? .stock
+        let scope: AccountClient.TokenScope
+        if caps.agentScope {
+            scope = .messaging
+        } else if caps.derivesAuthSecret {
+            throw AccountError.notSupported
+        } else {
+            scope = .full
+        }
+        let created = try await run { try await makeClient(token).createAccessToken(label: label, expires: expires, scope: scope) }
         await sync()
         return created
     }
@@ -350,6 +410,7 @@ final class AccountSession: ObservableObject {
         let newSecret = try await serverPassword(new, username: username, capabilities: caps)
         guard let masterKey, vaultState == .ready else {
             try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
+            await registerPendingRecoverySecret(client: client, authSecret: newSecret)
             return
         }
         let vault = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
@@ -362,6 +423,7 @@ final class AccountSession: ObservableObject {
             throw error
         }
         try? await vault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) }
+        await registerPendingRecoverySecret(client: client, authSecret: newSecret)
     }
 
     // MARK: Vault
@@ -369,7 +431,7 @@ final class AccountSession: ObservableObject {
     /// Opens the vault with the account password, creating it (and the recovery code) when the
     /// server has none yet. Returns the recovery code when it made one. `recoveryCode` opens a vault
     /// whose password wrap no longer matches (after `recover`).
-    private func openVault(password: String, recoveryCode: String?) async -> String? {
+    private func openVault(password: String, recoveryCode: String?, authSecret: String) async -> String? {
         let caps = capabilities ?? .stock
         guard caps.vault else {
             vaultState = .unsupported
@@ -393,14 +455,14 @@ final class AccountSession: ObservableObject {
                     try await remote.put(created.blob, ifMatch: nil)
                 } catch AccountError.preconditionFailed {
                     // Another device created the vault first and showed its own code; use that vault.
-                    return await openVault(password: password, recoveryCode: nil)
+                    return await openVault(password: password, recoveryCode: nil, authSecret: authSecret)
                 }
                 keep(created.masterKey)
                 // Registered only after the vault exists, so the server's recovery secret always
                 // matches the code that wraps the vault. A failure is retried on the next sync.
                 if caps.recovery {
                     keyStore.setMasterKey(Data(code.utf8), account: pendingRecoveryID)
-                    await registerPendingRecoverySecret(client: client)
+                    await registerPendingRecoverySecret(client: client, authSecret: authSecret)
                 }
                 return code
             case .blob(let data, let etag):
@@ -447,12 +509,20 @@ final class AccountSession: ObservableObject {
 
     private var pendingRecoveryID: String { "recovery-pending|" + keyID }
 
-    private func registerPendingRecoverySecret(client: AccountClient) async {
-        guard let data = keyStore.masterKey(account: pendingRecoveryID), let code = String(data: data, encoding: .utf8) else { return }
+    /// Registers a recovery code that isn't on the server yet. The server wants the account's
+    /// password with it, so this runs only while the user has just typed it (sign-up, sign-in,
+    /// recovery, password change), never from a background sync.
+    private func registerPendingRecoverySecret(client: AccountClient, authSecret: String) async {
+        guard let data = keyStore.masterKey(account: pendingRecoveryID), let code = String(data: data, encoding: .utf8) else {
+            recoveryCodePending = false
+            return
+        }
         do {
-            try await client.setRecoverySecret(AccountCrypto.recoveryAuth(code: code))
+            try await client.setRecoverySecret(AccountCrypto.recoveryAuth(code: code), password: authSecret)
             keyStore.deleteMasterKey(account: pendingRecoveryID)
+            recoveryCodePending = false
         } catch {
+            recoveryCodePending = true
             lastError = error as? AccountError
         }
     }
@@ -470,18 +540,34 @@ final class AccountSession: ObservableObject {
     /// reservations the app picks a long random name and the password stays on this device.
     func createPrivateTopic(displayName: String?) async throws -> PrivateTopic {
         guard let token else { throw AccountError.notSignedIn }
-        guard case .available(var storage) = privateTopicAvailability else {
+        // A past refusal is advice for the UI, not a block: the limit may have freed up since.
+        let refusal = privateTopicRefusal
+        privateTopicRefusal = nil
+        let availability = privateTopicAvailability
+        privateTopicRefusal = refusal
+        guard case .available(var storage) = availability else {
             if case .unavailable(.vaultLocked) = privateTopicAvailability { throw VaultError.wrongPassword }
             throw AccountError.reservationsNotAllowed
         }
         let client = makeClient(token)
         let topic: String
-        if capabilities?.privateMint == true {
-            topic = try await run { try await client.mintPrivateTopic() }
-        } else {
-            topic = Self.newPrivateTopicName()
-            try await run { try await client.addReservation(topic: topic, everyone: "deny-all") }
+        do {
+            if capabilities?.privateMint == true {
+                topic = try await run { try await client.mintPrivateTopic() }
+            } else {
+                topic = Self.newPrivateTopicName()
+                try await run { try await client.addReservation(topic: topic, everyone: "deny-all") }
+            }
+        } catch AccountError.reservationLimit {
+            privateTopicRefusal = .limitReached
+            reservationsAtRefusal = reservationCount
+            throw AccountError.reservationLimit
+        } catch AccountError.reservationsNotAllowed {
+            privateTopicRefusal = .noReservations
+            reservationsAtRefusal = reservationCount
+            throw AccountError.reservationsNotAllowed
         }
+        privateTopicRefusal = nil
         let password = TopicEncryption.generatePassword()
         let url = topicUrl(baseUrl: baseURL, topic: topic)
         if storage == .accountVault {
@@ -590,7 +676,6 @@ final class AccountSession: ObservableObject {
         next.syncTopic = info.syncTopic
         records.set(next, baseURL: baseURL)
         if topicChanged, stream != nil { stopWatching(); startWatching() }
-        await registerPendingRecoverySecret(client: client)
         await applyVaultKeys(client: client)
     }
 
