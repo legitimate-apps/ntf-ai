@@ -309,6 +309,13 @@ extension UNMutableNotificationContent {
         }
         // An agent's ack never alerts, whatever priority it was sent at (ACK-SPEC), and neither does
         // the person's own answer (`re-<seq>`) arriving on another device (SPEC 7).
+        // An invitation (1.40) to a topic dismissed before, or already joined, arrives quietly.
+        if let invite = TopicInvite.detect(in: message.actions ?? [])?.invite,
+           TopicInviteMemory.shared.isDismissed(invite)
+            || Store.shared.getSubscription(baseUrl: invite.serverKey, topic: invite.topic) != nil {
+            self.sound = nil
+            self.interruptionLevel = .passive
+        }
         if AgentAck.isAck(tags: message.tags) || message.tags?.contains(where: ProtocolTag.isReply) == true {
             self.sound = nil
             self.interruptionLevel = .passive
@@ -472,9 +479,9 @@ extension UNMutableNotificationContent {
 
     private func configureNotificationActions(message: Message, timeout: TimeInterval) {
         let userActions = Self.bannerActions(message.actions ?? [])
-        let actions = Self.notificationActions(for: userActions)
+        let actions = Self.notificationActions(for: userActions, from: message.actions ?? [])
 
-        let categoryId = UNMutableNotificationContent.actionCategoryIdentifier(for: userActions)
+        let categoryId = UNMutableNotificationContent.actionCategoryIdentifier(for: userActions, from: message.actions ?? [])
         let identifier = categoryId.isEmpty ? UNMutableNotificationContent.categoryPrefix + "dismiss" : categoryId
         self.categoryIdentifier = identifier
 
@@ -507,11 +514,15 @@ extension UNMutableNotificationContent {
     /// (`ClickURL`) gets no button.
     static func bannerActions(_ actions: [Action]) -> [Action] {
         let openable = actions.filter(ClickURL.allows)
+        // An invitation (topic-v1, 1.40): its Join and Dismiss are the banner; the link is for the app.
+        if let invite = TopicInvite.detect(in: openable) { return openable.filter { $0.id != invite.carrier } }
         guard case .native(_, let carrier) = AskSchema.detect(in: openable) else { return openable }
         return openable.filter { $0.id != carrier }
     }
 
-    static func notificationActions(for actions: [Action], onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
+    /// - Parameter message: all of the message's actions, when `actions` is the banner's cut of them.
+    static func notificationActions(for actions: [Action], from message: [Action]? = nil,
+                                    onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
                                     withoutUnlock: Bool = LockScreenButtons.enabled()) -> [UNNotificationAction] {
         actions.prefix(4).map {
             if BannerReply.destination(for: $0) != nil {
@@ -520,7 +531,9 @@ extension UNMutableNotificationContent {
                     textInputButtonTitle: NSLocalizedString("Send", comment: "Submit a notification reply"),
                     textInputPlaceholder: $0.label)
             }
-            let options: UNNotificationActionOptions = $0.action == "http"
+            // An invitation's Join (1.40) opens the app: it may need the Add sheet to sign in.
+            let opensApp = TopicInvite.answerButton($0, in: message ?? actions) == .join
+            let options: UNNotificationActionOptions = $0.action == "http" && !opensApp
                 ? httpOptions(onMac: onMac, withoutUnlock: withoutUnlock)
                 : [.foreground]
             return UNNotificationAction(identifier: $0.id, title: $0.label, options: options)
@@ -541,13 +554,14 @@ extension UNMutableNotificationContent {
         return withoutUnlock ? [.destructive] : [.authenticationRequired, .destructive]
     }
 
-    static func actionCategoryIdentifier(for actions: [Action], onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
+    static func actionCategoryIdentifier(for actions: [Action], from message: [Action]? = nil,
+                                         onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
                                          withoutUnlock: Bool = LockScreenButtons.enabled()) -> String {
         let capped = actions.prefix(4)
         guard !capped.isEmpty else { return "" }
         // Delimit fields/records with control chars that can't appear in button text so
         // e.g. [("a","bc")] and [("ab","c")] hash to different categories.
-        let canonical = notificationActions(for: Array(capped), onMac: onMac, withoutUnlock: withoutUnlock)
+        let canonical = notificationActions(for: Array(capped), from: message, onMac: onMac, withoutUnlock: withoutUnlock)
             .map { action in
                 let base = "\(action.identifier)\u{1f}\(action.title)\u{1f}\(action.options.rawValue)"
                 guard let text = action as? UNTextInputNotificationAction else { return base }

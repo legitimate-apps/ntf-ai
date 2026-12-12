@@ -13,6 +13,10 @@ notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy prot
 - From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits
   for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.
   Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.
+- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the
+  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The
+  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet
+  message). Invitations never carry a token, user or password.
 - Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).
 - From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner
   (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the

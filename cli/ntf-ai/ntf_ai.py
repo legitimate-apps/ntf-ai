@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.7.3"
+VERSION = "0.8.0"
 LEAD = ("notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, notif or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -191,6 +191,7 @@ def resolve(args, env=None, cfg=None):
         "avatar": pick("avatar", "NTF_AVATAR"),
         "ledger_path": os.path.join(os.path.dirname(config_path(env)), "asks.jsonl"),
         "download_dir": inbox_path(env),
+        "mcp_invites": env.get("NTF_MCP_INVITES") == "1",
     }
 
 
@@ -1687,6 +1688,204 @@ def question_actions(answers_url, request_id, buttons, key=None):
             for label, answer in buttons]
 
 
+# ---------------------------------------------------------------- topic invitations (topic-v1, from ntf 0.8.0)
+# An invitation is an ordinary message on a topic the person already follows (the carrying topic). notif 1.40 and
+# later show it as an invitation with Join and Dismiss; stock ntfy and older notif show the plain text and buttons.
+# The answer is a message on the carrying topic tagged re-<request id>,ans with body join or dismiss, priority 1.
+
+INVITE_URL = SCHEMA_URL + "#topic-v1="
+INVITE_LIMIT = 1024          # UTF-8 bytes of the compact JSON
+INVITE_SERVER_MAX = 200
+INVITE_NAME_MAX = 40
+INVITE_NOTE_MAX = 200
+INVITE_ANSWER_TAG = "ans"
+INVITE_ANSWERS = ("join", "dismiss")
+_LINE_BREAKS = re.compile(r"[\r\n  \u0085]")
+# Emoji that show as emoji without U+FE0F although they sit below U+1F000 (Unicode Emoji_Presentation=Yes).
+_BMP_EMOJI = (r"⌚⌛⏩-⏬⏰⏳◽◾☔☕♈-♓♿⚓⚡"
+              r"⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊"
+              r"✋✨❌❎❓-❕❗➕-➗➰➿⬛⬜⭐⭕")
+_BMP_TEXT_EMOJI = (r"©®‼⁉™ℹ↔-↙↩↪⌚-⏿Ⓜ▪-◾"
+                   r"☀-➿⤴⤵⬅-⭕〰〽㊗㊙")
+_EMOJI_UNIT = (r"(?:[\U0001F1E6-\U0001F1FF]{2}"                      # a flag (two regional indicators)
+               r"|[0-9#*]️?⃣"                              # a keycap
+               r"|(?:[" + _BMP_EMOJI + r"\U0001F000-\U0001F1E5\U0001F200-\U0001FAFF]️?"
+               r"|[" + _BMP_TEXT_EMOJI + r"]️)"                 # text-default emoji need U+FE0F
+               r"[\U0001F3FB-\U0001F3FF]?(?:[\U000E0020-\U000E007E]+\U000E007F)?)")
+_EMOJI_RE = re.compile(_EMOJI_UNIT + r"(?:‍" + _EMOJI_UNIT + r"){0,9}")
+
+
+def invite_server(server):
+    """The server as an invitation carries it: an absolute http(s) URL with a host, an optional port and path prefix,
+    lowercase host, no trailing slash, no user, password, query or fragment, at most 200 characters."""
+    raw = str(server or "").strip()
+    hint = "use a URL like https://ntfy.sh or https://ntfy.example.com/prefix"
+    if not raw:
+        raise NtfError("no server for the invitation; " + hint, EXIT_USAGE)
+    if "://" not in raw:
+        raw = "https://" + raw
+    if re.search(r"\s", raw):
+        raise NtfError(f"invalid server {raw!r}: it contains spaces; " + hint, EXIT_USAGE)
+    if "?" in raw or "#" in raw:
+        raise NtfError("the invited server or topic URL has a query or fragment (?... or #...); invitations carry "
+                       "neither, so a token in the URL never travels. Pass just the server and topic, like "
+                       "ntfy.sh/build-alerts", EXIT_USAGE)
+    try:
+        parts = urllib.parse.urlsplit(raw)
+        port = parts.port
+    except ValueError:
+        raise NtfError(f"invalid server {raw!r}: bad port; " + hint, EXIT_USAGE)
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise NtfError(f"invalid server {raw!r}: only http and https servers can be invited; " + hint, EXIT_USAGE)
+    if "@" in parts.netloc:
+        raise NtfError("the invited server URL has a user or password in it (user:pass@host). An invitation never "
+                       "carries credentials: pass the server without them; the person signs in to that server in "
+                       "the app.", EXIT_USAGE)
+    host = parts.hostname
+    if not host:
+        raise NtfError(f"invalid server {raw!r}: no host; " + hint, EXIT_USAGE)
+    if port == 0:
+        raise NtfError(f"invalid server {raw!r}: bad port; " + hint, EXIT_USAGE)
+    if "//" in parts.path or any(seg in (".", "..") for seg in parts.path.split("/")):
+        raise NtfError(f"invalid server {raw!r}: the path has an empty, '.' or '..' part; " + hint, EXIT_USAGE)
+    netloc = (f"[{host}]" if ":" in host else host) + (f":{port}" if port is not None else "")
+    out = f"{scheme}://{netloc}{parts.path.rstrip('/')}"
+    if len(out) > INVITE_SERVER_MAX:
+        raise NtfError(f"the invited server URL is {len(out)} characters; the limit is {INVITE_SERVER_MAX}", EXIT_USAGE)
+    return out
+
+
+def check_invite_topic(topic):
+    if not isinstance(topic, str) or not TOPIC_RE.match(topic) or topic in RESERVED_TOPICS:
+        raise NtfError(f"invalid invited topic {topic!r}: use 1-64 letters, digits, '-' or '_', not a reserved name "
+                       f"({', '.join(sorted(RESERVED_TOPICS))}).", EXIT_USAGE)
+    return topic
+
+
+def invite_target(spec, default_server):
+    """'server/topic', a topic URL, or a bare topic on default_server -> (server, topic)."""
+    spec = str(spec or "").strip()
+    if not spec:
+        raise NtfError("name the topic to invite to: a topic, server/topic or a topic URL", EXIT_USAGE)
+    if "://" not in spec and "/" not in spec:
+        if "." in spec and not TOPIC_RE.match(spec):
+            raise NtfError(f"{spec!r} looks like a server; add the topic, like {spec}/build-alerts", EXIT_USAGE)
+        return invite_server(default_server), check_invite_topic(spec)
+    scheme, rest = spec.split("://", 1) if "://" in spec else ("https", spec)
+    if "?" in rest or "#" in rest:
+        invite_server(scheme + "://" + rest)  # raises the query/fragment error
+    rest = rest.rstrip("/")
+    if "/" not in rest:
+        raise NtfError(f"{spec!r} names a server but no topic; add the topic, like {spec.rstrip('/')}/build-alerts",
+                       EXIT_USAGE)
+    base, topic = rest.rsplit("/", 1)
+    server = invite_server(scheme + "://" + base)
+    return server, check_invite_topic(topic)
+
+
+def check_icon(icon):
+    if not isinstance(icon, str) or not _EMOJI_RE.fullmatch(icon):
+        raise NtfError(f"invalid icon {icon!r}: use exactly one emoji, like 🔔 (text symbols need their emoji form)",
+                       EXIT_USAGE)
+    return icon
+
+
+def build_invite(server, topic, name=None, note=None, icon=None):
+    """The topic-v1 object, keys in contract order, validated; raises NtfError(EXIT_USAGE) with the fix."""
+    inv = {"v": 1, "server": invite_server(server), "topic": check_invite_topic(topic)}
+    if name is not None:
+        if not isinstance(name, str):
+            raise NtfError("--name must be text", EXIT_USAGE)
+        name = name.strip()
+        if not 1 <= len(name) <= INVITE_NAME_MAX or _LINE_BREAKS.search(name) or _CONTROL_RE.search(name) or "\t" in name:
+            raise NtfError(f"--name must be 1-{INVITE_NAME_MAX} characters on one line (got {len(name)})", EXIT_USAGE)
+        inv["name"] = name
+    if icon is not None:
+        inv["icon"] = check_icon(icon.strip() if isinstance(icon, str) else icon)
+    if note is not None:
+        if not isinstance(note, str):
+            raise NtfError("--note must be text", EXIT_USAGE)
+        note = note.strip()
+        if not 1 <= len(note) <= INVITE_NOTE_MAX or _CONTROL_RE.search(note):
+            raise NtfError(f"--note must be 1-{INVITE_NOTE_MAX} characters without control characters (got {len(note)})",
+                           EXIT_USAGE)
+        inv["note"] = note
+    size = len(compact_json(inv).encode("utf-8"))
+    if size > INVITE_LIMIT:
+        raise NtfError(f"the invitation is {size} bytes; the limit is {INVITE_LIMIT}. Shorten --note or --name.",
+                       EXIT_USAGE)
+    return inv
+
+
+def encode_invite(inv):
+    inv = build_invite(inv["server"], inv["topic"], inv.get("name"), inv.get("note"), inv.get("icon"))
+    return base64.urlsafe_b64encode(compact_json(inv).encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def decode_invite(encoded):
+    """Read a #topic-v1= fragment as notif does: unknown keys are ignored, any other version is refused."""
+    try:
+        if len(encoded) > 2048 or not re.fullmatch(r"[A-Za-z0-9_-]+", encoded):
+            raise ValueError()
+        raw = base64.b64decode(encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True)
+        if len(raw) > INVITE_LIMIT:
+            raise ValueError()
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError()
+    except (ValueError, UnicodeError, binascii.Error):
+        raise NtfError("invalid topic-v1 fragment", EXIT_USAGE)
+    if data.get("v") != 1 or type(data.get("v")) is not int:
+        raise NtfError(f"unknown topic invitation version {data.get('v')!r}; this ntf reads v 1", EXIT_USAGE)
+    if data.get("server") != invite_server(data.get("server")):
+        raise NtfError("invalid topic-v1 server (not in canonical form)", EXIT_USAGE)
+    return build_invite(data["server"], data.get("topic"), data.get("name"), data.get("note"), data.get("icon"))
+
+
+def invite_text(inv):
+    """(title, message) readable on stock ntfy and on notif before 1.40."""
+    title = "New topic: " + inv.get("name", inv["topic"])
+    note = inv.get("note")
+    message = ((note + "\n\n") if note else "") + (f"Topic: {inv['topic']}\nServer: {inv['server']}\n"
+                                                   f"To join, subscribe to {inv['topic']} on {inv['server']}.")
+    return title, message
+
+
+def invite_actions(carrying_url, request_id, inv, encrypted=False):
+    """Join in notif (view), then Join / Dismiss (http, posted to the carrying topic) unless the carrying topic is
+    encrypted: those bodies would travel in plaintext there."""
+    actions = [{"action": "view", "label": "Join in notif", "clear": False, "url": INVITE_URL + encode_invite(inv)}]
+    if not encrypted:
+        for label, body in (("Join", "join"), ("Dismiss", "dismiss")):
+            actions.append({"action": "http", "label": label, "url": carrying_url, "method": "POST",
+                            "headers": {"X-Tags": f"{REPLY_TAG_PREFIX}{request_id},{INVITE_ANSWER_TAG}",
+                                        "X-Priority": "1"},
+                            "body": body, "clear": True})
+    return actions
+
+
+def send_invite(client, carrying_topic, inv, request_id=None):
+    """Publish the invitation on carrying_topic. Never carries the client's token, user or password."""
+    request_id = request_id or new_request_id()
+    encrypted = bool(getattr(client, "topic_password", None))
+    title, message = invite_text(inv)
+    actions = invite_actions(topic_url(invite_server(client.server), carrying_topic), request_id, inv, encrypted)
+    sent = client.publish(carrying_topic, message, title=title, actions=actions, sequence_id=request_id)
+    out = {"id": sent.get("id"), "sequence_id": request_id, "server": inv["server"], "topic": inv["topic"],
+           "url": topic_url(inv["server"], inv["topic"]), "encrypted": encrypted, "buttons": not encrypted}
+    for k in ("name", "icon", "note"):
+        if k in inv:
+            out[k] = inv[k]
+    return out
+
+
+def invite_line(res):
+    return (f"invited to {res['url']} (request id {res['sequence_id']}); the answer arrives on the carrying topic "
+            f"tagged {REPLY_TAG_PREFIX}{res['sequence_id']},{INVITE_ANSWER_TAG} with body join or dismiss")
+
+
+
 def reply_target(msg):
     """The question a written reply names with its `re-<sequence_id>` tag, or None for an untagged one."""
     for t in msg.get("tags") or []:
@@ -2414,7 +2613,7 @@ def qr_png(matrix, scale=8, quiet=4):
 
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2600,6 +2799,17 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
   or `ntf hook remove codex` to remove it. Codex's separate `request_permissions` tool can skip this hook.
 - See the [agent setup guide](https://ntf-ai.app/docs/agents) for hosted and local MCP setup by tool. For local MCP,
   save a topic with `ntf topic new --save` and configure command `ntf` with one argument, `mcp`.
+
+## Invite the person to another topic
+
+From ntf 0.8.0: `ntf topic invite --to <a topic they follow> ntfy.sh/build-alerts --name "Build alerts" --icon 🔔`
+(or `ntf topic new --invite <a topic they follow>` to make a long random topic and invite to it). The target is
+`server/topic`, a topic URL or a bare topic on the configured server; `--to` defaults to the saved topic. From notif
+1.40 the person taps Join in notif or Dismiss; older apps show the topic and server as text. The answer arrives later on
+the carrying topic tagged `re-<request id>,ans` with body `join` or `dismiss`, priority 1 (notif 1.27 and later keep it
+out of the list; notif 1.26 and stock ntfy apps show it as a quiet message). Never put a token, user or password in
+the target: a URL with `user:pass@`, a query or a fragment is refused. On an encrypted carrying topic the Join and
+Dismiss http buttons are left out. The person decides; don't send the same invitation again after a dismiss.
 
 ## Facts to get right
 
@@ -2892,7 +3102,7 @@ and ask the person to confirm it arrived. A timeout is never approval; answers a
 host tool's permission rules. Keep the topic secret. This is not the `ntfy` command-line tool. From notif 1.27 and ntf 0.4.0, status reads back a question and withdraw deletes it; ask supports typed questions, deadlines, reminders and wait:false. Set NTF_TOPIC_PASSWORD in this server process to encrypt send/ask/ack and decrypt replies/read/status. Use --password-env VAR or --password-file PATH at startup; never a password value on argv. --e2e-strict omits legacy plaintext button answers. No encrypted attachments. From ntf 0.4.1 an encrypted answer is authenticated:true only with re-<request id> inside the ciphertext (notif 1.26+) and not older than the question; from ntf 0.4.2 replayed ciphertexts are skipped and outer attachments are dropped. From ntf 0.7.1 a button answer on an encrypted topic counts only with the secret key inside the question's ciphertext and reports authenticated:true; a guessed one is ignored. On a plain topic the topic name is the password. Undecryptable messages are skipped and counted."""
 
 
-def mcp_tools():
+def mcp_tools(invites=False):
     attach = {"type": "string", "description": "Optional local file path (screenshot, image, log) to upload as the "
                                                "attachment, or an http(s) URL to attach by link. Attach the screenshot "
                                                "instead of describing it: from notif 1.32 and ntf 0.5.0 a PNG or JPEG at "
@@ -2994,6 +3204,8 @@ def mcp_tools():
             "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string"},
                 **({"wait": {"type": "boolean"}, "timeout_seconds": {"type": "number"}} if name == "status" else {})}, "required": ["request_id"]},
             "annotations": {"readOnlyHint": name == "status", "destructiveHint": name == "withdraw", "openWorldHint": True}})
+    if invites:  # held: listed only when the server starts with NTF_MCP_INVITES=1 (from ntf 0.8.0)
+        tools.append(INVITE_TOOL)
     for tool in tools:
         if tool["name"] in ("notify", "ask", "read", "ack", "status"):
             tool["description"] += (" Topic encryption uses NTF_TOPIC_PASSWORD or --password-env/--password-file at server startup. "
@@ -3004,6 +3216,22 @@ def mcp_tools():
                 "--e2e-strict omits the buttons. Undecryptable messages are skipped and counted.")
     return tools
 
+
+
+INVITE_TOOL = {
+    "name": "invite_topic", "title": "Invite the person to a topic (notif)",
+    "description": "Send a topic invitation (topic-v1) on the configured topic, which the person already follows. "
+                   "From notif 1.40 they tap Join in notif or Dismiss; older apps show the topic and server as text "
+                   "(plus Join/Dismiss buttons on a plain topic). The answer arrives later on the configured topic "
+                   "tagged re-<request id>,ans with body join or dismiss; read it with the read tool. Never put a "
+                   "token, user or password in topic: a URL with user:pass@, a query or a fragment is refused.",
+    "inputSchema": {"type": "object", "properties": {
+        "topic": {"type": "string", "description": "server/topic, a topic URL, or a bare topic on this server's "
+                                                   "configured ntfy server"},
+        "name": {"type": "string", "description": "display name, 1-40 characters"},
+        "note": {"type": "string", "description": "a line or two about the topic, 1-200 characters"},
+        "icon": {"type": "string", "description": "exactly one emoji"}}, "required": ["topic"]},
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}}
 
 
 def mcp_schema(args):
@@ -3087,7 +3315,7 @@ class McpServer:
         if method == "ping":
             return self.result(rid, {}, modern)
         if method == "tools/list":
-            res = {"tools": mcp_tools()}
+            res = {"tools": mcp_tools(self.settings.get("mcp_invites"))}
             if modern:
                 res.update(ttlMs=3600000, cacheScope="public")
             return self.result(rid, res, modern)
@@ -3134,6 +3362,12 @@ class McpServer:
             text = (f"Ask the person to open this on their iPhone or iPad and confirm Subscribe: {link}\n"
                     "Keep the link private; anyone with it can read and post.")
             return {"content": [{"type": "text", "text": text}], "structuredContent": {"url": link}}
+        if name == "invite_topic" and s.get("mcp_invites"):
+            server, invited = invite_target(args.get("topic"), s["server"])
+            inv = build_invite(server, invited, args.get("name"), args.get("note"), args.get("icon"))
+            carrying = check_topic(s.get("topic"), answers=False)
+            res = send_invite(self._client(), carrying, inv)
+            return {"content": [{"type": "text", "text": invite_line(res)}], "structuredContent": res}
         if name not in ("notify", "ask", "read", "ack", "status", "withdraw"):
             raise NtfError(f"unknown tool {name!r}")
         topic = check_topic(s.get("topic"))
@@ -4066,6 +4300,7 @@ EPILOG = """examples:
   {p} setup                               install the agent skill (asks first)
   {p} ack <request id> "Restarted"        a later note on an answered question (tagged agent,ack)
   {p} hook install codex                  Codex waits for your phone first (from ntf 0.7.3)
+  {p} topic invite --to <topic> ntfy.sh/build-alerts   invite the person to another topic (from ntf 0.8.0)
   {p} hook install claude                 Claude Code permission prompts on the phone, Approve/Deny (0.7.0)
   {p} mcp                                 stdio MCP server with notify, ask, read, ack, subscribe_link, status and withdraw tools
   MCP setup by agent: https://ntf-ai.app/docs/agents
@@ -4200,9 +4435,32 @@ def build_parser(prog="ntf"):
             sp.add_argument("--timeout", type=float, help="exit after this many seconds (exit 4 if none arrived)")
 
     sp = sub.add_parser("topic", parents=[common], help="topic helpers")
-    tsub = sp.add_subparsers(dest="topic_command", metavar="new")
+    tsub = sp.add_subparsers(dest="topic_command", metavar="{new,invite}")
+    def invite_opts(tp):
+        tp.add_argument("--name", help="display name for the topic, 1-40 characters")
+        tp.add_argument("--note", help="a line or two about the topic, 1-200 characters")
+        tp.add_argument("--icon", help="one emoji shown with the topic, like 🔔")
     tn = tsub.add_parser("new", parents=[common], help="make a long random topic")
     tn.add_argument("--save", action="store_true", help=f"save it (and --server) to {config_path()}")
+    tn.add_argument("--invite", metavar="CARRYING_TOPIC",
+                    help="also invite the person to the new topic with a message on this topic they already follow "
+                         "(from ntf 0.8.0; Join in notif from notif 1.40)")
+    invite_opts(tn)
+    ti = tsub.add_parser("invite", parents=[common],
+                         help="invite the person to a topic with a message on one they already follow",
+                         description="Sends a topic invitation (topic-v1, from ntf 0.8.0) on the carrying topic. "
+                         "From notif 1.40 the person taps Join in notif or Dismiss; older notif and stock ntfy apps "
+                         "show the topic and server as text, plus Join and Dismiss buttons on a plain topic. The answer "
+                         "is a message on the carrying topic tagged re-<request id>,ans with body join or dismiss "
+                         "(priority 1). The invitation never carries a token, user or password.",
+                         epilog="examples:\n  ntf topic invite --to my-topic ntfy.sh/build-alerts --name 'Build alerts' --icon 🔔\n"
+                                "  ntf topic invite --to my-topic https://ntfy.example.com/deploys --note 'Deploys only'\n"
+                                "  ntf topic invite deploys            a topic on your configured server, sent on your saved topic",
+                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    ti.add_argument("target", metavar="TOPIC", help="server/topic, a topic URL, or a bare topic on the configured server")
+    ti.add_argument("--to", metavar="CARRYING_TOPIC",
+                    help="the topic the person already follows, on the configured server (default: your saved topic)")
+    invite_opts(ti)
 
     sp = sub.add_parser("link", parents=[common], help="the subscribe link (and a QR code)")
     q = sp.add_mutually_exclusive_group()
@@ -4381,18 +4639,34 @@ def run(args, parser, stdin, out, env, as_json, prog):
         return EXIT_USAGE
     s = resolve(args, env)
     if cmd == "topic":
-        if args.topic_command != "new":
-            raise NtfError("usage: ntf topic new [--save]", EXIT_USAGE)
+        if args.topic_command not in ("new", "invite"):
+            raise NtfError("usage: ntf topic new [--save] [--invite CARRYING_TOPIC] | ntf topic invite [--to "
+                           "CARRYING_TOPIC] TOPIC", EXIT_USAGE)
+        details = dict(name=args.name, note=args.note, icon=args.icon)
+        if args.topic_command == "invite":
+            server, invited = invite_target(args.target, s["server"])
+            res = run_invite(s, args.to or s["topic"], build_invite(server, invited, **details))
+            out.write((json.dumps(res, ensure_ascii=False) if as_json else invite_line(res)) + "\n")
+            return EXIT_OK
+        if not args.invite and any(v is not None for v in details.values()):
+            raise NtfError("--name, --note and --icon go with --invite CARRYING_TOPIC", EXIT_USAGE)
         topic = new_topic()
+        inv = build_invite(s["server"], topic, **details) if args.invite else None  # refuse before saving or sending
+        if inv:
+            check_topic(args.invite, answers=False)
         saved = save_config({"topic": topic, "server": s["server"]}, config_path(env)) if args.save else None
         info = {"topic": topic, "url": topic_url(s["server"], topic),
                 "answers_url": topic_url(s["server"], topic + ANSWERS_SUFFIX), "saved": saved}
+        if inv:
+            info["invitation"] = run_invite(s, args.invite, inv)
         if as_json:
-            out.write(json.dumps(info) + "\n")
+            out.write(json.dumps(info, ensure_ascii=False) + "\n")
         else:
             out.write(topic + "\n")
             sys.stderr.write(f"subscribe link: {info['url']}\n" + (f"saved to {saved}\n" if saved else
                              f"use it with --topic {topic}, NTF_TOPIC, or save it with --save\n"))
+            if inv:
+                sys.stderr.write(invite_line(info["invitation"]) + "\n")
         return EXIT_OK
     if cmd == "setup":
         return run_setup(args, stdin, out, env)
@@ -4528,6 +4802,17 @@ def run(args, parser, stdin, out, env, as_json, prog):
         finally:
             report_undecryptable(client)
     raise NtfError(f"unknown command {cmd}", EXIT_USAGE)
+
+
+def run_invite(s, carrying, inv):
+    """Send inv on the carrying topic (configured server, token and topic password)."""
+    if not carrying:
+        raise NtfError("no carrying topic: pass --to TOPIC (one the person already follows), set NTF_TOPIC, or "
+                       "run `ntf topic new --save` once", EXIT_USAGE)
+    carrying = check_topic(carrying, answers=False)
+    client = Client(s["server"], s["token"], s["user"], protect=[carrying])
+    configure_encryption(client, s, carrying)
+    return send_invite(client, carrying, inv)
 
 
 def report_undecryptable(client):
