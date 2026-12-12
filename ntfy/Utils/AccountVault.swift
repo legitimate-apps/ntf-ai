@@ -362,7 +362,7 @@ struct VaultRemote {
         let response = try await client.send("GET", "/v1/account/vault")
         switch response.status {
         case 404: return .unsupported
-        case 401: throw AccountError.notSignedIn
+        case 401: throw AccountError.ownTokenRefused(body: response.data)
         case 204: return .empty
         case 200 where response.data.isEmpty: return .empty
         case 200:

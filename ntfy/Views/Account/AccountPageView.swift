@@ -108,8 +108,11 @@ struct AccountPageView: View {
     private var header: some View {
         VStack(spacing: 10) {
             AccountAvatar(name: snapshot.username ?? "", side: 72)
-            Text(snapshot.username ?? "")
+            Text(breakableName(snapshot.username ?? ""))
                 .font(.system(.title2, design: .rounded).weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(snapshot.username ?? "")
                 .accessibilityIdentifier("account-username")
             if !snapshot.isDefaultServer {
                 // Someone else's server: its address is real information. The app's own server needs no name.

@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
 struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
     let title: String
     let subtitle: String?
+    /// What VoiceOver reads for the subtitle when the drawn text differs (a breakable username).
+    var subtitleLabel: String?
     var onBack: (() -> Void)?
     var onClose: (() -> Void)?
     /// A finished task (password changed, account ready): the hero and title sit centred, Apple's completion grammar.
@@ -21,11 +23,13 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let short = UIScreen.main.bounds.height < 700
 
-    init(title: String, subtitle: String? = nil, onBack: (() -> Void)? = nil, onClose: (() -> Void)? = nil,
+    init(title: String, subtitle: String? = nil, subtitleLabel: String? = nil,
+         onBack: (() -> Void)? = nil, onClose: (() -> Void)? = nil,
          centered: Bool = false,
          @ViewBuilder hero: () -> Hero, @ViewBuilder content: () -> Content, @ViewBuilder buttons: () -> Buttons) {
         self.title = title
         self.subtitle = subtitle
+        self.subtitleLabel = subtitleLabel
         self.onBack = onBack
         self.onClose = onClose
         self.centered = centered
@@ -71,6 +75,7 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(textAlignment)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(subtitleLabel ?? subtitle)
                 }
                 content.padding(.top, short ? 18 : 24)
                 if accessibilitySize {
@@ -255,6 +260,14 @@ struct AccountValueRow: View {
 /// An error under a form, in words; VoiceOver hears it as soon as it appears.
 struct AccountErrorBanner: View {
     let message: String
+    @Environment(\.accountScrollTo) private var scrollTo
+
+    /// The forms set the error to nil before each try, so every refusal appears afresh: it scrolls itself
+    /// into view above the keyboard and the pinned buttons (device gate 12-12, F1) and VoiceOver reads it.
+    private func reveal(_ text: String) {
+        scrollTo?.action("account-error")
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
 
     var body: some View {
         Label {
@@ -268,7 +281,9 @@ struct AccountErrorBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .systemRed).opacity(0.1)))
         .accessibilityIdentifier("account-error")
-        .onAppear { UIAccessibility.post(notification: .announcement, argument: message) }
+        .id("account-error")
+        .onAppear { reveal(message) }
+        .onChange(of: message) { reveal($0) }
     }
 }
 
@@ -417,8 +432,9 @@ struct SavedCheck: View {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
+        // VoiceOver hears a switch with its state ("on"/"off"), not a button that is sometimes selected.
+        .accessibilityRepresentation { Toggle(label, isOn: $isOn) }
         .accessibilityFocused($focused)
-        .accessibilityAddTraits(isOn ? [.isSelected] : [])
         .accessibilityIdentifier("secret-saved-check")
         .onChange(of: nudge) { _ in
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -482,6 +498,11 @@ struct AdaptiveRow<Symbol: View, Text_: View>: View {
 
 /// A server address for display: hyphens that never break, so "my-host.example" can't wrap at the dash.
 func unbrokenHost(_ host: String) -> String { host.replacingOccurrences(of: "-", with: "\u{2011}") }
+
+/// A username for display: it may wrap between any two characters but never gains a hyphen it doesn't have
+/// (device gate 12-12, F3: "notifgate1212a" drew as "notifga-te1212a" at the largest text size). Pair it with
+/// an accessibility label carrying the plain name, so VoiceOver reads the name as one word.
+func breakableName(_ name: String) -> String { name.map(String.init).joined(separator: "\u{200B}") }
 
 /// A destructive confirmation anchored to the control that asked. At accessibility text sizes the anchored popover is
 /// too narrow for its message, so it becomes a centred alert with the same title, message and buttons.

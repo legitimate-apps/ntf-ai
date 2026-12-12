@@ -79,6 +79,8 @@ final class AccountIntro: ObservableObject {
 
     @Published var showing = false
     @Published var badge: AccountBadgeState = .signedOut
+    /// The server stopped taking this device's sign-in: the button's VoiceOver value says so.
+    @Published var needsSignIn = false
     private(set) var source: Source = .button
     private var choice: Choice?
     private var interrupted = false

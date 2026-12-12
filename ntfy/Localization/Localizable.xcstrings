@@ -1,6 +1,342 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ needs to sign in again on this device" : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ needs to sign in again on this device"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ muss sich auf diesem Gerät erneut anmelden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tiene que volver a iniciar sesión en este dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doit se reconnecter sur cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deve accedere di nuovo su questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ moet opnieuw inloggen op dit apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ musi zalogować się ponownie na tym urządzeniu"
+          }
+        }
+      }
+    },
+    "It was deleted on another device, so its private topics were removed from this one. Your other topics are still here." : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was deleted on another device, so its private topics were removed from this one. Your other topics are still here."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wurde auf einem anderen Gerät gelöscht, daher wurden seine privaten Themen von diesem Gerät entfernt. Deine anderen Themen sind noch da."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminó en otro dispositivo, así que sus tópicos privados se quitaron de este. Tus otros tópicos siguen aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il a été supprimé sur un autre appareil, donc ses sujets privés ont été retirés de celui-ci. Vos autres sujets sont toujours là."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È stato eliminato su un altro dispositivo, quindi i suoi argomenti privati sono stati rimossi da questo. Gli altri tuoi argomenti sono ancora qui."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het is op een ander apparaat verwijderd, dus de privé-onderwerpen zijn van dit apparaat gehaald. Je andere onderwerpen staan er nog."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zostało usunięte na innym urządzeniu, więc jego prywatne tematy zniknęły z tego urządzenia. Pozostałe tematy nadal tu są."
+          }
+        }
+      }
+    },
+    "Resetting also revokes every agent key. Agents stop until you give them new keys." : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetting also revokes every agent key. Agents stop until you give them new keys."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Zurücksetzen widerruft auch alle Agent-Schlüssel. Agenten stoppen, bis du ihnen neue Schlüssel gibst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecerla también revoca todas las claves de agente. Los agentes se detienen hasta que les des claves nuevas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La réinitialisation révoque aussi toutes les clés d’agent. Les agents s’arrêtent jusqu’à ce que vous leur donniez de nouvelles clés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ripristino revoca anche tutte le chiavi agente. Gli agenti si fermano finché non dai loro chiavi nuove."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetten trekt ook alle agentsleutels in. Agents stoppen tot je ze nieuwe sleutels geeft."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetowanie odwołuje też wszystkie klucze agentów. Agenci zatrzymają się, dopóki nie dasz im nowych kluczy."
+          }
+        }
+      }
+    },
+    "Sign out of this device" : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of this device"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät abmelden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sesión en este dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déconnecter de cet appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esci da questo dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitloggen op dit apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyloguj się na tym urządzeniu"
+          }
+        }
+      }
+    },
+    "That password didn't work. It may have changed on another device, or the account may have been deleted." : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That password didn't work. It may have changed on another device, or the account may have been deleted."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Passwort hat nicht funktioniert. Vielleicht wurde es auf einem anderen Gerät geändert oder das Konto gelöscht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa contraseña no funcionó. Puede que haya cambiado en otro dispositivo o que la cuenta se haya eliminado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce mot de passe n’a pas fonctionné. Il a peut-être été changé sur un autre appareil, ou le compte a peut-être été supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quella password non ha funzionato. Potrebbe essere stata cambiata su un altro dispositivo, oppure l’account potrebbe essere stato eliminato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dat wachtwoord werkte niet. Misschien is het op een ander apparaat gewijzigd, of is het account verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To hasło nie zadziałało. Mogło zostać zmienione na innym urządzeniu albo konto zostało usunięte."
+          }
+        }
+      }
+    },
+    "This account was deleted." : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This account was deleted."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Konto wurde gelöscht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta cuenta se eliminó."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce compte a été supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo account è stato eliminato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit account is verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To konto zostało usunięte."
+          }
+        }
+      }
+    },
+    "Your account was deleted" : {
+      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account was deleted"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Konto wurde gelöscht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu cuenta se eliminó"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre compte a été supprimé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo account è stato eliminato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je account is verwijderd"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje konto zostało usunięte"
+          }
+        }
+      }
+    },
     "Password changed on another device" : {
       "comment" : "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState" : "manual",

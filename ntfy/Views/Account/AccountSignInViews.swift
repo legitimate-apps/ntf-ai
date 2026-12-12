@@ -63,7 +63,8 @@ struct SignUpView: View {
             RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: false) { step = .done }
         case .done:
             AccountSuccessView(title: String(localized: "You're all set"),
-                               subtitle: String(localized: "Signed in as \(signedInName)."),
+                               subtitle: String(localized: "Signed in as \(breakableName(signedInName))."),
+                               subtitleLabel: String(localized: "Signed in as \(signedInName)."),
                                identifier: "signup-done") { flow.route = nil }
         }
     }
@@ -222,11 +223,12 @@ struct RecoveryCodeView: View {
 struct AccountSuccessView: View {
     let title: String
     var subtitle: String?
+    var subtitleLabel: String?
     var identifier = "account-success-done"
     let onDone: () -> Void
 
     var body: some View {
-        AccountScreen(title: title, subtitle: subtitle, centered: true) {
+        AccountScreen(title: title, subtitle: subtitle, subtitleLabel: subtitleLabel, centered: true) {
             AccountHero(mark: .check, size: 88, animated: true)
         } content: {
             EmptyView()
@@ -255,6 +257,9 @@ struct SignInView: View {
     @State private var busy = false
     @State private var confirmSignOut: String?
     @State private var confirmReplace: String?
+    /// Signing in again was refused: the password changed, or the account is gone on a server that can't say so.
+    @State private var offerSignOut = false
+    @State private var confirmLeave = false
 
     init(flow: AccountFlow, startWithRecovery: Bool) {
         self.flow = flow
@@ -265,6 +270,8 @@ struct SignInView: View {
         switch flow.scene {
         case "signIn.wrong": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.wrongPassword))
         case "signIn.already": _username = State(initialValue: "sam"); _confirmSignOut = State(initialValue: "maya")
+        case "signIn.resignWrong":
+            _error = State(initialValue: SignInView.resignRefused); _offerSignOut = State(initialValue: true)
         case "recover.filled": _username = State(initialValue: "maya"); _recoveryCode = State(initialValue: "7K2MQ-9XD4F-HTR8W")
         case "recover.wrong": _username = State(initialValue: "maya"); _recoveryCode = State(initialValue: "7K2MQ-9XD4F-HTR8W-C2NBJ-P5VEX")
             _error = State(initialValue: AccountErrorText.message(for: AccountError.wrongRecoveryCode))
@@ -322,7 +329,8 @@ struct SignInView: View {
                 AccountField(label: String(localized: "Username"), text: $username, kind: .username, identifier: "signin-username")
                 AccountField(label: String(localized: "Password"), text: $password, kind: .password, identifier: "signin-password")
                 if let error { AccountErrorBanner(message: error) }
-                Button(String(localized: "Forgot password?")) { error = nil; step = .recover }
+                if offerSignOut && resigning { signOutOfDevice }
+                Button(String(localized: "Forgot password?")) { error = nil; offerSignOut = false; step = .recover }
                     .font(.body.weight(.medium))
                     .foregroundColor(InboxColor.ink)
                     .buttonStyle(.plain)
@@ -339,6 +347,39 @@ struct SignInView: View {
         .interactiveDismissDisabled(busy)
     }
 
+    /// The words for a refused password while signing in again. Servers without the deleted-account code (40190)
+    /// answer a deleted account the same way as a wrong password.
+    static var resignRefused: String {
+        String(localized: "That password didn't work. It may have changed on another device, or the account may have been deleted.")
+    }
+
+    /// A way out when signing in again can't work: the existing sign-out, quieter than Sign in.
+    private var signOutOfDevice: some View {
+        Button { confirmLeave = true } label: {
+            Text(String(localized: "Sign out of this device")).font(.body.weight(.medium))
+        }
+        .foregroundColor(InboxColor.ink)
+        .buttonStyle(.plain)
+        .frame(minHeight: 44)
+        .hoverEffect(.highlight)
+        .disabled(busy)
+        .accessibilityIdentifier("signin-sign-out")
+        .modifier(AnchoredConfirm(
+            title: String(localized: "Sign out of notif?"),
+            message: String(localized: "You're signed in as \(flow.snapshot.username ?? ""). Your private topics leave this device until you sign in again."),
+            confirmTitle: String(localized: "Sign out"), isPresented: $confirmLeave, action: leaveAccount))
+    }
+
+    private func leaveAccount() {
+        busy = true
+        Task {
+            await flow.engine.signOut()
+            flow.reload()
+            busy = false
+            flow.route = nil
+        }
+    }
+
     private var recoverForm: some View {
         AccountScreen(title: String(localized: "Reset your password"),
                       subtitle: String(localized: "Your other devices will need the new password."),
@@ -347,6 +388,11 @@ struct SignInView: View {
             AccountHero()
         } content: {
             VStack(alignment: .leading, spacing: 16) {
+                Text(String(localized: "Resetting also revokes every agent key. Agents stop until you give them new keys."))
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("recover-agent-keys")
                 AccountField(label: String(localized: "Username"), text: $username, kind: .username, identifier: "recover-username")
                 AccountField(label: String(localized: "Recovery code"), text: $recoveryCode, kind: .code,
                              identifier: "recover-code")
@@ -388,6 +434,8 @@ struct SignInView: View {
             }
         }
         error = nil
+        offerSignOut = false
+        let again = resigning
         busy = true
         Task {
             defer { busy = false }
@@ -398,6 +446,9 @@ struct SignInView: View {
                 if let code { step = .code(code) } else { flow.route = nil }
             } catch AccountError.alreadySignedIn {
                 confirmSignOut = flow.snapshot.username ?? ""
+            } catch let refused as AccountError where again && (refused == .wrongPassword || refused == .unauthorized) {
+                self.error = Self.resignRefused
+                offerSignOut = true
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }
@@ -531,6 +582,28 @@ struct FinishRecoveryView: View {
             } catch {
                 self.error = AccountErrorText.message(for: error, passwordOnly: true)
             }
+        }
+    }
+}
+
+// MARK: - Deleted on another device
+
+/// The server said this device's account was deleted (40190): its private topics and keys have left this device,
+/// as deleting it here would have done. Said once; Done clears it.
+struct AccountDeletedElsewhereView: View {
+    @ObservedObject var flow: AccountFlow
+
+    var body: some View {
+        AccountScreen(title: String(localized: "Your account was deleted"),
+                      subtitle: String(localized: "It was deleted on another device, so its private topics were removed from this one. Your other topics are still here."),
+                      centered: true) {
+            AccountHero(mark: .trash, size: 88)
+        } content: {
+            EmptyView()
+        } buttons: {
+            Button { flow.acknowledgeDeleted() } label: { Text(String(localized: "Done")).frame(maxWidth: .infinity) }
+                .answerButtonStyle(.primary)
+                .accessibilityIdentifier("account-deleted-done")
         }
     }
 }

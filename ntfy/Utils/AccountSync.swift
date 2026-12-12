@@ -124,6 +124,20 @@ final class AccountRecords {
         defaults.set(try? JSONEncoder().encode(records), forKey: key)
     }
 
+    private let deletedElsewhereKey = "accountDeletedElsewhere.v1"
+
+    /// The username of an account the server said was deleted (40190) while this device was signed in,
+    /// until the person has seen the notice. Outlives the account's record, which goes with it.
+    func deletedElsewhere(baseURL: String) -> String? {
+        (defaults.dictionary(forKey: deletedElsewhereKey) as? [String: String])?[normalizeBaseUrl(baseURL)]
+    }
+
+    func setDeletedElsewhere(_ username: String?, baseURL: String) {
+        var all = (defaults.dictionary(forKey: deletedElsewhereKey) as? [String: String]) ?? [:]
+        all[normalizeBaseUrl(baseURL)] = username
+        defaults.set(all, forKey: deletedElsewhereKey)
+    }
+
     private let capabilitiesKey = "accountCapabilities.v1"
     private let authPinsKey = "accountAuthPins.v1"
 

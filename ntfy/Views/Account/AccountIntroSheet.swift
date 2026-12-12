@@ -256,7 +256,9 @@ struct AccountToolbarButton: View {
     private var accessibilityValue: String {
         switch intro.badge {
         case .signedOut: return String(localized: "Signed out")
-        case .signedIn(let name): return String(localized: "Signed in as \(name)")
+        case .signedIn(let name):
+            if intro.needsSignIn { return String(localized: "\(name) needs to sign in again on this device") }
+            return String(localized: "Signed in as \(name)")
         }
     }
 }
