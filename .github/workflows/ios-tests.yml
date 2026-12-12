@@ -33,6 +33,11 @@ jobs:
         # Fix locally with: python3 scripts/ai-use-headers.py
         run: python3 scripts/ai-use-headers.py --check
 
+      - name: Every UI string is in the translation catalog
+        # A command-line build doesn't add new String(localized:) keys to Localizable.xcstrings, so a string
+        # written outside Xcode shows in English in every language (1.40's invitation card did).
+        run: python3 scripts/check-string-catalog.py
+
       - name: Pick an available iPhone simulator
         # Don't hardcode a device name: the image's simulators change with Xcode updates, and a
         # stale name fails with an unhelpful "destination not found". One awk, no pipeline, so

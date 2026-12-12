@@ -487,9 +487,31 @@ final class LocalizationTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription"), "iOS shows (null) in the Local Network prompt without it")
     }
 
+    func testVersion140ReleaseNotesResolveInEveryBundledLanguage() throws {
+        let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.40.0" })
+        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.40.0", "the newest release leads")
+        XCTAssertEqual(release.bullets.count, 3)
+        let expected: [String: [String]] = [
+            "en": ["Create a free notif account, no email needed. Sign in on your other devices and your topics are there too.", "Private topics belong to your account and are encrypted, so only your devices can read them. Give each agent its own key and revoke it any time.", "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox."],
+            "de": ["Erstelle ein kostenloses notif-Konto, ganz ohne E-Mail. Melde dich auf deinen anderen Geräten an, und deine Themen sind auch dort.", "Private Themen gehören zu deinem Konto und sind verschlüsselt, nur deine Geräte können sie lesen. Gib jedem Agenten einen eigenen Schlüssel und widerrufe ihn jederzeit.", "Ein Agent kann dich zu einem neuen Thema einladen. Tritt bei oder lehne ab, direkt in der Mitteilung oder im Eingang."],
+            "es": ["Crea una cuenta de notif gratis, sin correo. Inicia sesión en tus otros dispositivos y tus tópicos también estarán allí.", "Los tópicos privados son de tu cuenta y están cifrados: solo tus dispositivos los leen. Da a cada agente su propia clave y revócala cuando quieras.", "Un agente puede invitarte a un tópico nuevo. Únete o descártalo desde la notificación o en Recibidos."],
+            "it": ["Crea un account notif gratuito, senza email. Accedi dagli altri dispositivi e ritrovi lì i tuoi argomenti.", "Gli argomenti privati sono legati al tuo account e cifrati: solo i tuoi dispositivi li leggono. Dai a ogni agente la sua chiave e revocala quando vuoi.", "Un agente può invitarti a un nuovo argomento. Unisciti o ignoralo dalla notifica o da In arrivo."],
+            "pl": ["Załóż darmowe konto notif, bez e-maila. Zaloguj się na innych urządzeniach, a twoje tematy też tam będą.", "Prywatne tematy należą do twojego konta i są zaszyfrowane: czytają je tylko twoje urządzenia. Daj każdemu agentowi własny klucz i odwołaj go, kiedy chcesz.", "Agent może zaprosić cię do nowego tematu. Dołącz albo odrzuć zaproszenie z powiadomienia lub w Odebranych."],
+            "nl": ["Maak gratis een notif-account aan, zonder e-mail. Log in op je andere apparaten en je onderwerpen staan daar ook.", "Privé-onderwerpen horen bij je account en zijn versleuteld: alleen jouw apparaten lezen ze. Geef elke agent een eigen sleutel en trek die in wanneer je wilt.", "Een agent kan je uitnodigen voor een nieuw onderwerp. Neem deel of negeer het vanuit de melding of de Inbox."],
+            "fr": ["Créez un compte notif gratuit, sans e-mail. Connectez-vous sur vos autres appareils et vos sujets y sont aussi.", "Les sujets privés sont liés à votre compte et chiffrés : seuls vos appareils peuvent les lire. Donnez à chaque agent sa propre clé, révocable à tout moment.", "Un agent peut vous inviter à un nouveau sujet. Rejoignez-le ou ignorez-le depuis la notification ou la Réception."]
+        ]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(expected.keys))
+        XCTAssertEqual(release.bullets, expected["en"])
+        for (language, bullets) in expected {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            for (index, key) in expected["en"]!.enumerated() {
+                XCTAssertEqual(bundle.localizedString(forKey: key, value: nil, table: nil), bullets[index], language)
+            }
+        }
+    }
+
     func testVersion139ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.39.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.39.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 3)
         let expected: [String: [String]] = [
             "en": ["An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident.", "If an agent doesn't confirm your answer within a minute, the question tells you. The ✅ clears once it does. Thanks to MoonCaves.", "Messages you read show as read on your other devices, and Compact layout works again."],

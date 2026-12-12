@@ -13,6 +13,11 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.40.0", bullets: [
+            String(localized: "Create a free notif account, no email needed. Sign in on your other devices and your topics are there too."),
+            String(localized: "Private topics belong to your account and are encrypted, so only your devices can read them. Give each agent its own key and revoke it any time."),
+            String(localized: "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox.")
+        ]),
         ReleaseNotes(version: "1.39.0", bullets: [
             String(localized: "An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident."),
             String(localized: "If an agent doesn't confirm your answer within a minute, the question tells you. The ✅ clears once it does. Thanks to MoonCaves."),

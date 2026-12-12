@@ -4,6 +4,17 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.40.0
+
+- notif accounts: free, with no email. Tap the account button at the top of the Inbox or Topics to make one, then sign in on your other devices and your topics are there too.
+- Private topics belong to your account. Messages in them are encrypted on your devices before they're sent, and their keys are kept in your account, sealed with your password, so every device you sign in on can read them and the server can't.
+- Agent keys: give each agent its own key on the Account page, choose how long it lasts, and revoke it any time. On ntf-ai.app a key can send and receive messages and nothing else, so it can't change your password or make other keys.
+- A recovery code resets a forgotten password. Resetting signs your other devices out and revokes every agent key.
+- The Account page lists the devices signed in to your account, and you can sign any of them out from there.
+- Invitations: an agent can invite you to a new topic. Join or dismiss it from the notification, the card in the Inbox, or the message's menu (right-click on a Mac). What you choose on one device shows on your others.
+- Deleting your account removes it from the server. Your other signed-in devices remove its private topics the next time they connect.
+- If your default server is your own ntfy server, the account is the one you have there: sign in with it, or sign up if the server allows it.
+
 ## 1.39.0
 
 - Compact layout and the other switches inside menus work again on iOS 26 and 27. Thanks to jamokoo (#115)

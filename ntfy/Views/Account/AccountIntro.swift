@@ -65,9 +65,9 @@ final class AccountIntro: ObservableObject {
     /// The day it last opened by itself, so it never opens by itself twice in a day.
     static let lastAutoShownKey = "accountIntroLastAutoShownDate"
 
-    /// Off until the account engine lands and turns it on, so a release never shows buttons that lead nowhere.
-    /// Debug builds turn it on with `-notifDebugAccounts 1`.
-    static var isAvailable = false
+    /// On from 1.40, once the account engine, the flows and the device check landed. Turning it off hides the account
+    /// button, the intro and every account screen again; accounts already signed in keep syncing.
+    static var isAvailable = true
 
     /// The engine's flows, run after the sheet has closed. Until it lands they do nothing.
     static var createAccount: () -> Void = {}
