@@ -614,6 +614,9 @@ struct AgentReceipt: Equatable {
         case movedOn(Date)
         /// `ntf withdraw` took the question back (SPEC 7). Shown whatever the confirmations setting.
         case withdrawn(Date)
+        /// From 1.39: this device's answer went out at the date and the agent, which confirms
+        /// answers on this topic, hasn't confirmed it within `AnswerConfirmation.timeout`.
+        case unconfirmed(Date)
     }
 
     /// The person's answer here, when it reached the agent.
@@ -627,7 +630,7 @@ struct AgentReceipt: Equatable {
     /// Acked or settled: the question is done and takes no more answers, whatever the setting.
     var resolved: Bool
 
-    init(notification: Notification, log: AnswerLog, acks: AckLog = .shared, shows: Bool) {
+    init(notification: Notification, log: AnswerLog, acks: AckLog = .shared, shows: Bool, now: Date = Date()) {
         let key = AnswerKey(notification: notification)
         var entry = log.entry(for: key, seen: acks)
         var agent: Agent?
@@ -654,6 +657,11 @@ struct AgentReceipt: Equatable {
         namedAnswer = named
         resolved = agent != nil
         if case .withdrawn = agent { self.agent = agent } else { self.agent = shows ? agent : nil }
+        if !resolved, shows, let answer, let key, AnswerConfirmation.isOverdue(answeredAt: answer.at, now: now),
+           AnswerConfirmation.expects(baseUrl: key.baseUrl, topic: key.topic, locks: notification.locksAfterAnswer,
+                                      shows: shows, acks: acks) {
+            self.agent = .unconfirmed(answer.at)
+        }
     }
 
     /// What the card names as the answer: the button, the typed text, or what the agent says it got.
@@ -719,11 +727,13 @@ struct AnswerSummary: Equatable {
         case agentGot(Date, note: String?)
         case movedOn(Date)
         case withdrawn(Date)
+        /// No ack yet from an agent that acks (from 1.39); the date is when the answer went out.
+        case unconfirmed(Date)
 
         var isAgent: Bool {
             switch self {
             case .sent, .replySent: return false
-            case .agentGot, .movedOn, .withdrawn: return true
+            case .agentGot, .movedOn, .withdrawn, .unconfirmed: return true
             }
         }
     }
@@ -757,6 +767,7 @@ struct AnswerSummary: Equatable {
         case .got(let at, let note): statuses.append(.agentGot(at, note: note))
         case .movedOn(let at): statuses.append(.movedOn(at))
         case .withdrawn(let at): statuses.append(.withdrawn(at))
+        case .unconfirmed(let at): statuses.append(.unconfirmed(at))
         case nil: break
         }
         self.statuses = statuses
@@ -772,6 +783,7 @@ struct AnswerSummary: Equatable {
         case .agentGot: return String(localized: "Agent got it")
         case .movedOn: return String(localized: "Agent stopped waiting")
         case .withdrawn: return String(localized: "Withdrawn by the agent")
+        case .unconfirmed: return String(localized: "The agent hasn't confirmed")
         }
     }
 
@@ -783,12 +795,14 @@ struct AnswerSummary: Equatable {
         case .agentGot(let at, _): return String(localized: "Agent got it · \(Notification.shortTime(for: at))")
         case .movedOn(let at): return String(localized: "Agent stopped waiting · \(Notification.shortTime(for: at))")
         case .withdrawn(let at): return String(localized: "Withdrawn by the agent · \(Notification.shortTime(for: at))")
+        case .unconfirmed: return String(localized: "The agent hasn't confirmed")
         }
     }
 
     static func time(_ status: Status) -> Date {
         switch status {
-        case .sent(let at), .replySent(let at), .agentGot(let at, _), .movedOn(let at), .withdrawn(let at): return at
+        case .sent(let at), .replySent(let at), .agentGot(let at, _), .movedOn(let at), .withdrawn(let at),
+             .unconfirmed(let at): return at
         }
     }
 
@@ -811,6 +825,8 @@ struct AnsweredView: View {
     /// keeps the green filled check (VERDICT-ack-48 M1), so the two never read as one.
     static let choiceIcon = "checkmark"
     static let agentIcon = "checkmark.circle.fill"
+    /// No ack from an agent that acks (from 1.39): a question, not a failure.
+    static let unconfirmedIcon = "exclamationmark.circle"
 
     static func noteLineLimit(_ place: Place) -> Int? { place == .page ? nil : 3 }
     static func replyLineLimit(_ place: Place) -> Int { place == .page ? 6 : 3 }
@@ -915,10 +931,12 @@ struct AnsweredView: View {
 
     @ViewBuilder private func agentLine(_ status: AnswerSummary.Status) -> some View {
         let got: Bool = { if case .agentGot = status { return true } else { return false } }()
+        let unconfirmed: Bool = { if case .unconfirmed = status { return true } else { return false } }()
         let icon: String = {
             switch status {
             case .agentGot: return Self.agentIcon
             case .movedOn: return "clock"
+            case .unconfirmed: return Self.unconfirmedIcon
             default: return "arrow.uturn.backward.circle"
             }
         }()
@@ -927,8 +945,9 @@ struct AnsweredView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stacksTime ? AnswerSummary.title(status) : AnswerSummary.text(status))
                     .fontWeight(got ? .medium : .regular)
-                    .foregroundColor(got ? .primary : .secondary)
-                if stacksTime { Text(Notification.shortTime(for: AnswerSummary.time(status))).foregroundColor(.secondary) }
+                    // Unconfirmed needs a look, so it reads as primary text, calmer (regular) than Agent got it.
+                    .foregroundColor(got || unconfirmed ? .primary : .secondary)
+                if stacksTime && !unconfirmed { Text(Notification.shortTime(for: AnswerSummary.time(status))).foregroundColor(.secondary) }
                 if case .agentGot(_, let note) = status, let note, !note.isEmpty {
                     // The agent's note is its only content, so it reads as primary text (S2).
                     Text(note).foregroundColor(.primary)
@@ -950,6 +969,7 @@ struct AnsweredView: View {
         case .agentGot: return place == .page ? "receipt-agent" : "card-agent-got"
         case .movedOn: return place == .page ? "receipt-moved-on" : "card-agent-moved-on"
         case .withdrawn: return place == .page ? "receipt-withdrawn" : "card-agent-withdrawn"
+        case .unconfirmed: return place == .page ? "receipt-unconfirmed" : "card-agent-unconfirmed"
         case .sent, .replySent: return "answer-status"
         }
     }
@@ -2186,11 +2206,11 @@ enum NavigationSettle {
 }
 
 /// On a wide screen (iPad) a card list keeps a readable measure, about as wide as the message
-/// page, centred; on iPhone the list keeps its own margins.
+/// page, centred; on iPhone the list keeps its own margins. Inside a `readableColumnStack()` the
+/// stack is already that narrow, so this adds nothing there.
 struct ReadableCardWidth: ViewModifier {
     @State private var width: CGFloat = 0
-    /// The message page's width, so every list and page on iPad shares one measure.
-    private static let measure: CGFloat = 680
+    private static let measure = ReadableColumnStack.measure
 
     func body(content: Content) -> some View {
         let side: CGFloat? = width > Self.measure + 40 ? (width - Self.measure) / 2 : nil
@@ -2202,6 +2222,80 @@ struct ReadableCardWidth: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// On a wide screen (iPad, a wide Mac window) a whole navigation stack shares the readable column:
+/// the large title, the bar buttons and every page pushed onto it line up with the centred list
+/// instead of the title sitting at the screen's edge (1.39). It does this with horizontal safe-area
+/// insets on the navigation controller, which UIKit applies to its bar and to each page, so the
+/// bar's background still runs edge to edge. A narrow window (Split View, Slide Over, iPhone) gets
+/// no inset, and resizing a Mac window or turning the iPad re-measures.
+struct ReadableColumnStack: UIViewControllerRepresentable {
+    /// The message page's width, so every list and page on iPad shares one measure.
+    static let measure: CGFloat = 680
+
+    /// The inset each side for a stack `width` points wide: none until the column has room around it.
+    static func sideInset(width: CGFloat) -> CGFloat {
+        width > measure + 40 ? ((width - measure) / 2).rounded(.down) : 0
+    }
+
+    func makeUIViewController(context: Context) -> Installer { Installer() }
+    func updateUIViewController(_ controller: Installer, context: Context) { controller.install() }
+
+    final class Installer: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.isHidden = true
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            install()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            install()
+        }
+
+        /// Puts one watcher in the navigation controller's own view: it lays out whenever the stack
+        /// resizes, whichever page is on top.
+        func install() {
+            guard let navigation = navigationController ?? parent?.navigationController else { return }
+            if !navigation.view.subviews.contains(where: { $0 is ColumnWatcher }) {
+                let watcher = ColumnWatcher(frame: navigation.view.bounds)
+                watcher.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                watcher.isUserInteractionEnabled = false
+                watcher.isHidden = true
+                navigation.view.insertSubview(watcher, at: 0)
+            }
+            ColumnWatcher.apply(to: navigation)
+        }
+    }
+
+    final class ColumnWatcher: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let navigation = sequence(first: next, next: { $0?.next }).lazy
+                .compactMap({ $0 as? UINavigationController }).first else { return }
+            Self.apply(to: navigation)
+        }
+
+        static func apply(to navigation: UINavigationController) {
+            let side = ReadableColumnStack.sideInset(width: navigation.view.bounds.width)
+            let insets = navigation.additionalSafeAreaInsets
+            guard insets.left != side || insets.right != side else { return }
+            navigation.additionalSafeAreaInsets = UIEdgeInsets(top: insets.top, left: side, bottom: insets.bottom, right: side)
+        }
+    }
+}
+
+extension View {
+    /// Applied to a navigation stack's root page: see `ReadableColumnStack`.
+    func readableColumnStack() -> some View {
+        background(ReadableColumnStack().frame(width: 0, height: 0))
     }
 }
 

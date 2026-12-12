@@ -42,6 +42,10 @@ final class SelfHostedWakeCheck {
         var watchedSince: Date?
         /// Messages already counted from a poll, by ID (newest last, bounded), so none counts twice.
         var countedIds: [String]?
+        /// The last wake-up that came while ntf-ai.app held no watch of this hash for this device
+        /// (neither from the bridge's list nor directly), so the topic's own server sent it: proof
+        /// the server pushes by itself (1.39). A wake while the bridge held the hash could be either.
+        var lastServerWake: Date?
     }
 
     enum Verdict: Equatable { case relayed, missed, unknown }
@@ -178,7 +182,12 @@ final class SelfHostedWakeCheck {
     /// poll_request). It works, whatever the checks said.
     func recordWake(hash: String) {
         guard Self.isHash(hash), !isWatchedDirectly(hash: hash) else { return }
-        update(hash) { $0.misses = 0; $0.weakMisses = nil; $0.lastWake = now(); return true }
+        let bridgeMayHold = bridgeRecord.read()?.mayHold.contains("h:" + hash) ?? false
+        update(hash) {
+            $0.misses = 0; $0.weakMisses = nil; $0.lastWake = now()
+            if !bridgeMayHold { $0.lastServerWake = $0.lastWake }
+            return true
+        }
     }
 
     /// "Check again": check the next fresh message on this topic even if one ran recently.
@@ -271,9 +280,9 @@ final class SelfHostedWakeCheck {
         guard let entry = entries[hash], entry.watchedSince != nil || entry.misses > 0 || entry.weakMisses != nil else { return }
         update(hash, create: false) { entry in
             if let observedAt, let since = entry.watchedSince, since > observedAt { return false }
-            let arm = (entry.armed, entry.armedAt, entry.lastWake)
+            let arm = (entry.armed, entry.armedAt, entry.lastWake, entry.lastServerWake)
             entry = Entry()
-            (entry.armed, entry.armedAt, entry.lastWake) = arm
+            (entry.armed, entry.armedAt, entry.lastWake, entry.lastServerWake) = arm
             return true
         }
     }

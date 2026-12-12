@@ -138,6 +138,12 @@ final class AnswerLog: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + AnswerState.hold(locks: !repeatable) + 0.05) { [weak self] in
                     self?.objectWillChange.send()
                 }
+                // An agent's question redraws again once its ack is overdue, to say so (1.39).
+                if !repeatable {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + AnswerConfirmation.timeout + 0.5) { [weak self] in
+                        self?.objectWillChange.send()
+                    }
+                }
             }
         }
     }

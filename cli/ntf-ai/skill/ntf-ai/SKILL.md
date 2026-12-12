@@ -88,7 +88,10 @@ the compose sheet, which `ntf ask` ignores).
 Once answered, `ntf ask` acks: one message on the question's sequence tagged `agent,ack`, priority 1, whose body is a
 short note ("✓ Got: Approve", or "✓ Got your reply", never the reply itself). From notif 1.26 the app shows it as a
 silent receipt on the question; other ntfy clients show the note in place of the question. It also stops the question
-looking open on the person's other devices. `--no-ack` sends none. `ntf ack <request id> "Restarted, all good"` sends a
+looking open on the person's other devices. `--no-ack` sends none. From notif 1.39, ack within a minute: on a topic
+that has had an ack before, an answer with no ack after a minute reads "The agent hasn't confirmed", and a button
+tapped from a banner, the Lock Screen or a Watch gets a quiet follow-up notification; a later ack clears both.
+`ntf ack <request id> "Restarted, all good"` sends a
 later note (no note: "✓ Got it"); the newest ack wins. If `ntf ask` stops without an answer (the timeout, or Ctrl-C),
 it replaces the question with a quiet copy instead: no buttons, and "No answer in 10 min; the agent moved on" or
 "The agent stopped waiting; no answer needed". `--json` returns `sequence_id`, and `ack` (`id`, `message`) or `settled_id`.

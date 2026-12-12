@@ -49,6 +49,7 @@
 		BF604363E097B7921ABBA131 = {isa = PBXBuildFile; fileRef = CE0D7AE636FF4807D4E3659F; };
 		BA7FAEB5727645FB9699BDF1 = {isa = PBXBuildFile; fileRef = D55080135EC8D994F3DC44DB; };
 		A12300000000000000000001 /* BackgroundHTTPActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12300000000000000000002 /* BackgroundHTTPActionTests.swift */; };
+		B1390BA00000000000000001 /* AnswerConfirmationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1390BA00000000000000002 /* AnswerConfirmationTests.swift */; };
 		547100000000000000000303 = {isa = PBXBuildFile; fileRef = 547000000000000000000003; };
 		547100000000000000000304 = {isa = PBXBuildFile; fileRef = 547000000000000000000004; };
 		0E90FA4408C923A1B64D200D /* DiagnosticFixtures in Resources */ = {isa = PBXBuildFile; fileRef = 8447874A56896964DD5EA0BF /* DiagnosticFixtures */; };
@@ -337,6 +338,7 @@
 		CE0D7AE636FF4807D4E3659F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicServerAddressTests.swift"; sourceTree = SOURCE_ROOT; };
 		D55080135EC8D994F3DC44DB = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/SubscriptionAddServerTests.swift"; sourceTree = SOURCE_ROOT; };
 		A12300000000000000000002 /* BackgroundHTTPActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundHTTPActionTests.swift; sourceTree = "<group>"; };
+		B1390BA00000000000000002 /* AnswerConfirmationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerConfirmationTests.swift; sourceTree = "<group>"; };
 		547000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/QuietTopicIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
 		547000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/QuietTopicAlertTests.swift"; sourceTree = SOURCE_ROOT; };
 		5CA0A6167E6918951959B6CD /* DiagnosticReportsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticReportsView.swift; sourceTree = "<group>"; };
@@ -837,6 +839,7 @@
 				D55080135EC8D994F3DC44DB,
 				A12940000000000000000002,
 				A12300000000000000000002 /* BackgroundHTTPActionTests.swift */,
+				B1390BA00000000000000002 /* AnswerConfirmationTests.swift */,
 				10E74BB28FBB4650A30BBAEC /* FcmTeardownLedgerTests.swift */,
 				B64119000000000000000002 /* base64-binary.json */,
 				31A9C5CC7E5E274E066736A1 /* ask-v2.json */,
@@ -1292,6 +1295,7 @@
 				D8FA928E38C098A6C4758208 /* AnswerFinishTests.swift in Sources */,
 				C9AF09BEA63A58020F979AD7 /* AgentIdentityTests.swift in Sources */,
 				A12300000000000000000001 /* BackgroundHTTPActionTests.swift in Sources */,
+				B1390BA00000000000000001 /* AnswerConfirmationTests.swift in Sources */,
 				DDDFAC17B65143878A1319E9 /* FcmTeardownLedgerTests.swift in Sources */,
 				BA1180000000000000000012 /* ServerContractTests.swift in Sources */,
 				C12100000000000000000001 /* ComposeTests.swift in Sources */,
