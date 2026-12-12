@@ -850,6 +850,12 @@ final class HostileMarkdownAndHighlightTests: XCTestCase {
 
         // 100 CodeSyntaxHighlighter cases (pure Swift paths + Highlightr JS engine)
         let highlighter = CodeSyntaxHighlighter()
+        // Boot the Highlightr JS engine before the per-case budget: case 0 otherwise pays the one-time
+        // JSContext load (2.65 s on macos-26, run 48954276929 attempt 2). The boot gets its own, looser bound.
+        // The warm-up snippet's cache key matches no fuzz case, so no case below reads a cache hit.
+        let bootStart = ProcessInfo.processInfo.systemUptime
+        _ = await highlighter.highlight(code: "warmup", language: "swift", colorScheme: .light)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - bootStart, 10.0, "CodeSyntaxHighlighter engine boot exceeded 10s")
         let langs = [nil, "", "swift", "python", "json", "diff", "patch", "bash", "javascript", "text", "unknown-lang", "py title=a.py", "Swift\nInjection", String(repeating: "a", count: 500)]
         for i in 0..<100 {
             let lang = rng.pick(langs)
