@@ -11,7 +11,7 @@ struct InboxView: View {
     @EnvironmentObject private var delegate: AppDelegate
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject private var waiting = WaitingObservable.shared
-    @EnvironmentObject private var activity: NotificationsObservable
+    @StateObject private var activity = NotificationsObservable(scope: .activity)
     @State private var confirmDeleteActivity = false
     @StateObject private var subscriptions = SubscriptionsObservable()
     @State private var opened: OpenedMessage?
