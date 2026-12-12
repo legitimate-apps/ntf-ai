@@ -34,6 +34,7 @@ private final class FakeAccountServer {
     /// The next N vault writes fail with 500.
     var vaultPutFailures = 0
     var onRecoveryPut: (() -> Void)?
+    var recoverRateLimited = false
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
     var tokenScopes: [String: String] = [:]
@@ -58,6 +59,12 @@ private final class FakeAccountServer {
             let name = String(pair[..<colon]), password = String(pair[pair.index(after: colon)...])
             if passwords[name] == password { user = name } else { return fail(401, 40101) }
         }
+        let messagingOnly = auth.map { $0.hasPrefix("Bearer ") && tokenScopes[String($0.dropFirst(7))] == "messaging" } ?? false
+        let openToMessaging: Set<String> = ["/v1/health", "/v1/config", "/v1/ntf-ai/account-capabilities", "/v1/ntfyme/capabilities"]
+        if messagingOnly, path.hasPrefix("/v1/"), !(method == "GET" && path == "/v1/account"), !openToMessaging.contains(path) {
+            return fail(403, 40391)
+        }
+        if recoverRateLimited, method == "POST", path == "/v1/account/recover" { return fail(429, 42909) }
         switch (method, path) {
         case ("GET", "/v1/ntf-ai/account-capabilities"):
             return capabilities.map { (capabilitiesStatus, [:], Data($0.utf8)) } ?? fail(404, 40401)
@@ -91,7 +98,7 @@ private final class FakeAccountServer {
             let toks = tokens.filter { $0.value == user }.keys.sorted().map { ["token": $0, "label": "x"] }
             return ok(["username": user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
                        "reservations": (reservations[user] ?? []).map { ["topic": $0, "everyone": "deny-all"] },
-                       "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": toks])
+                       "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": messagingOnly ? nil : toks as Any?])
         case ("POST", "/v1/account/password"):
             guard passwords[user] == json["password"] as? String else { return fail(400, 40026) }
             passwords[user] = json["new_password"] as? String
@@ -942,5 +949,43 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
         XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: code), "the server's current code")
         XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: stale))
+    }
+
+    // MARK: Final server contract (e2947b696)
+
+    func testMessagingKeyRefusalIsKeyNotAllowedNotSignedOut() async throws {
+        server.passwords["alex"] = "pw"
+        server.tokens["agent"] = "alex"
+        server.tokenScopes["agent"] = "messaging"
+        let agent = client(.accessToken("agent"))
+        let info = try await agent.account()
+        XCTAssertEqual(info.username, "alex")
+        XCTAssertNil(info.tokens, "a messaging key sees no token list")
+        do {
+            _ = try await agent.createAccessToken(label: "x", scope: .full)
+            XCTFail("a messaging key can't make tokens")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .keyNotAllowed)
+        }
+        do {
+            _ = try await VaultRemote(client: agent).fetch()
+            XCTFail("nor read the vault")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .keyNotAllowed)
+        }
+    }
+
+    @MainActor
+    func testRecoverRateLimitIsReported() async throws {
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue)
+        server.recoverRateLimited = true
+        do {
+            try await device().session.recover(username: "alex", recoveryCode: code, newPassword: "fresh-password")
+            XCTFail("limited")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .rateLimited)
+        }
     }
 }

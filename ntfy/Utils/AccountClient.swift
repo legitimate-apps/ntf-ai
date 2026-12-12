@@ -102,6 +102,9 @@ enum AccountError: Error, Equatable {
     case invalidUsername           // 40046
     case wrongPassword             // 40026, or 401 on a Basic-auth login
     case unauthorized              // 40101
+    /// 40391: a messaging-scoped key asked for something only a full token may do. The key still
+    /// works for messages, so this never means "signed out".
+    case keyNotAllowed
     case topicReserved             // 40902
     case reservationsNotAllowed    // 401 on reservation: no tier with reservations
     case reservationLimit          // 42907
@@ -125,6 +128,7 @@ enum AccountError: Error, Equatable {
         case (_, 40026): return .wrongPassword
         case (_, 40902): return .topicReserved
         case (_, 42907): return .reservationLimit
+        case (_, 40391): return .keyNotAllowed
         case (413, _): return .vaultTooLarge
         case (401, _), (403, _): return .unauthorized
         case (404, _): return .notSupported
