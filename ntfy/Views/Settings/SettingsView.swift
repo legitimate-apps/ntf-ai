@@ -90,6 +90,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(String(localized: "Settings"))
+            .readableColumnStack()
         }
         .sheet(item: $userDialog) { dialog in
             UserEditorView(

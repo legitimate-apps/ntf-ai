@@ -2905,3 +2905,14 @@ final class MarkAllReadUndoTests: XCTestCase {
         }
     }
 }
+
+/// 1.39 polish: on iPad's top tab bar the badge sat over the end of "Inbox".
+final class InboxTabTitleTests: XCTestCase {
+    func testTheIPadTitleMakesRoomForTheBadge() {
+        XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 0, regular: true), "Inbox", "no badge, no space")
+        XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 7, regular: false), "Inbox", "iPhone badges the icon")
+        XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 7, regular: true), "Inbox\u{2002}")
+        XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 27, regular: true), "Inbox\u{2003}")
+        XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 120, regular: true), "Inbox\u{2003}\u{2002}")
+    }
+}

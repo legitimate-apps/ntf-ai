@@ -2186,11 +2186,11 @@ enum NavigationSettle {
 }
 
 /// On a wide screen (iPad) a card list keeps a readable measure, about as wide as the message
-/// page, centred; on iPhone the list keeps its own margins.
+/// page, centred; on iPhone the list keeps its own margins. Inside a `readableColumnStack()` the
+/// stack is already that narrow, so this adds nothing there.
 struct ReadableCardWidth: ViewModifier {
     @State private var width: CGFloat = 0
-    /// The message page's width, so every list and page on iPad shares one measure.
-    private static let measure: CGFloat = 680
+    private static let measure = ReadableColumnStack.measure
 
     func body(content: Content) -> some View {
         let side: CGFloat? = width > Self.measure + 40 ? (width - Self.measure) / 2 : nil
@@ -2202,6 +2202,80 @@ struct ReadableCardWidth: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// On a wide screen (iPad, a wide Mac window) a whole navigation stack shares the readable column:
+/// the large title, the bar buttons and every page pushed onto it line up with the centred list
+/// instead of the title sitting at the screen's edge (1.39). It does this with horizontal safe-area
+/// insets on the navigation controller, which UIKit applies to its bar and to each page, so the
+/// bar's background still runs edge to edge. A narrow window (Split View, Slide Over, iPhone) gets
+/// no inset, and resizing a Mac window or turning the iPad re-measures.
+struct ReadableColumnStack: UIViewControllerRepresentable {
+    /// The message page's width, so every list and page on iPad shares one measure.
+    static let measure: CGFloat = 680
+
+    /// The inset each side for a stack `width` points wide: none until the column has room around it.
+    static func sideInset(width: CGFloat) -> CGFloat {
+        width > measure + 40 ? ((width - measure) / 2).rounded(.down) : 0
+    }
+
+    func makeUIViewController(context: Context) -> Installer { Installer() }
+    func updateUIViewController(_ controller: Installer, context: Context) { controller.install() }
+
+    final class Installer: UIViewController {
+        override func loadView() {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.isHidden = true
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            install()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            install()
+        }
+
+        /// Puts one watcher in the navigation controller's own view: it lays out whenever the stack
+        /// resizes, whichever page is on top.
+        func install() {
+            guard let navigation = navigationController ?? parent?.navigationController else { return }
+            if !navigation.view.subviews.contains(where: { $0 is ColumnWatcher }) {
+                let watcher = ColumnWatcher(frame: navigation.view.bounds)
+                watcher.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                watcher.isUserInteractionEnabled = false
+                watcher.isHidden = true
+                navigation.view.insertSubview(watcher, at: 0)
+            }
+            ColumnWatcher.apply(to: navigation)
+        }
+    }
+
+    final class ColumnWatcher: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let navigation = sequence(first: next, next: { $0?.next }).lazy
+                .compactMap({ $0 as? UINavigationController }).first else { return }
+            Self.apply(to: navigation)
+        }
+
+        static func apply(to navigation: UINavigationController) {
+            let side = ReadableColumnStack.sideInset(width: navigation.view.bounds.width)
+            let insets = navigation.additionalSafeAreaInsets
+            guard insets.left != side || insets.right != side else { return }
+            navigation.additionalSafeAreaInsets = UIEdgeInsets(top: insets.top, left: side, bottom: insets.bottom, right: side)
+        }
+    }
+}
+
+extension View {
+    /// Applied to a navigation stack's root page: see `ReadableColumnStack`.
+    func readableColumnStack() -> some View {
+        background(ReadableColumnStack().frame(width: 0, height: 0))
     }
 }
 

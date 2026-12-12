@@ -2926,6 +2926,73 @@ extension NtfyShBridgeTests {
     }
 }
 
+extension NtfyShBridgeTests {
+    /// 1.39 polish: a self-hosted server that wakes the device on its own counts as having push,
+    /// so the bridge's watch limit isn't shown against it. Recent, stale, none, ntfy.sh, accepted.
+    func testAServerWithARecentWakeOfItsOwnHasPush() {
+        let limited = NtfyShBridge.TopicHold.admissionLimited(until: clock.addingTimeInterval(3600))
+        let decide = { (base: String, hold: NtfyShBridge.TopicHold, wake: Date?) in
+            NtfyShBridge.serverPushesItself(baseUrl: base, hold: hold, lastServerWake: wake, now: self.clock)
+        }
+        XCTAssertTrue(decide(Self.home, limited, clock.addingTimeInterval(-3600)), "recent wake")
+        XCTAssertTrue(decide(Self.home, .notRegistered, clock.addingTimeInterval(-6 * 86_400)), "six days")
+        XCTAssertFalse(decide(Self.home, limited, clock.addingTimeInterval(-8 * 86_400)), "stale wake")
+        XCTAssertFalse(decide(Self.home, limited, nil), "no wake")
+        XCTAssertFalse(decide("https://ntfy.sh", limited, clock.addingTimeInterval(-60)), "ntfy.sh always needs the bridge")
+        XCTAssertFalse(decide(Self.home, .needsLogin, clock.addingTimeInterval(-60)), "a reason of the topic's own stays")
+        XCTAssertFalse(decide(Self.home, .checkMissed, clock.addingTimeInterval(-60)))
+    }
+
+    /// The same decision end to end: an IP at the watch limit shows no warning for a self-hosted
+    /// topic whose server woke the device itself this week, and still does for one with no wake.
+    func testTheWatchLimitWarnsOnlyTopicsItBlocks() throws {
+        // Shares the bridge's state, so a wake sees what the bridge holds.
+        let wakes = SelfHostedWakeCheck(defaults: defaults, relayBaseUrl: "https://ntfy-me.com", network: false,
+                                        now: { [unowned self] in self.clock }, stateDirectory: stateDirectory)
+        BridgeStubProtocol.reply = { _ in .success((429, ["Retry-After": "3600"], #"{"code":42912,"error":"admission limit"}"#)) }
+        save(Self.home, "door")
+        save(Self.home, "quiet")
+        save("https://ntfy.sh", "alerts")
+        sync()
+        XCTAssertEqual(bridge.currentRecord.lastOutcome, .admissionLimited)
+        wakes.recordWake(hash: topicHash(baseUrl: Self.home, topic: "door"))
+        clock += 600 // inside the server's hour-long pause
+
+        XCTAssertEqual(bridge.topicState(baseUrl: Self.home, topic: "door", wakes: wakes, fcmBound: true), .direct)
+        guard case .held(.admissionLimited) = bridge.topicState(baseUrl: Self.home, topic: "quiet", wakes: wakes, fcmBound: true) else {
+            return XCTFail("a quiet topic keeps today's display")
+        }
+        guard case .held(.admissionLimited) = bridge.topicState(baseUrl: "https://ntfy.sh", topic: "alerts", wakes: wakes, fcmBound: true) else {
+            return XCTFail("ntfy.sh still warns")
+        }
+        let report = bridge.report(wakes: wakes)
+        XCTAssertEqual(report.groups.first { $0.server == normalizeBaseUrl(Self.home) }?.held.map(\.topic), ["quiet"])
+        XCTAssertTrue(report.reliesOnBridge)
+
+        clock += 8 * 86_400
+        guard case .held = bridge.topicState(baseUrl: Self.home, topic: "door", wakes: wakes, fcmBound: true) else {
+            return XCTFail("a week-old wake proves nothing")
+        }
+
+        // Once the bridge holds the hash, a wake could have come through it: no proof of the server.
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":3,"expires":1900000000}"#)) }
+        sync()
+        let quiet = topicHash(baseUrl: Self.home, topic: "quiet")
+        XCTAssertTrue(bridge.currentRecord.mayHold.contains("h:" + quiet))
+        wakes.recordWake(hash: quiet)
+        XCTAssertNotNil(wakes.entry(hash: quiet)?.lastWake)
+        XCTAssertNil(wakes.entry(hash: quiet)?.lastServerWake)
+    }
+
+    /// The quiet fallback isn't drawn as a fault; reasons of a topic's own still are.
+    func testAQuietSelfHostedTopicIsNotShownAsAFault() {
+        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.notRegistered, selfHosted: true), "info.circle")
+        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.notRegistered, selfHosted: false), "exclamationmark.triangle.fill")
+        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.needsLogin, selfHosted: true), "exclamationmark.triangle.fill")
+        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.registering, selfHosted: true), "clock")
+    }
+}
+
 /// A data task that records what was asked of it, never touching the network.
 private final class RecordingTask: URLSessionDataTask {
     private(set) var calls: [String] = []

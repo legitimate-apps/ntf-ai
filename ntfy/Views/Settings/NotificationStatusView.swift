@@ -68,13 +68,21 @@ struct NotificationStatusView: View {
             }
             Button(repairing ? DeliveryHealthCopy.repairing : DeliveryHealthCopy.repair, action: repair)
                 .disabled(repairing)
-            ForEach(selfHostedSubscriptions, id: \.objectID) { subscription in
+            // One row however many self-hosted topics there are (1.39): it opens the topic, or the list of them.
+            let checkable = selfHostedSubscriptions
+            if checkable.count == 1, let subscription = checkable.first {
                 NavigationLink(destination: RelayTopicCheckView(subscription: subscription)) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(String(localized: "Check self-hosted wake-ups"))
+                        Text(Self.wakeupCheckTitle)
                         Text(subscription.displayName()).font(.subheadline).foregroundColor(.secondary)
                     }
                 }
+                .accessibilityIdentifier("status-wakeup-check")
+            } else if !checkable.isEmpty {
+                NavigationLink(destination: WakeupCheckTopicsView(subscriptions: checkable)) {
+                    NotificationStatusRow(title: Self.wakeupCheckTitle, value: String(checkable.count))
+                }
+                .accessibilityIdentifier("status-wakeup-check")
             }
             if let result {
                 Text(result)
@@ -94,6 +102,8 @@ struct NotificationStatusView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in delegate.refreshNotificationSettings() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in delegate.refreshNotificationSettings() }
     }
+
+    static var wakeupCheckTitle: String { String(localized: "Check self-hosted wake-ups") }
 
     /// Servers ntf-ai.app watches directly: their topics don't wake through the upstream route the check tests.
     private var directWatched: Set<String> { Config.ntfyShBridgeEnabled ? NtfyShBridge.shared.directServers : [] }
@@ -250,7 +260,9 @@ struct NtfyShBridgeStatusRows: View {
                     .onDisappear { if panel == .on { disappeared("direct " + group.server) } }
             }
         }
-        if enabled {
+        // The list's registration and connection matter only while some topic relies on it: a
+        // setup whose servers wake the device on their own isn't shown the bridge's state (1.39).
+        if enabled, report.reliesOnBridge {
             NotificationStatusRow(title: NtfyShBridgeCopy.lastRegistration, value: NtfyShBridgeCopy.lastRegistration(bridge.record))
             if !set.isEmpty {
                 NotificationStatusRow(title: NtfyShBridgeCopy.connection,
@@ -258,12 +270,12 @@ struct NtfyShBridgeStatusRows: View {
                     .onAppear { appeared("connection") }
                     .onDisappear { disappeared("connection") }
             }
-            // About the topics listed above: nothing listed, no note (device check of build 62).
-            if report.listsTopics {
-                Text(NtfyShBridgeCopy.renewalNote).font(.footnote).foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("bridge-renewal-note")
-            }
+        }
+        // About the topics listed above: nothing listed, no note (device check of build 62).
+        if enabled, report.listsTopics {
+            Text(NtfyShBridgeCopy.renewalNote).font(.footnote).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("bridge-renewal-note")
         }
     }
 
@@ -285,12 +297,21 @@ struct NtfyShBridgeStatusRows: View {
         server.replacingOccurrences(of: "https://", with: "")
     }
 
+    /// A self-hosted topic held only for a reason about this device's list may still get banners
+    /// from its own server; with no recent wake-up to prove it either way (a quiet topic), it isn't
+    /// shown as a fault (1.39).
+    static func heldSymbol(_ hold: NtfyShBridge.TopicHold, selfHosted: Bool) -> String {
+        if hold.isPending { return "clock" }
+        return selfHosted && hold.isAboutBridgeList ? "info.circle" : "exclamationmark.triangle.fill"
+    }
+
     /// One topic and its reason, or (topic nil) a reason that holds for every topic on the server.
     @ViewBuilder
     private func heldRow(server: String, topic: String?, hold: NtfyShBridge.TopicHold, selfHosted: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: hold.isPending ? "clock" : "exclamationmark.triangle.fill")
-                .foregroundColor(hold.isPending ? .secondary : .orange).accessibilityHidden(true)
+            Image(systemName: Self.heldSymbol(hold, selfHosted: selfHosted))
+                .foregroundColor(Self.heldSymbol(hold, selfHosted: selfHosted).hasPrefix("exclamationmark") ? .orange : .secondary)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 if let topic { Text(topic) }
                 Text(NtfyShBridgeCopy.reason(hold, selfHosted: selfHosted)).font(topic == nil ? .body : .subheadline)
@@ -366,6 +387,34 @@ enum NtfyShBridgeCheckAgain {
                     status: ((NtfyShBridge.Status) -> Void)? = nil) {
         wakes.arm(hash: hash)
         bridge.fetchStatus { status?($0) }
+    }
+}
+
+/// Every self-hosted topic the wake-up check can test, behind the one Notification status row (1.39).
+struct WakeupCheckTopicsView: View {
+    let subscriptions: [Subscription]
+
+    /// By server, so each row shows only what tells topics apart.
+    private var servers: [(server: String, topics: [Subscription])] {
+        Dictionary(grouping: subscriptions) { NtfyShBridgeStatusRows.serverLabel(normalizeBaseUrl($0.baseUrl ?? "")) }
+            .map { ($0.key, $0.value.sorted { ($0.topic ?? "") < ($1.topic ?? "") }) }
+            .sorted { $0.server < $1.server }
+    }
+
+    var body: some View {
+        List {
+            ForEach(servers, id: \.server) { group in
+                Section(header: Text(group.server)) {
+                    ForEach(group.topics, id: \.objectID) { subscription in
+                        NavigationLink(destination: RelayTopicCheckView(subscription: subscription)) {
+                            Text(subscription.customDisplayName.flatMap { $0.isEmpty ? nil : $0 } ?? subscription.topic ?? "")
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(NotificationStatusView.wakeupCheckTitle)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

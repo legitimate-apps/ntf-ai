@@ -23,6 +23,7 @@ struct SearchView: View {
             NavigationStack {
                 list
                     .navigationTitle(String(localized: "Search"))
+                    .readableColumnStack()
                     .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
                         if let opened {
                             MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
@@ -36,6 +37,7 @@ struct SearchView: View {
             NavigationView {
                 list
                     .navigationTitle(String(localized: "Search"))
+                    .readableColumnStack()
                     .modifier(MessagePageLink(opened: $opened))
                     .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
                     .onChange(of: query) { results.scheduleSearch($0) }
