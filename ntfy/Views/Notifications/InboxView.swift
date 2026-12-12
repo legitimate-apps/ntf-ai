@@ -30,6 +30,7 @@ struct InboxView: View {
         NavigationView {
             content
                 .navigationTitle(String(localized: "Inbox"))
+                .readableColumnStack()
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         if canMarkAllRead { InboxToolbarMarkAllReadButton(action: markAllRead) }

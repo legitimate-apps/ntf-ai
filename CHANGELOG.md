@@ -18,6 +18,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - On a Mac: copied text pastes into other apps, keyboard shortcuts work, and Quick Look opens one window.
 - Fixes for delivery, self-hosted servers, Markdown and the notification extension, found by a bug hunt with a test for each.
 - A new topic's first button sends a test approval: it arrives as a notification with Approve and Decline, and tapping one shows the agent got your answer.
+- On iPad and Mac, the Inbox, Topics and Search titles and buttons line up with the list, and the Inbox unread badge no longer covers the word Inbox.
+- Notification status no longer warns about the relay's device limit for a self-hosted server that already wakes your device on its own, and the self-hosted wake-up checks are one row instead of one per topic.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
 
 ## 1.38.0

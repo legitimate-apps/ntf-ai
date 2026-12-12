@@ -34,6 +34,7 @@ struct SubscriptionListView: View {
     var body: some View {
         NavigationView {
             subscriptionList
+                .readableColumnStack()
                 .refreshable {
                     await pollSubscriptions(manual: true)
                 }

@@ -18,6 +18,7 @@ struct MainView: View {
     @State private var searchFocusRequested = false
     @ObservedObject private var launchExperience = LaunchExperience.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// Topics `RetiredDefaultServerMigration` moved to ntf-ai.app that the user hasn't been told about.
     @State private var movedTopicsNotice: [String] = []
     private let appGroupDefaults = UserDefaults(suiteName: Store.appGroup) ?? .standard
@@ -96,11 +97,26 @@ struct MainView: View {
         return count > 0 ? String(localized: "\(count) unread") : ""
     }
 
+    /// iPad's tab bar (and the Mac's) shows the title alone and pins the badge to its pill's
+    /// corner, over the last letter of a short title like "Inbox". Trailing space while there is a
+    /// badge widens the pill so the badge sits beside the word, more for a wider count (1.39).
+    /// iPhone's bar puts the badge on the icon and needs nothing.
+    static func inboxTabTitle(_ title: String, unread: Int, regular: Bool) -> String {
+        guard regular, unread > 0 else { return title }
+        switch unread {
+        case ..<10: return title + "\u{2002}"            // en space
+        case ..<100: return title + "\u{2003}"           // em space
+        default: return title + "\u{2003}\u{2002}"
+        }
+    }
+
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: $tab) {
-                Tab(String(localized: "Inbox"), systemImage: "tray", value: MainTab.inbox) { inbox }
+                Tab(Self.inboxTabTitle(String(localized: "Inbox"), unread: delegate.unreadCount, regular: sizeClass == .regular),
+                    systemImage: "tray", value: MainTab.inbox) { inbox }
                     .badge(delegate.unreadCount)
+                    .accessibilityLabel(String(localized: "Inbox"))
                     .accessibilityValue(inboxBadgeAccessibilityValue)
                 Tab(String(localized: "Topics"), systemImage: "tray.full", value: MainTab.topics) { topics }
                 Tab(String(localized: "Settings"), systemImage: "gearshape", value: MainTab.settings) { SettingsView() }

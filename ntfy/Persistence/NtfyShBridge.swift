@@ -2135,7 +2135,8 @@ final class NtfyShBridge: ObservableObject {
     // MARK: Per-topic truth (topic details, Notification status)
 
     enum TopicState: Equatable {
-        /// On the app's own server: pushed directly, the bridge isn't involved.
+        /// Pushed without the bridge: on the app's own server, or (1.39) on a self-hosted server
+        /// that recently woke this device on its own (`serverPushesItself`).
         case direct
         /// Accepted by the server, bound for push here, and nothing says the bridge is down.
         case watched
@@ -2199,12 +2200,43 @@ final class NtfyShBridge: ObservableObject {
             return self == .checkingAccess || self == .waitingToCheck || self == .registering || self == .pushNotReady
                 || self == .directWatchConnecting || self == .directWatch(.checking)
         }
+
+        /// About this device's list on the app's server (its limit, its registration, the
+        /// bridge's ntfy.sh connection, the setting), not about the topic's own server: a
+        /// self-hosted server that wakes the device by itself doesn't need that list (1.39).
+        var isAboutBridgeList: Bool {
+            if case .admissionLimited = self { return true }
+            return self == .registering || self == .notRegistered || self == .bridgeUnavailable
+                || self == .upstreamPending || self == .bridgeOff
+        }
+    }
+
+    /// How recent a wake-up must be to show that a self-hosted server wakes this device itself.
+    static let serverPushEvidenceAge: TimeInterval = 7 * 24 * 60 * 60
+
+    /// A self-hosted topic held only for a reason about the bridge's list still gets banners when
+    /// its server forwards wake-ups itself (upstream-base-url set to this app's server). The proof
+    /// is `SelfHostedWakeCheck.Entry.lastServerWake` within `serverPushEvidenceAge`: a wake-up on
+    /// its hash that came while ntf-ai.app held no watch of it for this device, neither on the
+    /// bridge's list nor directly, so only the server's own forwarding can have sent it. Wake-ups
+    /// themselves look the same whichever way they came. ntfy.sh topics always need the bridge.
+    static func serverPushesItself(baseUrl: String, hold: TopicHold, lastServerWake: Date?, now: Date) -> Bool {
+        guard !NtfyShAddress.isNtfySh(baseUrl), hold.isAboutBridgeList, let lastServerWake else { return false }
+        return now.timeIntervalSince(lastServerWake) <= serverPushEvidenceAge
     }
 
     /// Why a subscription does or doesn't get instant banners through the bridge.
     /// - Parameter fcmBound: the row's push binding is confirmed (nil when unknown).
     func topicState(baseUrl: String, topic: String, set: BridgeWatchSet? = nil,
                     wakes: SelfHostedWakeCheck? = .shared, fcmBound: Bool? = nil) -> TopicState {
+        let state = bridgeTopicState(baseUrl: baseUrl, topic: topic, set: set, wakes: wakes, fcmBound: fcmBound)
+        guard case .held(let hold) = state, hold.isAboutBridgeList, let wakes else { return state }
+        let wake = wakes.entry(hash: topicHash(baseUrl: baseUrl, topic: topic))?.lastServerWake
+        return Self.serverPushesItself(baseUrl: baseUrl, hold: hold, lastServerWake: wake, now: now()) ? .direct : state
+    }
+
+    private func bridgeTopicState(baseUrl: String, topic: String, set: BridgeWatchSet?,
+                                  wakes: SelfHostedWakeCheck?, fcmBound: Bool?) -> TopicState {
         if normalizeBaseUrl(baseUrl) == normalizeBaseUrl(appBaseUrl) {
             // Pushed directly, which needs the push binding like a bridged topic (review-130b #7).
             return fcmBound == false ? .held(.pushNotReady) : .direct
@@ -2335,6 +2367,9 @@ final class NtfyShBridge: ObservableObject {
         /// At least one topic is listed as getting no banners (alone or under its server's reason):
         /// only then does the note about "these topics" have something to refer to.
         var listsTopics: Bool { groups.contains { !$0.held.isEmpty } }
+        /// Some topic gets its banners through this device's list on the app's server, or the server
+        /// may still hold entries this device dropped: only then are the list's rows worth showing.
+        var reliesOnBridge: Bool { !groups.isEmpty || removing > 0 || optOutPending }
     }
 
     /// What Notification status shows under one server about direct server watch (1.31).
@@ -2866,7 +2901,7 @@ enum NtfyShBridgeCopy {
         case .directWatchConnecting:
             text = String(localized: "\(serverName) is connecting to this server. Once it is listening, a message to these topics can wake this device.")
         }
-        guard selfHosted, hold == .bridgeOff || hold == .bridgeUnavailable || hold == .removalPending else { return text }
+        guard selfHosted, hold.isAboutBridgeList || hold == .removalPending else { return text }
         return text + " " + directUpstreamNote
     }
 
