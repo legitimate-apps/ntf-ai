@@ -9,6 +9,7 @@ private final class FakeAccountServer {
     static var current = FakeAccountServer()
 
     var capabilities: String? = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true}"#
+    var capabilitiesStatus = 200
     var vaultSupported = true
     var reservationsAllowed = true
     var passwords: [String: String] = [:]
@@ -47,7 +48,7 @@ private final class FakeAccountServer {
         }
         switch (method, path) {
         case ("GET", "/v1/ntf-ai/account-capabilities"):
-            return capabilities.map { (200, [:], Data($0.utf8)) } ?? fail(404, 40401)
+            return capabilities.map { (capabilitiesStatus, [:], Data($0.utf8)) } ?? fail(404, 40401)
         case ("POST", "/v1/account"):
             let name = json["username"] as? String ?? ""
             if passwords[name] != nil { return fail(409, 40901) }
@@ -164,6 +165,7 @@ private final class MemoryKeyStore: AccountKeyStoring {
 }
 
 final class AccountsCoreTests: XCTestCase {
+    private let lowIterations: ClosedRange<UInt32> = 1_000...10_000_000
     private let base = "https://acct.invalid"
     private var server: FakeAccountServer { FakeAccountServer.current }
     private var urlSession: URLSession!
@@ -253,8 +255,8 @@ final class AccountsCoreTests: XCTestCase {
 
     func testVaultOpensWithPasswordOrRecoveryCodeAndRejectsWrongOnes() throws {
         let created = try VaultCrypto.create(password: "pw", contents: VaultContents(v: 1, topics: ["u": "k"]), iterations: 1_000)
-        XCTAssertEqual(try VaultCrypto.unwrap(created.blob, password: "pw"), created.masterKey)
-        XCTAssertThrowsError(try VaultCrypto.unwrap(created.blob, password: "nope")) { XCTAssertEqual($0 as? VaultError, .wrongPassword) }
+        XCTAssertEqual(try VaultCrypto.unwrap(created.blob, password: "pw", iterationRange: lowIterations), created.masterKey)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(created.blob, password: "nope", iterationRange: lowIterations)) { XCTAssertEqual($0 as? VaultError, .wrongPassword) }
         let typed = created.recoveryCode.lowercased().replacingOccurrences(of: "0", with: "o")
         XCTAssertEqual(try VaultCrypto.unwrap(created.blob, recoveryCode: typed), created.masterKey)
         XCTAssertThrowsError(try VaultCrypto.unwrap(created.blob, recoveryCode: VaultCrypto.newRecoveryCode())) {
@@ -405,9 +407,9 @@ final class AccountsCoreTests: XCTestCase {
         let before = try XCTUnwrap(server.vault["alex"]?.data)
         try await phone.session.changePassword(current: "old", new: "new")
         let after = try XCTUnwrap(server.vault["alex"]?.data)
-        XCTAssertThrowsError(try VaultCrypto.unwrap(after, password: "old"))
-        let key = try VaultCrypto.unwrap(after, password: "new")
-        XCTAssertEqual(key, try VaultCrypto.unwrap(before, password: "old"))
+        XCTAssertThrowsError(try VaultCrypto.unwrap(after, password: "old", iterationRange: lowIterations))
+        let key = try VaultCrypto.unwrap(after, password: "new", iterationRange: lowIterations)
+        XCTAssertEqual(key, try VaultCrypto.unwrap(before, password: "old", iterationRange: lowIterations))
         XCTAssertNotNil(try VaultCrypto.open(after, masterKey: key).topics[topic.url])
         XCTAssertEqual(server.passwords["alex"], AccountCrypto.authSecret(password: "new", baseURL: base, username: "alex", iterations: 1_000))
 
@@ -432,7 +434,7 @@ final class AccountsCoreTests: XCTestCase {
         try await newPhone.session.recover(username: "alex", recoveryCode: try XCTUnwrap(code), newPassword: "fresh")
         XCTAssertEqual(newPhone.session.vaultState, .ready)
         let blob = try XCTUnwrap(server.vault["alex"]?.data)
-        let key = try VaultCrypto.unwrap(blob, password: "fresh")
+        let key = try VaultCrypto.unwrap(blob, password: "fresh", iterationRange: lowIterations)
         XCTAssertNotNil(try VaultCrypto.open(blob, masterKey: key).topics[topic.url])
         XCTAssertTrue(newPhone.store.getSubscription(baseUrl: base, topic: topic.topic) != nil)
     }
@@ -495,5 +497,145 @@ final class AccountsCoreTests: XCTestCase {
         try await phone.session.deleteAccount(password: "pw")
         XCTAssertNil(server.passwords["alex"])
         XCTAssertFalse(phone.session.isSignedIn)
+    }
+
+    // MARK: Capability downgrade (review of #156, HIGH)
+
+    private func assertNoRawPassword(_ password: String, file: StaticString = #filePath, line: UInt = #line) {
+        for request in server.requests {
+            XCTAssertFalse(request.body.values.contains { ($0 as? String) == password }, request.path, file: file, line: line)
+            if let auth = request.auth, auth.hasPrefix("Basic "), let raw = Data(base64Encoded: String(auth.dropFirst(6))) {
+                XCTAssertFalse(String(decoding: raw, as: UTF8.self).hasSuffix(":" + password), request.path, file: file, line: line)
+            }
+        }
+    }
+
+    /// (a) A challenge page, captive portal or 5xx in front of a notif server must not read as "stock".
+    @MainActor
+    func testUnreadableCapabilitiesStopSignInInsteadOfDowngrading() async throws {
+        for (body, status) in [("<html>Just a moment...</html>", 200), ("{}", 200), (#"{"error":"bad gateway"}"#, 200), ("oops", 503)] {
+            FakeAccountServer.current = FakeAccountServer()
+            server.capabilities = body
+            server.capabilitiesStatus = status
+            server.passwords["alex"] = "whatever"
+            let phone = device()
+            do {
+                try await phone.session.signIn(username: "alex", password: "typed-secret")
+                XCTFail("status \(status) body \(body) must not sign in")
+            } catch {}
+            assertNoRawPassword("typed-secret")
+            XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/token" }, "status \(status) body \(body)")
+        }
+    }
+
+    /// (b) A 404 today (before the server deploy) must not mark the server stock for good.
+    @MainActor
+    func testStockAnswerIsNotRememberedAndIsProbedAgain() async throws {
+        server.capabilities = nil
+        let phone = device()
+        try await phone.session.signUp(username: "early", password: "pw1")
+        XCTAssertEqual(server.passwords["early"], "pw1")
+        server.capabilities = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true}"#
+        await phone.session.signOut()
+        try await phone.session.signUp(username: "later", password: "typed-secret")
+        XCTAssertEqual(server.passwords["later"], AccountCrypto.authSecret(password: "typed-secret", baseURL: base, username: "later", iterations: 1_000))
+        assertNoRawPassword("typed-secret")
+    }
+
+    /// (c) Once a server advertised notif-auth-v1 it never gets a raw password, even if it later 404s.
+    @MainActor
+    func testPinnedAuthSchemeRefusesRawPasswordAfterServerStopsAdvertisingIt() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "first")
+        server.capabilities = nil
+        server.requests = []
+        do {
+            try await phone.session.changePassword(current: "first", new: "typed-secret")
+            XCTFail("must refuse")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .authSchemeChanged)
+        }
+        await phone.session.signOut()
+        do {
+            try await phone.session.signIn(username: "alex", password: "typed-secret")
+            XCTFail("must refuse")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .authSchemeChanged)
+        }
+        assertNoRawPassword("typed-secret")
+        assertNoRawPassword("first")
+    }
+
+    // MARK: Review of #156: sign-out, iteration bounds, replaced login
+
+    @MainActor
+    func testSignOutRemovesThisAccountsPrivateTopicsButKeepsPublicOnes() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let vaultTopic = try await phone.session.createPrivateTopic(displayName: "Bank")
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "public")
+        _ = phone.store.saveSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign")
+        await phone.session.signOut()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: vaultTopic.topic))
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "public"))
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign"))
+
+        // Signing in again brings it back, key included.
+        try await phone.session.signIn(username: "alex", password: "pw")
+        let row = try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: vaultTopic.topic))
+        guard case .on = phone.store.encryptionPasswordState(for: row) else { return XCTFail("key not restored") }
+    }
+
+    @MainActor
+    func testSignOutRemovesStockReservedPrivateTopicsMadeHere() async throws {
+        server.capabilities = nil
+        server.vaultSupported = false
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "public")
+        await phone.session.signOut()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "public"))
+    }
+
+    @MainActor
+    func testSecondDevicesVaultTopicsAreRemovedOnSignOutToo() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let ipad = device()
+        try await ipad.session.signIn(username: "alex", password: "pw")
+        XCTAssertNotNil(ipad.store.getSubscription(baseUrl: base, topic: topic.topic))
+        await ipad.session.signOut()
+        XCTAssertNil(ipad.store.getSubscription(baseUrl: base, topic: topic.topic))
+    }
+
+    func testVaultIterationCountOutsideBoundsIsMalformed() throws {
+        for iterations: UInt32 in [99_999, 10_000_001, 0, UInt32.max] {
+            let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+            var object = try JSONSerialization.jsonObject(with: created.blob) as! [String: Any]
+            var wraps = object["pw"] as! [[String: Any]]
+            wraps[0]["iter"] = iterations
+            object["pw"] = wraps
+            let blob = try JSONSerialization.data(withJSONObject: object)
+            XCTAssertThrowsError(try VaultCrypto.unwrap(blob, password: "pw")) { XCTAssertEqual($0 as? VaultError, .malformed, "\(iterations)") }
+        }
+        let fine = try VaultCrypto.create(password: "pw", iterations: 100_000)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(fine.blob, password: "pw"))
+    }
+
+    @MainActor
+    func testExistingLoginForAnotherUserIsReportedBeforeReplacing() async throws {
+        let phone = device()
+        XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "alex"))
+        XCTAssertTrue(phone.store.saveUser(baseUrl: base, credential: .basic(username: "phil", password: "x")))
+        XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "alex"), .user("phil"))
+        XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "Phil"))
+        XCTAssertTrue(phone.store.saveUser(baseUrl: base, credential: .accessToken("tk_other")))
+        XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "alex"), .accessToken)
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "alex"))
+        XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "sam"), .user("alex"))
     }
 }

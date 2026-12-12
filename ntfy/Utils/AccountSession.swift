@@ -87,6 +87,7 @@ final class AccountSession: ObservableObject {
     private let authIterations: UInt32
     private let deviceLabel: String
     private let watchSyncTopic: Bool
+    private var iterationRange: ClosedRange<UInt32> { min(iterations, VaultCrypto.allowedIterations.lowerBound)...VaultCrypto.allowedIterations.upperBound }
     private var resyncRequested = false
     private var stream: AccountSyncStream?
     private var debounce: Task<Void, Never>?
@@ -132,20 +133,39 @@ final class AccountSession: ObservableObject {
 
     // MARK: Capabilities and secrets
 
-    /// Fetched once per server and cached. A network failure throws rather than guessing "stock",
-    /// which would send a notif server the typed password.
+    /// Asks the server how it wants passwords, before every call that sends one.
+    ///
+    /// - Only a 404 means stock, and stock is never stored: a server probed before its notif deploy
+    ///   is probed again next time.
+    /// - A server that once advertised notif-auth-v1 is pinned. It never gets a typed password
+    ///   again: if it later answers 404, this throws `.authSchemeChanged` for the UI to show. If it
+    ///   can't be reached, the pin stands and the derived secret is used.
     func loadCapabilities() async throws -> AccountCapabilities {
-        if let capabilities { return capabilities }
-        let fetched = try await run { try await makeClient(nil).capabilities() }
-        records.setCapabilities(fetched, baseURL: baseURL)
+        let pinned = records.capabilities(baseURL: baseURL).flatMap { $0.derivesAuthSecret ? $0 : nil }
+        let fetched: AccountCapabilities
+        do {
+            fetched = try await makeClient(nil).capabilities()
+        } catch {
+            if let pinned {
+                capabilities = pinned
+                return pinned
+            }
+            lastError = error as? AccountError
+            throw error
+        }
+        if let pinned, !fetched.derivesAuthSecret {
+            capabilities = pinned
+            lastError = .authSchemeChanged
+            throw AccountError.authSchemeChanged
+        }
+        if fetched != .stock { records.setCapabilities(fetched, baseURL: baseURL) }
         capabilities = fetched
         return fetched
     }
 
     /// The password the server gets: the derived auth secret on notif servers, as typed elsewhere.
     /// PBKDF2 runs off the main thread.
-    private func serverPassword(_ password: String, username: String) async throws -> String {
-        let caps = try await loadCapabilities()
+    private func serverPassword(_ password: String, username: String, capabilities caps: AccountCapabilities) async throws -> String {
         guard caps.derivesAuthSecret else { return password }
         let baseURL = baseURL, iterations = authIterations
         let secret = await Task.detached(priority: .userInitiated) {
@@ -155,13 +175,33 @@ final class AccountSession: ObservableObject {
         return secret
     }
 
+    /// A login already saved for this server that signing in as `username` would replace, so the UI
+    /// can warn first. Nil when there is none or it is this same account.
+    enum ReplacedLogin: Equatable {
+        case user(String)
+        /// An access token whose account this device doesn't know.
+        case accessToken
+    }
+
+    func loginReplaced(bySigningInAs username: String) -> ReplacedLogin? {
+        switch store.getBasicUser(baseUrl: baseURL) {
+        case .basic(let existing, _)?:
+            return existing.lowercased() == username.lowercased() ? nil : .user(existing)
+        case .accessToken?:
+            guard let known = records.record(baseURL: baseURL)?.username else { return .accessToken }
+            return known.lowercased() == username.lowercased() ? nil : .user(known)
+        case nil:
+            return nil
+        }
+    }
+
     // MARK: Sign up, in, out
 
     /// Creates the account and signs in. Returns the recovery code to show once (notif servers),
     /// or nil when the server has neither recovery nor a vault.
     @discardableResult
     func signUp(username: String, password: String) async throws -> String? {
-        let secret = try await serverPassword(password, username: username)
+        let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         try await run { try await makeClient(nil).signUp(username: username, password: secret) }
         return try await signIn(username: username, password: password)
     }
@@ -174,7 +214,7 @@ final class AccountSession: ObservableObject {
     }
 
     private func signIn(username: String, password: String, recoveryCode: String?) async throws -> String? {
-        let secret = try await serverPassword(password, username: username)
+        let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         let token = try await run {
             try await makeClient(nil).createToken(username: username, password: secret, label: deviceLabel)
         }
@@ -207,8 +247,9 @@ final class AccountSession: ObservableObject {
     /// The server revokes every token, so other devices sign in again with the new password. The
     /// vault opens with the code and is re-wrapped for the new password.
     func recover(username: String, recoveryCode: String, newPassword: String) async throws {
-        guard try await loadCapabilities().recovery else { throw AccountError.notSupported }
-        let secret = try await serverPassword(newPassword, username: username)
+        let caps = try await loadCapabilities()
+        guard caps.recovery else { throw AccountError.notSupported }
+        let secret = try await serverPassword(newPassword, username: username, capabilities: caps)
         try await run {
             try await makeClient(nil).recover(username: username, recoverySecret: AccountCrypto.recoveryAuth(code: recoveryCode), newPassword: secret)
         }
@@ -218,20 +259,45 @@ final class AccountSession: ObservableObject {
     /// Revokes the token on the server (best effort) and forgets the account here. Topics stay
     /// subscribed; topics that need the login stop receiving until signed in again.
     func signOut() async {
+        let privateRows = await privateSubscriptions()
         if let token { try? await makeClient(token).deleteToken() }
-        forgetLocally()
+        forgetLocally(removing: privateRows)
     }
 
     /// App Review 5.1.1(v). The server checks the password, removes the account, its tokens and
     /// its reserved topics.
     func deleteAccount(password: String) async throws {
         guard let username else { throw AccountError.notSignedIn }
-        let secret = try await serverPassword(password, username: username)
+        let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
+        let privateRows = await privateSubscriptions()
         try await run { try await makeClient(token).deleteAccount(password: secret) }
-        forgetLocally()
+        forgetLocally(removing: privateRows)
     }
 
-    private func forgetLocally() {
+    /// This account's private topics on this device: the ones it made or got a key for, plus any the
+    /// vault lists. Public topics are not included.
+    private func privateSubscriptions() async -> [Subscription] {
+        var urls = Set((records.record(baseURL: baseURL)?.privateTopics ?? []).map { topicUrl(baseUrl: baseURL, topic: $0) })
+        if capabilities?.vault == true, let token, let masterKey,
+           let contents = try? await AccountVault(remote: VaultRemote(client: makeClient(token)), masterKey: masterKey).contents() {
+            urls.formUnion(contents.topics.keys)
+        }
+        return localSubscriptions().filter { urls.contains(topicUrl(baseUrl: baseURL, topic: $0.key)) }.map(\.value)
+    }
+
+    private func notePrivateTopics(_ topics: [String]) {
+        guard var record = records.record(baseURL: baseURL) else { return }
+        let merged = Array(Set((record.privateTopics ?? []) + topics)).sorted()
+        guard merged != record.privateTopics else { return }
+        record.privateTopics = merged
+        records.set(record, baseURL: baseURL)
+    }
+
+    /// Signing out on a shared device takes the account's private topics with it (their rows,
+    /// notifications and topic passwords). Public topics stay. Signing in brings private topics back
+    /// through sync and the vault; one whose key lived only on this device can't come back.
+    private func forgetLocally(removing privateRows: [Subscription] = []) {
+        privateRows.forEach(unsubscribeLocally)
         stopWatching()
         keyStore.deleteMasterKey(account: keyID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
@@ -273,8 +339,9 @@ final class AccountSession: ObservableObject {
     func changePassword(current: String, new: String) async throws {
         guard let username else { throw AccountError.notSignedIn }
         let client = makeClient(token)
-        let currentSecret = try await serverPassword(current, username: username)
-        let newSecret = try await serverPassword(new, username: username)
+        let caps = try await loadCapabilities()
+        let currentSecret = try await serverPassword(current, username: username, capabilities: caps)
+        let newSecret = try await serverPassword(new, username: username, capabilities: caps)
         guard let masterKey, vaultState == .ready else {
             try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
             return
@@ -331,7 +398,7 @@ final class AccountSession: ObservableObject {
                 }
                 return code
             case .blob(let data, let etag):
-                if let key = try? VaultCrypto.unwrap(data, password: password) {
+                if let key = try? VaultCrypto.unwrap(data, password: password, iterationRange: iterationRange) {
                     keep(key)
                     return nil
                 }
@@ -428,6 +495,7 @@ final class AccountSession: ObservableObject {
             }
         }
         subscribeLocally(topic)
+        notePrivateTopics([topic])
         guard let subscription = store.getSubscription(baseUrl: baseURL, topic: topic),
               store.setEncryptionPassword(password, for: subscription) != nil else {
             throw AccountError.invalidRequest
@@ -510,7 +578,7 @@ final class AccountSession: ObservableObject {
                 if (try? await client.updateSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
             }
         }
-        var next = record
+        var next = records.record(baseURL: baseURL) ?? record
         next.snapshot = AccountSyncPlan.snapshot(after: plan, succeeded: succeeded, previous: record.snapshot)
         let topicChanged = next.syncTopic != info.syncTopic
         next.syncTopic = info.syncTopic
@@ -533,8 +601,11 @@ final class AccountSession: ObservableObject {
         } catch {
             return
         }
+        var keyed: [String] = []
+        defer { notePrivateTopics(keyed) }
         for (topic, subscription) in localSubscriptions() {
             guard let password = contents.topics[topicUrl(baseUrl: baseURL, topic: topic)] else { continue }
+            keyed.append(topic)
             if store.encryptionPasswordState(for: subscription) != .on(password) {
                 store.setEncryptionPassword(password, for: subscription)
             }

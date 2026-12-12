@@ -76,8 +76,13 @@ enum VaultCrypto {
         return (try encode(blob), masterKey, recoveryCode)
     }
 
-    static func unwrap(_ data: Data, password: String) throws -> SymmetricKey {
+    /// Iteration counts a vault may ask for. Outside this a blob is malformed: too few would be a
+    /// weak derivation a tampered blob could ask for, too many would hang the app.
+    static let allowedIterations: ClosedRange<UInt32> = 100_000...10_000_000
+
+    static func unwrap(_ data: Data, password: String, iterationRange: ClosedRange<UInt32> = allowedIterations) throws -> SymmetricKey {
         let blob = try decode(data)
+        guard blob.pw.allSatisfy({ iterationRange.contains($0.iter) }) else { throw VaultError.malformed }
         for wrap in blob.pw {
             guard let key = pbkdf2(password: password, salt: passwordSaltLabel + wrap.salt, iterations: wrap.iter) else { throw VaultError.cryptoFailed }
             if let raw = try? openBox(wrap.box, key: key, aad: passwordAAD), raw.count == 32 {

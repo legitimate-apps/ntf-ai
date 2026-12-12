@@ -100,6 +100,8 @@ struct AccountRecord: Codable, Equatable {
     var username: String
     var syncTopic: String?
     var snapshot: [String: String] = [:]
+    /// Private topics this device made or got a vault key for. Sign-out removes them from the device.
+    var privateTopics: [String]?
 }
 
 final class AccountRecords {

@@ -78,7 +78,12 @@ struct AccountCapabilities: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        // `version` is required: a JSON body without it (a proxy's error page, `{}`) is not an
+        // answer from a notif server, and must not read as "stock" either.
+        version = try c.decode(Int.self, forKey: .version)
+        guard version >= 1 else {
+            throw DecodingError.dataCorruptedError(forKey: .version, in: c, debugDescription: "version < 1")
+        }
         authKdf = try? c.decode(String.self, forKey: .authKdf)
         vault = (try? c.decode(Bool.self, forKey: .vault)) ?? false
         recovery = (try? c.decode(Bool.self, forKey: .recovery)) ?? false
@@ -106,6 +111,9 @@ enum AccountError: Error, Equatable {
     case notSupported              // 404: the server has no accounts (or this endpoint)
     case preconditionFailed        // 412
     case wrongRecoveryCode         // 401 on POST /v1/account/recover
+    /// The server once advertised notif-auth-v1 and now doesn't. Signing in would mean sending it the
+    /// typed password, so the app refuses: "This server changed how sign-in works."
+    case authSchemeChanged
     case server(status: Int, code: Int?, message: String?)
 
     static func from(status: Int, body: Data?) -> AccountError {
@@ -153,12 +161,22 @@ struct AccountClient {
 
     // MARK: Capabilities
 
+    /// Only a 404 means stock. Anything else that isn't a readable 200 (a challenge page, a captive
+    /// portal, a 5xx) throws: guessing "stock" there would send a notif server the typed password.
     func capabilities() async throws -> AccountCapabilities {
         let response = try await send("GET", "/v1/ntf-ai/account-capabilities", credential: .some(nil))
-        if response.status == 404 { return .stock }
-        try expectOK(response)
-        guard let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: response.data) else { return .stock }
-        return capabilities
+        switch response.status {
+        case 404:
+            return .stock
+        case 200:
+            guard let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: response.data) else {
+                throw AccountError.decodeFailed
+            }
+            return capabilities
+        default:
+            try expectOK(response)
+            throw AccountError.server(status: response.status, code: nil, message: nil)
+        }
     }
 
     // MARK: Account
