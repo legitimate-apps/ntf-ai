@@ -1,0 +1,499 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import CryptoKit
+import XCTest
+@testable import ntfy
+
+/// An in-process ntfy account server (stock routes plus the notif additions), behind a URLProtocol.
+private final class FakeAccountServer {
+    static var current = FakeAccountServer()
+
+    var capabilities: String? = #"{"version":1,"auth_kdf":"notif-auth-v1","vault":true,"recovery":true,"private_mint":true}"#
+    var vaultSupported = true
+    var reservationsAllowed = true
+    var passwords: [String: String] = [:]
+    var tokens: [String: String] = [:]
+    var subscriptions: [String: [(topic: String, name: String?)]] = [:]
+    var reservations: [String: [String]] = [:]
+    var recoverySecrets: [String: String] = [:]
+    var vault: [String: (data: Data, etag: String)] = [:]
+    /// Runs before the next vault PUT is applied: lets a test change the vault "from another device".
+    var beforeVaultPut: (() -> Void)?
+    var requests: [(method: String, path: String, auth: String?, body: [String: Any])] = []
+    private var counter = 0
+
+    private func next() -> Int { counter += 1; return counter }
+
+    func setVault(_ data: Data, user: String) { vault[user] = (data, "e\(next())") }
+
+    func handle(_ request: URLRequest, body: Data) -> (Int, [String: String], Data) {
+        let method = request.httpMethod ?? "GET"
+        let path = request.url?.path ?? ""
+        let auth = request.value(forHTTPHeaderField: "Authorization")
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        requests.append((method, path, auth, json))
+        func ok(_ object: Any = ["success": true], status: Int = 200) -> (Int, [String: String], Data) {
+            (status, ["Content-Type": "application/json"], try! JSONSerialization.data(withJSONObject: object))
+        }
+        func fail(_ status: Int, _ code: Int) -> (Int, [String: String], Data) {
+            ok(["code": code, "http": status, "error": "e"], status: status)
+        }
+        var user: String?
+        if let auth, auth.hasPrefix("Bearer ") { user = tokens[String(auth.dropFirst(7))] }
+        if let auth, auth.hasPrefix("Basic "), let raw = Data(base64Encoded: String(auth.dropFirst(6))),
+           let pair = String(data: raw, encoding: .utf8), let colon = pair.firstIndex(of: ":") {
+            let name = String(pair[..<colon]), password = String(pair[pair.index(after: colon)...])
+            if passwords[name] == password { user = name } else { return fail(401, 40101) }
+        }
+        switch (method, path) {
+        case ("GET", "/v1/ntf-ai/account-capabilities"):
+            return capabilities.map { (200, [:], Data($0.utf8)) } ?? fail(404, 40401)
+        case ("POST", "/v1/account"):
+            let name = json["username"] as? String ?? ""
+            if passwords[name] != nil { return fail(409, 40901) }
+            passwords[name] = json["password"] as? String
+            return ok()
+        default: break
+        }
+        if method == "POST", path == "/v1/account/recover" {
+            let name = json["username"] as? String ?? ""
+            guard let secret = recoverySecrets[name], secret == json["recovery_secret"] as? String else { return fail(401, 40101) }
+            passwords[name] = json["new_password"] as? String
+            tokens = tokens.filter { $0.value != name }
+            return ok()
+        }
+        guard let user else { return fail(401, 40101) }
+        switch (method, path) {
+        case ("POST", "/v1/account/token"):
+            let token = "tk_\(next())"
+            tokens[token] = user
+            return ok(["token": token, "label": json["label"] ?? "", "expires": json["expires"] ?? 0])
+        case ("DELETE", "/v1/account/token"):
+            let token = request.value(forHTTPHeaderField: "X-Token") ?? String(auth!.dropFirst(7))
+            tokens[token] = nil
+            return ok()
+        case ("GET", "/v1/account"):
+            let subs = (subscriptions[user] ?? []).map { ["base_url": "https://acct.invalid", "topic": $0.topic, "display_name": $0.name as Any] }
+            let toks = tokens.filter { $0.value == user }.keys.sorted().map { ["token": $0, "label": "x"] }
+            return ok(["username": user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
+                       "reservations": (reservations[user] ?? []).map { ["topic": $0, "everyone": "deny-all"] },
+                       "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": toks])
+        case ("POST", "/v1/account/password"):
+            guard passwords[user] == json["password"] as? String else { return fail(400, 40026) }
+            passwords[user] = json["new_password"] as? String
+            return ok()
+        case ("DELETE", "/v1/account"):
+            guard passwords[user] == json["password"] as? String else { return fail(400, 40026) }
+            passwords[user] = nil
+            tokens = tokens.filter { $0.value != user }
+            return ok()
+        case ("POST", "/v1/account/subscription"):
+            subscriptions[user, default: []].append((json["topic"] as! String, json["display_name"] as? String))
+            return ok()
+        case ("PATCH", "/v1/account/subscription"):
+            let topic = json["topic"] as! String
+            subscriptions[user] = subscriptions[user]?.map { $0.topic == topic ? (topic, json["display_name"] as? String) : $0 }
+            return ok()
+        case ("DELETE", "/v1/account/subscription"):
+            let topic = request.value(forHTTPHeaderField: "X-Topic")
+            subscriptions[user]?.removeAll { $0.topic == topic }
+            return ok()
+        case ("POST", "/v1/account/reservation"):
+            guard reservationsAllowed else { return fail(401, 40101) }
+            reservations[user, default: []].append(json["topic"] as! String)
+            return ok()
+        case ("POST", "/v1/ntf-ai/private-topics"):
+            let topic = "p-" + VaultCrypto.randomBytes(16).map { String(format: "%02x", $0) }.joined()
+            reservations[user, default: []].append(topic)
+            return ok(["topic": topic], status: 201)
+        case ("PUT", "/v1/account/recovery"):
+            recoverySecrets[user] = json["recovery_secret"] as? String
+            return ok()
+        case ("GET", "/v1/account/vault"):
+            guard vaultSupported else { return fail(404, 40401) }
+            guard let stored = vault[user] else { return (204, [:], Data()) }
+            return (200, ["ETag": stored.etag], stored.data)
+        case ("PUT", "/v1/account/vault"):
+            guard vaultSupported else { return fail(404, 40401) }
+            beforeVaultPut?()
+            beforeVaultPut = nil
+            if request.value(forHTTPHeaderField: "If-None-Match") == "*", vault[user] != nil { return fail(412, 41201) }
+            if let match = request.value(forHTTPHeaderField: "If-Match"), match != "*", match != vault[user]?.etag { return fail(412, 41201) }
+            setVault(body, user: user)
+            return (200, ["ETag": vault[user]!.etag], Data())
+        default:
+            if method == "DELETE", path.hasPrefix("/v1/account/reservation/") {
+                let topic = String(path.dropFirst("/v1/account/reservation/".count))
+                reservations[user]?.removeAll { $0 == topic }
+                return ok()
+            }
+            return fail(404, 40401)
+        }
+    }
+}
+
+private final class FakeAccountProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "acct.invalid" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read <= 0 { break }
+                body.append(buffer, count: read)
+            }
+            stream.close()
+        }
+        let (status, headers, data) = FakeAccountServer.current.handle(request, body: body)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+private final class MemoryKeyStore: AccountKeyStoring {
+    var keys: [String: Data] = [:]
+    func masterKey(account: String) -> Data? { keys[account] }
+    func setMasterKey(_ key: Data, account: String) -> Bool { keys[account] = key; return true }
+    func deleteMasterKey(account: String) -> Bool { keys[account] = nil; return true }
+}
+
+final class AccountsCoreTests: XCTestCase {
+    private let base = "https://acct.invalid"
+    private var server: FakeAccountServer { FakeAccountServer.current }
+    private var urlSession: URLSession!
+    private let api = ApiService(credentialStore: InMemoryCredentialStore())
+
+    override func setUp() {
+        super.setUp()
+        FakeAccountServer.current = FakeAccountServer()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeAccountProtocol.self]
+        urlSession = URLSession(configuration: configuration)
+    }
+
+    override func tearDown() {
+        urlSession.invalidateAndCancel()
+        super.tearDown()
+    }
+
+    private func client(_ credential: ServerCredential? = nil) -> AccountClient {
+        AccountClient(baseURL: base, credential: credential, api: api, session: urlSession)
+    }
+
+    private struct Device {
+        let store: Store
+        let keys: MemoryKeyStore
+        let session: AccountSession
+    }
+
+    @MainActor
+    private func device(keys: MemoryKeyStore = MemoryKeyStore()) -> Device {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let api = self.api, urlSession = self.urlSession!
+        let session = AccountSession(
+            baseURL: base, store: store, records: AccountRecords(defaults: defaults), keyStore: keys,
+            makeClient: { AccountClient(baseURL: $0, credential: $1, api: api, session: urlSession) },
+            subscribeLocally: { _ = store.saveSubscription(baseUrl: $0, topic: $1) },
+            unsubscribeLocally: { _ = store.delete(subscription: $0) },
+            iterations: 1_000, authIterations: 1_000, deviceLabel: "test", watchSyncTopic: false)
+        return Device(store: store, keys: keys, session: session)
+    }
+
+    private func localTopics(_ store: Store) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: (store.getSubscriptions() ?? []).compactMap { sub in
+            sub.topic.map { ($0, sub.customDisplayName ?? "") }
+        })
+    }
+
+    // MARK: Reconcile plan
+
+    func testFirstSyncMergesBothSidesAndRemoteNameWins() {
+        let plan = AccountSyncPlan.make(remote: ["a": "Alpha", "b": ""], local: ["b": "Bee", "c": ""], snapshot: [:])
+        XCTAssertEqual(plan["a"], .subscribeLocally(name: "Alpha"))
+        XCTAssertEqual(plan["c"], .addRemotely(name: ""))
+        // No snapshot, remote unnamed: the local name goes up rather than being wiped.
+        XCTAssertEqual(plan["b"], .renameRemotely(name: "Bee", remoteName: ""))
+    }
+
+    func testLaterSyncPropagatesRemovalsAndRenamesFromWhicheverSideChanged() {
+        let snapshot = ["gone-remote": "", "gone-local": "", "renamed-here": "Old", "renamed-there": "Old", "same": "S"]
+        let plan = AccountSyncPlan.make(
+            remote: ["gone-local": "", "renamed-here": "Old", "renamed-there": "New", "same": "S"],
+            local: ["gone-remote": "", "renamed-here": "Mine", "renamed-there": "Old", "same": "S"],
+            snapshot: snapshot)
+        XCTAssertEqual(plan["gone-remote"], .unsubscribeLocally)
+        XCTAssertEqual(plan["gone-local"], .removeRemotely)
+        XCTAssertEqual(plan["renamed-here"], .renameRemotely(name: "Mine", remoteName: "Old"))
+        XCTAssertEqual(plan["renamed-there"], .renameLocally(name: "New"))
+        XCTAssertEqual(plan["same"], .keep(name: "S"))
+    }
+
+    func testFailedStepsKeepTheOldSnapshotSoTheyRetry() {
+        let plan: [String: AccountSyncAction] = ["a": .addRemotely(name: "A"), "b": .removeRemotely, "c": .keep(name: "")]
+        let next = AccountSyncPlan.snapshot(after: plan, succeeded: ["c"], previous: ["b": ""])
+        XCTAssertNil(next["a"], "an add that failed must not be remembered as agreed, or the next sync would unsubscribe it")
+        XCTAssertEqual(next["b"], "", "a removal that failed stays in the snapshot so it is retried")
+        XCTAssertEqual(next["c"], "")
+    }
+
+    func testOnlySyncEventsOnTheSyncTopicTriggerASync() {
+        XCTAssertTrue(AccountSyncStream.isSyncEvent(line: Data(#"{"event":"message","message":"{\"event\":\"sync\"}"}"#.utf8)))
+        XCTAssertFalse(AccountSyncStream.isSyncEvent(line: Data(#"{"event":"keepalive"}"#.utf8)))
+        XCTAssertFalse(AccountSyncStream.isSyncEvent(line: Data(#"{"event":"message","message":"sync"}"#.utf8)))
+    }
+
+    // MARK: Vault crypto
+
+    func testVaultOpensWithPasswordOrRecoveryCodeAndRejectsWrongOnes() throws {
+        let created = try VaultCrypto.create(password: "pw", contents: VaultContents(v: 1, topics: ["u": "k"]), iterations: 1_000)
+        XCTAssertEqual(try VaultCrypto.unwrap(created.blob, password: "pw"), created.masterKey)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(created.blob, password: "nope")) { XCTAssertEqual($0 as? VaultError, .wrongPassword) }
+        let typed = created.recoveryCode.lowercased().replacingOccurrences(of: "0", with: "o")
+        XCTAssertEqual(try VaultCrypto.unwrap(created.blob, recoveryCode: typed), created.masterKey)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(created.blob, recoveryCode: VaultCrypto.newRecoveryCode())) {
+            XCTAssertEqual($0 as? VaultError, .wrongRecoveryCode)
+        }
+        XCTAssertEqual(try VaultCrypto.open(created.blob, masterKey: created.masterKey).topics, ["u": "k"])
+    }
+
+    func testRecoveryCodeIs128BitsGroupedAndItsTwoKeysDiffer() {
+        let code = VaultCrypto.newRecoveryCode()
+        XCTAssertEqual(VaultCrypto.normalizeRecoveryCode(code).count, 26)
+        XCTAssertTrue(code.components(separatedBy: "-").dropLast().allSatisfy { $0.count == 4 })
+        let wrap = AccountCrypto.recoveryWrapKey(code: code).withUnsafeBytes { Data($0) }
+        XCTAssertNotEqual(TopicEncryption.base64urlEncode(wrap), AccountCrypto.recoveryAuth(code: code))
+    }
+
+    func testTamperedVaultIsRejected() throws {
+        let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+        var object = try JSONSerialization.jsonObject(with: created.blob) as! [String: Any]
+        var data = Data(base64Encoded: object["data"] as! String)!
+        data[data.count - 1] ^= 1
+        object["data"] = data.base64EncodedString()
+        let tampered = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertThrowsError(try VaultCrypto.open(tampered, masterKey: created.masterKey)) { XCTAssertEqual($0 as? VaultError, .tampered) }
+        XCTAssertThrowsError(try VaultCrypto.seal(VaultContents(), into: created.blob, masterKey: SymmetricKey(size: .bits256)))
+    }
+
+    func testAuthSecretIsDeterministicAndBoundToServerAndUsername() {
+        let a = AccountCrypto.authSecret(password: "pw", baseURL: "https://acct.invalid/", username: "Alex", iterations: 1_000)
+        XCTAssertEqual(a, AccountCrypto.authSecret(password: "pw", baseURL: "https://acct.invalid", username: "alex", iterations: 1_000))
+        XCTAssertNotEqual(a, AccountCrypto.authSecret(password: "pw", baseURL: "https://other.invalid", username: "alex", iterations: 1_000))
+        XCTAssertNotEqual(a, "pw")
+        XCTAssertEqual(a.map { Data(TopicEncryption.base64urlDecode($0) ?? Data()).count }, 32)
+    }
+
+    /// Reports how long the real 600 000-iteration PBKDF2 takes here (the contract asks to flag > ~1 s).
+    func testMeasureAuthSecretAtContractIterations() {
+        let start = Date()
+        XCTAssertNotNil(AccountCrypto.authSecret(password: "correct horse", baseURL: base, username: "alex"))
+        print("PBKDF2-SHA256 600k: \(String(format: "%.3f", Date().timeIntervalSince(start))) s")
+    }
+
+    // MARK: Vault over HTTP
+
+    func testVaultUpdateRetriesAfterAnotherDeviceWrote() async throws {
+        server.passwords["alex"] = "x"
+        server.tokens["tk"] = "alex"
+        let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+        server.setVault(created.blob, user: "alex")
+        let vault = AccountVault(remote: VaultRemote(client: client(.accessToken("tk"))), masterKey: created.masterKey)
+        server.beforeVaultPut = { [server] in
+            let other = try! VaultCrypto.seal(VaultContents(v: 1, topics: ["other": "1"]), into: server.vault["alex"]!.data, masterKey: created.masterKey)
+            server.setVault(other, user: "alex")
+        }
+        try await vault.update { $0.topics["mine"] = "2" }
+        XCTAssertEqual(try VaultCrypto.open(server.vault["alex"]!.data, masterKey: created.masterKey).topics, ["other": "1", "mine": "2"])
+        XCTAssertEqual(server.requests.filter { $0.method == "PUT" }.count, 2)
+    }
+
+    func testStockServerVaultReads404AsUnsupported() async throws {
+        server.vaultSupported = false
+        server.tokens["tk"] = "alex"
+        let fetched = try await VaultRemote(client: client(.accessToken("tk"))).fetch()
+        XCTAssertEqual(fetched, .unsupported)
+    }
+
+    // MARK: Session flows
+
+    @MainActor
+    func testSignUpOnNotifServerNeverSendsTheTypedPasswordAndRegistersRecovery() async throws {
+        let phone = device()
+        let code = try await phone.session.signUp(username: "alex", password: "typed-password")
+        XCTAssertNotNil(code)
+        let secret = AccountCrypto.authSecret(password: "typed-password", baseURL: base, username: "alex", iterations: 1_000)
+        XCTAssertEqual(server.passwords["alex"], secret)
+        for request in server.requests {
+            XCTAssertFalse(request.body.values.contains { ($0 as? String) == "typed-password" }, request.path)
+            XCTAssertFalse(request.auth?.contains(Data("alex:typed-password".utf8).base64EncodedString()) ?? false)
+        }
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code!))
+        XCTAssertEqual(phone.session.vaultState, .ready)
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: code!))
+    }
+
+    @MainActor
+    func testStockServerSendsTypedPasswordAndRunsWithoutVault() async throws {
+        server.capabilities = nil
+        server.vaultSupported = false
+        let phone = device()
+        let code = try await phone.session.signUp(username: "alex", password: "typed")
+        XCTAssertNil(code)
+        XCTAssertEqual(server.passwords["alex"], "typed")
+        XCTAssertEqual(phone.session.vaultState, .unsupported)
+        XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/vault" })
+        // Private topics fall back to a client-chosen name, stock reservation and a per-device key.
+        let topic = try await phone.session.createPrivateTopic(displayName: "Secret")
+        XCTAssertEqual(topic.keyStorage, .thisDeviceOnly)
+        XCTAssertEqual(topic.topic.count, 32)
+        XCTAssertEqual(server.reservations["alex"], [topic.topic])
+        let row = try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+        guard case .on = phone.store.encryptionPasswordState(for: row) else { return XCTFail("topic not encrypted") }
+    }
+
+    @MainActor
+    func testStockServerWithoutReservationsSaysWhyPrivateTopicsAreUnavailable() async throws {
+        server.capabilities = nil
+        server.vaultSupported = false
+        server.reservationsAllowed = false
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "typed")
+        XCTAssertEqual(phone.session.privateTopicAvailability, .unavailable(.noReservations))
+    }
+
+    @MainActor
+    func testPrivateTopicOnNotifServerIsServerMintedAndReachesASecondDevice() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: "Bank")
+        XCTAssertTrue(topic.topic.hasPrefix("p-"))
+        XCTAssertEqual(topic.keyStorage, .accountVault)
+        XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/reservation" }, "notif servers mint; the client never reserves a name")
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.topic), [topic.topic])
+
+        let ipad = device()
+        try await ipad.session.signIn(username: "alex", password: "pw")
+        XCTAssertEqual(localTopics(ipad.store)[topic.topic], "Bank")
+        let row = try XCTUnwrap(ipad.store.getSubscription(baseUrl: base, topic: topic.topic))
+        let phoneRow = try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+        XCTAssertEqual(ipad.store.encryptionPasswordState(for: row), phone.store.encryptionPasswordState(for: phoneRow))
+    }
+
+    @MainActor
+    func testNotifServerWithoutVaultKeepsPrivateKeyOnThisDevice() async throws {
+        server.vaultSupported = false
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertEqual(phone.session.vaultState, .unsupported)
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        XCTAssertEqual(topic.keyStorage, .thisDeviceOnly)
+    }
+
+    @MainActor
+    func testPasswordChangeRewrapsOnlyTheMasterKey() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "old")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let before = try XCTUnwrap(server.vault["alex"]?.data)
+        try await phone.session.changePassword(current: "old", new: "new")
+        let after = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(after, password: "old"))
+        let key = try VaultCrypto.unwrap(after, password: "new")
+        XCTAssertEqual(key, try VaultCrypto.unwrap(before, password: "old"))
+        XCTAssertNotNil(try VaultCrypto.open(after, masterKey: key).topics[topic.url])
+        XCTAssertEqual(server.passwords["alex"], AccountCrypto.authSecret(password: "new", baseURL: base, username: "alex", iterations: 1_000))
+
+        let ipad = device()
+        try await ipad.session.signIn(username: "alex", password: "new")
+        XCTAssertEqual(ipad.session.vaultState, .ready)
+    }
+
+    @MainActor
+    func testRecoveryCodeResetsThePasswordAndReopensTheVault() async throws {
+        let phone = device()
+        let code = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+
+        let newPhone = device()
+        do {
+            try await newPhone.session.recover(username: "alex", recoveryCode: VaultCrypto.newRecoveryCode(), newPassword: "fresh")
+            XCTFail("a wrong code must not recover")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .wrongRecoveryCode)
+        }
+        try await newPhone.session.recover(username: "alex", recoveryCode: try XCTUnwrap(code), newPassword: "fresh")
+        XCTAssertEqual(newPhone.session.vaultState, .ready)
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        let key = try VaultCrypto.unwrap(blob, password: "fresh")
+        XCTAssertNotNil(try VaultCrypto.open(blob, masterKey: key).topics[topic.url])
+        XCTAssertTrue(newPhone.store.getSubscription(baseUrl: base, topic: topic.topic) != nil)
+    }
+
+    @MainActor
+    func testLocalSubscribeAndUnsubscribeReachTheAccountList() async throws {
+        let phone = device()
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "before-signin")
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.topic), ["before-signin"], "first sync merges, it never deletes")
+
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "added")
+        _ = phone.store.saveSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign")
+        await phone.session.sync()
+        XCTAssertEqual(Set(server.subscriptions["alex"]?.map(\.topic) ?? []), ["before-signin", "added"])
+
+        _ = phone.store.delete(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: "added")))
+        await phone.session.sync()
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.topic), ["before-signin"])
+
+        server.subscriptions["alex"] = []
+        await phone.session.sync()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: "before-signin"), "removed on another device")
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign"))
+    }
+
+    @MainActor
+    func testSignOutRevokesTokenAndForgetsKeysButKeepsTopics() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "kept")
+        await phone.session.signOut()
+        XCTAssertTrue(server.tokens.isEmpty)
+        XCTAssertTrue(phone.keys.keys.isEmpty)
+        XCTAssertNil(phone.store.getBasicUser(baseUrl: base))
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "kept"))
+        XCTAssertFalse(phone.session.isSignedIn)
+    }
+
+    @MainActor
+    func testAccessTokensCanBeCreatedListedAndDeleted() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let token = try await phone.session.createAccessToken(label: "agent")
+        XCTAssertTrue(phone.session.tokens.contains { $0.token == token.token })
+        try await phone.session.deleteAccessToken(token.token)
+        XCTAssertNil(server.tokens[token.token])
+        XCTAssertFalse(phone.session.tokens.contains { $0.token == token.token })
+        XCTAssertEqual(server.tokens.count, 1, "this device's own token stays")
+    }
+
+    @MainActor
+    func testDeleteAccountUsesTheDerivedSecretAndForgetsTheAccount() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        do {
+            try await phone.session.deleteAccount(password: "wrong")
+            XCTFail("wrong password must not delete")
+        } catch {}
+        try await phone.session.deleteAccount(password: "pw")
+        XCTAssertNil(server.passwords["alex"])
+        XCTAssertFalse(phone.session.isSignedIn)
+    }
+}

@@ -277,6 +277,12 @@
 		A13140000000000000000013 /* TopicInvite.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13140000000000000000001 /* TopicInvite.swift */; };
 		A13140000000000000000014 /* TopicInviteViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13140000000000000000002 /* TopicInviteViews.swift */; };
 		A13140000000000000000015 /* TopicInviteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13140000000000000000003 /* TopicInviteTests.swift */; };
+		A12941000000000000000002 = {isa = PBXBuildFile; fileRef = A12941000000000000000001; };
+		A12941000000000000000004 = {isa = PBXBuildFile; fileRef = A12941000000000000000003; };
+		A12941000000000000000006 = {isa = PBXBuildFile; fileRef = A12941000000000000000005; };
+		A12941000000000000000008 = {isa = PBXBuildFile; fileRef = A12941000000000000000007; };
+		A12941000000000000000010 = {isa = PBXBuildFile; fileRef = A12941000000000000000009; };
+		A12941000000000000000012 = {isa = PBXBuildFile; fileRef = A12941000000000000000011; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -533,6 +539,12 @@
 		A13140000000000000000001 /* TopicInvite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/TopicInvite.swift"; sourceTree = SOURCE_ROOT; };
 		A13140000000000000000002 /* TopicInviteViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Notifications/TopicInviteViews.swift"; sourceTree = SOURCE_ROOT; };
 		A13140000000000000000003 /* TopicInviteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicInviteTests.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/AccountClient.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/AccountVault.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/AccountSync.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/AccountSession.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Settings/AccountDevView.swift"; sourceTree = SOURCE_ROOT; };
+		A12941000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/AccountsCoreTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -604,6 +616,11 @@
 				A12940000000000000000001,
 				A13140000000000000000002 /* TopicInviteViews.swift */,
 				A13140000000000000000001 /* TopicInvite.swift */,
+				A12941000000000000000001,
+				A12941000000000000000003,
+				A12941000000000000000005,
+				A12941000000000000000007,
+				A12941000000000000000009,
 				118B00010000000000000005 /* TopicQRCode.swift */,
 				117A00022FD0000100F927E4 /* LaunchExperience.swift */,
 				29E841992FB417E400F927E4 /* SubscriptionListView.swift */,
@@ -869,6 +886,7 @@
 				D55080135EC8D994F3DC44DB,
 				A12940000000000000000002,
 				A13140000000000000000003 /* TopicInviteTests.swift */,
+				A12941000000000000000011,
 				A12300000000000000000002 /* BackgroundHTTPActionTests.swift */,
 				B1390BA00000000000000002 /* AnswerConfirmationTests.swift */,
 				10E74BB28FBB4650A30BBAEC /* FcmTeardownLedgerTests.swift */,
@@ -1154,6 +1172,11 @@
 				29E8419B2FB417E400F927E4 /* SubscriptionListView.swift in Sources */,
 				29E8419C2FB417E400F927E4 /* SubscriptionAddView.swift in Sources */,
 				A12940000000000000000003,
+				A12941000000000000000002,
+				A12941000000000000000004,
+				A12941000000000000000006,
+				A12941000000000000000008,
+				A12941000000000000000010,
 				118B00010000000000000006 /* TopicQRCode.swift in Sources */,
 				94A3F7CA28386B2100C48E79 /* Config.swift in Sources */,
 				9474F1C3282F2AA700CDE4DD /* ContentView.swift in Sources */,
@@ -1313,6 +1336,7 @@
 				BF604363E097B7921ABBA131,
 				BA7FAEB5727645FB9699BDF1,
 				A12940000000000000000004,
+				A12941000000000000000012,
 				E395E64D584757183956EA0B /* DiagnosticReportTests.swift in Sources */,
 				97AC855E513C35C6A1F95D0A /* FeedbackTests.swift in Sources */,
 				546100000000000000000303 /* TopicSoundTests.swift in Sources */,

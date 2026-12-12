@@ -403,6 +403,7 @@ struct NotificationListView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "Save")) {
                         store.updateSubscription(subscription: subscription, displayName: draftDisplayName)
+                        AccountTopicsChange.announce(baseUrl: subscription.baseUrl)
                         showRenameSheet = false
                     }
                 }
