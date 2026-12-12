@@ -1260,16 +1260,19 @@ struct MessageActionRunner {
             repeatable: !notification.locksAfterAnswer,
             answerLog: answerLog,
             store: store,
-            onAnswerSuccess: {
-                if targetNotification.locksAfterAnswer {
-                    targetStore.setRead(true, forNotification: targetNotification)
-                }
-            }
+            // Pressing a message's button reads it, as a banner button already does: an `http`
+            // button once its request goes through, any other button (a link, a copy) at once.
+            onAnswerSuccess: { Self.markRead(targetNotification, store: targetStore) }
         )
+        if action.action != "http", replyText == nil { Self.markRead(notification, store: store) }
         if action.copiesText {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onCopy()
         }
+    }
+
+    private static func markRead(_ notification: Notification, store: Store) {
+        if !notification.read { store.setRead(true, forNotification: notification) }
     }
 }
 

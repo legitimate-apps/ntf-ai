@@ -1097,6 +1097,46 @@ extension BannerReplyTests {
         XCTAssertEqual(requestCount, 1, "tapping a second answer button during the hold window must not send a second request")
     }
 
+    /// Feedback 2026-12-11: pressing a button on a message that isn't an agent question (a
+    /// repeatable `http` button, a link) left it unread in the app, though a banner button reads it.
+    @MainActor
+    func testInAppButtonOnAnyMessageMarksItRead() throws {
+        let (server, log, suite) = try answerFixture()
+        defer { server.stop(); UserDefaults().removePersistentDomain(forName: suite) }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: "home")
+        let toggle = Action(id: UUID().uuidString, action: "http", label: "Toggle light",
+                            url: "http://127.0.0.1:\(server.port)/toggle", method: "POST", headers: nil, body: "on", clear: nil)
+        let link = Action(id: UUID().uuidString, action: "view", label: "Open camera",
+                          url: "https://camera.example/live", method: nil, headers: nil, body: nil, clear: nil)
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "light", time: 1_800_000_010, event: "message", topic: "home", message: "Motion at the door",
+                    actions: [toggle], sequenceID: "seq-light"),
+            Message(id: "cam", time: 1_800_000_011, event: "message", topic: "home", message: "Doorbell",
+                    actions: [link], sequenceID: "seq-cam")
+        ], withSubscription: subscription)
+        func row(_ id: String) throws -> ntfy.Notification {
+            let fetch = ntfy.Notification.fetchRequest()
+            fetch.predicate = NSPredicate(format: "id == %@", id)
+            return try XCTUnwrap(try store.context.fetch(fetch).first)
+        }
+        let light = try row("light"), cam = try row("cam")
+        XCTAssertFalse(light.locksAfterAnswer)
+        XCTAssertFalse(light.read)
+        XCTAssertFalse(cam.read)
+
+        MessageActionRunner(notification: light, openURL: { _ in }, answerLog: log, store: store).run(toggle)
+        let entry = try XCTUnwrap(waitForEntry(log, try XCTUnwrap(AnswerKey(notification: light))))
+        XCTAssertTrue(entry.ok)
+        XCTAssertTrue(light.read, "a repeatable http button that went through must mark its message read")
+
+        var opened: URL?
+        MessageActionRunner(notification: cam, openURL: { opened = $0 }, answerLog: log, store: store).run(link)
+        XCTAssertEqual(opened?.host, "camera.example")
+        XCTAssertTrue(cam.read, "a link button must mark its message read")
+    }
+
     @MainActor
     func testUnverifiedPlaintextReplyAndStaleLegacyEntryDoNotBlockNewQuestion() throws {
         let (server, log, suite) = try answerFixture()
