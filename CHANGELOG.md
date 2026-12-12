@@ -19,7 +19,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Fixes for delivery, self-hosted servers, Markdown and the notification extension, found by a bug hunt with a test for each.
 - A new topic's first button sends a test approval: it arrives as a notification with Approve and Decline, and tapping one shows the agent got your answer.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
-- A pinch on an Apple Watch can no longer approve an agent's request by accident: buttons that send an answer are now red and never the one Double Tap presses. Buttons that ask for Face ID show a lock.
+- A pinch on an Apple Watch can no longer approve an agent's request by accident: buttons that send an answer are now red and never the one Double Tap presses.
 - When an agent that usually confirms your answers hasn't confirmed one after a minute, the question says so, so you can check before answering again. Answers from a banner, the Lock Screen or a Watch get a quiet notification too.
 
 ## 1.38.0

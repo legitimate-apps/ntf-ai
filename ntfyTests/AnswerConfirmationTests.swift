@@ -155,18 +155,4 @@ final class AnswerConfirmationTests: XCTestCase {
             }
         }
     }
-
-    func testButtonsThatAskForFaceIDShowALock() {
-        let approve = Action(id: "a", action: "http", label: "Approve", url: "\(base)/t-answers", method: "POST",
-                             headers: nil, body: nil, clear: nil)
-        let link = Action(id: "v", action: "view", label: "Open PR", url: "https://example.com/pr/1", method: nil,
-                          headers: nil, body: nil, clear: nil)
-        let locked = UNMutableNotificationContent.notificationActions(for: [approve, link], onMac: false, withoutUnlock: false)
-        XCTAssertNotNil(locked[0].icon, "Approve asks for Face ID, so it shows the lock")
-        XCTAssertNil(locked[1].icon, "a link opens the app; no lock")
-        let unlocked = UNMutableNotificationContent.notificationActions(for: [approve], onMac: false, withoutUnlock: true)
-        XCTAssertNil(unlocked[0].icon, "with Use buttons without unlocking on, nothing asks, so no lock")
-        XCTAssertNil(UNMutableNotificationContent.notificationActions(for: [approve], onMac: true)[0].icon,
-                     "a Mac never asks to unlock")
-    }
 }

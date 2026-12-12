@@ -517,14 +517,13 @@ extension UNMutableNotificationContent {
             if BannerReply.destination(for: $0) != nil {
                 let options: UNNotificationActionOptions = onMac ? [.foreground] : [.authenticationRequired]
                 return UNTextInputNotificationAction(identifier: $0.id, title: $0.label, options: options,
-                    icon: icon(for: options),
                     textInputButtonTitle: NSLocalizedString("Send", comment: "Submit a notification reply"),
                     textInputPlaceholder: $0.label)
             }
             let options: UNNotificationActionOptions = $0.action == "http"
                 ? httpOptions(onMac: onMac, withoutUnlock: withoutUnlock)
                 : [.foreground]
-            return UNNotificationAction(identifier: $0.id, title: $0.label, options: options, icon: icon(for: options))
+            return UNNotificationAction(identifier: $0.id, title: $0.label, options: options)
         }
     }
 
@@ -540,14 +539,6 @@ extension UNMutableNotificationContent {
     static func httpOptions(onMac: Bool = false, withoutUnlock: Bool) -> UNNotificationActionOptions {
         if onMac { return [.foreground, .destructive] }
         return withoutUnlock ? [.destructive] : [.authenticationRequired, .destructive]
-    }
-
-    /// A button that makes iOS ask for Face ID or the passcode shows a lock, so the prompt that
-    /// follows the tap isn't a surprise. Everything else keeps the plain title.
-    static let authenticationSymbol = "lock.fill"
-
-    static func icon(for options: UNNotificationActionOptions) -> UNNotificationActionIcon? {
-        options.contains(.authenticationRequired) ? UNNotificationActionIcon(systemImageName: authenticationSymbol) : nil
     }
 
     static func actionCategoryIdentifier(for actions: [Action], onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
@@ -928,8 +919,7 @@ enum LockScreenButtons {
             let actions = category.actions.map { action -> UNNotificationAction in
                 guard !(action is UNTextInputNotificationAction), !action.options.contains(.foreground) else { return action }
                 let options = UNMutableNotificationContent.httpOptions(withoutUnlock: withoutUnlock)
-                return UNNotificationAction(identifier: action.identifier, title: action.title, options: options,
-                                            icon: UNMutableNotificationContent.icon(for: options))
+                return UNNotificationAction(identifier: action.identifier, title: action.title, options: options)
             }
             return UNNotificationCategory(identifier: category.identifier, actions: actions,
                                           intentIdentifiers: category.intentIdentifiers, options: category.options)
