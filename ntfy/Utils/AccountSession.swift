@@ -74,6 +74,10 @@ final class AccountSession: ObservableObject {
     /// The last recovery-code rotation (after `recover`) didn't complete: the current code still
     /// works and no new one was issued.
     @Published private(set) var recoveryRotationFailed = false
+    /// A rotation stopped before the server answered, so which code works is unknown. Both wraps
+    /// are kept; the next password entry (sign-in, password change, `resetRecoveryCode`) issues a
+    /// fresh code to show once.
+    @Published private(set) var recoveryCodeNeedsReset = false
     /// Why the server last refused a new private topic, until the account's reservations drop.
     @Published private(set) var privateTopicRefusal: PrivateTopicAvailability.Reason?
     private var reservationsAtRefusal = 0
@@ -258,7 +262,11 @@ final class AccountSession: ObservableObject {
         lastError = nil
         // The typed password is here: a code still waiting for the server can be registered now.
         await registerPendingRecoverySecret(client: makeClient(credential), authSecret: secret)
-        let newCode = await openVault(password: password, recoveryCode: recoveryCode, authSecret: secret)
+        var newCode = await openVault(password: password, recoveryCode: recoveryCode, authSecret: secret)
+        noteUnresolvedRotation()
+        if recoveryCodeNeedsReset, let fresh = await issueFreshRecoveryCode(client: makeClient(credential), authSecret: secret) {
+            newCode = fresh
+        }
         await sync()
         startWatching()
         return (newCode, secret)
@@ -316,16 +324,19 @@ final class AccountSession: ObservableObject {
                 recoveryRotationFailed = true
                 return nil
             }
-            // Should the app stop before the server answers, the vault keeps only the new wrap: a
-            // lost recovery path, never an old code that still opens the vault.
-            if let newWrap { keyStore.setMasterKey(newWrap.box, account: recoveryKeepID) }
+            // Until the server answers, nobody knows which code it holds. Should the app stop here,
+            // launch finds this record, keeps both wraps and asks for the password to issue a fresh code.
+            if let newWrap { writeRotationInFlight(old: serverWrap?.box, new: newWrap.box) }
         }
         var registered = false
         for _ in 0..<2 where !registered {
             registered = (try? await client.setRecoverySecret(secret, password: authSecret)) != nil
         }
         if let newWrap, let masterKey {
-            if !registered {
+            keyStore.deleteMasterKey(account: rotationInFlightID)
+            if registered {
+                keyStore.setMasterKey(newWrap.box, account: recoveryKeepID)
+            } else {
                 if let serverWrap {
                     // The code just used is the one the server still holds.
                     keyStore.setMasterKey(serverWrap.box, account: recoveryKeepID)
@@ -348,11 +359,77 @@ final class AccountSession: ObservableObject {
     }
 
     private var recoveryKeepID: String { "recovery-keep|" + keyID }
+    /// Written before a rotation's server step, cleared when it resolves. Found later, it means the
+    /// app stopped mid-step: which code the server holds is unknown.
+    private var rotationInFlightID: String { "recovery-rotation|" + keyID }
+
+    private func writeRotationInFlight(old: Data?, new: Data) {
+        let record: [String: String] = ["old": old?.base64EncodedString() ?? "", "new": new.base64EncodedString()]
+        if let data = try? JSONEncoder().encode(record) { keyStore.setMasterKey(data, account: rotationInFlightID) }
+    }
+
+    /// After a rotation whose outcome is unknown, or whenever the user asks: issues a fresh code
+    /// while the password is in memory. Adds its wrap, registers it, then prunes every other wrap
+    /// and clears the in-flight record. Returns the code to show once; nil if the server refused
+    /// (both earlier wraps stay, and `recoveryCodeNeedsReset` stays set).
+    private func issueFreshRecoveryCode(client: AccountClient, authSecret: String) async -> String? {
+        guard capabilities?.vault == true, vaultState == .ready, let masterKey else { return nil }
+        let code = VaultCrypto.newRecoveryCode()
+        let vault = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
+        var fresh: VaultCrypto.RecoveryWrap?
+        do {
+            try await vault.updateBlob { blob in
+                let wrap = try VaultCrypto.recoveryWrap(for: code, in: blob, masterKey: masterKey)
+                fresh = wrap
+                return try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob) + [wrap])
+            }
+        } catch {
+            lastError = error as? AccountError
+            return nil
+        }
+        guard let fresh else { return nil }
+        var registered = false
+        for _ in 0..<2 where !registered {
+            registered = (try? await client.setRecoverySecret(AccountCrypto.recoveryAuth(code: code), password: authSecret)) != nil
+        }
+        guard registered else {
+            try? await vault.updateBlob { blob in
+                try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob).filter { $0 != fresh })
+            }
+            return nil
+        }
+        keyStore.setMasterKey(fresh.box, account: recoveryKeepID)
+        keyStore.deleteMasterKey(account: rotationInFlightID)
+        keyStore.deleteMasterKey(account: pendingRecoveryID)
+        recoveryCodeNeedsReset = false
+        recoveryCodePending = false
+        for _ in 0..<2 { if await pruneRecoveryWraps(client: client) { break } }
+        return code
+    }
+
+    /// The "Set up a new recovery code" prompt: asks for the password, returns the code to show once.
+    func resetRecoveryCode(password: String) async throws -> String? {
+        guard let username else { throw AccountError.notSignedIn }
+        let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
+        // The server checks the password when the code is registered; on refusal the fresh wrap is
+        // dropped again, so a wrong password leaves the vault as it was.
+        lastError = nil
+        guard let code = await issueFreshRecoveryCode(client: makeClient(token), authSecret: secret) else {
+            throw lastError ?? AccountError.unauthorized
+        }
+        return code
+    }
+
+    /// Launch or sync found a rotation that never resolved.
+    private func noteUnresolvedRotation() {
+        if keyStore.masterKey(account: rotationInFlightID) != nil { recoveryCodeNeedsReset = true }
+    }
 
     /// Cuts the vault's recovery wraps down to the one the keychain marker names, then clears the
     /// marker. True when nothing is left to do.
     @discardableResult
     private func pruneRecoveryWraps(client: AccountClient) async -> Bool {
+        guard keyStore.masterKey(account: rotationInFlightID) == nil else { return false }
         guard let keep = keyStore.masterKey(account: recoveryKeepID) else { return true }
         guard let masterKey else { return false }
         do {
@@ -416,7 +493,9 @@ final class AccountSession: ObservableObject {
         keyStore.deleteMasterKey(account: keyID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
         keyStore.deleteMasterKey(account: recoveryKeepID)
+        keyStore.deleteMasterKey(account: rotationInFlightID)
         recoveryCodePending = false
+        recoveryCodeNeedsReset = false
         if let user = store.getUser(baseUrl: baseURL) { store.delete(user: user) }
         records.set(nil, baseURL: baseURL)
         username = nil
@@ -471,7 +550,9 @@ final class AccountSession: ObservableObject {
     /// The vault briefly holds wraps for both passwords, so a device signing in with either during
     /// the change still opens it: add the new wrap, change the password, then drop the old wrap
     /// (or drop the new one if the server refused).
-    func changePassword(current: String, new: String) async throws {
+    /// Returns a fresh recovery code to show once when an unresolved rotation was waiting for the password.
+    @discardableResult
+    func changePassword(current: String, new: String) async throws -> String? {
         guard let username else { throw AccountError.notSignedIn }
         let client = makeClient(token)
         let caps = try await loadCapabilities()
@@ -480,7 +561,7 @@ final class AccountSession: ObservableObject {
         guard let masterKey, vaultState == .ready else {
             try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
             await registerPendingRecoverySecret(client: client, authSecret: newSecret)
-            return
+            return nil
         }
         let vault = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
         let wrap = try VaultCrypto.passwordWrap(masterKey, password: new, iterations: iterations)
@@ -493,6 +574,9 @@ final class AccountSession: ObservableObject {
         }
         try? await vault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) }
         await registerPendingRecoverySecret(client: client, authSecret: newSecret)
+        noteUnresolvedRotation()
+        guard recoveryCodeNeedsReset else { return nil }
+        return await issueFreshRecoveryCode(client: client, authSecret: newSecret)
     }
 
     // MARK: Vault
@@ -753,7 +837,8 @@ final class AccountSession: ObservableObject {
         records.set(next, baseURL: baseURL)
         if topicChanged, stream != nil { stopWatching(); startWatching() }
         await applyVaultKeys(client: client)
-        if vaultState == .ready { await pruneRecoveryWraps(client: client) }
+        noteUnresolvedRotation()
+        if vaultState == .ready, !recoveryCodeNeedsReset { await pruneRecoveryWraps(client: client) }
     }
 
     /// Gives every private topic subscribed here the password the vault holds for it.

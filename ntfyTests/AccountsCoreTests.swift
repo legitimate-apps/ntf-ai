@@ -229,8 +229,8 @@ final class AccountsCoreTests: XCTestCase {
 
     @MainActor
     private func device(keys: MemoryKeyStore = MemoryKeyStore(),
-                        defaults: UserDefaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!) -> Device {
-        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+                        defaults: UserDefaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!,
+                        store: Store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())) -> Device {
         let api = self.api, urlSession = self.urlSession!
         let session = AccountSession(
             baseURL: base, store: store, records: AccountRecords(defaults: defaults), keyStore: keys,
@@ -987,5 +987,70 @@ final class AccountsCoreTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? AccountError, .rateLimited)
         }
+    }
+
+    // MARK: A rotation interrupted before the server answered
+
+    @MainActor
+    func testRotationCutOffMidStepKeepsBothCodesUntilThePasswordIssuesAFreshOne() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+
+        // The app dies while PUT /v1/account/recovery is out: keep the keychain and the vault as
+        // they were at that moment, whatever the call did afterwards.
+        let keys = MemoryKeyStore(), defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        var keysAtCrash: [String: Data] = [:]
+        var vaultAtCrash: Data?
+        server.onRecoveryPut = { [server] in
+            keysAtCrash = keys.keys
+            vaultAtCrash = server.vault["alex"]?.data
+        }
+        let newPhone = device(keys: keys, defaults: defaults, store: store)
+        let shown = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh-password")
+        server.onRecoveryPut = nil
+        keys.keys = keysAtCrash
+        server.setVault(try XCTUnwrap(vaultAtCrash), user: "alex")
+        XCTAssertNotNil(shown, "the dead process never showed it; the relaunch below is what counts")
+
+        let relaunched = device(keys: keys, defaults: defaults, store: store)
+        await relaunched.session.sync()
+        XCTAssertTrue(relaunched.session.recoveryCodeNeedsReset)
+        var blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 2, "outcome unknown: prune neither")
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+
+        let freshValue = try await relaunched.session.resetRecoveryCode(password: "fresh-password")
+        let fresh = try XCTUnwrap(freshValue)
+        XCTAssertFalse(relaunched.session.recoveryCodeNeedsReset)
+        blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: fresh))
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: fresh))
+    }
+
+    @MainActor
+    func testSignInIssuesTheFreshCodeAfterAnUnresolvedRotation() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        let keys = MemoryKeyStore(), defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        var keysAtCrash: [String: Data] = [:]
+        var vaultAtCrash: Data?
+        server.onRecoveryPut = { [server] in keysAtCrash = keys.keys; vaultAtCrash = server.vault["alex"]?.data }
+        _ = try await device(keys: keys, defaults: defaults).session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh-password")
+        server.onRecoveryPut = nil
+        keys.keys = keysAtCrash
+        server.setVault(try XCTUnwrap(vaultAtCrash), user: "alex")
+
+        let again = device(keys: keys, defaults: defaults)
+        let shownValue = try await again.session.signIn(username: "alex", password: "fresh-password")
+        let shown = try XCTUnwrap(shownValue, "sign-in hands back the fresh code")
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: shown))
+        XCTAssertFalse(again.session.recoveryCodeNeedsReset)
     }
 }
