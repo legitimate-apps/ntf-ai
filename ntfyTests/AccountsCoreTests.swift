@@ -1732,12 +1732,14 @@ final class AccountsCoreTests: XCTestCase {
         server.tokens = [:]
         await phone.session.sync()
         XCTAssertTrue(phone.session.needsSignIn)
+        server.requests = []
         do {
             try await phone.session.signIn(username: "Phil", password: "pw")
             XCTFail("another account")
         } catch {
             XCTAssertEqual(error as? AccountError, .alreadySignedIn)
         }
+        XCTAssertTrue(server.requests.isEmpty, "refused before anything is sent")
         XCTAssertTrue(server.tokens.isEmpty)
 
         server.accountNameOverride = "Phil"
