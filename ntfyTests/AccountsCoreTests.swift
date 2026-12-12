@@ -31,6 +31,10 @@ private final class FakeAccountServer {
     }
     var mintLimit = 10
     var recoveryFails = false
+    /// The next N vault writes fail with 500.
+    var vaultPutFailures = 0
+    /// Set vaultPutFailures to this once a recovery secret is accepted.
+    var vaultPutFailuresAfterRecoveryPut = 0
     var tokenScopes: [String: String] = [:]
     var mintNeedsTier = false
 
@@ -121,6 +125,8 @@ private final class FakeAccountServer {
             if recoveryFails { return fail(500, 50001) }
             guard let password = json["password"] as? String, password == passwords[user] else { return fail(401, 40101) }
             recoverySecrets[user] = json["recovery_secret"] as? String
+            vaultPutFailures = vaultPutFailuresAfterRecoveryPut
+            vaultPutFailuresAfterRecoveryPut = 0
             return ok()
         case ("GET", "/v1/account/vault"):
             guard vaultSupported else { return fail(404, 40401) }
@@ -130,6 +136,7 @@ private final class FakeAccountServer {
             guard vaultSupported else { return fail(404, 40401) }
             beforeVaultPut?()
             beforeVaultPut = nil
+            if vaultPutFailures > 0 { vaultPutFailures -= 1; return fail(500, 50001) }
             let create = request.value(forHTTPHeaderField: "If-None-Match") == "*"
             let match = request.value(forHTTPHeaderField: "If-Match")
             if !create && match == nil { return fail(428, 42890) }
@@ -886,5 +893,25 @@ final class AccountsCoreTests: XCTestCase {
         let legacy = try JSONSerialization.data(withJSONObject: json)
         XCTAssertEqual(try VaultCrypto.unwrap(legacy, recoveryCode: created.recoveryCode).withUnsafeBytes { Data($0) },
                        created.masterKey.withUnsafeBytes { Data($0) })
+    }
+
+    @MainActor
+    func testAFailedPruneIsFinishedByTheNextSync() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+
+        server.vaultPutFailuresAfterRecoveryPut = 2   // the prune and its immediate retry
+        let newPhone = device()
+        let newCodeValue = try await newPhone.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
+        let newCode = try XCTUnwrap(newCodeValue)
+        var blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 2, "prune not written yet")
+
+        await newPhone.session.sync()
+        blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: newCode))
     }
 }

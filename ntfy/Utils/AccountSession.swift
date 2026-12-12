@@ -287,47 +287,84 @@ final class AccountSession: ObservableObject {
     /// new secret goes to the server (one immediate retry); then the old wrap is dropped and the new
     /// code returned. If the server refuses, the new wrap is dropped, nothing goes pending, the
     /// current code keeps working, and `recoveryRotationFailed` says so. The new code is never shown.
+    ///
+    /// Which wrap survives is recorded in the keychain before the server step, so a prune that
+    /// can't be written (412 race, network) is finished by the next sync: an old code left in the
+    /// vault would open it for anyone holding the code and the blob.
     private func rotateRecoveryCode(authSecret: String) async -> String? {
         recoveryRotationFailed = false
         let client = makeClient(token)
         let code = VaultCrypto.newRecoveryCode()
         let secret = AccountCrypto.recoveryAuth(code: code)
-        var vault: AccountVault?
+        var oldWraps: [VaultCrypto.RecoveryWrap] = []
         var newWrap: VaultCrypto.RecoveryWrap?
         if capabilities?.vault == true {
             guard vaultState == .ready, let masterKey else {
                 recoveryRotationFailed = true
                 return nil
             }
-            let opened = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
             do {
-                try await opened.updateBlob { blob in
+                try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
                     let wrap = try VaultCrypto.recoveryWrap(for: code, in: blob, masterKey: masterKey)
                     newWrap = wrap
-                    return try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob) + [wrap])
+                    oldWraps = try VaultCrypto.recoveryWraps(blob)
+                    return try VaultCrypto.replacingRecoveryWraps(blob, with: oldWraps + [wrap])
                 }
             } catch {
                 lastError = error as? AccountError
                 recoveryRotationFailed = true
                 return nil
             }
-            vault = opened
+            // Should the app stop before the server answers, the vault keeps only the new wrap: a
+            // lost recovery path, never an old code that still opens the vault.
+            if let newWrap { keyStore.setMasterKey(newWrap.box, account: recoveryKeepID) }
         }
         var registered = false
         for _ in 0..<2 where !registered {
             registered = (try? await client.setRecoverySecret(secret, password: authSecret)) != nil
         }
-        if let vault, let newWrap {
-            try? await vault.updateBlob { blob in
-                let wraps = try VaultCrypto.recoveryWraps(blob)
-                return try VaultCrypto.replacingRecoveryWraps(blob, with: registered ? [newWrap] : wraps.filter { $0 != newWrap })
+        if newWrap != nil {
+            if !registered, oldWraps.count == 1 {
+                keyStore.setMasterKey(oldWraps[0].box, account: recoveryKeepID)
+            } else if !registered {
+                // More than one wrap before we started (an earlier prune still owed): keep those,
+                // drop only ours.
+                keyStore.deleteMasterKey(account: recoveryKeepID)
+                if let newWrap {
+                    try? await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey!).updateBlob { blob in
+                        try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob).filter { $0 != newWrap })
+                    }
+                }
             }
+            for _ in 0..<2 { if await pruneRecoveryWraps(client: client) { break } }
         }
         guard registered else {
             recoveryRotationFailed = true
             return nil
         }
         return code
+    }
+
+    private var recoveryKeepID: String { "recovery-keep|" + keyID }
+
+    /// Cuts the vault's recovery wraps down to the one the keychain marker names, then clears the
+    /// marker. True when nothing is left to do.
+    @discardableResult
+    private func pruneRecoveryWraps(client: AccountClient) async -> Bool {
+        guard let keep = keyStore.masterKey(account: recoveryKeepID) else { return true }
+        guard let masterKey else { return false }
+        do {
+            try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
+                let wraps = try VaultCrypto.recoveryWraps(blob)
+                let kept = wraps.filter { $0.box == keep }
+                // The marked wrap is gone (another device rotated since): nothing of ours to prune.
+                return kept.isEmpty || kept.count == wraps.count ? blob : try VaultCrypto.replacingRecoveryWraps(blob, with: kept)
+            }
+        } catch {
+            return false
+        }
+        keyStore.deleteMasterKey(account: recoveryKeepID)
+        return true
     }
 
     /// Revokes the token on the server (best effort) and forgets the account here. Topics stay
@@ -376,6 +413,7 @@ final class AccountSession: ObservableObject {
         stopWatching()
         keyStore.deleteMasterKey(account: keyID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
+        keyStore.deleteMasterKey(account: recoveryKeepID)
         recoveryCodePending = false
         if let user = store.getUser(baseUrl: baseURL) { store.delete(user: user) }
         records.set(nil, baseURL: baseURL)
@@ -713,6 +751,7 @@ final class AccountSession: ObservableObject {
         records.set(next, baseURL: baseURL)
         if topicChanged, stream != nil { stopWatching(); startWatching() }
         await applyVaultKeys(client: client)
+        if vaultState == .ready { await pruneRecoveryWraps(client: client) }
     }
 
     /// Gives every private topic subscribed here the password the vault holds for it.
