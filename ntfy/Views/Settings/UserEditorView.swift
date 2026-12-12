@@ -29,6 +29,7 @@ struct UserEditorView: View {
     @State private var originalMethod: ServerLoginMethod = .password
     @State private var didLoad = false
     @State private var editor = LoginEditorState()
+    @State private var gateError: String?
     
     init(
         selectedUser: User?,
@@ -67,6 +68,10 @@ struct UserEditorView: View {
                 if let message = validationMessage, !isBlankNewUser {
                     Text(message).font(.footnote).foregroundColor(.secondary)
                         .accessibilityIdentifier("user-validation-error")
+                }
+                if let gateError {
+                    Text(gateError).font(.footnote).foregroundColor(.secondary)
+                        .accessibilityIdentifier("login-gate-error")
                 }
                 if editor.saveFailed {
                     Text(HardeningCopy.saveLoginFailed).foregroundColor(.secondary)
@@ -121,7 +126,13 @@ struct UserEditorView: View {
         let enteredSecret = passwordForUserEdit(
             enteredPassword: login.secret, storedPassword: nil, isNewUser: isNewUser
         )
-        let replacement = enteredSecret.map { _ in login.credential }
+        gateError = nil
+        var gated: ServerCredential?
+        if enteredSecret != nil {
+            do { gated = try AccountCredentialGate.prepare(login.credential, baseURL: baseUrl) }
+            catch { gateError = AccountCredentialGate.message(for: error); return }
+        }
+        let replacement = gated
             ?? store.getBasicUser(baseUrl: baseUrl).map { current in
                 current.isAccessToken ? current : .basic(username: login.username, password: current.password)
             }

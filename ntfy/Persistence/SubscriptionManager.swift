@@ -93,6 +93,7 @@ struct SubscriptionManager {
         let subscription = store.saveSubscription(baseUrl: normalizedBaseUrl, topic: topic)
         reconciler.reconcile(reason: "subscribed to \(topic)")
         poll(subscription)
+        AccountTopicsChange.announce(baseUrl: normalizedBaseUrl)
     }
 
     func unsubscribe(_ subscription: Subscription) {
@@ -136,6 +137,7 @@ struct SubscriptionManager {
             // A pending "Check again" on this topic ends with it (review-130b #8).
             SelfHostedWakeCheck.shared.forget(hash: topicHash(baseUrl: baseUrl, topic: topic))
             reconciler.reconcile(reason: "subscription removed")
+            AccountTopicsChange.announce(baseUrl: baseUrl)
         }
     }
     

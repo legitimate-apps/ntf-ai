@@ -84,6 +84,11 @@ struct SettingsView: View {
                     }
                 }
                 DirectWatchServersSection()
+                #if DEBUG
+                Section(header: Text(verbatim: "Developer")) {
+                    NavigationLink(destination: AccountDevView()) { Text(verbatim: "Account (developer)") }
+                }
+                #endif
                 FeedbackSettingsSection()
                 Section(header: Text(String(localized: "About"))) {
                     AboutView()
