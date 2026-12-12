@@ -1767,4 +1767,11 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertNil(server.passwords["Phil"])
         XCTAssertEqual(phone.session.username, "phil")
     }
+
+    func testAgentKeysAreToldApartByTheirScope() throws {
+        let json = #"{"username":"alex","tokens":[{"token":"tk_a","label":"Agent","ntf_ai_scope":"messaging"},{"token":"tk_b","label":"iPhone"},{"token":"tk_c","ntf_ai_scope":"other"}]}"#
+        let info = try JSONDecoder().decode(AccountInfo.self, from: Data(json.utf8))
+        XCTAssertEqual(info.tokens?.map(\.isAgentKey), [true, false, false])
+        XCTAssertEqual(info.tokens?.first?.label, "Agent")
+    }
 }

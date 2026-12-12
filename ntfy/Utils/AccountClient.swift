@@ -21,9 +21,13 @@ struct AccountInfo: Decodable, Equatable {
         let lastAccess: Int64?
         let expires: Int64?
         let provisioned: Bool?
+        /// "messaging" on a token minted for an agent (ntf-ai.app servers); absent elsewhere.
+        let scope: String?
         enum CodingKeys: String, CodingKey {
-            case token, label, lastAccess = "last_access", expires, provisioned
+            case token, label, lastAccess = "last_access", expires, provisioned, scope = "ntf_ai_scope"
         }
+        /// An agent key rather than a device sign-in. False until the server sends the scope.
+        var isAgentKey: Bool { scope == "messaging" }
     }
 
     let username: String
