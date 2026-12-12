@@ -141,7 +141,13 @@ final class AccountSession: ObservableObject {
     ///   again: if it later answers 404, this throws `.authSchemeChanged` for the UI to show. If it
     ///   can't be reached, the pin stands and the derived secret is used.
     func loadCapabilities() async throws -> AccountCapabilities {
-        let pinned = records.capabilities(baseURL: baseURL).flatMap { $0.derivesAuthSecret ? $0 : nil }
+        let isPinned = records.authPin(baseURL: baseURL) != nil
+        // With a pin, the cached capabilities may be gone or unreadable; the pin alone still means
+        // notif-auth-v1.
+        let pinned = isPinned
+            ? (records.capabilities(baseURL: baseURL).flatMap { $0.derivesAuthSecret ? $0 : nil }
+               ?? AccountCapabilities(version: 1, authKdf: AccountCapabilities.authKdfV1))
+            : nil
         let fetched: AccountCapabilities
         do {
             fetched = try await makeClient(nil).capabilities()
@@ -158,7 +164,7 @@ final class AccountSession: ObservableObject {
             lastError = .authSchemeChanged
             throw AccountError.authSchemeChanged
         }
-        if fetched != .stock { records.setCapabilities(fetched, baseURL: baseURL) }
+        records.setCapabilities(fetched, baseURL: baseURL)
         capabilities = fetched
         return fetched
     }

@@ -78,12 +78,7 @@ struct AccountCapabilities: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        // `version` is required: a JSON body without it (a proxy's error page, `{}`) is not an
-        // answer from a notif server, and must not read as "stock" either.
-        version = try c.decode(Int.self, forKey: .version)
-        guard version >= 1 else {
-            throw DecodingError.dataCorruptedError(forKey: .version, in: c, debugDescription: "version < 1")
-        }
+        version = (try? c.decode(Int.self, forKey: .version)) ?? 0
         authKdf = try? c.decode(String.self, forKey: .authKdf)
         vault = (try? c.decode(Bool.self, forKey: .vault)) ?? false
         recovery = (try? c.decode(Bool.self, forKey: .recovery)) ?? false
@@ -169,7 +164,14 @@ struct AccountClient {
         case 404:
             return .stock
         case 200:
-            guard let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: response.data) else {
+            // A server's answer must carry a version >= 1 and, if present, a string auth_kdf. A JSON
+            // body without them (a proxy's error page, `{}`) is not a notif server, and not "stock" either.
+            struct Wire: Decodable {
+                let version: Int
+                let auth_kdf: String?
+            }
+            guard let wire = try? JSONDecoder().decode(Wire.self, from: response.data), wire.version >= 1,
+                  let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: response.data) else {
                 throw AccountError.decodeFailed
             }
             return capabilities

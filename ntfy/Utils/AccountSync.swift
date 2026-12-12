@@ -125,17 +125,57 @@ final class AccountRecords {
     }
 
     private let capabilitiesKey = "accountCapabilities.v1"
+    private let authPinsKey = "accountAuthPins.v1"
 
+    /// Cached capabilities, decoded entry by entry: a bad entry drops only itself, and stock is
+    /// never returned (it's never stored; old stock entries are dropped on read).
     func capabilities(baseURL: String) -> AccountCapabilities? {
-        guard let data = defaults.data(forKey: capabilitiesKey),
-              let all = try? JSONDecoder().decode([String: AccountCapabilities].self, from: data) else { return nil }
-        return all[normalizeBaseUrl(baseURL)]
+        storedCapabilities()[normalizeBaseUrl(baseURL)]
     }
 
     func setCapabilities(_ capabilities: AccountCapabilities, baseURL: String) {
-        var all = (defaults.data(forKey: capabilitiesKey)).flatMap { try? JSONDecoder().decode([String: AccountCapabilities].self, from: $0) } ?? [:]
+        guard capabilities != .stock else { return }
+        var all = storedCapabilities()
         all[normalizeBaseUrl(baseURL)] = capabilities
         defaults.set(try? JSONEncoder().encode(all), forKey: capabilitiesKey)
+        if capabilities.derivesAuthSecret { pinAuth(baseURL: baseURL) }
+    }
+
+    private func storedCapabilities() -> [String: AccountCapabilities] {
+        guard let data = defaults.data(forKey: capabilitiesKey),
+              let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+        var all: [String: AccountCapabilities] = [:]
+        for (server, value) in raw {
+            guard JSONSerialization.isValidJSONObject(value),
+                  let entry = try? JSONSerialization.data(withJSONObject: value),
+                  let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: entry),
+                  capabilities != .stock else { continue }
+            all[server] = capabilities
+        }
+        if all.count != raw.count {
+            // Migrate: drop stock and unreadable entries, keeping pins for any notif-auth-v1 ones.
+            for (server, capabilities) in all where capabilities.derivesAuthSecret { pinAuth(baseURL: server, at: .distantPast) }
+            defaults.set(try? JSONEncoder().encode(all), forKey: capabilitiesKey)
+        }
+        return all
+    }
+
+    /// When this server first advertised notif-auth-v1. Kept apart from the cached capabilities as a
+    /// plain date per server, so no change to the capabilities format can erase it. Once set, the
+    /// server never gets a typed password again. A cached notif-auth-v1 entry without a pin (an
+    /// earlier build) counts as one.
+    func authPin(baseURL: String) -> Date? {
+        let key = normalizeBaseUrl(baseURL)
+        if let pins = defaults.dictionary(forKey: authPinsKey), let date = pins[key] as? Date { return date }
+        return storedCapabilities()[key]?.derivesAuthSecret == true ? .distantPast : nil
+    }
+
+    func pinAuth(baseURL: String, at date: Date = Date()) {
+        var pins = defaults.dictionary(forKey: authPinsKey) ?? [:]
+        let key = normalizeBaseUrl(baseURL)
+        guard pins[key] == nil else { return }
+        pins[key] = date
+        defaults.set(pins, forKey: authPinsKey)
     }
 }
 

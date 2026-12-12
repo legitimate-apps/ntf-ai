@@ -195,9 +195,9 @@ final class AccountsCoreTests: XCTestCase {
     }
 
     @MainActor
-    private func device(keys: MemoryKeyStore = MemoryKeyStore()) -> Device {
+    private func device(keys: MemoryKeyStore = MemoryKeyStore(),
+                        defaults: UserDefaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!) -> Device {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
-        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
         let api = self.api, urlSession = self.urlSession!
         let session = AccountSession(
             baseURL: base, store: store, records: AccountRecords(defaults: defaults), keyStore: keys,
@@ -637,5 +637,49 @@ final class AccountsCoreTests: XCTestCase {
         try await phone.session.signUp(username: "alex", password: "pw")
         XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "alex"))
         XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "sam"), .user("alex"))
+    }
+
+    /// A stored map with a bad entry (version 0 from an earlier build, or junk) must not erase the
+    /// other servers' pins: the pinned server still derives and refuses a typed password.
+    @MainActor
+    func testBadStoredCapabilityEntryDoesNotEraseAnotherServersPin() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let stored: [String: Any] = [
+            base: ["version": 1, "auth_kdf": "notif-auth-v1", "vault": true, "recovery": true, "private_mint": true],
+            "https://zero.invalid": ["version": 0],
+            "https://junk.invalid": "nonsense",
+        ]
+        defaults.set(try JSONSerialization.data(withJSONObject: stored), forKey: "accountCapabilities.v1")
+        let records = AccountRecords(defaults: defaults)
+        XCTAssertNotNil(records.authPin(baseURL: base))
+        XCTAssertNil(records.capabilities(baseURL: "https://zero.invalid"), "stock entries are dropped, never read as stock")
+        XCTAssertNil(records.authPin(baseURL: "https://zero.invalid"))
+
+        server.capabilities = nil
+        server.passwords["alex"] = "typed-secret"
+        let phone = device(defaults: defaults)
+        do {
+            try await phone.session.signIn(username: "alex", password: "typed-secret")
+            XCTFail("a pinned server must not get the typed password")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .authSchemeChanged)
+        }
+        assertNoRawPassword("typed-secret")
+
+        // The pin also survives the capabilities cache being wiped entirely.
+        defaults.removeObject(forKey: "accountCapabilities.v1")
+        XCTAssertNotNil(AccountRecords(defaults: defaults).authPin(baseURL: base))
+    }
+
+    func testCapabilityResponseWithoutAValidVersionIsRejected() async {
+        for body in [#"{"version":0,"auth_kdf":"notif-auth-v1"}"#, #"{"auth_kdf":"notif-auth-v1"}"#, #"{"version":1,"auth_kdf":7}"#] {
+            server.capabilities = body
+            do {
+                _ = try await client().capabilities()
+                XCTFail(body)
+            } catch {
+                XCTAssertEqual(error as? AccountError, .decodeFailed, body)
+            }
+        }
     }
 }
