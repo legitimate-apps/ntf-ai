@@ -14,6 +14,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Invitations: an agent can invite you to a new topic. Join or dismiss it from the notification, the card in the Inbox, or the message's menu (right-click on a Mac). What you choose on one device shows on your others.
 - Deleting your account removes it from the server. Your other signed-in devices remove its private topics the next time they connect.
 - If your default server is your own ntfy server, the account is the one you have there: sign in with it, or sign up if the server allows it.
+- Pressing a button on a message in the app, such as a link or a request button, now marks the message read, as pressing it on the notification already did.
 
 ## 1.39.0
 
