@@ -334,11 +334,18 @@ final class HostileInputRegressionTests: XCTestCase {
         // Warm up lazy Foundation/NSDataDetector state so the smaller run isn't inflated.
         _ = MarkdownDocument.parse("http://a.co a.co")
 
+        // Fastest of three runs per size: a shared CI runner can stall one run (run 48954276929 measured
+        // 16.4x on a linear parse). `parse` has no cache (`cached` is separate), so every run does the full work.
         func parseAndTime(_ source: String) -> (doc: MarkdownDocument, elapsed: TimeInterval) {
             XCTAssertLessThan(source.utf8.count, MarkdownSafetyLimits.maxSourceBytes)
-            let start = ProcessInfo.processInfo.systemUptime
-            let doc = MarkdownDocument.parse(source)
-            return (doc, ProcessInfo.processInfo.systemUptime - start)
+            var best = TimeInterval.infinity
+            var doc: MarkdownDocument?
+            for _ in 0..<3 {
+                let start = ProcessInfo.processInfo.systemUptime
+                doc = MarkdownDocument.parse(source)
+                best = min(best, ProcessInfo.processInfo.systemUptime - start)
+            }
+            return (doc!, best)
         }
 
         let httpSmall = parseAndTime(String(repeating: "http://a.co ", count: 2_000))
