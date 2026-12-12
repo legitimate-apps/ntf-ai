@@ -1,6 +1,246 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Free if you want one. No email needed.": {
+      "comment": "Account intro sheet and account button (accounts UI)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free if you want one. No email needed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos und freiwillig. Ohne E-Mail."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis y opcional. Sin correo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratuit et facultatif. Sans e-mail."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis e facoltativo. Senza email."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis en vrijblijvend. Geen e-mail."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Za darmo, jeśli chcesz. Bez e-maila."
+          }
+        }
+      }
+    },
+    "Only your devices can read them.": {
+      "comment": "Account intro sheet and account button (accounts UI)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only your devices can read them."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur deine Geräte können sie lesen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo tus dispositivos los leen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls vos appareils peuvent les lire."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo i tuoi dispositivi li leggono."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen jouw apparaten lezen ze."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czytają je tylko twoje urządzenia."
+          }
+        }
+      }
+    },
+    "Your topics wherever you sign in.": {
+      "comment": "Account intro sheet and account button (accounts UI)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your topics wherever you sign in."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Themen auf jedem Gerät."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus tópicos donde inicies sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrouvez vos sujets partout."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I tuoi argomenti ovunque accedi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je onderwerpen op elk apparaat."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje tematy na każdym urządzeniu."
+          }
+        }
+      }
+    },
+    "Agents can invite you to new topics.": {
+      "comment": "Account intro sheet and account button (accounts UI)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents can invite you to new topics."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten laden dich zu Themen ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los agentes te invitan a tópicos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les agents vous invitent à des sujets."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli agenti ti invitano ad argomenti."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents nodigen je uit voor onderwerpen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenci zapraszają cię do tematów."
+          }
+        }
+      }
+    },
+    "One key per agent. Revoke any time.": {
+      "comment": "Account intro sheet and account button (accounts UI)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One key per agent. Revoke any time."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je Agent ein Schlüssel, widerrufbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una clave por agente. Revocable."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une clé par agent. Révocable."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una chiave per agente. Revocabile."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eén sleutel per agent. Intrekbaar."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeden klucz na agenta, do odwołania."
+          }
+        }
+      }
+    },
     "Your own notif account": {
       "comment": "Account intro sheet and account button (accounts UI)",
       "extractionState": "manual",
@@ -14,7 +254,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein eigenes notif-Konto"
+            "value": "Dein notif-Konto"
           }
         },
         "es": {
@@ -45,54 +285,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Twoje własne konto notif"
-          }
-        }
-      }
-    },
-    "It's free. Private topics only you can read.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It's free. Private topics only you can read."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kostenlos. Private Themen, die nur du lesen kannst."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gratis. Tópicos privados que solo tú puedes leer."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "C'est gratuit. Des sujets privés que vous seul pouvez lire."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "È gratis. Argomenti privati che puoi leggere solo tu."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Het is gratis. Privé-onderwerpen die alleen jij kunt lezen."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Za darmo. Prywatne tematy, które możesz czytać tylko ty."
           }
         }
       }
@@ -145,54 +337,6 @@
         }
       }
     },
-    "Encrypted on your device. Our server can't read them.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypted on your device. Our server can't read them."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf deinem Gerät verschlüsselt. Unser Server kann sie nicht lesen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrados en tu dispositivo. Nuestro servidor no puede leerlos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffrés sur votre appareil. Notre serveur ne peut pas les lire."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifrati sul tuo dispositivo. Il nostro server non può leggerli."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versleuteld op je apparaat. Onze server kan ze niet lezen."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Szyfrowane na twoim urządzeniu. Nasz serwer nie może ich odczytać."
-          }
-        }
-      }
-    },
     "On all your devices": {
       "comment": "Account intro sheet and account button (accounts UI)",
       "extractionState": "manual",
@@ -237,54 +381,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Na wszystkich twoich urządzeniach"
-          }
-        }
-      }
-    },
-    "Sign in on your iPad or Mac and your topics are there.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in on your iPad or Mac and your topics are there."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Melde dich auf deinem iPad oder Mac an, und deine Themen sind da."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicia sesión en tu iPad o Mac y ahí estarán tus tópicos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connectez-vous sur votre iPad ou Mac et vos sujets y sont."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accedi dal tuo iPad o Mac e ritrovi i tuoi argomenti."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log in op je iPad of Mac en je onderwerpen staan er."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zaloguj się na iPadzie lub Macu, a twoje tematy już tam będą."
           }
         }
       }
@@ -337,54 +433,6 @@
         }
       }
     },
-    "Your agents can send you a new topic. Join or dismiss it.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your agents can send you a new topic. Join or dismiss it."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deine Agenten können dir ein neues Thema schicken. Tritt bei oder lehne ab."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tus agentes pueden enviarte un tópico nuevo. Únete o descártalo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vos agents peuvent vous envoyer un nouveau sujet. Rejoignez-le ou ignorez-le."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I tuoi agenti possono mandarti un nuovo argomento. Unisciti o ignoralo."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je agents kunnen je een nieuw onderwerp sturen. Doe mee of wijs het af."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Twoi agenci mogą wysłać ci nowy temat. Dołącz lub odrzuć."
-          }
-        }
-      }
-    },
     "Keys for your agents": {
       "comment": "Account intro sheet and account button (accounts UI)",
       "extractionState": "manual",
@@ -429,102 +477,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klucze dla twoich agentów"
-          }
-        }
-      }
-    },
-    "Give each agent its own key, and revoke it anytime.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Give each agent its own key, and revoke it anytime."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib jedem Agenten einen eigenen Schlüssel und widerrufe ihn jederzeit."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Da a cada agente su propia clave y revócala cuando quieras."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Donnez à chaque agent sa propre clé, et révoquez-la quand vous voulez."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dai a ogni agente la sua chiave e revocala quando vuoi."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geef elke agent een eigen sleutel en trek hem in wanneer je wilt."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daj każdemu agentowi własny klucz i unieważnij go w dowolnej chwili."
-          }
-        }
-      }
-    },
-    "No email needed. Everything you use now keeps working without an account.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No email needed. Everything you use now keeps working without an account."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine E-Mail nötig. Alles, was du jetzt nutzt, funktioniert auch ohne Konto weiter."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hace falta correo. Todo lo que usas ahora sigue funcionando sin cuenta."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune adresse e-mail requise. Tout ce que vous utilisez continue de fonctionner sans compte."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non serve un'email. Tutto ciò che usi ora continua a funzionare senza account."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geen e-mail nodig. Alles wat je nu gebruikt, blijft werken zonder account."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie potrzeba e-maila. Wszystko, czego teraz używasz, działa dalej bez konta."
           }
         }
       }
