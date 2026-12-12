@@ -1026,14 +1026,17 @@ class Store: ObservableObject {
         }
     }
 
-    func setRead(_ read: Bool, forNotification notification: Notification, completion: (() -> Void)? = nil) {
+    /// `removeBanner: false` marks it read (and clears it on the server) but leaves this device's
+    /// delivered banner, so a plain message's repeatable buttons stay on the Lock Screen.
+    func setRead(_ read: Bool, forNotification notification: Notification, removeBanner: Bool = true,
+                 completion: (() -> Void)? = nil) {
         context.performAndWait {
             guard notification.read != read else { completion?(); return }
             let clear = read ? clearRequest(for: notification) : nil
             notification.read = read
             do {
                 try context.save()
-                if let clear { sendActions([clear], completion: completion) }
+                if let clear { sendActions([clear], removeBanners: removeBanner, completion: completion) }
                 else { completion?() }
             } catch {
                 Log.w(Store.tag, "Cannot mark notification read", error)

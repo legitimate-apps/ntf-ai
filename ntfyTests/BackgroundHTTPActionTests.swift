@@ -1121,6 +1121,8 @@ extension BannerReplyTests {
             fetch.predicate = NSPredicate(format: "id == %@", id)
             return try XCTUnwrap(try store.context.fetch(fetch).first)
         }
+        var removedBanners: [SequenceRemoval] = []
+        store.notificationRemover = { removedBanners.append($0) }
         let light = try row("light"), cam = try row("cam")
         XCTAssertFalse(light.locksAfterAnswer)
         XCTAssertFalse(light.read)
@@ -1135,6 +1137,7 @@ extension BannerReplyTests {
         MessageActionRunner(notification: cam, openURL: { opened = $0 }, answerLog: log, store: store).run(link)
         XCTAssertEqual(opened?.host, "camera.example")
         XCTAssertTrue(cam.read, "a link button must mark its message read")
+        XCTAssertTrue(removedBanners.isEmpty, "a plain message read by its button keeps its delivered banner")
     }
 
     @MainActor

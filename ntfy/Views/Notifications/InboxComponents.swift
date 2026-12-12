@@ -1271,8 +1271,12 @@ struct MessageActionRunner {
         }
     }
 
+    /// A question's banner goes once it's answered; a plain message keeps its banner, so its
+    /// repeatable buttons (a light switch, a link) can be pressed again from the Lock Screen.
     private static func markRead(_ notification: Notification, store: Store) {
-        if !notification.read { store.setRead(true, forNotification: notification) }
+        if !notification.read {
+            store.setRead(true, forNotification: notification, removeBanner: notification.locksAfterAnswer)
+        }
     }
 }
 
