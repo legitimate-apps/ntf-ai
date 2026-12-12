@@ -4,7 +4,7 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
-## 1.39.0 (unreleased)
+## 1.39.0
 
 - Compact layout and the other switches inside menus work again on iOS 26 and 27. Thanks to jamokoo (#115)
 - The Search tab shows its search field again on iOS 27, and Select messages selects messages again.
