@@ -614,6 +614,9 @@ struct AgentReceipt: Equatable {
         case movedOn(Date)
         /// `ntf withdraw` took the question back (SPEC 7). Shown whatever the confirmations setting.
         case withdrawn(Date)
+        /// From 1.39: this device's answer went out at the date and the agent, which confirms
+        /// answers on this topic, hasn't confirmed it within `AnswerConfirmation.timeout`.
+        case unconfirmed(Date)
     }
 
     /// The person's answer here, when it reached the agent.
@@ -627,7 +630,7 @@ struct AgentReceipt: Equatable {
     /// Acked or settled: the question is done and takes no more answers, whatever the setting.
     var resolved: Bool
 
-    init(notification: Notification, log: AnswerLog, acks: AckLog = .shared, shows: Bool) {
+    init(notification: Notification, log: AnswerLog, acks: AckLog = .shared, shows: Bool, now: Date = Date()) {
         let key = AnswerKey(notification: notification)
         var entry = log.entry(for: key, seen: acks)
         var agent: Agent?
@@ -654,6 +657,11 @@ struct AgentReceipt: Equatable {
         namedAnswer = named
         resolved = agent != nil
         if case .withdrawn = agent { self.agent = agent } else { self.agent = shows ? agent : nil }
+        if !resolved, shows, let answer, let key, AnswerConfirmation.isOverdue(answeredAt: answer.at, now: now),
+           AnswerConfirmation.expects(baseUrl: key.baseUrl, topic: key.topic, locks: notification.locksAfterAnswer,
+                                      shows: shows, acks: acks) {
+            self.agent = .unconfirmed(answer.at)
+        }
     }
 
     /// What the card names as the answer: the button, the typed text, or what the agent says it got.
@@ -719,11 +727,13 @@ struct AnswerSummary: Equatable {
         case agentGot(Date, note: String?)
         case movedOn(Date)
         case withdrawn(Date)
+        /// No ack yet from an agent that acks (from 1.39); the date is when the answer went out.
+        case unconfirmed(Date)
 
         var isAgent: Bool {
             switch self {
             case .sent, .replySent: return false
-            case .agentGot, .movedOn, .withdrawn: return true
+            case .agentGot, .movedOn, .withdrawn, .unconfirmed: return true
             }
         }
     }
@@ -757,6 +767,7 @@ struct AnswerSummary: Equatable {
         case .got(let at, let note): statuses.append(.agentGot(at, note: note))
         case .movedOn(let at): statuses.append(.movedOn(at))
         case .withdrawn(let at): statuses.append(.withdrawn(at))
+        case .unconfirmed(let at): statuses.append(.unconfirmed(at))
         case nil: break
         }
         self.statuses = statuses
@@ -772,6 +783,7 @@ struct AnswerSummary: Equatable {
         case .agentGot: return String(localized: "Agent got it")
         case .movedOn: return String(localized: "Agent stopped waiting")
         case .withdrawn: return String(localized: "Withdrawn by the agent")
+        case .unconfirmed: return String(localized: "The agent hasn't confirmed")
         }
     }
 
@@ -783,12 +795,14 @@ struct AnswerSummary: Equatable {
         case .agentGot(let at, _): return String(localized: "Agent got it · \(Notification.shortTime(for: at))")
         case .movedOn(let at): return String(localized: "Agent stopped waiting · \(Notification.shortTime(for: at))")
         case .withdrawn(let at): return String(localized: "Withdrawn by the agent · \(Notification.shortTime(for: at))")
+        case .unconfirmed: return String(localized: "The agent hasn't confirmed")
         }
     }
 
     static func time(_ status: Status) -> Date {
         switch status {
-        case .sent(let at), .replySent(let at), .agentGot(let at, _), .movedOn(let at), .withdrawn(let at): return at
+        case .sent(let at), .replySent(let at), .agentGot(let at, _), .movedOn(let at), .withdrawn(let at),
+             .unconfirmed(let at): return at
         }
     }
 
@@ -811,6 +825,9 @@ struct AnsweredView: View {
     /// keeps the green filled check (VERDICT-ack-48 M1), so the two never read as one.
     static let choiceIcon = "checkmark"
     static let agentIcon = "checkmark.circle.fill"
+    /// No ack from an agent that acks (from 1.39): a question, not a failure.
+    static let unconfirmedIcon = "exclamationmark.circle"
+    static var unconfirmedHint: String { String(localized: "Check the agent before answering again.") }
 
     static func noteLineLimit(_ place: Place) -> Int? { place == .page ? nil : 3 }
     static func replyLineLimit(_ place: Place) -> Int { place == .page ? 6 : 3 }
@@ -915,10 +932,12 @@ struct AnsweredView: View {
 
     @ViewBuilder private func agentLine(_ status: AnswerSummary.Status) -> some View {
         let got: Bool = { if case .agentGot = status { return true } else { return false } }()
+        let unconfirmed: Bool = { if case .unconfirmed = status { return true } else { return false } }()
         let icon: String = {
             switch status {
             case .agentGot: return Self.agentIcon
             case .movedOn: return "clock"
+            case .unconfirmed: return Self.unconfirmedIcon
             default: return "arrow.uturn.backward.circle"
             }
         }()
@@ -928,7 +947,11 @@ struct AnsweredView: View {
                 Text(stacksTime ? AnswerSummary.title(status) : AnswerSummary.text(status))
                     .fontWeight(got ? .medium : .regular)
                     .foregroundColor(got ? .primary : .secondary)
-                if stacksTime { Text(Notification.shortTime(for: AnswerSummary.time(status))).foregroundColor(.secondary) }
+                if stacksTime && !unconfirmed { Text(Notification.shortTime(for: AnswerSummary.time(status))).foregroundColor(.secondary) }
+                if unconfirmed {
+                    // What to do about it: the answer may or may not have reached the agent.
+                    Text(Self.unconfirmedHint).foregroundColor(.secondary)
+                }
                 if case .agentGot(_, let note) = status, let note, !note.isEmpty {
                     // The agent's note is its only content, so it reads as primary text (S2).
                     Text(note).foregroundColor(.primary)
@@ -950,6 +973,7 @@ struct AnsweredView: View {
         case .agentGot: return place == .page ? "receipt-agent" : "card-agent-got"
         case .movedOn: return place == .page ? "receipt-moved-on" : "card-agent-moved-on"
         case .withdrawn: return place == .page ? "receipt-withdrawn" : "card-agent-withdrawn"
+        case .unconfirmed: return place == .page ? "receipt-unconfirmed" : "card-agent-unconfirmed"
         case .sent, .replySent: return "answer-status"
         }
     }

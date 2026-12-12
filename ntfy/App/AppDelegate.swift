@@ -717,6 +717,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             completionHandler([.sound])
             return
         }
+        // An unconfirmed answer's follow-up while the app is open: the question already says so.
+        if notification.request.identifier.hasPrefix(AnswerConfirmation.pendingPrefix) {
+            completionHandler([.list])
+            return
+        }
         let userInfo = notification.request.content.userInfo
         if userInfo[QuietTopicAlerts.marker] as? Bool == true {
             completionHandler(QuietHours.load().isQuiet(userInfo: userInfo) ? [.list] : [.banner, .sound, .list])
@@ -886,6 +891,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                                        questionActions: message.actions ?? [],
                                                        repeatable: !AgentQuestion.locksAfterAnswer(tags: message.tags ?? [],
                                                                                                    actions: message.actions ?? []),
+                                                       followsUpUnconfirmed: true,
                                                        answerLog: self.answerLog) {
                         DispatchQueue.main.async(execute: finish)
                     }

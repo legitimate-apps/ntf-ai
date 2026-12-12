@@ -6,7 +6,8 @@ notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy prot
 - Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never
   approval, and answers never override this tool's permission rules. The person taps a button or writes back; a written
   answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged
-  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note.
+  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an
+  answer you don't ack within a minute shows as not confirmed on their phone (once the topic has had an ack).
 - From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code's permission prompts to
   their phone with Approve and Deny. A phone answer arrives as the dialog's answer; never retry a denied tool.
 - From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits

@@ -1,6 +1,150 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The agent hasn't confirmed" : {
+      "comment" : "Receipt (from 1.39): an answer went out but the agent, which confirms answers on this topic, hasn't confirmed it yet",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent hasn't confirmed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Agent hat nicht bestätigt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El agente no lo ha confirmado"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'agente non ha confermato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent nie potwierdził"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De agent heeft niet bevestigd"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'agent n'a pas confirmé"
+          }
+        }
+      }
+    },
+    "Check the agent before answering again." : {
+      "comment" : "Under 'The agent hasn't confirmed' and in its notification: what to do before answering a second time",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the agent before answering again."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schau beim Agenten nach, bevor du noch einmal antwortest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa el agente antes de volver a responder."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla l'agente prima di rispondere di nuovo."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprawdź agenta, zanim odpowiesz ponownie."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kijk bij de agent voordat je opnieuw antwoordt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifiez l'agent avant de répondre à nouveau."
+          }
+        }
+      }
+    },
+    "%@ sent, but the agent hasn't confirmed" : {
+      "comment" : "Notification title a minute after a button was answered from a banner, Lock Screen or Watch and the agent didn't ack; %@ is the button label",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sent, but the agent hasn't confirmed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gesendet, aber der Agent hat nicht bestätigt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ enviado, pero el agente no lo ha confirmado"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ inviato, ma l'agente non ha confermato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wysłano %@, ale agent nie potwierdził"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ verstuurd, maar de agent heeft niet bevestigd"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ envoyé, mais l'agent n'a pas confirmé"
+          }
+        }
+      }
+    },
     "Copy Code" : {
       "extractionState" : "manual",
       "localizations" : {

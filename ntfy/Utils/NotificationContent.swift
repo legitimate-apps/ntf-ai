@@ -515,20 +515,39 @@ extension UNMutableNotificationContent {
                                     withoutUnlock: Bool = LockScreenButtons.enabled()) -> [UNNotificationAction] {
         actions.prefix(4).map {
             if BannerReply.destination(for: $0) != nil {
-                return UNTextInputNotificationAction(identifier: $0.id, title: $0.label,
-                    options: onMac ? [.foreground] : [.authenticationRequired],
+                let options: UNNotificationActionOptions = onMac ? [.foreground] : [.authenticationRequired]
+                return UNTextInputNotificationAction(identifier: $0.id, title: $0.label, options: options,
+                    icon: icon(for: options),
                     textInputButtonTitle: NSLocalizedString("Send", comment: "Submit a notification reply"),
                     textInputPlaceholder: $0.label)
             }
-            return UNNotificationAction(identifier: $0.id, title: $0.label,
-                options: $0.action == "http" && !onMac ? httpOptions(withoutUnlock: withoutUnlock) : [.foreground])
+            let options: UNNotificationActionOptions = $0.action == "http"
+                ? httpOptions(onMac: onMac, withoutUnlock: withoutUnlock)
+                : [.foreground]
+            return UNNotificationAction(identifier: $0.id, title: $0.label, options: options, icon: icon(for: options))
         }
     }
 
-    /// An `http` button on iPhone runs in the background. Locked, iOS asks for Face ID or the passcode
-    /// first unless the person turned on Settings, "Use buttons without unlocking".
-    static func httpOptions(withoutUnlock: Bool) -> UNNotificationActionOptions {
-        withoutUnlock ? [] : [.authenticationRequired]
+    /// An `http` button sends its request the moment it is pressed, and that can't be taken back: an
+    /// agent's Approve, a door opener. From 1.39 every one is `.destructive`, Apple's mark for an
+    /// action that changes something irrevocably. Apple Watch Double Tap (Series 9, Ultra 2 and later)
+    /// invokes a notification's first nondestructive action ("Adding actions to notifications on
+    /// watchOS"), and ntf sends Approve first, so before this a pinch could approve. Now it never
+    /// fires an http button; a reply box or a link, if the message has one, is what it opens.
+    /// On iPhone the button runs in the background and, locked, iOS asks for Face ID or the passcode
+    /// first unless the person turned on Settings, "Use buttons without unlocking". A Mac opens the
+    /// app to run it, and marks it the same way so it reads the same there.
+    static func httpOptions(onMac: Bool = false, withoutUnlock: Bool) -> UNNotificationActionOptions {
+        if onMac { return [.foreground, .destructive] }
+        return withoutUnlock ? [.destructive] : [.authenticationRequired, .destructive]
+    }
+
+    /// A button that makes iOS ask for Face ID or the passcode shows a lock, so the prompt that
+    /// follows the tap isn't a surprise. Everything else keeps the plain title.
+    static let authenticationSymbol = "lock.fill"
+
+    static func icon(for options: UNNotificationActionOptions) -> UNNotificationActionIcon? {
+        options.contains(.authenticationRequired) ? UNNotificationActionIcon(systemImageName: authenticationSymbol) : nil
     }
 
     static func actionCategoryIdentifier(for actions: [Action], onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
@@ -730,6 +749,7 @@ struct SequenceRemoval {
         guard !removals.isEmpty else { return }
         removals.forEach { $0.noteSettled() }
         let center = UNUserNotificationCenter.current()
+        AnswerConfirmation.cancelPending(removals.compactMap(\.settledTag), center: center)
         center.getDeliveredNotifications { notifications in
             let ids = notifications.filter { banner in removals.contains { $0.matches(userInfo: banner.request.content.userInfo) } }.map { $0.request.identifier }
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
@@ -755,6 +775,7 @@ struct SequenceRemoval {
     func removeDelivered() {
         noteSettled()
         let center = UNUserNotificationCenter.current()
+        AnswerConfirmation.cancelPending([settledTag].compactMap { $0 }, center: center)
         center.getDeliveredNotifications { notifications in
             let ids = self.identifiers(in: notifications.map(\.request))
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
@@ -763,8 +784,13 @@ struct SequenceRemoval {
     /// Records the settle before the banner sweep, so a ✅ whose request is still in flight finds
     /// it when it lands and is never posted for an already-confirmed answer.
     func noteSettled(_ settled: ActionResultSettled = .shared) {
-        guard clearsActionResult else { return }
-        settled.record(ActionResultTag(baseUrl: baseUrl, topic: topic, sequence: sequence))
+        guard let tag = settledTag else { return }
+        settled.record(tag)
+    }
+
+    /// The ✅ (and its pending "hasn't confirmed" follow-up) this removal settles, if it settles one.
+    var settledTag: ActionResultTag? {
+        clearsActionResult ? ActionResultTag(baseUrl: baseUrl, topic: topic, sequence: sequence) : nil
     }
 }
 
@@ -810,6 +836,7 @@ struct ActionResultTag: Equatable {
     /// Removes this ✅ if it is still the one on screen (a newer result for another message
     /// replaces it under the same identifier and must stay).
     func removeDelivered(center: UNUserNotificationCenter = .current()) {
+        center.removePendingNotificationRequests(withIdentifiers: [AnswerConfirmation.identifier(for: self)])
         center.getDeliveredNotifications { delivered in
             let ids = delivered.filter { ActionResultTag(userInfo: $0.request.content.userInfo) == self }.map(\.request.identifier)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
@@ -900,11 +927,57 @@ enum LockScreenButtons {
             guard category.identifier.hasPrefix(UNMutableNotificationContent.categoryPrefix) else { return category }
             let actions = category.actions.map { action -> UNNotificationAction in
                 guard !(action is UNTextInputNotificationAction), !action.options.contains(.foreground) else { return action }
-                return UNNotificationAction(identifier: action.identifier, title: action.title,
-                                            options: UNMutableNotificationContent.httpOptions(withoutUnlock: withoutUnlock))
+                let options = UNMutableNotificationContent.httpOptions(withoutUnlock: withoutUnlock)
+                return UNNotificationAction(identifier: action.identifier, title: action.title, options: options,
+                                            icon: UNMutableNotificationContent.icon(for: options))
             }
             return UNNotificationCategory(identifier: category.identifier, actions: actions,
                                           intentIdentifiers: category.intentIdentifiers, options: category.options)
         }
+    }
+}
+
+/// From 1.39: what the person sees when an agent doesn't confirm an answer they sent. `ntf ask` and
+/// the ntf hooks stream the answers topic and send their ack the moment an answer lands (ntf
+/// `settle_with`), so a healthy ack reaches the phone within seconds. The slowest healthy path is a
+/// dropped stream: ntf reconnects with a backoff that tops out at 30 s, then the ack's push. A
+/// minute covers that and still tells the person while they are looking. An ack that comes later
+/// still turns the question to "Agent got it" and takes the follow-up away.
+enum AnswerConfirmation {
+    static let timeout: TimeInterval = 60
+    static let pendingPrefix = "ntfyActionUnconfirmed."
+
+    /// An ack is due only where an agent gives one: an agent's question (it locks to one answer),
+    /// "Show agent confirmations" on, and an agent on this topic that has confirmed before. An
+    /// agent that never acks (a plain curl script) never sets this off.
+    static func expects(baseUrl: String, topic: String, locks: Bool, shows: Bool = AgentAck.showsConfirmations(),
+                        acks: AckLog = .shared) -> Bool {
+        locks && shows && !topic.isEmpty && acks.hasConfirmed(baseUrl: baseUrl, topic: topic)
+    }
+
+    /// Sent at `answeredAt` and still no ack at `now`.
+    static func isOverdue(answeredAt: Date, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(answeredAt) >= timeout
+    }
+
+    static func identifier(for tag: ActionResultTag) -> String { pendingPrefix + tag.key }
+
+    /// The follow-up for a button answered from a banner, the Lock Screen or a Watch, where the app
+    /// has no screen to say it: scheduled with the ✅, cancelled by the ack (`SequenceRemoval`, in
+    /// the app or the extension). It makes no sound; it only says what the ✅ can't.
+    static func followUp(label: String, tag: ActionResultTag) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.userInfo = tag.userInfo
+        content.title = String(localized: "\(label) sent, but the agent hasn't confirmed")
+        content.body = String(localized: "Check the agent before answering again.")
+        content.interruptionLevel = .active
+        content.relevanceScore = 0.5
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: timeout, repeats: false)
+        return UNNotificationRequest(identifier: identifier(for: tag), content: content, trigger: trigger)
+    }
+
+    static func cancelPending(_ tags: [ActionResultTag], center: UNUserNotificationCenter = .current()) {
+        guard !tags.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: tags.map(identifier(for:)))
     }
 }

@@ -38,7 +38,7 @@ final class BackgroundHTTPActionTests: XCTestCase {
         let read = expectation(description: "category options")
         UNUserNotificationCenter.current().getNotificationCategories { categories in
             let options = categories.first { $0.identifier == content.categoryIdentifier }?.actions.map(\.options)
-            XCTAssertEqual(options, [.authenticationRequired, .foreground, .foreground])
+            XCTAssertEqual(options, [[.authenticationRequired, .destructive], .foreground, .foreground])
             XCTAssertFalse(categories.contains { $0.identifier == oldID }, "prune unused legacy registrations")
             read.fulfill()
         }
@@ -48,9 +48,9 @@ final class BackgroundHTTPActionTests: XCTestCase {
     func testOptionsOnIOSAndMacAndDeterministicCategoryIDs() {
         let buttons = [action(id: "http"), action("view", id: "view"), action("copy", id: "copy")]
         XCTAssertEqual(UNMutableNotificationContent.notificationActions(for: buttons, onMac: false).map(\.options),
-                       [.authenticationRequired, .foreground, .foreground])
+                       [[.authenticationRequired, .destructive], .foreground, .foreground])
         XCTAssertEqual(UNMutableNotificationContent.notificationActions(for: buttons, onMac: true).map(\.options),
-                       [.foreground, .foreground, .foreground])
+                       [[.foreground, .destructive], .foreground, .foreground])
         for mac in [true, false] {
             let canonical = UNMutableNotificationContent.notificationActions(for: buttons, onMac: mac)
                 .map { "\($0.identifier)\u{1f}\($0.title)\u{1f}\($0.options.rawValue)" }.joined(separator: "\u{1e}")
@@ -73,10 +73,10 @@ final class BackgroundHTTPActionTests: XCTestCase {
         let options = { (mac: Bool, on: Bool) in
             UNMutableNotificationContent.notificationActions(for: buttons, onMac: mac, withoutUnlock: on).map(\.options)
         }
-        XCTAssertEqual(options(false, false), [.authenticationRequired, .foreground, .foreground], "off by default asks for Face ID")
-        XCTAssertEqual(options(false, true), [[], .foreground, .foreground], "on, Approve runs from the Lock Screen")
-        XCTAssertEqual(options(true, false), [.foreground, .foreground, .foreground])
-        XCTAssertEqual(options(true, true), [.foreground, .foreground, .foreground], "a Mac always opens the app")
+        XCTAssertEqual(options(false, false), [[.authenticationRequired, .destructive], .foreground, .foreground], "off by default asks for Face ID")
+        XCTAssertEqual(options(false, true), [.destructive, .foreground, .foreground], "on, Approve runs from the Lock Screen")
+        XCTAssertEqual(options(true, false), [[.foreground, .destructive], .foreground, .foreground])
+        XCTAssertEqual(options(true, true), [[.foreground, .destructive], .foreground, .foreground], "a Mac always opens the app")
         // A reply still unlocks: the setting is for buttons.
         let reply = UNMutableNotificationContent.notificationActions(for: [replyLinkAction()], onMac: false, withoutUnlock: true)
         XCTAssertEqual(reply.map(\.options), [.authenticationRequired])
@@ -113,7 +113,7 @@ final class BackgroundHTTPActionTests: XCTestCase {
             let read = expectation(description: "category options")
             UNUserNotificationCenter.current().getNotificationCategories { categories in
                 let options = categories.first { $0.identifier == content.categoryIdentifier }?.actions.map(\.options)
-                XCTAssertEqual(options, [on ? [] : .authenticationRequired, .foreground])
+                XCTAssertEqual(options, [on ? .destructive : [.authenticationRequired, .destructive], .foreground])
                 read.fulfill()
             }
             wait(for: [read], timeout: 5)
@@ -130,14 +130,14 @@ final class BackgroundHTTPActionTests: XCTestCase {
         let foreign = UNNotificationCategory(identifier: "other", actions: [http], intentIdentifiers: [], options: [])
         let off = LockScreenButtons.rewrite([ours, foreign], withoutUnlock: false)
         let rewritten = try XCTUnwrap(off.first { $0.identifier == ours.identifier })
-        XCTAssertEqual(rewritten.actions.map(\.options), [.authenticationRequired, .foreground, .authenticationRequired],
+        XCTAssertEqual(rewritten.actions.map(\.options), [[.authenticationRequired, .destructive], .foreground, .authenticationRequired],
                        "turning the setting off asks for Face ID on approvals already on screen")
         XCTAssertTrue(rewritten.actions[2] is UNTextInputNotificationAction)
         XCTAssertEqual(rewritten.actions.map(\.identifier), ["a", "v", "r"])
         XCTAssertEqual(rewritten.options, .customDismissAction)
         XCTAssertEqual(off.first { $0.identifier == "other" }?.actions.map(\.options), [[]], "never touch another category")
         let on = LockScreenButtons.rewrite([rewritten], withoutUnlock: true)
-        XCTAssertEqual(on.first?.actions.map(\.options), [[], .foreground, .authenticationRequired])
+        XCTAssertEqual(on.first?.actions.map(\.options), [.destructive, .foreground, .authenticationRequired])
     }
 
     /// Off after on: a delivery that built its buttons while the setting was on, then registered after it
@@ -151,7 +151,7 @@ final class BackgroundHTTPActionTests: XCTestCase {
             identifier: UNMutableNotificationContent.actionCategoryIdentifier(for: buttons, onMac: false, withoutUnlock: true),
             actions: UNMutableNotificationContent.notificationActions(for: buttons, onMac: false, withoutUnlock: true),
             intentIdentifiers: [], options: .customDismissAction)
-        XCTAssertEqual(stale.actions.map(\.options), [[], .foreground])
+        XCTAssertEqual(stale.actions.map(\.options), [.destructive, .foreground])
         shared.set(false, forKey: LockScreenButtons.key)
         let registered = expectation(description: "registered on worker")
         DispatchQueue.global().async {
@@ -162,7 +162,7 @@ final class BackgroundHTTPActionTests: XCTestCase {
         let read = expectation(description: "category options")
         UNUserNotificationCenter.current().getNotificationCategories { categories in
             XCTAssertEqual(categories.first { $0.identifier == stale.identifier }?.actions.map(\.options),
-                           [.authenticationRequired, .foreground])
+                           [[.authenticationRequired, .destructive], .foreground])
             read.fulfill()
         }
         wait(for: [read], timeout: 5)
@@ -190,14 +190,14 @@ final class BackgroundHTTPActionTests: XCTestCase {
         // Nothing is delivered in the test host, so pruning would drop the category; read the
         // rewrite through `rewrite` and the converged write through a fresh registration instead.
         XCTAssertEqual(LockScreenButtons.rewrite([stale], withoutUnlock: false).first?.actions.map(\.options),
-                       [.authenticationRequired, .foreground])
+                       [[.authenticationRequired, .destructive], .foreground])
         UNMutableNotificationContent.writeCategories(adding: stale) { toggled.fulfill() }
         wait(for: [toggled], timeout: 10)
         let read = expectation(description: "read")
         UNUserNotificationCenter.current().getNotificationCategories { categories in
             XCTAssertTrue(LockScreenButtons.matches(categories, withoutUnlock: false))
             XCTAssertEqual(categories.first { $0.identifier == stale.identifier }?.actions.map(\.options),
-                           [.authenticationRequired, .foreground])
+                           [[.authenticationRequired, .destructive], .foreground])
             read.fulfill()
         }
         wait(for: [read], timeout: 5)
