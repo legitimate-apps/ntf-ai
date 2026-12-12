@@ -230,6 +230,7 @@ struct MessagePageView: View {
     }
 
     private var hasAnswerArea: Bool {
+        if notification.topicInvite != nil { return true }
         if isSettled {
             let receipt = receipt
             return !AnswerSummary(receipt: receipt).isEmpty || receipt.showsClosed || !links.isEmpty
@@ -240,7 +241,10 @@ struct MessagePageView: View {
     @ViewBuilder private var answerArea: some View {
         let state = AnswerState(notification: notification, log: log, acks: acks)
         VStack(spacing: 10) {
-            if isSettled {
+            if let invite = notification.topicInvite {
+                // An invitation (topic-v1, 1.40): Join and Dismiss in place of its fallback buttons.
+                TopicInviteCard(notification: notification, invite: invite)
+            } else if isSettled {
                 let receipt = receipt
                 if receipt.showsClosed {
                     ReceiptClosedLine(receipt: receipt, font: .subheadline)

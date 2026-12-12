@@ -38,6 +38,11 @@ struct MainView: View {
             .modifier(MinimizesTabBarOnScroll())
             // SwiftUI delivers Universal Links as URLs, including on a cold launch.
             .onOpenURL(perform: openTopicLink)
+            // An invitation's Join (1.40): the new topic, or the Add sheet filled in to sign in.
+            .onReceive(TopicInviteCenter.shared.$route.compactMap { $0 }) { route in
+                TopicInviteCenter.shared.route = nil
+                present(route)
+            }
             .onChange(of: delegate.selectedBaseUrl) { _ in openSelectedTopic() }
             .onAppear(perform: openSelectedTopic)
             // The launch moments live here, not on a tab: Inbox opens first, so the topic list

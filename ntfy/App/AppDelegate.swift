@@ -857,6 +857,18 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             return
         }
         Store.shared.read(message: message, baseUrl: baseUrl)
+
+        // An invitation's Join or Dismiss (topic-v1, 1.40) goes through the app's own subscribe and
+        // publish path (this device's login and topic password), never as the raw fallback request.
+        if let action, TopicInvite.answerButton(action, in: message.actions ?? []) != nil {
+            DispatchQueue.main.async {
+                Task { @MainActor in
+                    _ = TopicInviteCenter.shared.handleBanner(message: message, baseUrl: baseUrl, actionId: action.id)
+                    completionHandler()
+                }
+            }
+            return
+        }
         
         // Show current topic, and the tapped message's page on top of it — only for foreground
         // taps (never for background iOS HTTP/reply actions, which would tear down the active UI).

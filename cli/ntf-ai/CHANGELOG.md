@@ -3,6 +3,20 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## 0.8.0
+
+- New: `ntf topic invite [--to CARRYING_TOPIC] TOPIC [--name ...] [--note ...] [--icon EMOJI]` sends a topic
+  invitation (topic-v1) on a topic the person already follows. TOPIC is `server/topic`, a topic URL or a bare topic on
+  the configured server; `--to` defaults to the saved topic. From notif 1.40 the person taps Join in notif or Dismiss;
+  older notif and stock ntfy apps show the topic and server as text, plus Join and Dismiss http buttons on a plain
+  topic. The answer is a message on the carrying topic tagged `re-<request id>,ans`, body `join` or `dismiss`,
+  priority 1. `--json` prints `id`, `sequence_id`, `server`, `topic`, `url` and `buttons`.
+- New: `ntf topic new --invite CARRYING_TOPIC` makes a long random topic and sends the invitation for it.
+- Invitations never carry a token, user or password: a server URL with `user:pass@`, a query or a fragment is refused
+  (exit 2). On an encrypted carrying topic only the Join in notif link is sent.
+- MCP: an `invite_topic` tool, listed only when the server starts with `NTF_MCP_INVITES=1`. The default tool list
+  is unchanged.
+
 ## 0.7.3
 
 - From ntf 0.7.3, `ntf hook install codex` sends Codex PermissionRequest events to NTF-AI. Trust the installed

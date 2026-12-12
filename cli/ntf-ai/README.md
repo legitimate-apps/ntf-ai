@@ -54,6 +54,7 @@ ntf read --since 1h --no-agent --download ./inbox   # the person's messages; sav
 ntf listen --no-agent --count 1               # wait for the next message from the person
 ntf setup                                     # install the agent skill (shows the plan and asks; --remove undoes it)
 ntf ack <request id> "Restarted, all good"   # a later note on an answered question (tag ack)
+ntf topic invite --to <carrying topic> ntfy.sh/build-alerts   # invite the person to another topic (ntf 0.8.0)
 ntf mcp                                       # stdio MCP server: notify, ask, read, ack, subscribe_link, status, withdraw
 ```
 
@@ -179,6 +180,39 @@ tool can skip the hook, and automatic approval review can also trigger it.
 [automatic review behavior](https://github.com/openai/codex/issues/28833)
 
 Run `ntf hook remove codex` to remove ntf's entry. Include `--project` or `--settings PATH` if you used it to install.
+
+## Topic invitations
+
+From ntf 0.8.0, `ntf topic invite` asks the person to subscribe to another topic, with a message on a topic they
+already follow (the carrying topic). notif 1.40 and later show it as an invitation with **Join** and **Dismiss**;
+older notif and stock ntfy apps show the topic and server as text.
+
+```sh
+ntf topic invite --to <carrying topic> ntfy.sh/build-alerts --name "Build alerts" --icon 🔔
+ntf topic invite --to <carrying topic> https://ntfy.example.com/deploys --note "Deploy results only"
+ntf topic invite deploys                       # a topic on the configured server, sent on your saved topic
+ntf topic new --invite <carrying topic> --name "Nightly"   # make a long random topic and invite to it in one go
+```
+
+The topic is `server/topic`, a topic URL, or a bare topic on the configured server. `--to` defaults to the saved topic.
+`--name` (1-40 characters, one line), `--note` (1-200) and `--icon` (one emoji) are optional. Usage errors (exit 2)
+say what to fix: an http(s) server with a host and no query or fragment, a topic of 1-64 letters, digits, `-` or `_`
+that isn't a reserved name, and at most 1024 bytes in all. An invitation never carries a token, user or password: a URL
+with `user:pass@` is refused, and `--token`/`--user` only authenticate the publish. If the invited server needs a
+login, the person signs in to it in the app.
+
+The message (topic-v1) has title `New topic: <name or topic>`, a body ending
+`Topic: <topic>`, `Server: <server>`, `To join, subscribe to <topic> on <server>.`, no tags, default priority, its
+request id as `sequence_id`, and three actions: view **Join in notif**
+(`https://ntf-ai.app/docs/agents#topic-v1=<base64url of the compact JSON>`), then http **Join** and **Dismiss**, which
+POST `join` or `dismiss` to the carrying topic with `X-Tags: re-<request id>,ans` and `X-Priority: 1`. On an encrypted
+carrying topic (topic password set) only the view action is sent, since those bodies would travel in plaintext. The
+answer from notif or the buttons is a message on the carrying topic tagged `re-<request id>,ans` with body `join` or
+`dismiss`, priority 1. notif 1.27 and later keep it out of the message list; notif 1.26 and stock ntfy apps show a
+quiet `join` or `dismiss`. Read it with `ntf read --since 1h --json` and match the request id. `--json` prints `id`,
+`sequence_id`, `server`, `topic`, `url` and `buttons`.
+
+The local MCP server lists an `invite_topic` tool only when started with `NTF_MCP_INVITES=1`.
 
 ## Files
 

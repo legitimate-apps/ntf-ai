@@ -179,6 +179,17 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
 - See the [agent setup guide](https://ntf-ai.app/docs/agents) for hosted and local MCP setup by tool. For local MCP,
   save a topic with `ntf topic new --save` and configure command `ntf` with one argument, `mcp`.
 
+## Invite the person to another topic
+
+From ntf 0.8.0: `ntf topic invite --to <a topic they follow> ntfy.sh/build-alerts --name "Build alerts" --icon 🔔`
+(or `ntf topic new --invite <a topic they follow>` to make a long random topic and invite to it). The target is
+`server/topic`, a topic URL or a bare topic on the configured server; `--to` defaults to the saved topic. From notif
+1.40 the person taps Join in notif or Dismiss; older apps show the topic and server as text. The answer arrives later on
+the carrying topic tagged `re-<request id>,ans` with body `join` or `dismiss`, priority 1 (notif 1.27 and later keep it
+out of the list; notif 1.26 and stock ntfy apps show it as a quiet message). Never put a token, user or password in
+the target: a URL with `user:pass@`, a query or a fragment is refused. On an encrypted carrying topic the Join and
+Dismiss http buttons are left out. The person decides; don't send the same invitation again after a dismiss.
+
 ## Facts to get right
 
 - Official name notif, short name `ntf`. It works with ntfy servers; it is an independent app, not made by or

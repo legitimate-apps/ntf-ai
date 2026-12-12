@@ -1753,6 +1753,7 @@ struct MessageCard: View {
     @State private var browserURL: URL?
 
     private var display: MessageDisplay { notification.display }
+    private var invite: TopicInvite? { notification.topicInvite }
     private var showsUnread: Bool { !notification.read || heldUnread }
     private var resolvedAttachments: [MessageAttachment] {
         attachmentsOverride ?? notification.messageAttachment().map { [$0] } ?? []
@@ -1769,7 +1770,11 @@ struct MessageCard: View {
             } else {
                 standardHeaderAndContent
             }
-            if receipt.agent != nil || state.showsReceipt() {
+            if let invite {
+                // An invitation (topic-v1, 1.40): its card replaces the text and buttons older apps show.
+                TopicInviteCard(notification: notification, invite: invite, disabled: editing)
+                    .padding(.top, compact ? 4 : CardSpacing.beforeControls)
+            } else if receipt.agent != nil || state.showsReceipt() {
                 AnsweredView(summary: AnswerSummary(receipt: receipt)).padding(.top, compact ? 4 : CardSpacing.beforeControls)
             } else if receipt.showsClosed {
                 // Confirmations are off: the agent got it, so the question takes no more answers.
@@ -1854,7 +1859,7 @@ struct MessageCard: View {
             if !showsTopic && !timeAbove { time }
         }
         .padding(.top, showsTopic ? CardSpacing.afterSource : 0)
-        if !display.body.isEmpty {
+        if !display.body.isEmpty && invite == nil {
             CardBodyText(text: display.cardBody, lines: 8, disabled: editing) { open(false) }
         }
         if notification.encryptionState == .unencrypted {
@@ -1917,7 +1922,7 @@ struct MessageCard: View {
                 Spacer(minLength: 6)
                 if !sizeCategory.isAccessibilityCategory { compactTime }
             }
-            if !display.body.isEmpty {
+            if !display.body.isEmpty && invite == nil {
                 CardBodyText(
                     text: display.cardBody,
                     lines: sizeCategory.isAccessibilityCategory ? 4 : (hasThumbnail ? 3 : 4),

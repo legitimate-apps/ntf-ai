@@ -31,6 +31,8 @@ struct SubscriptionListView: View {
         return SubscriptionManager(store: store)
     }
     
+    @ObservedObject private var invites = TopicInviteCenter.shared
+
     var body: some View {
         NavigationView {
             subscriptionList
@@ -65,6 +67,9 @@ struct SubscriptionListView: View {
         let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
         let waitingByTopic = waitingByTopic
         return List {
+            // Invitations (topic-v1, 1.40) sit on top while any wait.
+            TopicInvitationsSection()
+            Section {
             ForEach(subscriptionsModel.subscriptions) { subscription in
                 SubscriptionItemNavView(subscription: subscription,
                                         summary: subscriptionsModel.summaries[subscription.objectID],
@@ -75,6 +80,9 @@ struct SubscriptionListView: View {
                     // A rule above the first row read as an underline on the large title.
                     .listRowSeparator(subscription == subscriptionsModel.subscriptions.first ? .hidden : .automatic, edges: .top)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            }
+            } header: {
+                if !invites.pending.isEmpty { Text(String(localized: "Topics")) }
             }
         }
         // This link lives outside the lazy List rows, so an external request can open any topic.

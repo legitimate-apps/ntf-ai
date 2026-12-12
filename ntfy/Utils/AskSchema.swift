@@ -650,8 +650,10 @@ enum AgentQuestion {
     }
 
     /// An agent's open question: tagged `agent` and carrying an answer.
+    /// An invitation (topic-v1) is never a question, even when an agent tags it: its card answers it.
     static func isAgentQuestion(tags: [String], actions: [Action]) -> Bool {
         tags.contains { $0.lowercased() == "agent" } && actions.contains(where: isAnswerAction)
+            && !TopicInvite.isInvitation(actions)
     }
 
     /// Whether answering takes the buttons away: an agent's question, or a typed (ask-v2) question,
