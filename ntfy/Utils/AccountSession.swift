@@ -346,6 +346,7 @@ final class AccountSession: ObservableObject {
     @discardableResult
     func recover(username: String, recoveryCode: String, newPassword: String) async throws -> String? {
         guard canSignIn(as: username) else { throw AccountError.alreadySignedIn }
+        guard VaultCrypto.validRecoveryCode(recoveryCode) != nil else { throw AccountError.wrongRecoveryCode }
         let caps = try await loadCapabilities()
         guard caps.recovery else { throw AccountError.notSupported }
         let secret = try await serverPassword(newPassword, username: username, capabilities: caps)
@@ -571,6 +572,13 @@ final class AccountSession: ObservableObject {
         recoveryCodePending = false
         for _ in 0..<2 { if await pruneRecoveryWraps(client: client) { break } }
         return code
+    }
+
+    /// Sign-up whose code the server didn't take yet (`signUp` returned nil, `recoveryCodeNeedsReset`):
+    /// sends the same code again with the password still in memory and returns it once accepted.
+    /// The same as `resetRecoveryCode`, named for the sign-up flow.
+    func retryRecoveryRegistration(password: String) async throws -> String? {
+        try await resetRecoveryCode(password: password)
     }
 
     /// The "Set up a new recovery code" prompt: asks for the password, returns the code to show once.
@@ -856,23 +864,35 @@ final class AccountSession: ObservableObject {
                 let code = VaultCrypto.newRecoveryCode()
                 let iterations = iterations
                 let created = try await CryptoWork.run { try VaultCrypto.create(password: password, recoveryCode: code, iterations: iterations) }
+                // On a server that resets passwords, a code goes to the UI only once the server
+                // holds it. Until then it is an unresolved rotation: the vault's only recovery wrap
+                // is for a code nobody has seen, and the finish path (issueFreshRecoveryCode) sends
+                // this same code again and shows it when the server accepts it.
+                if caps.recovery {
+                    guard keyStore.setMasterKey(Data(code.utf8), account: freshCodeID),
+                          writeRotationInFlight(keep: try VaultCrypto.recoveryWraps(created.blob).map(\.box)) else {
+                        keyStore.deleteMasterKey(account: freshCodeID)
+                        keyStore.deleteMasterKey(account: rotationInFlightID)
+                        throw AccountError.keychainFailed
+                    }
+                }
                 do {
                     try await remote.put(created.blob, ifMatch: nil)
-                } catch AccountError.preconditionFailed {
+                } catch {
+                    if caps.recovery {
+                        keyStore.deleteMasterKey(account: freshCodeID)
+                        keyStore.deleteMasterKey(account: rotationInFlightID)
+                    }
                     // Another device created the vault first and showed its own code; use that vault.
+                    guard case AccountError.preconditionFailed = error else { throw error }
                     return await openVault(password: password, recoveryCode: nil, authSecret: authSecret)
                 }
                 if let seq = try? VaultCrypto.open(created.blob, masterKey: created.masterKey).seq {
                     vault(client, created.masterKey).floor?.raise(seq)
                 }
-                guard keep(created.masterKey) else { return code }
-                // Registered only after the vault exists, so the server's recovery secret always
-                // matches the code that wraps the vault. A failure is retried on the next sync.
-                if caps.recovery {
-                    keyStore.setMasterKey(Data(code.utf8), account: pendingRecoveryID)
-                    await registerPendingRecoverySecret(client: client, authSecret: authSecret)
-                }
-                return code
+                guard keep(created.masterKey) else { return caps.recovery ? nil : code }
+                guard caps.recovery else { return code } // Opens the vault; this server resets nothing.
+                return await issueFreshRecoveryCode(client: client, authSecret: authSecret)
             case .blob(let data, _):
                 let range = iterationRange, iterations = iterations
                 if let key = try? await CryptoWork.run({ try VaultCrypto.unwrap(data, password: password, iterationRange: range) }) {
@@ -906,6 +926,7 @@ final class AccountSession: ObservableObject {
 
     /// Opens a locked vault with the recovery code and wraps its key for the current password.
     func unlockVault(recoveryCode: String, password: String) async throws {
+        guard VaultCrypto.validRecoveryCode(recoveryCode) != nil else { throw VaultError.wrongRecoveryCode }
         let client = makeClient(token)
         let remote = VaultRemote(client: client)
         guard case .blob(let data, _) = try await run({ try await remote.fetch() }) else { throw AccountError.notSupported }

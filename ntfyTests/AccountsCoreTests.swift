@@ -331,10 +331,18 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(try VaultCrypto.open(created.blob, masterKey: created.masterKey).topics, ["u": "k"])
     }
 
-    func testRecoveryCodeIs128BitsGroupedAndItsTwoKeysDiffer() {
+    func testRecoveryCodeIs125BitsInFiveGroupsOfFiveAndItsTwoKeysDiffer() {
         let code = VaultCrypto.newRecoveryCode()
-        XCTAssertEqual(VaultCrypto.normalizeRecoveryCode(code).count, 26)
-        XCTAssertTrue(code.components(separatedBy: "-").dropLast().allSatisfy { $0.count == 4 })
+        XCTAssertEqual(VaultCrypto.normalizeRecoveryCode(code).count, 25)
+        XCTAssertEqual(code.components(separatedBy: "-").map(\.count), [5, 5, 5, 5, 5])
+        XCTAssertEqual(VaultCrypto.validRecoveryCode(code), code.replacingOccurrences(of: "-", with: ""))
+        // Forgiving: case, spaces, dashes, O for 0, I and L for 1. Exactly 25 characters.
+        XCTAssertEqual(VaultCrypto.validRecoveryCode("abcde fghij-klmno pqrst  vwxyz"), "ABCDEFGH1JK1MN0PQRSTVWXYZ")
+        XCTAssertNil(VaultCrypto.validRecoveryCode(String(repeating: "A", count: 24)))
+        XCTAssertNil(VaultCrypto.validRecoveryCode(String(repeating: "A", count: 26)))
+        XCTAssertNil(VaultCrypto.validRecoveryCode(String(repeating: "A", count: 24) + "U"), "U is not Crockford")
+        let seen = Set((0..<200).flatMap { _ in VaultCrypto.normalizeRecoveryCode(VaultCrypto.newRecoveryCode()) })
+        XCTAssertEqual(seen.count, 32, "every symbol turns up")
         let wrap = AccountCrypto.recoveryWrapKey(code: code).withUnsafeBytes { Data($0) }
         XCTAssertNotEqual(TopicEncryption.base64urlEncode(wrap), AccountCrypto.recoveryAuth(code: code))
     }
@@ -833,24 +841,67 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertFalse(phone.session.recoveryCodePending)
     }
 
+    /// A code goes to the UI only once the server holds it. A sign-up whose registration fails
+    /// shows none and waits, as an unresolved rotation, for the typed password.
     @MainActor
-    func testUnregisteredRecoveryCodeWaitsForTheTypedPasswordNotABackgroundSync() async throws {
+    func testUnregisteredRecoveryCodeIsNeverShownAndWaitsForTheTypedPassword() async throws {
         server.recoveryFails = true
         let phone = device()
         let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
-        let code = try XCTUnwrap(codeValue)
-        XCTAssertTrue(phone.session.recoveryCodePending)
+        XCTAssertNil(codeValue, "the server doesn't hold it: no code to save")
+        XCTAssertTrue(phone.session.recoveryCodeNeedsReset)
         XCTAssertNil(server.recoverySecrets["alex"])
+        XCTAssertEqual(phone.session.vaultState, .ready)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(try XCTUnwrap(server.vault["alex"]?.data)).count, 1)
 
         server.recoveryFails = false
         server.requests = []
         await phone.session.sync()
         XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/recovery" }, "sync has no password to send")
-        XCTAssertTrue(phone.session.recoveryCodePending)
+        XCTAssertTrue(phone.session.recoveryCodeNeedsReset)
 
-        try await phone.session.changePassword(current: "pw", new: "pw2")
-        XCTAssertFalse(phone.session.recoveryCodePending)
+        let shownValue = try await phone.session.changePassword(current: "pw", new: "pw2")
+        let shown = try XCTUnwrap(shownValue)
+        XCTAssertFalse(phone.session.recoveryCodeNeedsReset)
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: shown))
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: shown))
+    }
+
+    @MainActor
+    func testSignUpFlowRetriesTheRegistrationWithThePasswordStillInMemory() async throws {
+        server.recoveryFails = true
+        let phone = device()
+        let first = try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertNil(first)
+        do {
+            _ = try await phone.session.retryRecoveryRegistration(password: "pw")
+            XCTFail("still failing")
+        } catch {}
+        XCTAssertTrue(phone.session.recoveryCodeNeedsReset)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(try XCTUnwrap(server.vault["alex"]?.data)).count, 1, "the same code, no new wrap")
+        server.recoveryFails = false
+        let codeValue = try await phone.session.retryRecoveryRegistration(password: "pw")
+        let code = try XCTUnwrap(codeValue)
         XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+        XCTAssertNoThrow(try VaultCrypto.unwrap(try XCTUnwrap(server.vault["alex"]?.data), recoveryCode: code))
+        XCTAssertFalse(phone.session.recoveryCodeNeedsReset)
+    }
+
+    @MainActor
+    func testRecoveryCodeOfTheWrongLengthIsRefusedBeforeAnythingIsSent() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.requests = []
+        let other = device()
+        do {
+            try await other.session.recover(username: "alex", recoveryCode: String(repeating: "A", count: 26), newPassword: "x")
+            XCTFail("26 characters")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .wrongRecoveryCode)
+        }
+        XCTAssertTrue(server.requests.isEmpty)
     }
 
     @MainActor
@@ -859,16 +910,18 @@ final class AccountsCoreTests: XCTestCase {
         let keys = MemoryKeyStore()
         let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
         let phone = device(keys: keys, defaults: defaults)
-        let codeValue = try await phone.session.signUp(username: "alex", password: "pw")
-        let code = try XCTUnwrap(codeValue)
+        let firstValue = try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertNil(firstValue)
         server.recoveryFails = false
         // Signed in already counts as signed in (H2), so the next sign-in is after a reinstall:
         // the keychain survives, defaults and the database don't.
         _ = defaults
         let again = device(keys: keys)
-        try await again.session.signIn(username: "alex", password: "pw")
+        let codeValue = try await again.session.signIn(username: "alex", password: "pw")
+        let code = try XCTUnwrap(codeValue, "first shown once the server holds it")
         XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
-        XCTAssertFalse(again.session.recoveryCodePending)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(try XCTUnwrap(server.vault["alex"]?.data), recoveryCode: code))
+        XCTAssertFalse(again.session.recoveryCodeNeedsReset)
     }
 
     @MainActor

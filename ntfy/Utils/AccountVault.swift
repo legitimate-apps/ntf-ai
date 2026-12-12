@@ -227,23 +227,21 @@ enum VaultCrypto {
 
     // MARK: Recovery code
 
-    /// 128 random bits as 26 Crockford base32 characters in groups of four: `7K2M-...-QX`.
+    static let recoveryCodeLength = 25
+    static let recoveryCodeAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    /// 125 random bits as 25 Crockford base32 characters in five groups of five: `7K2MQ-...-X4P0Z`.
+    /// Each character is one uniformly random 5-bit value (the low 5 bits of a random byte).
     static func newRecoveryCode() -> String {
-        let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-        let bytes = randomBytes(16)
-        var bits = 0, value = 0
-        var out: [Character] = []
-        for byte in bytes {
-            value = (value << 8) | Int(byte)
-            bits += 8
-            while bits >= 5 {
-                out.append(alphabet[(value >> (bits - 5)) & 31])
-                bits -= 5
-            }
-            value &= (1 << bits) - 1
-        }
-        if bits > 0 { out.append(alphabet[(value << (5 - bits)) & 31]) }
-        return stride(from: 0, to: out.count, by: 4).map { String(out[$0..<min($0 + 4, out.count)]) }.joined(separator: "-")
+        let out = randomBytes(recoveryCodeLength).map { recoveryCodeAlphabet[Int($0 & 31)] }
+        return stride(from: 0, to: out.count, by: 5).map { String(out[$0..<$0 + 5]) }.joined(separator: "-")
+    }
+
+    /// The normalized code when it is exactly 25 Crockford characters after normalizing, else nil.
+    static func validRecoveryCode(_ code: String) -> String? {
+        let normalized = normalizeRecoveryCode(code)
+        guard normalized.count == recoveryCodeLength, normalized.allSatisfy({ recoveryCodeAlphabet.contains($0) }) else { return nil }
+        return normalized
     }
 
     /// Case, dashes and spaces don't matter; O reads as 0 and I/L as 1, as Crockford intends.
