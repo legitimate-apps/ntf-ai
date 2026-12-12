@@ -9,6 +9,8 @@ struct AppMain: App {
     
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate: AppDelegate
     @StateObject private var store = Store.shared
+    @StateObject private var activity = NotificationsObservable(scope: .activity)
+    @State private var confirmDeleteActivity = false
 
     init() {
         NetworkCatchUp.shared.start()
@@ -22,6 +24,8 @@ struct AppMain: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .modifier(DeleteActivityConfirmation(isPresented: $confirmDeleteActivity))
+                .environmentObject(activity)
                 .environmentObject(store)
                 .environmentObject(delegate)
                 .environment(\.managedObjectContext, store.context)
@@ -40,7 +44,7 @@ struct AppMain: App {
                     .keyboardShortcut("r", modifiers: .command)
             }
             CommandGroup(after: .pasteboard) {
-                MarkAllReadCommands(delegate: delegate)
+                MarkAllReadCommands(delegate: delegate, activity: activity, confirmDeleteActivity: $confirmDeleteActivity)
             }
         }
     }
@@ -52,6 +56,8 @@ struct AppMain: App {
 /// Cmd-Z after it is Edit > Undo, through `MarkAllReadUndo`'s undo manager registration.
 struct MarkAllReadCommands: View {
     @ObservedObject var delegate: AppDelegate
+    @ObservedObject var activity: NotificationsObservable
+    @Binding var confirmDeleteActivity: Bool
 
     var body: some View {
         Button(String(localized: "Mark all read")) {
@@ -59,6 +65,10 @@ struct MarkAllReadCommands: View {
         }
             .keyboardShortcut("u", modifiers: [.command, .shift])
             .disabled(delegate.unreadCount == 0)
+        Button(String(localized: "Delete All Messages…"), role: .destructive) {
+            confirmDeleteActivity = true
+        }
+        .disabled(activity.notifications.isEmpty)
     }
 }
 

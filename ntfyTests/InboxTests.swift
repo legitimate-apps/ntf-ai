@@ -2984,3 +2984,48 @@ final class InboxTabTitleTests: XCTestCase {
         XCTAssertEqual(MainView.inboxTabTitle("Inbox", unread: 120, regular: true), "Inbox\u{2003}\u{2002}")
     }
 }
+
+final class ActivityDeleteAllTests: XCTestCase {
+    func testDeleteAllClearsEveryActivityPageAndItsBannersButKeepsMutedHistory() throws {
+        let store = Store(inMemory: true)
+        XCTAssertTrue(store.saveNotificationRetention(.day))
+        store.retentionContext.performAndWait {} // Finish the policy change's prune before seeding.
+        let base = "https://activity.example"
+        let builds = store.saveSubscription(baseUrl: base, topic: "builds")
+        let alerts = store.saveSubscription(baseUrl: base, topic: "alerts")
+        let quiet = store.saveSubscription(baseUrl: base, topic: "quiet")
+        alerts.mutedUntil = Date().addingTimeInterval(-60)
+        quiet.mutedUntil = .distantFuture
+
+        let now = Int64(Date().timeIntervalSince1970)
+        func add(_ id: String, to topic: Subscription, age: Int, read: Bool) {
+            let row = ntfy.Notification(context: store.context)
+            row.subscription = topic
+            row.id = id
+            row.time = now - Int64(age)
+            row.message = id
+            row.read = read
+        }
+        let ids = (0..<NotificationsObservable.pageSize).map { "build-\($0)" }
+        for (index, id) in ids.enumerated() {
+            add(id, to: builds, age: index, read: true)
+        }
+        add("alert", to: alerts, age: ids.count, read: false)
+        add("muted", to: quiet, age: 2 * 86_400, read: false)
+        try store.context.save()
+
+        let activity = NotificationsObservable(scope: .activity, context: store.context)
+        XCTAssertTrue(activity.hasOlder)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ids)
+        var removed: [SequenceRemoval] = []
+        store.notificationBatchRemover = { removed += $0 }
+        let done = expectation(description: "Activity history deleted")
+        store.deleteAllActivity { done.fulfill() }
+        wait(for: [done], timeout: 5)
+        store.retentionContext.performAndWait {} // A global prune would remove the old muted row.
+
+        XCTAssertTrue(activity.notifications.isEmpty)
+        XCTAssertEqual(try store.context.fetch(ntfy.Notification.fetchRequest()).compactMap(\.id), ["muted"])
+        XCTAssertEqual(removed.map(\.sequence).sorted(), (ids + ["alert"]).sorted())
+    }
+}

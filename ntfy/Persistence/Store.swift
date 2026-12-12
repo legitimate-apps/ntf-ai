@@ -1990,15 +1990,35 @@ class Store: ObservableObject {
         }
     }
 
-    func delete(allNotificationsFor subscription: Subscription, completion: (() -> Void)? = nil) {
-        let id = subscription.objectID
+    /// Shared by Activity's pages and Delete all. An expired mute lets the topic back in.
+    static func activityPredicate(now: Date) -> NSPredicate {
+        NSPredicate(format: "subscription != nil AND (subscription.mutedUntil == nil OR subscription.mutedUntil <= %@)",
+                    now as NSDate)
+    }
+
+    func deleteAllActivity(completion: (() -> Void)? = nil) {
+        // Normal retention maintenance drains the attachment queue. Starting a global prune here
+        // could also delete expired messages in muted topics outside Activity.
         let started = Date()
+        deleteHistory(matching: Self.activityPredicate(now: started), started: started, completion: completion)
+    }
+
+    func delete(allNotificationsFor subscription: Subscription, completion: (() -> Void)? = nil) {
+        deleteHistory(matching: NSPredicate(format: "subscription == %@", subscription.objectID), started: Date()) {
+            self.pruneNotifications()
+            completion?()
+        }
+    }
+
+    private func deleteHistory(matching scope: NSPredicate, started: Date, completion: (() -> Void)?) {
         retentionContext.perform {
             self.retentionContext.reset()
             do {
                 let request = Notification.fetchRequest()
                 request.fetchLimit = 200
-                request.predicate = NSPredicate(format: "subscription == %@ AND (storedAt == nil OR storedAt <= %@)", id, started as NSDate)
+                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    scope, NSPredicate(format: "storedAt == nil OR storedAt <= %@", started as NSDate)
+                ])
                 while true {
                     let rows = try self.retentionContext.fetch(request)
                     guard !rows.isEmpty else { break }
@@ -2022,10 +2042,8 @@ class Store: ObservableObject {
                 }
             } catch {
                 self.retentionContext.rollback()
-                Log.w(Self.tag, "Cannot delete topic history", error)
+                Log.w(Self.tag, "Cannot delete notification history", error)
             }
-            // Cleanup also drains the transactional file queue; recent files retain the grace.
-            self.pruneNotifications()
             self.context.perform { self.context.processPendingChanges(); completion?() }
         }
     }

@@ -56,10 +56,7 @@ class NotificationsObservable: NSObject, ObservableObject {
         case .topic(let id):
             return NSPredicate(format: "subscription == %@", id)
         case .activity:
-            // A muted topic stays out of Activity, so a chatty bot can be kept out with the
-            // existing mute. A mute that has ended lets it back in.
-            return NSPredicate(format: "subscription != nil AND (subscription.mutedUntil == nil OR subscription.mutedUntil <= %@)",
-                               now as NSDate)
+            return Store.activityPredicate(now: now)
         case .search:
             return query.isEmpty ? NSPredicate(value: false) : NSPredicate(format: "subscription != nil")
         }

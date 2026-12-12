@@ -11,7 +11,8 @@ struct InboxView: View {
     @EnvironmentObject private var delegate: AppDelegate
     @Environment(\.horizontalSizeClass) private var sizeClass
     @ObservedObject private var waiting = WaitingObservable.shared
-    @StateObject private var activity = NotificationsObservable(scope: .activity)
+    @EnvironmentObject private var activity: NotificationsObservable
+    @State private var confirmDeleteActivity = false
     @StateObject private var subscriptions = SubscriptionsObservable()
     @State private var opened: OpenedMessage?
     @State private var showAllWaiting = false
@@ -119,7 +120,7 @@ struct InboxView: View {
                 // Activity heads the days; folding it folds every day under it.
                 FoldHeader(fold: fold, id: SectionFold.activity, title: String(localized: "Activity"),
                            identifier: "activity-header", accessory: AnyView(activityMore))
-                    .contextMenu { if canMarkAllRead { markAllReadItem } }
+                    .contextMenu { activityActions }
                     .environment(\.foldHeaderAction, canMarkAllRead
                                  ? FoldHeaderAction(name: String(localized: "Mark all read"), run: markAllRead)
                                  : nil)
@@ -162,7 +163,7 @@ struct InboxView: View {
     }
 
     private var activityMore: some View {
-        Menu { markAllReadItem } label: {
+        Menu { activityActions } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.headline)
                 .foregroundColor(.secondary)
@@ -171,7 +172,18 @@ struct InboxView: View {
         }
         .accessibilityLabel(String(localized: "More for Activity"))
         .accessibilityIdentifier("activity-more")
-        .disabled(!canMarkAllRead)
+        .disabled(!canMarkAllRead && activity.notifications.isEmpty)
+        .modifier(DeleteActivityConfirmation(isPresented: $confirmDeleteActivity))
+    }
+
+    @ViewBuilder private var activityActions: some View {
+        markAllReadItem.disabled(!canMarkAllRead)
+        if !activity.notifications.isEmpty {
+            Button(role: .destructive) { confirmDeleteActivity = true } label: {
+                Label(String(localized: "Delete all"), systemImage: AppSymbol.delete())
+            }
+            .accessibilityIdentifier("inbox-delete-all")
+        }
     }
 
     private var markAllReadItem: some View {
@@ -188,6 +200,21 @@ struct InboxView: View {
     private func copied() {
         withAnimation { showCopied = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { showCopied = false } }
+    }
+}
+
+/// The Activity menu anchors this to its ellipsis. The Mac command can also ask from another tab.
+struct DeleteActivityConfirmation: ViewModifier {
+    @EnvironmentObject private var store: Store
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(String(localized: "Delete all messages?"),
+                                   isPresented: $isPresented, titleVisibility: .visible) {
+            Button(String(localized: "Delete"), role: .destructive) { store.deleteAllActivity() }
+        } message: {
+            Text(String(localized: "Every message in Activity is deleted from this device. This can't be undone."))
+        }
     }
 }
 
