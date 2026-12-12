@@ -537,9 +537,11 @@ class NotificationService: UNNotificationServiceExtension {
         if normalizeBaseUrl(subscription.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) {
             // Maintenance after the fallback is in place and before the claim, which can hand the
             // banner off at once: after a handoff nothing here may take a shared lock (FINDINGS-D1 Rank 5).
-            // A wake-up arrived for this hash: the server is set up (clears "not set up").
+            // The original APNs payload carries the bridge marker. The fallback may omit it.
             // Under the gate: the deadline's or the expiry's handoff can come meanwhile (R3 S-1).
-            ExtensionHandoffGate.shared.perform { SelfHostedWakeCheck.shared.recordWake(hash: pollRequest.topic) }
+            ExtensionHandoffGate.shared.perform {
+                SelfHostedWakeCheck.shared.recordWake(hash: pollRequest.topic, userInfo: request.content.userInfo)
+            }
             // Someone who lives on banners may never open the app: renew (never replace) the
             // bridge's registration, at most hourly and only when a week old. Its reply is recorded
             // only while a banner is still being prepared.

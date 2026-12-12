@@ -2730,6 +2730,19 @@ extension SelfHostedWakeCheckTests {
         return ages.map { Message(id: "\(prefix)\($0)", time: now - $0, event: "message", topic: "garage") }
     }
 
+    func testFirstPollForWatchKeepsServerWake() {
+        let start = clock
+        let bridge = admittedBridge(watchStart: start)
+        clock += 60
+        let wake = clock
+        check.recordWake(hash: garageHash, userInfo: ["event": "poll_request", "topic": garageHash])
+        XCTAssertEqual(check.entry(hash: garageHash)?.lastServerWake, wake)
+
+        open([], bridge: bridge)
+        XCTAssertEqual(check.entry(hash: garageHash)?.watchedSince, start)
+        XCTAssertEqual(check.entry(hash: garageHash)?.lastServerWake, wake)
+    }
+
     /// Red on 1050490 (review-130d D6): three messages no push brought, then the first open since
     /// the bridge took the topic, showed nothing: that first poll only set where evidence starts.
     /// Evidence now starts at the bridge's accepted watch, so the first open counts them.
@@ -2927,6 +2940,40 @@ extension NtfyShBridgeTests {
 }
 
 extension NtfyShBridgeTests {
+    func testPollPayloadIdentifiesServerWakeWhileBridgeHoldsHash() {
+        let wakes = SelfHostedWakeCheck(defaults: defaults, relayBaseUrl: "https://ntfy-me.com", network: false,
+                                        now: { [unowned self] in self.clock }, stateDirectory: stateDirectory)
+        save(Self.home, "door")
+        sync()
+        let hash = topicHash(baseUrl: Self.home, topic: "door")
+        XCTAssertTrue(bridge.isEnabled)
+        XCTAssertTrue(bridge.currentRecord.mayHold.contains("h:" + hash))
+
+        // A disconnected bridge warns only until the server proves it can wake us itself.
+        BridgeStubProtocol.reply = { _ in .success((200, [:], #"{"watching":1,"connected":false}"#)) }
+        let down = expectation(description: "bridge disconnected")
+        bridge.fetchStatus { _ in down.fulfill() }
+        wait(for: [down], timeout: 5)
+        let poll = ["event": "poll_request", "topic": hash, "poll_id": "fOv6k1QbCzo6"]
+        var relayed = poll
+        relayed["bridge"] = "1"
+        wakes.recordWake(hash: hash, userInfo: relayed)
+        XCTAssertEqual(wakes.entry(hash: hash)?.lastWake, clock)
+        XCTAssertNil(wakes.entry(hash: hash)?.lastServerWake)
+        XCTAssertEqual(bridge.topicState(baseUrl: Self.home, topic: "door", wakes: wakes, fcmBound: true), .held(.upstreamPending))
+
+        clock += 60
+        let serverWake = clock
+        wakes.recordWake(hash: hash, userInfo: poll)
+        XCTAssertEqual(wakes.entry(hash: hash)?.lastServerWake, serverWake)
+        XCTAssertEqual(bridge.topicState(baseUrl: Self.home, topic: "door", wakes: wakes, fcmBound: true), .direct)
+
+        clock += 60
+        wakes.recordWake(hash: hash, userInfo: relayed)
+        XCTAssertEqual(wakes.entry(hash: hash)?.lastWake, clock)
+        XCTAssertEqual(wakes.entry(hash: hash)?.lastServerWake, serverWake)
+    }
+
     /// 1.39 polish: a self-hosted server that wakes the device on its own counts as having push,
     /// so the bridge's watch limit isn't shown against it. Recent, stale, none, ntfy.sh, accepted.
     func testAServerWithARecentWakeOfItsOwnHasPush() {
@@ -4279,6 +4326,40 @@ extension NotificationServiceExpiryTests {
         wake.pollId = pollId
         content.userInfo = wake.toUserInfo()
         return UNNotificationRequest(identifier: "wake_q7x", content: content, trigger: nil)
+    }
+
+    func testBridgeMarkerChangesOnlyWakeCreditInTheExtension() throws {
+        let base = "https://home.example"
+        let topic = "door-" + UUID().uuidString
+        let hash = topicHash(baseUrl: base, topic: topic)
+        let wakes = SelfHostedWakeCheck.shared
+        defer { wakes.forget(hash: hash) }
+        let store = Store(inMemory: true)
+        _ = store.saveSubscription(baseUrl: base, topic: topic)
+
+        for marked in [true, false] {
+            let id = marked ? "bridge_q7x" : "server_q7x"
+            let request = pollRequest(id, hash: hash)
+            let content = try XCTUnwrap(request.content.mutableCopy() as? UNMutableNotificationContent)
+            if marked { content.userInfo["bridge"] = "1" }
+            let service = NotificationService()
+            service.makeStore = { store }
+            service.fetchSingleMessage = { _, _, pollID, _, _, done in
+                XCTAssertEqual(pollID, id)
+                done(nil, URLError(.networkConnectionLost))
+                return nil
+            }
+            let delivered = expectation(description: id)
+            service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output in
+                XCTAssertEqual(output.body, DeliveryHealthCopy.fetchFailure(topic: topic))
+                delivered.fulfill()
+            }
+            wait(for: [delivered], timeout: 10)
+            let entry = try XCTUnwrap(wakes.entry(hash: hash))
+            XCTAssertNotNil(entry.lastWake)
+            XCTAssertEqual(entry.lastServerWake, marked ? nil : entry.lastWake)
+            withExtendedLifetime(service) {}
+        }
     }
 
     /// Red on 1661df2 (brief-bridge item 3): during setup with the app open, the test message the

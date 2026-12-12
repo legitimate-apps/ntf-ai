@@ -42,10 +42,15 @@ final class SelfHostedWakeCheck {
         var watchedSince: Date?
         /// Messages already counted from a poll, by ID (newest last, bounded), so none counts twice.
         var countedIds: [String]?
-        /// The last wake-up that came while ntf-ai.app held no watch of this hash for this device
-        /// (neither from the bridge's list nor directly), so the topic's own server sent it: proof
-        /// the server pushes by itself (1.39). A wake while the bridge held the hash could be either.
+        /// Last evidence that the topic's own server forwarded a wake-up to ntf-ai.app.
+        /// A later bridge wake updates lastWake without refreshing this evidence.
         var lastServerWake: Date?
+
+        /// Misses belong to a particular watch. Wakes and a pending tap belong to the topic.
+        mutating func resetWatch(since start: Date?) {
+            self = Entry(lastWake: lastWake, armed: armed, armedAt: armedAt,
+                         watchedSince: start, lastServerWake: lastServerWake)
+        }
     }
 
     enum Verdict: Equatable { case relayed, missed, unknown }
@@ -180,12 +185,19 @@ final class SelfHostedWakeCheck {
 
     /// A wake-up for this hash reached the device (the extension calls this for every hashed
     /// poll_request). It works, whatever the checks said.
-    func recordWake(hash: String) {
+    func recordWake(hash: String, userInfo: [AnyHashable: Any]? = nil) {
         guard Self.isHash(hash), !isWatchedDirectly(hash: hash) else { return }
-        let bridgeMayHold = bridgeRecord.read()?.mayHold.contains("h:" + hash) ?? false
+        // ntf-ai.app marks only bridge-generated polls. A registered hash can still get
+        // stock upstream polls. Keep the conservative inference for a hash without a payload.
+        let serverWake: Bool
+        if let userInfo {
+            serverWake = userInfo["bridge"] as? String != "1"
+        } else {
+            serverWake = bridgeRecord.read()?.mayHold.contains("h:" + hash) != true
+        }
         update(hash) {
             $0.misses = 0; $0.weakMisses = nil; $0.lastWake = now()
-            if !bridgeMayHold { $0.lastServerWake = $0.lastWake }
+            if serverWake { $0.lastServerWake = $0.lastWake }
             return true
         }
     }
@@ -252,10 +264,7 @@ final class SelfHostedWakeCheck {
             // watch starts only move forward (each is the time of a committed 200).
             if let stored = entry.watchedSince, stored > watchStart { return false }
             if entry.watchedSince != watchStart {
-                let arm = (entry.armed, entry.armedAt, entry.lastWake)
-                entry = Entry()
-                (entry.armed, entry.armedAt, entry.lastWake) = arm
-                entry.watchedSince = watchStart
+                entry.resetWatch(since: watchStart)
                 changed = true
             }
             let floor = max(watchStart, entry.lastWake ?? .distantPast)
@@ -280,9 +289,7 @@ final class SelfHostedWakeCheck {
         guard let entry = entries[hash], entry.watchedSince != nil || entry.misses > 0 || entry.weakMisses != nil else { return }
         update(hash, create: false) { entry in
             if let observedAt, let since = entry.watchedSince, since > observedAt { return false }
-            let arm = (entry.armed, entry.armedAt, entry.lastWake, entry.lastServerWake)
-            entry = Entry()
-            (entry.armed, entry.armedAt, entry.lastWake, entry.lastServerWake) = arm
+            entry.resetWatch(since: nil)
             return true
         }
     }

@@ -2216,10 +2216,8 @@ final class NtfyShBridge: ObservableObject {
 
     /// A self-hosted topic held only for a reason about the bridge's list still gets banners when
     /// its server forwards wake-ups itself (upstream-base-url set to this app's server). The proof
-    /// is `SelfHostedWakeCheck.Entry.lastServerWake` within `serverPushEvidenceAge`: a wake-up on
-    /// its hash that came while ntf-ai.app held no watch of it for this device, neither on the
-    /// bridge's list nor directly, so only the server's own forwarding can have sent it. Wake-ups
-    /// themselves look the same whichever way they came. ntfy.sh topics always need the bridge.
+    /// is `SelfHostedWakeCheck.Entry.lastServerWake` within `serverPushEvidenceAge`. A bridge
+    /// registration can coexist with the server's own forwards. ntfy.sh topics always need the bridge.
     static func serverPushesItself(baseUrl: String, hold: TopicHold, lastServerWake: Date?, now: Date) -> Bool {
         guard !NtfyShAddress.isNtfySh(baseUrl), hold.isAboutBridgeList, let lastServerWake else { return false }
         return now.timeIntervalSince(lastServerWake) <= serverPushEvidenceAge
