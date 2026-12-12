@@ -19,6 +19,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Fixes for delivery, self-hosted servers, Markdown and the notification extension, found by a bug hunt with a test for each.
 - A new topic's first button sends a test approval: it arrives as a notification with Approve and Decline, and tapping one shows the agent got your answer.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
+- An agent's question shows its title on the Lock Screen, as the first line under the agent's name. Before, only the agent's name and the message showed.
+- "Notification state synchronized" receipts now say notif, and old ones clear away when the next notification arrives instead of piling up until you open the app.
 
 ## 1.38.0
 
