@@ -21,6 +21,9 @@ enum VaultError: Error, Equatable {
     /// The sealed contents failed authentication: the blob was changed by someone without the key.
     case tampered
     case cryptoFailed
+    /// A write would leave more than `VaultCrypto.maxWraps` wraps of one kind, which every device
+    /// refuses to read. Thrown before anything is written.
+    case tooManyWraps
 }
 
 /// The vault's crypto, client side only; the server keeps the blob as opaque bytes.
@@ -154,6 +157,7 @@ enum VaultCrypto {
     /// Replaces the password wraps, leaving contents and recovery wrap untouched.
     static func replacingPasswordWraps(_ data: Data, with wraps: [PasswordWrap]) throws -> Data {
         guard !wraps.isEmpty else { throw VaultError.malformed }
+        guard wraps.count <= maxWraps else { throw VaultError.tooManyWraps }
         var blob = try decode(data)
         blob.pw = wraps
         return try encode(blob)
@@ -176,6 +180,7 @@ enum VaultCrypto {
 
     static func replacingRecoveryWraps(_ data: Data, with wraps: [RecoveryWrap]) throws -> Data {
         guard !wraps.isEmpty else { throw VaultError.malformed }
+        guard wraps.count <= maxWraps else { throw VaultError.tooManyWraps }
         var blob = try decode(data)
         blob.rc = wraps
         return try encode(blob)
@@ -256,6 +261,7 @@ enum VaultCrypto {
     }
 
     private static func encode(_ blob: Blob) throws -> Data {
+        guard blob.pw.count <= maxWraps, blob.rc.count <= maxWraps else { throw VaultError.tooManyWraps }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return try encoder.encode(blob)
@@ -279,7 +285,7 @@ enum AccountCrypto {
     /// username), 600 000, 32 bytes), base64url without padding. Deterministic, so any device can log
     /// in without a round trip; the server can't turn it back into the password the vault key needs.
     static func authSecret(password: String, baseURL: String, username: String, iterations: UInt32 = authIterations) -> String? {
-        let saltInput = "notif-auth-v1\0" + normalizeBaseUrl(baseURL) + "\0" + username.lowercased()
+        let saltInput = "notif-auth-v1\0" + AccountServerID.canonical(baseURL) + "\0" + username.lowercased()
         let salt = Data(SHA256.hash(data: Data(saltInput.utf8)))
         guard let key = VaultCrypto.pbkdf2(password: password, salt: salt, iterations: iterations) else { return nil }
         return TopicEncryption.base64urlEncode(key.withUnsafeBytes { Data($0) })
@@ -434,5 +440,25 @@ struct AccountVault {
 enum CryptoWork {
     static func run<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         try await Task.detached(priority: .userInitiated, operation: body).value
+    }
+}
+
+/// One spelling per server wherever an account identifies it: auth pins, cached capabilities, the
+/// credential gate and the auth-secret salt. Lowercase scheme and host, no trailing dot, no default
+/// port, no path. The app's own server under any of its names (www included) is one server.
+enum AccountServerID {
+    static func canonical(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let parts = URLComponents(string: withScheme), let scheme = parts.scheme?.lowercased(),
+              var host = parts.host?.lowercased(), !host.isEmpty else { return normalizeBaseUrl(value) }
+        while host.hasSuffix(".") { host.removeLast() }
+        if HostedServer.isOwnHost(scheme + "://" + host) { return HostedServer.canonicalBaseURL }
+        var out = URLComponents()
+        out.scheme = scheme
+        out.host = host
+        let defaultPort = scheme == "https" ? 443 : scheme == "http" ? 80 : nil
+        if let port = parts.port, port != defaultPort { out.port = port }
+        return out.string ?? normalizeBaseUrl(value)
     }
 }

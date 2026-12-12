@@ -950,7 +950,7 @@ final class AccountsCoreTests: XCTestCase {
     }
 
     @MainActor
-    func testFailedRotationWithAnOwedPruneStillPrunesToTheServersCode() async throws {
+    func testRotationOverAVaultWithTwoCodesWaitsForThePasswordInstead() async throws {
         let phone = device()
         let codeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
         let code = try XCTUnwrap(codeValue)
@@ -961,19 +961,24 @@ final class AccountsCoreTests: XCTestCase {
         let extra = try VaultCrypto.recoveryWrap(for: stale, in: start, masterKey: key)
         server.setVault(try VaultCrypto.replacingRecoveryWraps(start, with: VaultCrypto.recoveryWraps(start) + [extra]), user: "alex")
 
-        server.recoveryFails = true
-        server.recoveryFailStatus = 400
-        server.onRecoveryPut = { [server] in server.vaultPutFailures = 2 }   // the immediate prunes fail too
+        // Two codes in the vault means a rotation somewhere is unresolved (or a prune is owed):
+        // no third wrap is stacked on; this device asks for the password instead.
+        server.requests = []
         let newPhone = device()
         let rotated = try await newPhone.session.recover(username: "alex", recoveryCode: code, newPassword: "fresh")
         XCTAssertNil(rotated)
-        XCTAssertEqual(try VaultCrypto.recoveryWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 3)
-
-        server.onRecoveryPut = nil
+        XCTAssertTrue(newPhone.session.recoveryCodeNeedsReset)
+        XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/recovery" })
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 2)
         await newPhone.session.sync()
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 2, "both may be the server's")
+
+        let freshValue = try await newPhone.session.resetRecoveryCode(password: "fresh")
+        let fresh = try XCTUnwrap(freshValue)
         let blob = try XCTUnwrap(server.vault["alex"]?.data)
         XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
-        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: code), "the server's current code")
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: fresh))
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: code))
         XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: stale))
     }
 
@@ -1361,5 +1366,77 @@ final class AccountsCoreTests: XCTestCase {
             _ = try await VaultRemote(client: client(.accessToken("tk"))).fetch()
             XCTFail("must refuse")
         } catch { XCTAssertEqual(error as? AccountError, .missingETag) }
+    }
+
+    /// Every spelling of a server is one server: one pin, one salt.
+    func testServerSpellingsShareOnePinAndOneSalt() {
+        let fresh = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+        for spelling in ["https://ntf-ai.app", "https://NTF-AI.app", "https://ntf-ai.app:443/", "https://www.ntf-ai.app",
+                         "https://ntf-ai.app.", "HTTPS://Ntfy-Me.com/", "ntf-ai.app", " https://ntf-ai.app/ "] {
+            XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
+            XCTAssertEqual(AccountServerID.canonical(spelling), "https://ntfy-me.com", spelling)
+        }
+        for stranger in ["https://ntf-ai.app.example.com", "https://notntf-ai.app", "https://example.org"] {
+            XCTAssertNil(fresh.authPin(baseURL: stranger), stranger)
+        }
+        XCTAssertEqual(AccountCrypto.authSecret(password: "pw", baseURL: "https://NTF-AI.app:443/", username: "Alex", iterations: 1_000),
+                       AccountCrypto.authSecret(password: "pw", baseURL: "https://ntf-ai.app", username: "alex", iterations: 1_000))
+
+        fresh.pinAuth(baseURL: "https://Example.org:443/")
+        for spelling in ["https://example.org", "https://EXAMPLE.org.", "https://example.org/", "example.org"] {
+            XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
+            XCTAssertEqual(AccountCrypto.authSecret(password: "pw", baseURL: spelling, username: "a", iterations: 1_000),
+                           AccountCrypto.authSecret(password: "pw", baseURL: "https://example.org", username: "a", iterations: 1_000), spelling)
+        }
+        XCTAssertEqual(AccountServerID.canonical("https://Example.org:443/"), "https://example.org")
+        XCTAssertEqual(AccountServerID.canonical("http://example.org:8080/ntfy"), "http://example.org:8080")
+        XCTAssertNil(fresh.authPin(baseURL: "https://example.org:8443"), "another port is another server")
+    }
+
+    /// A write past the wrap limit is refused before it reaches the server; every device would
+    /// refuse to read it.
+    func testVaultWritesPastTheWrapLimitAreRefused() throws {
+        let created = try VaultCrypto.create(password: "pw", iterations: 1_000)
+        let rc = try VaultCrypto.recoveryWraps(created.blob)
+        XCTAssertThrowsError(try VaultCrypto.replacingRecoveryWraps(created.blob, with: Array(repeating: rc[0], count: 5))) {
+            XCTAssertEqual($0 as? VaultError, .tooManyWraps)
+        }
+        let pw = try VaultCrypto.passwordWrap(created.masterKey, password: "pw", iterations: 1_000)
+        XCTAssertThrowsError(try VaultCrypto.replacingPasswordWraps(created.blob, with: Array(repeating: pw, count: 5))) {
+            XCTAssertEqual($0 as? VaultError, .tooManyWraps)
+        }
+        XCTAssertNoThrow(try VaultCrypto.replacingRecoveryWraps(created.blob, with: Array(repeating: rc[0], count: 4)))
+    }
+
+    /// An unknown outcome, then a second rotation from another device: refused, and the vault never
+    /// holds more than the old code, the new code and the password wrap.
+    @MainActor
+    func testSecondRotationAfterAnUnknownOutcomeIsRefused() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let oldCode = try XCTUnwrap(oldCodeValue)
+        server.recoveryFails = true // 500: outcome unknown
+        let first = device()
+        let firstShown = try await first.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh")
+        XCTAssertNil(firstShown)
+        XCTAssertTrue(first.session.recoveryCodeNeedsReset)
+        func counts() throws -> (pw: Int, rc: Int) {
+            let blob = try XCTUnwrap(server.vault["alex"]?.data)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: blob) as? [String: Any])
+            return ((json["pw"] as? [Any])?.count ?? -1, try VaultCrypto.recoveryWraps(blob).count)
+        }
+        XCTAssertEqual(try counts().rc, 2)
+
+        server.recoveryFails = false
+        server.requests = []
+        let second = device()
+        let secondShown = try await second.session.recover(username: "alex", recoveryCode: oldCode, newPassword: "fresh2")
+        XCTAssertNil(secondShown, "refused")
+        XCTAssertTrue(second.session.recoveryCodeNeedsReset)
+        XCTAssertFalse(server.requests.contains { $0.path == "/v1/account/recovery" })
+        await second.session.sync()
+        let after = try counts()
+        XCTAssertEqual(after.rc, 2)
+        XCTAssertEqual(after.pw, 1)
     }
 }

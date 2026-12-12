@@ -130,13 +130,13 @@ final class AccountRecords {
     /// Cached capabilities, decoded entry by entry: a bad entry drops only itself, and stock is
     /// never returned (it's never stored; old stock entries are dropped on read).
     func capabilities(baseURL: String) -> AccountCapabilities? {
-        storedCapabilities()[normalizeBaseUrl(baseURL)]
+        storedCapabilities()[AccountServerID.canonical(baseURL)]
     }
 
     func setCapabilities(_ capabilities: AccountCapabilities, baseURL: String) {
         guard capabilities != .stock else { return }
         var all = storedCapabilities()
-        all[normalizeBaseUrl(baseURL)] = capabilities
+        all[AccountServerID.canonical(baseURL)] = capabilities
         defaults.set(try? JSONEncoder().encode(all), forKey: capabilitiesKey)
         if capabilities.derivesAuthSecret { pinAuth(baseURL: baseURL) }
     }
@@ -150,7 +150,7 @@ final class AccountRecords {
                   let entry = try? JSONSerialization.data(withJSONObject: value),
                   let capabilities = try? JSONDecoder().decode(AccountCapabilities.self, from: entry),
                   capabilities != .stock else { continue }
-            all[server] = capabilities
+            all[AccountServerID.canonical(server)] = capabilities
         }
         if all.count != raw.count {
             // Migrate: drop stock and unreadable entries, keeping pins for any notif-auth-v1 ones.
@@ -164,20 +164,20 @@ final class AccountRecords {
     /// plain date per server, so no change to the capabilities format can erase it. Once set, the
     /// server never gets a typed password again. A cached notif-auth-v1 entry without a pin (an
     /// earlier build) counts as one.
-    /// Servers pinned in the app itself, so a fresh install or reinstall never probes them unpinned.
-    static let builtInPins: Set<String> = [normalizeBaseUrl(HostedServer.publicBaseURL)]
-
+    /// The app's own server (ntf-ai.app, ntfy-me.com, www, any spelling) is pinned in code, so a
+    /// fresh install or reinstall never probes it unpinned.
     func authPin(baseURL: String) -> Date? {
-        let key = normalizeBaseUrl(baseURL)
-        if Self.builtInPins.contains(key) { return .distantPast }
-        if let pins = defaults.dictionary(forKey: authPinsKey), let date = pins[key] as? Date { return date }
+        let key = AccountServerID.canonical(baseURL)
+        if HostedServer.isOwnHost(key) { return .distantPast }
+        if let pins = defaults.dictionary(forKey: authPinsKey),
+           let date = pins.first(where: { AccountServerID.canonical($0.key) == key })?.value as? Date { return date }
         return storedCapabilities()[key]?.derivesAuthSecret == true ? .distantPast : nil
     }
 
     func pinAuth(baseURL: String, at date: Date = Date()) {
         var pins = defaults.dictionary(forKey: authPinsKey) ?? [:]
-        let key = normalizeBaseUrl(baseURL)
-        guard pins[key] == nil else { return }
+        let key = AccountServerID.canonical(baseURL)
+        guard !pins.keys.contains(where: { AccountServerID.canonical($0) == key }) else { return } // the first date stays
         pins[key] = date
         defaults.set(pins, forKey: authPinsKey)
     }
@@ -294,7 +294,7 @@ enum AccountCredentialGate {
                         records: AccountRecords = AccountRecords(defaults: .standard),
                         iterations: UInt32 = AccountCrypto.authIterations) -> ServerCredential {
         guard case .basic(let username, let password) = credential, records.authPin(baseURL: baseURL) != nil,
-              let secret = AccountCrypto.authSecret(password: password, baseURL: normalizeBaseUrl(baseURL),
+              let secret = AccountCrypto.authSecret(password: password, baseURL: AccountServerID.canonical(baseURL),
                                                     username: username, iterations: iterations) else { return credential }
         return .basic(username: username, password: secret)
     }

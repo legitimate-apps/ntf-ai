@@ -334,15 +334,29 @@ final class AccountSession: ObservableObject {
                 recoveryRotationFailed = true
                 return nil
             }
+            // An unresolved rotation (here, or on another device: the vault still holds more than
+            // one recovery wrap) is never stacked on. Only the password-entry resolution ends it,
+            // so the vault never holds more than the two candidate codes plus the password wrap.
+            guard rotationInFlightKeep() == nil else { return nil }
+            var unresolved = false
             do {
                 let wrap = try await CryptoWork.run { try VaultCrypto.recoveryWrap(masterKey, code: code) }
                 newWrap = wrap
                 try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
                     _ = try VaultCrypto.open(blob, masterKey: masterKey)
                     earlierWraps = try VaultCrypto.recoveryWraps(blob)
+                    guard earlierWraps.count <= 1 else {
+                        unresolved = true
+                        throw VaultError.tooManyWraps
+                    }
                     serverWrap = try VaultCrypto.recoveryWrap(matching: usedCode, in: blob)
                     return try VaultCrypto.replacingRecoveryWraps(blob, with: earlierWraps + [wrap])
                 }
+            } catch _ where unresolved {
+                // Treat it as this device's own unresolved rotation: keep every candidate, ask for
+                // the password (recoveryCodeNeedsReset).
+                writeRotationInFlight(keep: earlierWraps.map(\.box))
+                return nil
             } catch {
                 lastError = error as? AccountError
                 recoveryRotationFailed = true
