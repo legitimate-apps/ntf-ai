@@ -12,6 +12,8 @@ final class AccountFlow: ObservableObject {
 
     enum Route: String, Identifiable {
         case signUp, signIn, recover, finishRecovery, page
+        /// The account was deleted on another device; said once.
+        case deleted
         var id: String { rawValue }
     }
 
@@ -77,6 +79,20 @@ final class AccountFlow: ObservableObject {
     func reload() {
         snapshot = engine.snapshot
         updateBadge()
+        showDeletedNotice()
+    }
+
+    /// The server said the account was deleted while this device was signed in: say so once, over whatever
+    /// account screen is open. The notice stays until Done, so a launch after it happened in the background shows it.
+    private func showDeletedNotice() {
+        guard AccountIntro.isAvailable, snapshot.deletedElsewhere != nil, route != .deleted else { return }
+        route = .deleted
+    }
+
+    /// Done on the notice.
+    func acknowledgeDeleted() {
+        engine.acknowledgeDeletedElsewhere()
+        route = nil
     }
 
     private func updateBadge() {
@@ -86,6 +102,7 @@ final class AccountFlow: ObservableObject {
         #endif
         let badge: AccountBadgeState = snapshot.username.map { .signedIn(name: $0) } ?? .signedOut
         if intro.badge != badge { intro.badge = badge }
+        if intro.needsSignIn != snapshot.needsSignIn { intro.needsSignIn = snapshot.needsSignIn }
     }
 
     /// Once a launch, before the intro gets its turn: an unresolved recovery-code rotation asks for the password.
@@ -95,6 +112,7 @@ final class AccountFlow: ObservableObject {
         guard AccountIntro.isAvailable, !launchChecked, route == nil else { return false }
         launchChecked = true
         reload()
+        if route == .deleted { return true }
         guard snapshot.isSignedIn, snapshot.recoveryCodeNeedsReset else { return false }
         route = .finishRecovery
         return true
@@ -144,6 +162,7 @@ enum AccountErrorText {
             return String(localized: "Another device changed your account at the same moment. Try again.")
         case .vaultTooLarge: return String(localized: "Your account has too many private topics to save more.")
         case .notSignedIn: return String(localized: "You're signed out. Sign in again.")
+        case .accountDeleted: return String(localized: "This account was deleted.")
         case .server(_, let code?, _) where code == 40090:
             return String(localized: "This server needs the latest notif. Update the app, then try again.")
         case .server(let status, let code, _):
@@ -170,6 +189,7 @@ struct AccountFlowSheet: View {
         case .recover: SignInView(flow: flow, startWithRecovery: true)
         case .finishRecovery: FinishRecoveryView(flow: flow)
         case .page: AccountPageView(flow: flow).modifier(PageSizing())
+        case .deleted: AccountDeletedElsewhereView(flow: flow).interactiveDismissDisabled()
         }
     }
 }

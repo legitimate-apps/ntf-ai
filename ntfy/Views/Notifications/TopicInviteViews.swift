@@ -279,6 +279,7 @@ struct TopicInviteCard: View {
                 joinButton(String(localized: "Join"))
                 Button(String(localized: "Dismiss")) { center.dismiss(notification, invite) }
                     .answerButtonStyle(.secondary, expands: false)
+                    .inviteButtonHover()
                     .accessibilityIdentifier("topic-invite-dismiss")
             }
         case .joining:
@@ -293,6 +294,7 @@ struct TopicInviteCard: View {
                 Spacer(minLength: 0)
                 Button(String(localized: "Open")) { center.join(notification, invite, publishes: false, opensTopic: true) }
                     .answerButtonStyle(.secondary, expands: false)
+                    .inviteButtonHover()
                     .accessibilityIdentifier("topic-invite-open")
             }
         case .dismissed:
@@ -322,7 +324,28 @@ struct TopicInviteCard: View {
     private func joinButton(_ title: String) -> some View {
         Button(title) { center.join(notification, invite) }
             .answerButtonStyle(.primary, expands: false)
-        .accessibilityIdentifier("topic-invite-join")
+            .inviteButtonHover()
+            .accessibilityIdentifier("topic-invite-join")
+    }
+}
+
+extension View {
+    /// The pointer's highlight on an invitation's Join and Dismiss, in the buttons' own shape, as every other button
+    /// gets on a Mac or an iPad with a pointer (device gate 12-12, F4).
+    func inviteButtonHover() -> some View {
+        contentShape(.hoverEffect, RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous))
+            .hoverEffect(.highlight)
+    }
+}
+
+/// The invitation's menu items inside a message row's menu, kept in step with the invitation's state.
+struct TopicInviteRowMenu: View {
+    let notification: Notification
+    let invite: TopicInvite
+    @ObservedObject private var center = TopicInviteCenter.shared
+
+    var body: some View {
+        TopicInviteMenu(notification: notification, invite: invite, status: center.status(of: notification, invite))
     }
 }
 
@@ -396,11 +419,13 @@ struct TopicInvitationRow: View {
             } else {
                 Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
                     .answerButtonStyle(.primary, expands: false)
+                    .inviteButtonHover()
                     .accessibilityIdentifier("invitation-row-join")
                 Button { center.dismiss(held.notification, held.invite) } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.semibold))
                 }
                 .answerButtonStyle(.secondary, expands: false)
+                .inviteButtonHover()
                 .accessibilityLabel(String(localized: "Dismiss"))
                 .accessibilityIdentifier("invitation-row-dismiss")
             }

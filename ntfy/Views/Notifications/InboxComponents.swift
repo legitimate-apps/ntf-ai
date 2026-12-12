@@ -1637,6 +1637,12 @@ struct MessageRowActions: ViewModifier {
                 imageCodes = await ImageCodeDetector.codes(inFileAt: URL(fileURLWithPath: imagePath))
             }
             .contextMenu {
+                // An invitation's own menu never shows inside a list row (the row's menu takes the press, and on a Mac
+                // the right-click), so the row carries Join and Dismiss (device gate 12-12, F4).
+                if let invite = notification.topicInvite {
+                    TopicInviteRowMenu(notification: notification, invite: invite)
+                    Divider()
+                }
                 ImageCodeMenuItems(codes: imageCodes, onCopy: onCopy)
                 Button {
                     UIPasteboard.general.string = notification.shareText

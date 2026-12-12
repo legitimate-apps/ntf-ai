@@ -16,6 +16,9 @@ private final class FakeAccountServer {
     var omitTokens = false
     var passwords: [String: String] = [:]
     var tokens: [String: String] = [:]
+    /// Tokens of deleted accounts: ntf-ai.app answers them 401 40190 for 30 days. Stock ntfy doesn't.
+    var deletedTokens: Set<String> = []
+    var sendsAccountDeleted = true
     var subscriptions: [String: [(topic: String, name: String?)]] = [:]
     var reservations: [String: [String]] = [:]
     var recoverySecrets: [String: String] = [:]
@@ -69,7 +72,11 @@ private final class FakeAccountServer {
             ok(["code": code, "http": status, "error": "e"], status: status)
         }
         var user: String?
-        if let auth, auth.hasPrefix("Bearer ") { user = tokens[String(auth.dropFirst(7))] }
+        if let auth, auth.hasPrefix("Bearer ") {
+            let token = String(auth.dropFirst(7))
+            if sendsAccountDeleted, deletedTokens.contains(token) { return fail(401, 40190) }
+            user = tokens[token]
+        }
         if let auth, auth.hasPrefix("Basic "), let raw = Data(base64Encoded: String(auth.dropFirst(6))),
            let pair = String(data: raw, encoding: .utf8), let colon = pair.firstIndex(of: ":") {
             let name = String(pair[..<colon]), password = String(pair[pair.index(after: colon)...])
@@ -122,6 +129,7 @@ private final class FakeAccountServer {
         case ("DELETE", "/v1/account"):
             guard passwords[user] == json["password"] as? String else { return fail(400, 40026) }
             passwords[user] = nil
+            deletedTokens.formUnion(tokens.filter { $0.value == user }.keys)
             tokens = tokens.filter { $0.value != user }
             return ok()
         case ("POST", "/v1/account/subscription"):
@@ -1601,6 +1609,67 @@ final class AccountsCoreTests: XCTestCase {
         }
         try await phone.session.signIn(username: "alex", password: "pw")
         XCTAssertFalse(phone.session.needsSignIn)
+    }
+
+    /// F2 (device gate 12-12): an account deleted on another device. A 40190 on refresh does here what
+    /// deleting it here does: private topics and every account secret go, public topics stay, and the
+    /// device says so once. Without 40190 (stock ntfy, or after 30 days) it stays "sign in again".
+    @MainActor
+    func testAccountDeletedElsewhereRemovesPrivateTopicsAndSecretsButKeepsPublicTopics() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: "Deploys")
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "public-news")
+        let mac = device()
+        try await mac.session.signIn(username: "alex", password: "pw")
+        try await mac.session.deleteAccount(password: "pw")
+        XCTAssertFalse(phone.keys.keys.isEmpty)
+
+        await phone.session.sync()
+        XCTAssertFalse(phone.session.isSignedIn)
+        XCTAssertFalse(phone.session.needsSignIn)
+        XCTAssertEqual(phone.session.deletedElsewhere, "alex")
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic), "the private topic left this device")
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "public-news"), "public topics stay")
+        XCTAssertTrue(phone.keys.keys.isEmpty, "every account secret left the keychain: \(phone.keys.keys.keys.sorted())")
+        XCTAssertNil(phone.store.getUser(baseUrl: base), "the dead token is gone")
+        phone.session.acknowledgeDeletedElsewhere()
+        XCTAssertNil(phone.session.deletedElsewhere)
+    }
+
+    @MainActor
+    func testDeletedAccountWithoutTheCodeStillOnlyAsksToSignInAgain() async throws {
+        server.sendsAccountDeleted = false
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let keysBefore = phone.keys.keys
+        let mac = device()
+        try await mac.session.signIn(username: "alex", password: "pw")
+        try await mac.session.deleteAccount(password: "pw")
+
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.needsSignIn)
+        XCTAssertTrue(phone.session.isSignedIn)
+        XCTAssertNil(phone.session.deletedElsewhere)
+        XCTAssertEqual(phone.keys.keys, keysBefore)
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+    }
+
+    func testAccountErrorReadsTheDeletedCodeOnlyOnA401() {
+        let deleted = Data(#"{"code":40190,"http":401,"error":"unauthorized: this account was deleted"}"#.utf8)
+        let revoked = Data(#"{"code":40101,"http":401,"error":"unauthorized"}"#.utf8)
+        XCTAssertEqual(AccountError.ownTokenRefused(body: deleted), .accountDeleted)
+        XCTAssertEqual(AccountError.ownTokenRefused(body: revoked), .notSignedIn)
+        XCTAssertEqual(AccountError.ownTokenRefused(body: nil), .notSignedIn)
+        XCTAssertEqual(AccountError.from(status: 401, body: deleted), .accountDeleted)
+        XCTAssertEqual(AccountError.from(status: 401, body: revoked), .unauthorized)
+    }
+
+    func testMacSignInIsLabelledMac() {
+        XCTAssertEqual(AccountSession.defaultDeviceLabel(isMac: true, model: "iPad"), "notif (Mac)")
+        XCTAssertEqual(AccountSession.defaultDeviceLabel(isMac: false, model: "iPad"), "notif (iPad)")
+        XCTAssertEqual(AccountSession.defaultDeviceLabel(isMac: false, model: "iPhone"), "notif (iPhone)")
     }
 
     /// The counter inside the ciphertext: an older vault than one this device saw is refused.

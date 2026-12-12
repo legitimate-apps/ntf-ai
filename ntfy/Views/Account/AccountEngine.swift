@@ -22,6 +22,8 @@ struct AccountSnapshot: Equatable {
     var tokensListed = true
     /// The server stopped taking this device's token; signing in again as the same account restores it.
     var needsSignIn = false
+    /// The server said the account was deleted (on another device): its name, until the notice has been seen.
+    var deletedElsewhere: String?
     var privateTopics: [PrivateTopicRow] = []
     var privateTopicAvailability: PrivateTopicAvailability = .unavailable(.notSignedIn)
     /// Where new private topics keep their key: the account vault (every signed-in device) or this device.
@@ -79,6 +81,8 @@ protocol AccountEngine: AnyObject {
     func createPrivateTopic(displayName: String?) async throws -> PrivateTopic
     func loginReplaced(bySigningInAs username: String) -> AccountSession.ReplacedLogin?
     func refresh() async
+    /// The deleted-account notice has been seen.
+    func acknowledgeDeletedElsewhere()
 }
 
 extension AccountSession: AccountEngine {
@@ -98,6 +102,7 @@ extension AccountSession: AccountEngine {
             tokens: tokens.filter { $0.token != ownToken },
             tokensListed: tokensListed,
             needsSignIn: needsSignIn,
+            deletedElsewhere: deletedElsewhere,
             privateTopics: topics,
             privateTopicAvailability: privateTopicAvailability,
             keyStorage: caps.vault && vaultState != .unsupported ? .accountVault : .thisDeviceOnly,
@@ -126,6 +131,8 @@ final class FixtureAccountEngine: AccountEngine {
         case signedOut, signedIn, stock, locked, pending, empty
         /// The server left the key list out; the server stopped taking this device's token.
         case keysUnknown, needsSignIn
+        /// Signed out because the server said the account was deleted on another device.
+        case deletedElsewhere
     }
 
     private let subject = PassthroughSubject<Void, Never>()
@@ -148,8 +155,10 @@ final class FixtureAccountEngine: AccountEngine {
         s.supportsRecovery = fixture != .stock
         s.agentKeysAreScoped = fixture != .stock
         s.keyStorage = fixture == .stock ? .thisDeviceOnly : .accountVault
-        guard fixture != .signedOut else { snapshot = s; return }
-        s.username = "maya"
+        if fixture == .deletedElsewhere { s.deletedElsewhere = "maya" }
+        guard fixture != .signedOut, fixture != .deletedElsewhere else { snapshot = s; return }
+        // Screenshots of a long name (`-notifDebugAccountUser notifgate1212a`).
+        s.username = UserDefaults.standard.string(forKey: "notifDebugAccountUser") ?? "maya"
         s.privateTopicAvailability = fixture == .locked ? .unavailable(.vaultLocked) : .available(s.keyStorage)
         s.recoveryCodePending = fixture == .pending
         s.needsSignIn = fixture == .needsSignIn
@@ -290,6 +299,8 @@ final class FixtureAccountEngine: AccountEngine {
     }
 
     func setNeedsReset(_ value: Bool) { snapshot.recoveryCodeNeedsReset = value }
+
+    func acknowledgeDeletedElsewhere() { snapshot.deletedElsewhere = nil }
 }
 
 extension AccountInfo.Token {

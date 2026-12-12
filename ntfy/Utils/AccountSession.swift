@@ -80,6 +80,9 @@ final class AccountSession: ObservableObject {
     /// The server stopped accepting this device's token (revoked, or the password was reset on
     /// another device). Nothing is removed: signing in again as the same account clears it.
     @Published private(set) var needsSignIn = false
+    /// The server said this device's account was deleted (40190, on another device). Its private
+    /// topics and secrets are gone from here; this names it until the person has seen the notice.
+    @Published private(set) var deletedElsewhere: String?
     /// A rotation stopped before the server answered, so which code works is unknown. Both wraps
     /// are kept; the next password entry (sign-in, password change, `resetRecoveryCode`) issues a
     /// fresh code to show once.
@@ -133,7 +136,8 @@ final class AccountSession: ObservableObject {
          unsubscribeLocally: ((Subscription) -> Void)? = nil,
          iterations: UInt32 = VaultCrypto.defaultIterations,
          authIterations: UInt32 = AccountCrypto.authIterations,
-         deviceLabel: String = "notif (\(UIDevice.current.model))",
+         deviceLabel: String = AccountSession.defaultDeviceLabel(isMac: ProcessInfo.processInfo.isiOSAppOnMac,
+                                                                 model: UIDevice.current.model),
          watchSyncTopic: Bool = true) {
         let baseURL = normalizeBaseUrl(baseURL)
         self.baseURL = baseURL
@@ -153,6 +157,13 @@ final class AccountSession: ObservableObject {
         self.watchSyncTopic = watchSyncTopic
         self.username = records.record(baseURL: baseURL)?.username
         self.capabilities = records.capabilities(baseURL: baseURL)
+        self.deletedElsewhere = records.deletedElsewhere(baseURL: baseURL)
+    }
+
+    /// The label this device's sign-in carries on the account's device list. The iPad app on a Mac
+    /// reports itself as an iPad, so it is named here.
+    nonisolated static func defaultDeviceLabel(isMac: Bool, model: String) -> String {
+        "notif (\(isMac ? "Mac" : model))"
     }
 
     private var token: ServerCredential? {
@@ -189,11 +200,38 @@ final class AccountSession: ObservableObject {
         !isSignedIn || (needsSignIn && self.username == username)
     }
 
-    /// A 401 with our own token: mark the session, keep everything.
+    /// A 401 with our own token. Signed out (revoked, password reset): mark the session, keep
+    /// everything. Deleted (40190): do here what deleting it here does.
     private func noteAuthFailure(_ error: Error) {
-        guard isSignedIn, (error as? AccountError) == .notSignedIn else { return }
-        needsSignIn = true
-        stopWatching()
+        guard isSignedIn, let error = error as? AccountError else { return }
+        switch error {
+        case .notSignedIn:
+            needsSignIn = true
+            stopWatching()
+        case .accountDeleted:
+            forgetDeletedAccount()
+        default:
+            return
+        }
+    }
+
+    /// The account was deleted on another device: its private topics (rows, notifications, topic
+    /// passwords) and every account secret leave this device, as after `deleteAccount`; public topics
+    /// stay. The vault can't be read any more, so the private topics are the ones this device noted.
+    private func forgetDeletedAccount() {
+        guard let name = username else { return }
+        let noted = Set(records.record(baseURL: baseURL)?.privateTopics ?? [])
+        let rows = localSubscriptions().filter { noted.contains($0.key) }.map(\.value)
+        records.setDeletedElsewhere(name, baseURL: baseURL)
+        deletedElsewhere = name
+        forgetLocally(removing: rows, everything: true)
+        lastError = .accountDeleted
+    }
+
+    /// The person has seen the deleted-account notice.
+    func acknowledgeDeletedElsewhere() {
+        records.setDeletedElsewhere(nil, baseURL: baseURL)
+        deletedElsewhere = nil
     }
 
     // MARK: Capabilities and secrets
@@ -325,6 +363,7 @@ final class AccountSession: ObservableObject {
         records.set(AccountRecord(username: info.username, syncTopic: info.syncTopic, snapshot: snapshot), baseURL: baseURL)
         self.username = info.username
         needsSignIn = false
+        if deletedElsewhere != nil { acknowledgeDeletedElsewhere() }
         generation += 1
         absorb(info)
         lastError = nil

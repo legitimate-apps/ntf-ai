@@ -54,6 +54,26 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertEqual(intro.badge, .signedOut)
     }
 
+    /// F2 (device gate 12-12): an account deleted on another device is said once, at launch or as it happens,
+    /// and Done clears it.
+    func testDeletedElsewhereIsSaidOnceAndDoneClearsIt() {
+        let (flow, _) = flow(.deletedElsewhere)
+        XCTAssertTrue(flow.checkAtLaunch())
+        XCTAssertEqual(flow.route, .deleted)
+        XCTAssertEqual(intro.badge, .signedOut)
+        flow.acknowledgeDeleted()
+        XCTAssertNil(flow.route)
+        XCTAssertNil(flow.snapshot.deletedElsewhere)
+        flow.reload()
+        XCTAssertNil(flow.route)
+    }
+
+    func testNeedsSignInReachesTheAccountButton() {
+        let (flow, _) = flow(.needsSignIn)
+        flow.reload()
+        XCTAssertTrue(intro.needsSignIn)
+    }
+
     func testUnfinishedRecoveryCodeAsksOnceAtLaunch() {
         let (flow, engine) = flow(.signedIn)
         engine.setNeedsReset(true)

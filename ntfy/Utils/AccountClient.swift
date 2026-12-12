@@ -101,6 +101,9 @@ enum AccountError: Error, Equatable {
     case decodeFailed
     /// The server answered as an anonymous visitor: the token is gone or was never valid.
     case notSignedIn
+    /// 401 with 40190: the account this device's token belonged to was deleted (on another device).
+    /// ntf-ai.app servers send it for 30 days after a deletion; stock ntfy never does.
+    case accountDeleted
     case signupDisabled            // 40022
     case userExists                // 40901
     case invalidUsername           // 40046
@@ -160,6 +163,7 @@ enum AccountError: Error, Equatable {
         case (_, 40902): return .topicReserved
         case (_, 42907): return .reservationLimit
         case (_, 40391): return .keyNotAllowed
+        case (401, 40190): return .accountDeleted
         case (413, _): return .vaultTooLarge
         case (401, _), (403, _): return .unauthorized
         case (404, _): return .notSupported
@@ -167,6 +171,16 @@ enum AccountError: Error, Equatable {
         case (429, _): return .rateLimited
         default: return .server(status: status, code: wire?.code, message: wire?.error)
         }
+    }
+
+    /// The ntf-ai.app server's code for a token whose account was deleted.
+    static let accountDeletedCode = 40190
+
+    /// A 401 on a request signed with the account's own token: deleted (40190) or signed out (anything else).
+    static func ownTokenRefused(body: Data?) -> AccountError {
+        struct Wire: Decodable { let code: Int? }
+        let code = body.flatMap { try? JSONDecoder().decode(Wire.self, from: $0) }?.code
+        return code == accountDeletedCode ? .accountDeleted : .notSignedIn
     }
 }
 
@@ -249,8 +263,9 @@ struct AccountClient {
     /// GET /v1/account. Throws `notSignedIn` when the server treats the request as anonymous.
     func account() async throws -> AccountInfo {
         let response = try await send("GET", "/v1/account")
-        // Our token is no longer valid (revoked, or the password was reset elsewhere).
-        if response.status == 401 { throw AccountError.notSignedIn }
+        // Our token is no longer valid: revoked, the password was reset elsewhere, or (40190) the
+        // account was deleted.
+        if response.status == 401 { throw AccountError.ownTokenRefused(body: response.data) }
         try expectOK(response)
         guard let info = try? JSONDecoder().decode(AccountInfo.self, from: response.data) else { throw AccountError.decodeFailed }
         guard info.isSignedIn else { throw AccountError.notSignedIn }
@@ -307,7 +322,10 @@ struct AccountClient {
         struct Wire: Decodable { let topic: String }
         let response = try await send("POST", "/v1/ntf-ai/private-topics")
         // 401 here is "no tier" (the token was just used for the account); 429 42907 is "full".
-        if response.status == 401 { throw AccountError.reservationsNotAllowed }
+        if response.status == 401 {
+            if AccountError.ownTokenRefused(body: response.data) == .accountDeleted { throw AccountError.accountDeleted }
+            throw AccountError.reservationsNotAllowed
+        }
         try expectOK(response)
         guard let topic = try? JSONDecoder().decode(Wire.self, from: response.data).topic, isValidTopicName(topic) else {
             throw AccountError.decodeFailed
@@ -352,8 +370,11 @@ struct AccountClient {
     /// POST /v1/account/reservation. `everyone` is a ntfy permission: deny-all, read-only, write-only, read-write.
     func addReservation(topic: String, everyone: String = "deny-all") async throws {
         let response = try await send("POST", "/v1/account/reservation", json: ["topic": topic, "everyone": everyone])
-        // 401 here is the server's "no tier, no reservations", not a bad token.
-        if response.status == 401 { throw AccountError.reservationsNotAllowed }
+        // 401 here is the server's "no tier, no reservations", not a bad token (unless it says deleted).
+        if response.status == 401 {
+            if AccountError.ownTokenRefused(body: response.data) == .accountDeleted { throw AccountError.accountDeleted }
+            throw AccountError.reservationsNotAllowed
+        }
         try expectOK(response)
     }
 
