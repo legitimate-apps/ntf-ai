@@ -115,6 +115,7 @@ final class AccountFlowTests: XCTestCase {
         let (flow, engine) = flow(.keysUnknown)
         XCTAssertFalse(flow.snapshot.tokensListed)
         XCTAssertTrue(flow.snapshot.agentKeys.isEmpty)
+        engine.keysReturnOnRefresh = true
         await engine.refresh()
         flow.reload()
         XCTAssertTrue(flow.snapshot.tokensListed)

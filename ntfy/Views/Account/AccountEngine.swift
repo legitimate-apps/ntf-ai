@@ -154,7 +154,7 @@ final class FixtureAccountEngine: AccountEngine {
         s.recoveryCodePending = fixture == .pending
         s.needsSignIn = fixture == .needsSignIn
         s.tokensListed = fixture != .keysUnknown
-        if fixture != .empty && fixture != .keysUnknown {
+        if fixture != .empty {
             let now = Int64(Date().timeIntervalSince1970)
             // Agent keys carry the scope on servers that send one; device sign-ins never do.
             let agent: String? = s.agentKeysAreScoped ? "messaging" : nil
@@ -165,6 +165,8 @@ final class FixtureAccountEngine: AccountEngine {
                 .fixture("tk_c4yd1p9ws6hn", label: nil, lastAccess: nil, expires: 0, scope: agent),
                 .fixture("tk_r5nn2c8hj1yq", label: "notif (iPad)", lastAccess: now - 3_600 * 5, expires: 0, scope: nil)
             ]
+            // The server left the key list out: no keys or devices known, topics as usual.
+            if fixture == .keysUnknown { s.tokens = [] }
             s.privateTopics = [
                 .init(topic: "p-4f1c9a0e7b2d4c8e9f13a6b5d0c2e7f1", title: "Deploys",
                       url: topicUrl(baseUrl: s.baseURL, topic: "p-4f1c9a0e7b2d4c8e9f13a6b5d0c2e7f1"),
@@ -280,9 +282,11 @@ final class FixtureAccountEngine: AccountEngine {
 
     func loginReplaced(bySigningInAs username: String) -> AccountSession.ReplacedLogin? { replacedLogin }
 
+    /// The screens refresh on appear; `keysReturnOnRefresh` lets a test bring an unknown key list back.
+    var keysReturnOnRefresh = false
     func refresh() async {
         await pause()
-        snapshot.tokensListed = true
+        if keysReturnOnRefresh { snapshot.tokensListed = true }
     }
 
     func setNeedsReset(_ value: Bool) { snapshot.recoveryCodeNeedsReset = value }

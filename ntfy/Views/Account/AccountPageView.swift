@@ -23,6 +23,7 @@ struct AccountPageView: View {
     @State private var error: String?
     @State private var busy = false
     private var scrollToBottom = false
+    private var pendingDetail: String?
 
     init(flow: AccountFlow) {
         self.flow = flow
@@ -37,7 +38,8 @@ struct AccountPageView: View {
             case "key": _detail = State(initialValue: flow.snapshot.agentKeys.first?.token)
             case "keyRevoke": _detail = State(initialValue: flow.snapshot.agentKeys.first?.token)
             case "expiredKey": _detail = State(initialValue: flow.snapshot.agentKeys.dropFirst(2).first?.token)
-            case "device", "deviceSignOut": _detail = State(initialValue: flow.snapshot.deviceSignIns.first?.token)
+            // The device row sits below the fold, where the list hasn't made its link yet: scroll, then push.
+            case "device", "deviceSignOut": pendingDetail = flow.snapshot.deviceSignIns.first?.token; scrollToBottom = true
             default: break
             }
         }
@@ -65,13 +67,10 @@ struct AccountPageView: View {
                         }
                         .hoverEffect(.highlight)
                         .accessibilityIdentifier("account-sign-out")
-                        .confirmationDialog(String(localized: "Sign out of notif?"), isPresented: $confirmSignOut,
-                                            titleVisibility: .visible) {
-                            Button(String(localized: "Sign out"), role: .destructive, action: signOut)
-                            Button(String(localized: "Cancel"), role: .cancel) {}
-                        } message: {
-                            Text(String(localized: "You're signed in as \(accountName). Your private topics leave this device until you sign in again."))
-                        }
+                        .modifier(AnchoredConfirm(
+                            title: String(localized: "Sign out of notif?"),
+                            message: String(localized: "You're signed in as \(accountName). Your private topics leave this device until you sign in again."),
+                            confirmTitle: String(localized: "Sign out"), isPresented: $confirmSignOut, action: signOut))
                     }
                     Section {
                         Button(role: .destructive) { sheet = .deleteAccount } label: {
@@ -85,6 +84,7 @@ struct AccountPageView: View {
                 .listStyle(.insetGrouped)
                 .onAppear {
                     if scrollToBottom { DispatchQueue.main.async { proxy.scrollTo("account-bottom", anchor: .bottom) } }
+                    if let pendingDetail { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { detail = pendingDetail } }
                 }
             }
             .navigationTitle(String(localized: "Account"))
@@ -131,7 +131,7 @@ struct AccountPageView: View {
             Section {
                 attentionRow(symbol: "person.crop.circle.badge.exclamationmark",
                              title: String(localized: "Sign in again"),
-                             detail: String(localized: "This device was signed out by the server. Everything here is still here."),
+                             detail: String(localized: "This device was signed out by the server. Nothing here was removed."),
                              identifier: "account-sign-in-again") { flow.route = .signIn }
             }
         }
@@ -219,9 +219,10 @@ struct AccountPageView: View {
                     .accessibilityIdentifier("account-topics-unavailable")
             }
         } header: {
-            HStack {
+            // At accessibility sizes the label goes under the header rather than squeezing beside it.
+            AdaptiveStack {
                 Text(String(localized: "Private topics"))
-                Spacer()
+            } trailing: {
                 Label(String(localized: "Encrypted"), systemImage: "lock.shield.fill")
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(InboxColor.ink)
@@ -426,14 +427,12 @@ struct RevokeDialog: ViewModifier {
     private var name: String { AgentKeyRow.name(token, isDevice: isDevice) }
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(isDevice ? String(localized: "Sign out \(name)?") : String(localized: "Revoke \(name)?"),
-                                   isPresented: $isPresented, titleVisibility: .visible) {
-            Button(isDevice ? String(localized: "Sign out") : String(localized: "Revoke key"), role: .destructive, action: action)
-            Button(String(localized: "Cancel"), role: .cancel) {}
-        } message: {
-            Text(isDevice ? String(localized: "It needs your password to sign in again.")
-                          : String(localized: "Anything using this key stops working right away."))
-        }
+        content.modifier(AnchoredConfirm(
+            title: isDevice ? String(localized: "Sign out \(name)?") : String(localized: "Revoke \(name)?"),
+            message: isDevice ? String(localized: "It needs your password to sign in again.")
+                              : String(localized: "Anything using this key stops working right away."),
+            confirmTitle: isDevice ? String(localized: "Sign out") : String(localized: "Revoke key"),
+            isPresented: $isPresented, action: action))
     }
 }
 
@@ -615,5 +614,20 @@ struct AgentKeyRow: View {
             parts.append(String(localized: "Not used yet"))
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// An HStack that becomes a leading VStack at accessibility text sizes.
+private struct AdaptiveStack<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { leading(); trailing() }
+        } else {
+            HStack { leading(); Spacer(); trailing() }
+        }
     }
 }

@@ -289,50 +289,50 @@
         }
       }
     },
-    "This device was signed out by the server. Everything here is still here." : {
+    "This device was signed out by the server. Nothing here was removed." : {
       "comment" : "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server hat dieses Gerät abgemeldet. Alles hier ist noch da."
+            "value" : "Der Server hat dieses Gerät abgemeldet. Hier wurde nichts entfernt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device was signed out by the server. Everything here is still here."
+            "value" : "This device was signed out by the server. Nothing here was removed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor cerró la sesión de este dispositivo. Todo sigue aquí."
+            "value" : "El servidor cerró la sesión de este dispositivo. No se ha borrado nada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur a déconnecté cet appareil. Tout est toujours là."
+            "value" : "Le serveur a déconnecté cet appareil. Rien n’a été supprimé."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server ha disconnesso questo dispositivo. Qui è ancora tutto al suo posto."
+            "value" : "Il server ha disconnesso questo dispositivo. Non è stato rimosso nulla."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De server heeft dit apparaat uitgelogd. Alles is er nog."
+            "value" : "De server heeft dit apparaat uitgelogd. Er is niets verwijderd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serwer wylogował to urządzenie. Wszystko nadal tu jest."
+            "value" : "Serwer wylogował to urządzenie. Nic nie zostało usunięte."
           }
         }
       }

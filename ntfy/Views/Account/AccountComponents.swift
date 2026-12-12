@@ -435,3 +435,35 @@ struct AdaptiveRow<Symbol: View, Text_: View>: View {
 
 /// A server address for display: hyphens that never break, so "my-host.example" can't wrap at the dash.
 func unbrokenHost(_ host: String) -> String { host.replacingOccurrences(of: "-", with: "\u{2011}") }
+
+/// A destructive confirmation anchored to the control that asked. At accessibility text sizes the anchored popover is
+/// too narrow for its message, so it becomes a centred alert with the same title, message and buttons.
+struct AnchoredConfirm: ViewModifier {
+    let title: String
+    let message: String
+    let confirmTitle: String
+    @Binding var isPresented: Bool
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content.alert(title, isPresented: $isPresented) {
+                buttons
+            } message: {
+                Text(message)
+            }
+        } else {
+            content.confirmationDialog(title, isPresented: $isPresented, titleVisibility: .visible) {
+                buttons
+            } message: {
+                Text(message)
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(confirmTitle, role: .destructive, action: action)
+        Button(String(localized: "Cancel"), role: .cancel) {}
+    }
+}
