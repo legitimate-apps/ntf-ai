@@ -969,7 +969,6 @@ enum AnswerConfirmation {
         let content = UNMutableNotificationContent()
         content.userInfo = tag.userInfo
         content.title = String(localized: "\(label) sent, but the agent hasn't confirmed")
-        content.body = String(localized: "Check the agent before answering again.")
         content.interruptionLevel = .active
         content.relevanceScore = 0.5
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: timeout, repeats: false)

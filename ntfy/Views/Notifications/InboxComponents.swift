@@ -827,7 +827,6 @@ struct AnsweredView: View {
     static let agentIcon = "checkmark.circle.fill"
     /// No ack from an agent that acks (from 1.39): a question, not a failure.
     static let unconfirmedIcon = "exclamationmark.circle"
-    static var unconfirmedHint: String { String(localized: "Check the agent before answering again.") }
 
     static func noteLineLimit(_ place: Place) -> Int? { place == .page ? nil : 3 }
     static func replyLineLimit(_ place: Place) -> Int { place == .page ? 6 : 3 }
@@ -946,12 +945,9 @@ struct AnsweredView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stacksTime ? AnswerSummary.title(status) : AnswerSummary.text(status))
                     .fontWeight(got ? .medium : .regular)
-                    .foregroundColor(got ? .primary : .secondary)
+                    // Unconfirmed needs a look, so it reads as primary text, calmer (regular) than Agent got it.
+                    .foregroundColor(got || unconfirmed ? .primary : .secondary)
                 if stacksTime && !unconfirmed { Text(Notification.shortTime(for: AnswerSummary.time(status))).foregroundColor(.secondary) }
-                if unconfirmed {
-                    // What to do about it: the answer may or may not have reached the agent.
-                    Text(Self.unconfirmedHint).foregroundColor(.secondary)
-                }
                 if case .agentGot(_, let note) = status, let note, !note.isEmpty {
                     // The agent's note is its only content, so it reads as primary text (S2).
                     Text(note).foregroundColor(.primary)
