@@ -30,6 +30,8 @@ struct UserEditorView: View {
     @State private var didLoad = false
     @State private var editor = LoginEditorState()
     @State private var gateError: String?
+    /// The derived secret for a notif server takes a moment (PBKDF2, off the main thread).
+    @State private var deriving = false
     
     init(
         selectedUser: User?,
@@ -109,9 +111,13 @@ struct UserEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: saveAction) {
-                        Text(String(localized: "Save"))
+                        if deriving {
+                            ProgressView().accessibilityLabel(String(localized: "In progress"))
+                        } else {
+                            Text(String(localized: "Save"))
+                        }
                     }
-                    .disabled(validationMessage != nil)
+                    .disabled(validationMessage != nil || deriving)
                 }
             }
         }
@@ -127,16 +133,30 @@ struct UserEditorView: View {
             enteredPassword: login.secret, storedPassword: nil, isNewUser: isNewUser
         )
         gateError = nil
-        var gated: ServerCredential?
-        if enteredSecret != nil {
-            do { gated = try AccountCredentialGate.prepare(login.credential, baseURL: baseUrl) }
-            catch { gateError = AccountCredentialGate.message(for: error); return }
+        let stored = store.getBasicUser(baseUrl: baseUrl)
+        if enteredSecret == nil, login.method == .password, case .basic(let storedName, _)? = stored,
+           AccountCredentialGate.usernameChangeNeedsPassword(from: storedName, to: login.username, baseURL: baseUrl) {
+            gateError = AccountCredentialGate.reenterPasswordMessage
+            return
         }
-        let replacement = gated
-            ?? store.getBasicUser(baseUrl: baseUrl).map { current in
+        guard enteredSecret != nil else {
+            let replacement = stored.map { current in
                 current.isAccessToken ? current : .basic(username: login.username, password: current.password)
             }
-        _ = editor.save { onSave(baseUrl, login.method == .token ? "" : login.username, replacement) }
+            _ = editor.save { onSave(baseUrl, login.method == .token ? "" : login.username, replacement) }
+            return
+        }
+        let credential = login.credential, username = login.method == .token ? "" : login.username
+        deriving = true
+        Task { @MainActor in
+            defer { deriving = false }
+            do {
+                let gated = try await AccountCredentialGate.prepareOffMain(credential, baseURL: baseUrl)
+                _ = editor.save { onSave(baseUrl, username, gated) }
+            } catch {
+                gateError = AccountCredentialGate.message(for: error)
+            }
+        }
     }
     
     private func deleteAction() -> Bool {

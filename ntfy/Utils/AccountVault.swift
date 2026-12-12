@@ -11,6 +11,27 @@ import Security
 struct VaultContents: Codable, Equatable {
     var v = 1
     var topics: [String: String] = [:]
+    /// Goes up with every write, inside the ciphertext, so a server can't hand a device an older
+    /// vault than one it has seen (`AccountVault.floor`). A new vault starts at the time in
+    /// milliseconds, so one made again after a deletion starts above the old one's count.
+    var seq = 0
+
+    init(v: Int = 1, topics: [String: String] = [:], seq: Int = 0) {
+        self.v = v; self.topics = topics; self.seq = seq
+    }
+
+    enum CodingKeys: String, CodingKey { case v, topics, seq }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        v = try c.decodeIfPresent(Int.self, forKey: .v) ?? 1
+        topics = try c.decodeIfPresent([String: String].self, forKey: .topics) ?? [:]
+        seq = try c.decodeIfPresent(Int.self, forKey: .seq) ?? 0 // Vaults from before the counter.
+    }
+
+    static func firstSeq(after floor: Int = 0) -> Int {
+        max(Int(Date().timeIntervalSince1970 * 1000), floor + 1)
+    }
 }
 
 enum VaultError: Error, Equatable {
@@ -24,6 +45,8 @@ enum VaultError: Error, Equatable {
     /// A write would leave more than `VaultCrypto.maxWraps` wraps of one kind, which every device
     /// refuses to read. Thrown before anything is written.
     case tooManyWraps
+    /// The server sent an older vault than this device has already seen (its counter went down).
+    case rolledBack
 }
 
 /// The vault's crypto, client side only; the server keeps the blob as opaque bytes.
@@ -92,6 +115,8 @@ enum VaultCrypto {
     static func create(password: String, recoveryCode: String = newRecoveryCode(), contents: VaultContents = VaultContents(),
                        iterations: UInt32 = defaultIterations) throws -> (blob: Data, masterKey: SymmetricKey, recoveryCode: String) {
         let masterKey = SymmetricKey(size: .bits256)
+        var contents = contents
+        if contents.seq == 0 { contents.seq = VaultContents.firstSeq() }
         let blob = Blob(v: version,
                         pw: [try passwordWrap(masterKey, password: password, iterations: iterations)],
                         rc: [try recoveryWrap(masterKey, code: recoveryCode)],
@@ -131,6 +156,20 @@ enum VaultCrypto {
         guard let plain = try? openBox(blob.data, key: masterKey, aad: dataAAD) else { throw VaultError.tampered }
         guard let contents = try? JSONDecoder().decode(VaultContents.self, from: plain) else { throw VaultError.malformed }
         return contents
+    }
+
+    /// The same contents and wraps under a new master key: the recovery after a forgotten password
+    /// leaves nothing an old password, code or cached key still opens. The counter goes up.
+    static func rekeyed(_ data: Data, from oldKey: SymmetricKey, to newKey: SymmetricKey,
+                        passwordWraps: [PasswordWrap], recoveryWraps: [RecoveryWrap]) throws -> Data {
+        var contents = try open(data, masterKey: oldKey)
+        contents.seq += 1
+        guard !passwordWraps.isEmpty, !recoveryWraps.isEmpty else { throw VaultError.malformed }
+        var blob = try decode(data)
+        blob.pw = passwordWraps
+        blob.rc = recoveryWraps
+        blob.data = try sealBox(JSONEncoder().encode(contents), key: newKey, aad: dataAAD)
+        return try encode(blob)
     }
 
     /// New contents, same wraps.
@@ -188,23 +227,21 @@ enum VaultCrypto {
 
     // MARK: Recovery code
 
-    /// 128 random bits as 26 Crockford base32 characters in groups of four: `7K2M-...-QX`.
+    static let recoveryCodeLength = 25
+    static let recoveryCodeAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+    /// 125 random bits as 25 Crockford base32 characters in five groups of five: `7K2MQ-...-X4P0Z`.
+    /// Each character is one uniformly random 5-bit value (the low 5 bits of a random byte).
     static func newRecoveryCode() -> String {
-        let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-        let bytes = randomBytes(16)
-        var bits = 0, value = 0
-        var out: [Character] = []
-        for byte in bytes {
-            value = (value << 8) | Int(byte)
-            bits += 8
-            while bits >= 5 {
-                out.append(alphabet[(value >> (bits - 5)) & 31])
-                bits -= 5
-            }
-            value &= (1 << bits) - 1
-        }
-        if bits > 0 { out.append(alphabet[(value << (5 - bits)) & 31]) }
-        return stride(from: 0, to: out.count, by: 4).map { String(out[$0..<min($0 + 4, out.count)]) }.joined(separator: "-")
+        let out = randomBytes(recoveryCodeLength).map { recoveryCodeAlphabet[Int($0 & 31)] }
+        return stride(from: 0, to: out.count, by: 5).map { String(out[$0..<$0 + 5]) }.joined(separator: "-")
+    }
+
+    /// The normalized code when it is exactly 25 Crockford characters after normalizing, else nil.
+    static func validRecoveryCode(_ code: String) -> String? {
+        let normalized = normalizeRecoveryCode(code)
+        guard normalized.count == recoveryCodeLength, normalized.allSatisfy({ recoveryCodeAlphabet.contains($0) }) else { return nil }
+        return normalized
     }
 
     /// Case, dashes and spaces don't matter; O reads as 0 and I/L as 1, as Crockford intends.
@@ -325,6 +362,7 @@ struct VaultRemote {
         let response = try await client.send("GET", "/v1/account/vault")
         switch response.status {
         case 404: return .unsupported
+        case 401: throw AccountError.notSignedIn
         case 204: return .empty
         case 200 where response.data.isEmpty: return .empty
         case 200:
@@ -357,14 +395,97 @@ protocol AccountKeyStoring: AnyObject {
 
 final class KeychainAccountKeyStore: AccountKeyStoring {
     static let shared = KeychainAccountKeyStore()
-    private let service = Config.bundleIdBase + ".accountVaultKey"
+    private static let service = Config.bundleIdBase + ".accountVaultKey"
+    private static let tag = "AccountKeys"
 
-    private func query(_ account: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    /// The app's own access group (its application identifier), which the notification and share
+    /// extensions don't have: they never need the vault key, the recovery code or the markers.
+    /// Needs no entitlement. Nil only in a build without one (the unsigned test host), which then
+    /// uses the default group as before and logs it.
+    private static let appOnlyGroup: String? = {
+        guard let team = teamPrefix() else {
+            Log.w(tag, "Account keys: no team prefix, using the default keychain group")
+            return nil
+        }
+        let group = team + Config.bundleIdBase
+        var probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: "__group_probe__", kSecAttrAccessGroup as String: group,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: Data("probe".utf8),
+        ]
+        let status = SecItemAdd(probe as CFDictionary, nil)
+        probe.removeValue(forKey: kSecValueData as String)
+        probe.removeValue(forKey: kSecAttrAccessible as String)
+        SecItemDelete(probe as CFDictionary)
+        guard status == errSecSuccess || status == errSecDuplicateItem || status == errSecInteractionNotAllowed else {
+            Log.w(tag, "Account keys: app-only keychain group unavailable (OSStatus \(status))")
+            return nil
+        }
+        migrate(into: group, sharedGroup: team + Config.keychainGroup)
+        return group
+    }()
+
+    /// "TEAMID." read off an item written to the default group, which is the shared group.
+    private static func teamPrefix() -> String? {
+        let attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: "__team_probe__",
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: Data("probe".utf8), kSecReturnAttributes as String: true,
+        ]
+        var result: CFTypeRef?
+        var status = SecItemAdd(attributes as CFDictionary, &result)
+        if status == errSecDuplicateItem {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: "__team_probe__", kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+            ]
+            status = SecItemCopyMatching(query as CFDictionary, &result)
+        }
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                       kSecAttrAccount as String: "__team_probe__"] as CFDictionary)
+        guard status == errSecSuccess, let group = (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String,
+              group.hasSuffix("." + Config.keychainGroup) else { return nil }
+        return String(group.dropLast(Config.keychainGroup.count))
     }
 
-    func masterKey(account: String) -> Data? {
-        var q = query(account)
+    /// Items written before 1.40 went to the shared group. Each is copied to the app-only group,
+    /// read back, and only then deleted from the shared one.
+    private static func migrate(into group: String, sharedGroup: String) {
+        let list: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccessGroup as String: sharedGroup, kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(list as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return }
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String else { continue }
+            let legacy: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: account, kSecAttrAccessGroup as String: sharedGroup,
+            ]
+            guard let data = read(legacy) else { continue }
+            let target = query(account, group: group)
+            if write(data, query: target), read(target) == data {
+                SecItemDelete(legacy as CFDictionary)
+            } else {
+                Log.w(tag, "Account keys: couldn't move an item to the app-only group; it stays where it was")
+            }
+        }
+    }
+
+    private static func query(_ account: String, group: String?) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        if let group { q[kSecAttrAccessGroup as String] = group }
+        return q
+    }
+
+    private static func read(_ query: [String: Any]) -> Data? {
+        var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
@@ -372,32 +493,64 @@ final class KeychainAccountKeyStore: AccountKeyStoring {
         return item as? Data
     }
 
+    /// Update in place, add when missing. Never delete-then-add: a failed add would lose the item.
+    private static func write(_ data: Data, query: [String: Any]) -> Bool {
+        let update: [String: Any] = [kSecValueData as String: data,
+                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if status == errSecItemNotFound {
+            var attributes = query
+            attributes.merge(update) { $1 }
+            status = SecItemAdd(attributes as CFDictionary, nil)
+        }
+        if status != errSecSuccess { Log.w(tag, "Account keys: keychain write failed (OSStatus \(status))") }
+        return status == errSecSuccess
+    }
+
+    func masterKey(account: String) -> Data? {
+        Self.read(Self.query(account, group: Self.appOnlyGroup))
+    }
+
     func setMasterKey(_ key: Data, account: String) -> Bool {
-        SecItemDelete(query(account) as CFDictionary)
-        var attributes = query(account)
-        attributes[kSecValueData as String] = key
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+        Self.write(key, query: Self.query(account, group: Self.appOnlyGroup))
     }
 
     func deleteMasterKey(account: String) -> Bool {
-        let status = SecItemDelete(query(account) as CFDictionary)
+        let status = SecItemDelete(Self.query(account, group: Self.appOnlyGroup) as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 
 /// Read-modify-write over `VaultRemote` with optimistic concurrency: on 412 it refetches, re-applies
 /// the change to what is there now, and tries again.
+///
+/// Every write raises the counter inside the sealed contents. With a `floor`, a vault whose counter
+/// is below the highest this device has seen is refused (`VaultError.rolledBack`).
 struct AccountVault {
     static let maxAttempts = 3
     let remote: VaultRemote
     let masterKey: SymmetricKey
+    var floor: VaultFloor?
+
+    init(remote: VaultRemote, masterKey: SymmetricKey, floor: VaultFloor? = nil) {
+        self.remote = remote; self.masterKey = masterKey; self.floor = floor
+    }
+
+    /// Opens the contents and checks the counter against what this device has seen.
+    func checked(_ data: Data, key: SymmetricKey? = nil) throws -> VaultContents {
+        let contents = try VaultCrypto.open(data, masterKey: key ?? masterKey)
+        if let floor {
+            guard contents.seq >= floor.get() else { throw VaultError.rolledBack }
+            floor.raise(contents.seq)
+        }
+        return contents
+    }
 
     func contents() async throws -> VaultContents {
         switch try await remote.fetch() {
         case .unsupported: throw AccountError.notSupported
         case .empty: return VaultContents()
-        case .blob(let data, _): return try VaultCrypto.open(data, masterKey: masterKey)
+        case .blob(let data, _): return try checked(data)
         }
     }
 
@@ -407,11 +560,14 @@ struct AccountVault {
             guard case .blob(let data, let etag) = try await remote.fetch() else {
                 throw AccountError.notSupported // No vault to change; creation goes through `create`.
             }
-            var contents = try VaultCrypto.open(data, masterKey: masterKey)
+            var contents = try checked(data)
+            let seq = contents.seq + 1
             change(&contents)
+            contents.seq = seq
             let sealed = try VaultCrypto.seal(contents, into: data, masterKey: masterKey)
             do {
                 try await remote.put(sealed, ifMatch: etag)
+                floor?.raise(seq)
                 return contents
             } catch AccountError.preconditionFailed {
                 continue
@@ -420,19 +576,45 @@ struct AccountVault {
         throw AccountError.preconditionFailed
     }
 
-    /// Same loop for changes to the wraps (password change). `change` gets the current blob.
-    func updateBlob(_ change: (Data) throws -> Data) async throws {
+    /// Same loop for changes to the wraps (password change). `change` gets the current blob; the
+    /// contents are sealed again with the counter raised. A `change` that returns the blob as it
+    /// was writes nothing. With `newKey`, `change` re-keys the blob
+    /// itself (`VaultCrypto.rekeyed`), and the result must open with `newKey` at a higher counter.
+    func updateBlob(rekeyingTo newKey: SymmetricKey? = nil, _ change: (Data) throws -> Data) async throws {
         for _ in 0..<Self.maxAttempts {
             guard case .blob(let data, let etag) = try await remote.fetch() else { throw AccountError.notSupported }
-            let next = try change(data)
+            let current = try checked(data)
+            var next = try change(data)
+            if newKey == nil, next == data { return } // Nothing to change.
+            let seq: Int
+            if let newKey {
+                seq = try VaultCrypto.open(next, masterKey: newKey).seq
+                guard seq > current.seq else { throw VaultError.malformed }
+            } else {
+                var contents = try VaultCrypto.open(next, masterKey: masterKey)
+                seq = current.seq + 1
+                contents.seq = seq
+                next = try VaultCrypto.seal(contents, into: next, masterKey: masterKey)
+            }
             do {
                 try await remote.put(next, ifMatch: etag)
+                floor?.raise(seq)
                 return
             } catch AccountError.preconditionFailed {
                 continue
             }
         }
         throw AccountError.preconditionFailed
+    }
+}
+
+/// The highest vault counter this device has seen for one account, kept in the keychain.
+struct VaultFloor {
+    let get: () -> Int
+    let set: (Int) -> Void
+
+    func raise(_ seq: Int) {
+        if seq > get() { set(seq) }
     }
 }
 

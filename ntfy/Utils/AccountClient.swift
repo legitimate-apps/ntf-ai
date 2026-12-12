@@ -21,9 +21,13 @@ struct AccountInfo: Decodable, Equatable {
         let lastAccess: Int64?
         let expires: Int64?
         let provisioned: Bool?
+        /// "messaging" on a token minted for an agent (ntf-ai.app servers); absent elsewhere.
+        let scope: String?
         enum CodingKeys: String, CodingKey {
-            case token, label, lastAccess = "last_access", expires, provisioned
+            case token, label, lastAccess = "last_access", expires, provisioned, scope = "ntf_ai_scope"
         }
+        /// An agent key rather than a device sign-in. False until the server sends the scope.
+        var isAgentKey: Bool { scope == "messaging" }
     }
 
     let username: String
@@ -125,6 +129,13 @@ enum AccountError: Error, Equatable {
     /// typed password, so the app refuses: "This server changed how sign-in works."
     case authSchemeChanged
     case vaultTooLarge             // 413 (41390): the vault is over the server's 64 KiB
+    /// The keychain refused a write (the vault key or a recovery marker), so the step stopped.
+    case keychainFailed
+    /// The account's saved-topic list is longer than `AccountSession.maxSyncedTopics`; nothing in
+    /// it was applied.
+    case tooManyTopics
+    /// The server sent an older vault than this device has seen (`VaultError.rolledBack`).
+    case vaultRolledBack
     case server(status: Int, code: Int?, message: String?)
 
     /// A definite answer that the server refused (a 4xx other than 408 and 429). Timeouts, 5xx,
@@ -238,6 +249,8 @@ struct AccountClient {
     /// GET /v1/account. Throws `notSignedIn` when the server treats the request as anonymous.
     func account() async throws -> AccountInfo {
         let response = try await send("GET", "/v1/account")
+        // Our token is no longer valid (revoked, or the password was reset elsewhere).
+        if response.status == 401 { throw AccountError.notSignedIn }
         try expectOK(response)
         guard let info = try? JSONDecoder().decode(AccountInfo.self, from: response.data) else { throw AccountError.decodeFailed }
         guard info.isSignedIn else { throw AccountError.notSignedIn }

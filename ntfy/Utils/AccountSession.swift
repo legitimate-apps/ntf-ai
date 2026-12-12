@@ -74,6 +74,9 @@ final class AccountSession: ObservableObject {
     /// The last recovery-code rotation (after `recover`) didn't complete: the current code still
     /// works and no new one was issued.
     @Published private(set) var recoveryRotationFailed = false
+    /// The server stopped accepting this device's token (revoked, or the password was reset on
+    /// another device). Nothing is removed: signing in again as the same account clears it.
+    @Published private(set) var needsSignIn = false
     /// A rotation stopped before the server answered, so which code works is unknown. Both wraps
     /// are kept; the next password entry (sign-in, password change, `resetRecoveryCode`) issues a
     /// fresh code to show once.
@@ -159,6 +162,37 @@ final class AccountSession: ObservableObject {
 
     private var masterKey: SymmetricKey? { keyStore.masterKey(account: keyID).map(SymmetricKey.init) }
 
+    /// The most a synced list may hold. A longer one is refused whole: applying part of it would
+    /// read the rest as removed.
+    static let maxSyncedTopics = 500
+
+    /// Highest vault counter seen for this account. Kept across sign-out, removed with the account.
+    private var floorID: String { "vault-seq|" + keyID }
+    /// A new master key between the re-keying write and `keep`, so a crash between them can't strand
+    /// the vault under a key this device lost.
+    private var rekeyID: String { "vault-rekey|" + keyID }
+
+    private func vault(_ client: AccountClient, _ key: SymmetricKey) -> AccountVault {
+        let id = floorID, keyStore = keyStore
+        let floor = VaultFloor(
+            get: { keyStore.masterKey(account: id).flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0 },
+            set: { keyStore.setMasterKey(Data(String($0).utf8), account: id) })
+        return AccountVault(remote: VaultRemote(client: client), masterKey: key, floor: floor)
+    }
+
+    /// Signing in is allowed when signed out, or again as the same account after the server stopped
+    /// taking this device's token. Server usernames are case-sensitive, so "Phil" is not "phil".
+    private func canSignIn(as username: String) -> Bool {
+        !isSignedIn || (needsSignIn && self.username == username)
+    }
+
+    /// A 401 with our own token: mark the session, keep everything.
+    private func noteAuthFailure(_ error: Error) {
+        guard isSignedIn, (error as? AccountError) == .notSignedIn else { return }
+        needsSignIn = true
+        stopWatching()
+    }
+
     // MARK: Capabilities and secrets
 
     /// Asks the server how it wants passwords, before every call that sends one.
@@ -223,10 +257,10 @@ final class AccountSession: ObservableObject {
     func loginReplaced(bySigningInAs username: String) -> ReplacedLogin? {
         switch store.getBasicUser(baseUrl: baseURL) {
         case .basic(let existing, _)?:
-            return existing.lowercased() == username.lowercased() ? nil : .user(existing)
+            return existing == username ? nil : .user(existing)
         case .accessToken?:
             guard let known = records.record(baseURL: baseURL)?.username else { return .accessToken }
-            return known.lowercased() == username.lowercased() ? nil : .user(known)
+            return known == username ? nil : .user(known)
         case nil:
             return nil
         }
@@ -239,6 +273,9 @@ final class AccountSession: ObservableObject {
     @discardableResult
     func signUp(username: String, password: String) async throws -> String? {
         guard !isSignedIn else { throw AccountError.alreadySignedIn }
+        // New usernames are lowercase, so two accounts never differ only by case (the auth salt
+        // already lowercases them). Sign-in sends what was typed, for accounts made elsewhere.
+        let username = username.lowercased()
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         try await run { try await makeClient(nil).signUp(username: username, password: secret) }
         return try await signIn(username: username, password: password)
@@ -253,8 +290,9 @@ final class AccountSession: ObservableObject {
 
     private func signIn(username: String, password: String, recoveryCode: String?) async throws -> (newCode: String?, authSecret: String) {
         // Never overwrite a signed-in account: its private topics, keys and list would be left behind
-        // or carried into the other account. The UI offers to sign out first.
-        guard !isSignedIn else { throw AccountError.alreadySignedIn }
+        // or carried into the other account. The UI offers to sign out first. The same account may
+        // sign in again once the server stopped taking this device's token (`needsSignIn`).
+        guard canSignIn(as: username) else { throw AccountError.alreadySignedIn }
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         let token = try await run {
             try await makeClient(nil).createToken(username: username, password: secret, label: deviceLabel)
@@ -267,6 +305,13 @@ final class AccountSession: ObservableObject {
             try? await makeClient(credential).deleteToken()
             throw error
         }
+        // Signing in again over a session that needs it: the server must name the same account,
+        // exactly, or this sign-in would run over the other account's data here.
+        if isSignedIn, info.username != self.username {
+            try? await makeClient(credential).deleteToken()
+            lastError = .alreadySignedIn
+            throw AccountError.alreadySignedIn
+        }
         guard store.saveUser(baseUrl: baseURL, credential: credential) else {
             try? await makeClient(credential).deleteToken()
             throw AccountError.invalidRequest
@@ -276,6 +321,7 @@ final class AccountSession: ObservableObject {
         let snapshot = previous?.username == info.username ? previous?.snapshot ?? [:] : [:]
         records.set(AccountRecord(username: info.username, syncTopic: info.syncTopic, snapshot: snapshot), baseURL: baseURL)
         self.username = info.username
+        needsSignIn = false
         generation += 1
         absorb(info)
         lastError = nil
@@ -299,7 +345,8 @@ final class AccountSession: ObservableObject {
     /// recovery code no longer works"). Nil if the rotation failed; the old code then still works.
     @discardableResult
     func recover(username: String, recoveryCode: String, newPassword: String) async throws -> String? {
-        guard !isSignedIn else { throw AccountError.alreadySignedIn }
+        guard canSignIn(as: username) else { throw AccountError.alreadySignedIn }
+        guard VaultCrypto.validRecoveryCode(recoveryCode) != nil else { throw AccountError.wrongRecoveryCode }
         let caps = try await loadCapabilities()
         guard caps.recovery else { throw AccountError.notSupported }
         let secret = try await serverPassword(newPassword, username: username, capabilities: caps)
@@ -307,21 +354,24 @@ final class AccountSession: ObservableObject {
             try await makeClient(nil).recover(username: username, recoverySecret: AccountCrypto.recoveryAuth(code: recoveryCode), newPassword: secret)
         }
         let signedIn = try await signIn(username: username, password: newPassword, recoveryCode: recoveryCode)
-        return await rotateRecoveryCode(authSecret: signedIn.authSecret, usedCode: recoveryCode)
+        return await rotateRecoveryCode(authSecret: signedIn.authSecret, usedCode: recoveryCode, newPassword: newPassword)
     }
 
-    /// All or nothing, like a password change. The vault briefly holds wraps for both codes; the
-    /// new secret goes to the server (one immediate retry); then the old wrap is dropped and the new
-    /// code returned.
-    /// - Refused (a definite 4xx): the new wrap goes, the code the server still holds stays, and
+    /// All or nothing, like a password change, and the vault is re-keyed on the way: a new master
+    /// key seals the same contents, so no old password, old code or key cached on another device
+    /// opens what is written from now on. The re-keyed vault holds wraps for the code just used
+    /// (the server holds it, it just accepted it) and the new one; the new secret goes to the server
+    /// (one immediate retry); then the old wrap is dropped and the new code returned.
+    /// - Refused (a definite 4xx): the new wrap goes, the code just used stays, and
     ///   `recoveryRotationFailed` says the current code still works. The new code is never shown.
     /// - Unknown (timeout, 5xx, 408, 429, network): the server may have taken it. The in-flight
     ///   record stays, both wraps stay, and `recoveryCodeNeedsReset` asks for the password, as after
-    ///   a crash.
+    ///   a crash. The new code is kept (`freshCodeID`) so that step registers it again instead of
+    ///   adding another wrap.
     ///
     /// The keychain marker names the wrap whose code the server accepts, and every sync prunes the
     /// vault to it until that write succeeds.
-    private func rotateRecoveryCode(authSecret: String, usedCode: String) async -> String? {
+    private func rotateRecoveryCode(authSecret: String, usedCode: String, newPassword: String) async -> String? {
         recoveryRotationFailed = false
         rotationInProgress = true
         defer { rotationInProgress = false; objectWillChange.send() }
@@ -329,9 +379,7 @@ final class AccountSession: ObservableObject {
         let code = VaultCrypto.newRecoveryCode()
         let secret = AccountCrypto.recoveryAuth(code: code)
         var serverWrap: VaultCrypto.RecoveryWrap?
-        var earlierWraps: [VaultCrypto.RecoveryWrap] = []
         var newWrap: VaultCrypto.RecoveryWrap?
-        let previousMarker = keyStore.masterKey(account: recoveryKeepID)
         if capabilities?.vault == true {
             guard vaultState == .ready, let masterKey else {
                 recoveryRotationFailed = true
@@ -342,58 +390,79 @@ final class AccountSession: ObservableObject {
             // so the vault never holds more than the two candidate codes plus the password wrap.
             guard rotationInFlightKeep() == nil else { return nil }
             var unresolved = false
+            var earlierWraps: [VaultCrypto.RecoveryWrap] = []
+            let newKey = SymmetricKey(size: .bits256)
             do {
-                let wrap = try await CryptoWork.run { try VaultCrypto.recoveryWrap(masterKey, code: code) }
-                newWrap = wrap
-                try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
-                    _ = try VaultCrypto.open(blob, masterKey: masterKey)
+                let iterations = iterations
+                let wraps = try await CryptoWork.run {
+                    (try VaultCrypto.recoveryWrap(newKey, code: usedCode), try VaultCrypto.recoveryWrap(newKey, code: code),
+                     try VaultCrypto.passwordWrap(newKey, password: newPassword, iterations: iterations))
+                }
+                guard keyStore.setMasterKey(newKey.withUnsafeBytes { Data($0) }, account: rekeyID) else { throw AccountError.keychainFailed }
+                try await vault(client, masterKey).updateBlob(rekeyingTo: newKey) { blob in
                     earlierWraps = try VaultCrypto.recoveryWraps(blob)
                     guard earlierWraps.count <= 1 else {
                         unresolved = true
                         throw VaultError.tooManyWraps
                     }
-                    serverWrap = try VaultCrypto.recoveryWrap(matching: usedCode, in: blob)
-                    return try VaultCrypto.replacingRecoveryWraps(blob, with: earlierWraps + [wrap])
+                    return try VaultCrypto.rekeyed(blob, from: masterKey, to: newKey, passwordWraps: [wraps.2], recoveryWraps: [wraps.0, wraps.1])
                 }
+                serverWrap = wraps.0
+                newWrap = wraps.1
             } catch _ where unresolved {
+                keyStore.deleteMasterKey(account: rekeyID)
                 // Treat it as this device's own unresolved rotation: keep every candidate, ask for
                 // the password (recoveryCodeNeedsReset).
                 writeRotationInFlight(keep: earlierWraps.map(\.box))
                 return nil
             } catch {
+                keyStore.deleteMasterKey(account: rekeyID)
                 lastError = error as? AccountError
                 recoveryRotationFailed = true
                 return nil
             }
+            // The vault is under the new key now. Should the keychain refuse it here, the key stays
+            // under `rekeyID` and the next sync picks it up.
+            if keep(newKey) { keyStore.deleteMasterKey(account: rekeyID) }
             // Until the server answers, nobody knows which code it holds. Should the app stop here,
             // launch finds this record, keeps these wraps and asks for the password to issue a fresh code.
-            if let newWrap { writeRotationInFlight(keep: (serverWrap.map { [$0] } ?? earlierWraps).map(\.box) + [newWrap.box]) }
+            if let serverWrap, let newWrap {
+                guard writeRotationInFlight(keep: [serverWrap.box, newWrap.box]) else {
+                    // Without the record a crash could lose track of the server's code: don't send it.
+                    await dropRecoveryWrap(newWrap, client: client)
+                    keyStore.setMasterKey(serverWrap.box, account: recoveryKeepID)
+                    lastError = .keychainFailed
+                    recoveryRotationFailed = true
+                    return nil
+                }
+            }
+            keyStore.setMasterKey(Data(code.utf8), account: freshCodeID)
         }
         let outcome = await register(secret, client: client, authSecret: authSecret)
-        guard let newWrap, let masterKey else { return outcome == .accepted ? code : nil }
+        guard let newWrap, let serverWrap else { return outcome == .accepted ? code : nil }
         switch outcome {
         case .accepted:
             keyStore.setMasterKey(newWrap.box, account: recoveryKeepID)
             keyStore.deleteMasterKey(account: rotationInFlightID)
+            keyStore.deleteMasterKey(account: freshCodeID)
         case .refused:
+            // The code just used is the one the server still holds.
             keyStore.deleteMasterKey(account: rotationInFlightID)
-            if let serverWrap {
-                // The code just used is the one the server still holds.
-                keyStore.setMasterKey(serverWrap.box, account: recoveryKeepID)
-            } else {
-                // No wrap matches it (an older vault): keep whatever prune was owed, drop ours.
-                if let previousMarker { keyStore.setMasterKey(previousMarker, account: recoveryKeepID) }
-                else { keyStore.deleteMasterKey(account: recoveryKeepID) }
-                try? await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
-                    try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob).filter { $0 != newWrap })
-                }
-            }
+            keyStore.deleteMasterKey(account: freshCodeID)
+            keyStore.setMasterKey(serverWrap.box, account: recoveryKeepID)
             recoveryRotationFailed = true
         case .unknown:
             return nil // The record stays; recoveryCodeNeedsReset turns true when this returns.
         }
         for _ in 0..<2 { if await pruneRecoveryWraps(client: client) { break } }
         return outcome == .accepted ? code : nil
+    }
+
+    private func dropRecoveryWrap(_ wrap: VaultCrypto.RecoveryWrap, client: AccountClient) async {
+        guard let masterKey else { return }
+        try? await vault(client, masterKey).updateBlob { blob in
+            try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob).filter { $0 != wrap })
+        }
     }
 
     private enum Registration { case accepted, refused, unknown }
@@ -418,11 +487,16 @@ final class AccountSession: ObservableObject {
     /// Written before a rotation's server step, cleared when it resolves. Found later, it means the
     /// app stopped mid-step: which code the server holds is unknown.
     private var rotationInFlightID: String { "recovery-rotation|" + keyID }
+    /// A code sent to the server whose answer never came. The password-entry step registers this
+    /// same code again rather than adding a wrap for yet another one.
+    private var freshCodeID: String { "recovery-fresh|" + keyID }
 
     /// The wraps to keep while a registration's outcome is unknown: every code the server might hold.
-    private func writeRotationInFlight(keep: [Data]) {
+    @discardableResult
+    private func writeRotationInFlight(keep: [Data]) -> Bool {
         let record = ["keep": keep.map { $0.base64EncodedString() }]
-        if let data = try? JSONEncoder().encode(record) { keyStore.setMasterKey(data, account: rotationInFlightID) }
+        guard let data = try? JSONEncoder().encode(record) else { return false }
+        return keyStore.setMasterKey(data, account: rotationInFlightID)
     }
 
     private func rotationInFlightKeep() -> [Data]? {
@@ -435,35 +509,54 @@ final class AccountSession: ObservableObject {
     /// while the password is in memory. Adds its wrap, registers it, then prunes every other wrap
     /// and clears the in-flight record. Returns the code to show once; nil if the server refused
     /// (both earlier wraps stay, and `recoveryCodeNeedsReset` stays set).
+    ///
+    /// A code already sent once with no answer (`freshCodeID`) is sent again, with the wrap it
+    /// already has, so repeated unknown answers never add wraps.
     private func issueFreshRecoveryCode(client: AccountClient, authSecret: String) async -> String? {
         guard capabilities?.vault == true, vaultState == .ready, let masterKey else { return nil }
-        let code = VaultCrypto.newRecoveryCode()
-        let vault = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
+        let retried = keyStore.masterKey(account: freshCodeID).flatMap { String(data: $0, encoding: .utf8) }
+        let code = retried ?? VaultCrypto.newRecoveryCode()
+        let accountVault = vault(client, masterKey)
         let previousRecord = keyStore.masterKey(account: rotationInFlightID)
         let previousKeep = rotationInFlightKeep()
         var earlier: [VaultCrypto.RecoveryWrap] = []
+        var existing: VaultCrypto.RecoveryWrap?
         let fresh: VaultCrypto.RecoveryWrap
         do {
-            fresh = try await CryptoWork.run { try VaultCrypto.recoveryWrap(masterKey, code: code) }
-            try await vault.updateBlob { blob in
+            let made = try await CryptoWork.run { try VaultCrypto.recoveryWrap(masterKey, code: code) }
+            try await accountVault.updateBlob { blob in
                 _ = try VaultCrypto.open(blob, masterKey: masterKey)
                 earlier = try VaultCrypto.recoveryWraps(blob)
-                return try VaultCrypto.replacingRecoveryWraps(blob, with: earlier + [fresh])
+                existing = retried == nil ? nil : try VaultCrypto.recoveryWrap(matching: code, in: blob)
+                if existing != nil { return blob }
+                return try VaultCrypto.replacingRecoveryWraps(blob, with: earlier + [made])
             }
+            fresh = existing ?? made
         } catch {
             lastError = error as? AccountError
             return nil
         }
         // A crash or lost answer from here on is an unresolved rotation like any other.
-        writeRotationInFlight(keep: (previousKeep ?? earlier.map(\.box)) + [fresh.box])
+        var keep = previousKeep ?? earlier.map(\.box)
+        if !keep.contains(fresh.box) { keep.append(fresh.box) }
+        guard writeRotationInFlight(keep: keep), retried != nil || keyStore.setMasterKey(Data(code.utf8), account: freshCodeID) else {
+            if existing == nil { await dropRecoveryWrap(fresh, client: client) }
+            if let previousRecord { keyStore.setMasterKey(previousRecord, account: rotationInFlightID) }
+            lastError = .keychainFailed
+            return nil
+        }
         switch await register(AccountCrypto.recoveryAuth(code: code), client: client, authSecret: authSecret) {
         case .accepted:
             break
         case .refused:
-            if let previousRecord { keyStore.setMasterKey(previousRecord, account: rotationInFlightID) }
-            else { keyStore.deleteMasterKey(account: rotationInFlightID) }
-            try? await vault.updateBlob { blob in
-                try VaultCrypto.replacingRecoveryWraps(blob, with: VaultCrypto.recoveryWraps(blob).filter { $0 != fresh })
+            if retried != nil {
+                // Sent before with no answer: the server may still hold it, so it stays a candidate.
+                if let previousRecord { keyStore.setMasterKey(previousRecord, account: rotationInFlightID) }
+            } else {
+                if let previousRecord { keyStore.setMasterKey(previousRecord, account: rotationInFlightID) }
+                else { keyStore.deleteMasterKey(account: rotationInFlightID) }
+                keyStore.deleteMasterKey(account: freshCodeID)
+                await dropRecoveryWrap(fresh, client: client)
             }
             objectWillChange.send()
             return nil
@@ -473,11 +566,19 @@ final class AccountSession: ObservableObject {
         }
         keyStore.setMasterKey(fresh.box, account: recoveryKeepID)
         keyStore.deleteMasterKey(account: rotationInFlightID)
+        keyStore.deleteMasterKey(account: freshCodeID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
         objectWillChange.send()
         recoveryCodePending = false
         for _ in 0..<2 { if await pruneRecoveryWraps(client: client) { break } }
         return code
+    }
+
+    /// Sign-up whose code the server didn't take yet (`signUp` returned nil, `recoveryCodeNeedsReset`):
+    /// sends the same code again with the password still in memory and returns it once accepted.
+    /// The same as `resetRecoveryCode`, named for the sign-up flow.
+    func retryRecoveryRegistration(password: String) async throws -> String? {
+        try await resetRecoveryCode(password: password)
     }
 
     /// The "Set up a new recovery code" prompt: asks for the password, returns the code to show once.
@@ -503,7 +604,7 @@ final class AccountSession: ObservableObject {
         if let inFlight = rotationInFlightKeep() {
             let keep = Set(inFlight)
             guard !keep.isEmpty else { return false }
-            try? await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
+            try? await vault(client, masterKey).updateBlob { blob in
                 let wraps = try VaultCrypto.recoveryWraps(blob)
                 let kept = wraps.filter { keep.contains($0.box) }
                 return kept.isEmpty || kept.count == wraps.count ? blob : try VaultCrypto.replacingRecoveryWraps(blob, with: kept)
@@ -512,7 +613,7 @@ final class AccountSession: ObservableObject {
         }
         guard let keep = keyStore.masterKey(account: recoveryKeepID) else { return true }
         do {
-            try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).updateBlob { blob in
+            try await vault(client, masterKey).updateBlob { blob in
                 let wraps = try VaultCrypto.recoveryWraps(blob)
                 let kept = wraps.filter { $0.box == keep }
                 // The marked wrap is gone (another device rotated since): nothing of ours to prune.
@@ -525,14 +626,62 @@ final class AccountSession: ObservableObject {
         return true
     }
 
-    /// Revokes the token on the server (best effort) and forgets the account here. Topics stay
-    /// subscribed; topics that need the login stop receiving until signed in again.
+    /// Revokes the token on the server and forgets the account here. Topics stay subscribed;
+    /// topics that need the login stop receiving until signed in again. A revoke that can't reach
+    /// the server is queued and tried again at the next launch (`retryPendingRevokes`).
     func signOut() async {
         debounce?.cancel()
         generation += 1 // A sync in flight stops writing from here on.
         let privateRows = await privateSubscriptions()
-        if let token { try? await makeClient(token).deleteToken() }
+        if let token, case .accessToken(let value) = token {
+            do {
+                try await makeClient(token).deleteToken()
+            } catch where !AccountError.isDefiniteRefusal(error) {
+                Self.queueRevoke(PendingRevoke(baseURL: baseURL, token: value), keyStore: keyStore)
+            } catch {
+                // 401/404: the token is gone already.
+            }
+        }
         forgetLocally(removing: privateRows)
+    }
+
+    struct PendingRevoke: Codable, Equatable {
+        let baseURL: String
+        let token: String
+    }
+
+    private static let pendingRevokesID = "revoke-pending"
+
+    static func pendingRevokes(keyStore: AccountKeyStoring = KeychainAccountKeyStore.shared) -> [PendingRevoke] {
+        keyStore.masterKey(account: pendingRevokesID).flatMap { try? JSONDecoder().decode([PendingRevoke].self, from: $0) } ?? []
+    }
+
+    private static func queueRevoke(_ revoke: PendingRevoke, keyStore: AccountKeyStoring) {
+        var list = pendingRevokes(keyStore: keyStore)
+        guard !list.contains(revoke) else { return }
+        list.append(revoke)
+        if (try? JSONEncoder().encode(list)).map({ keyStore.setMasterKey($0, account: pendingRevokesID) }) != true {
+            Log.w("AccountSession", "Couldn't queue a token revoke for the next launch")
+        }
+    }
+
+    /// At launch: revokes tokens an offline sign-out left valid. A definite refusal (401, 404) means
+    /// the token is gone already; anything else stays queued.
+    static func retryPendingRevokes(keyStore: AccountKeyStoring = KeychainAccountKeyStore.shared,
+                                    makeClient: (String, ServerCredential?) -> AccountClient = { AccountClient(baseURL: $0, credential: $1) }) async {
+        var done: [PendingRevoke] = []
+        for revoke in pendingRevokes(keyStore: keyStore) {
+            do {
+                try await makeClient(revoke.baseURL, .accessToken(revoke.token)).deleteToken()
+                done.append(revoke)
+            } catch where AccountError.isDefiniteRefusal(error) {
+                done.append(revoke)
+            } catch {}
+        }
+        guard !done.isEmpty else { return }
+        let left = pendingRevokes(keyStore: keyStore).filter { !done.contains($0) }
+        if left.isEmpty { keyStore.deleteMasterKey(account: pendingRevokesID) }
+        else if let data = try? JSONEncoder().encode(left) { keyStore.setMasterKey(data, account: pendingRevokesID) }
     }
 
     /// App Review 5.1.1(v). The server checks the password, removes the account, its tokens and
@@ -542,7 +691,7 @@ final class AccountSession: ObservableObject {
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         let privateRows = await privateSubscriptions()
         try await run { try await makeClient(token).deleteAccount(password: secret) }
-        forgetLocally(removing: privateRows)
+        forgetLocally(removing: privateRows, everything: true)
     }
 
     /// This account's private topics on this device: the ones it made or got a key for, plus any the
@@ -550,7 +699,7 @@ final class AccountSession: ObservableObject {
     private func privateSubscriptions() async -> [Subscription] {
         var urls = Set((records.record(baseURL: baseURL)?.privateTopics ?? []).map { topicUrl(baseUrl: baseURL, topic: $0) })
         if capabilities?.vault == true, let token, let masterKey,
-           let contents = try? await AccountVault(remote: VaultRemote(client: makeClient(token)), masterKey: masterKey).contents() {
+           let contents = try? await vault(makeClient(token), masterKey).contents() {
             urls.formUnion(contents.topics.keys)
         }
         return localSubscriptions().filter { urls.contains(topicUrl(baseUrl: baseURL, topic: $0.key)) }.map(\.value)
@@ -567,16 +716,29 @@ final class AccountSession: ObservableObject {
     /// Signing out on a shared device takes the account's private topics with it (their rows,
     /// notifications and topic passwords). Public topics stay. Signing in brings private topics back
     /// through sync and the vault; one whose key lived only on this device can't come back.
-    private func forgetLocally(removing privateRows: [Subscription] = []) {
+    ///
+    /// What stays in the keychain after a sign-out, decided 2026-12-12: everything that opens the
+    /// vault or resets the password goes (the master key, a new key mid re-key, any recovery code
+    /// not yet registered or re-sent). The rotation markers stay (`recovery-keep`, `recovery-rotation`:
+    /// wrap boxes, which open nothing without their code) and so does the vault counter, so the same
+    /// account signing in here again still knows which recovery wraps the server may hold and still
+    /// refuses an older vault. Deleting the account removes those too.
+    private func forgetLocally(removing privateRows: [Subscription] = [], everything: Bool = false) {
         generation += 1
         privateRows.forEach(unsubscribeLocally)
         privateTopicRefusal = nil
         stopWatching()
         keyStore.deleteMasterKey(account: keyID)
+        keyStore.deleteMasterKey(account: rekeyID)
         keyStore.deleteMasterKey(account: pendingRecoveryID)
-        keyStore.deleteMasterKey(account: recoveryKeepID)
-        keyStore.deleteMasterKey(account: rotationInFlightID)
+        keyStore.deleteMasterKey(account: freshCodeID)
+        if everything {
+            keyStore.deleteMasterKey(account: recoveryKeepID)
+            keyStore.deleteMasterKey(account: rotationInFlightID)
+            keyStore.deleteMasterKey(account: floorID)
+        }
         recoveryCodePending = false
+        needsSignIn = false
         if let user = store.getUser(baseUrl: baseURL) { store.delete(user: user) }
         records.set(nil, baseURL: baseURL)
         username = nil
@@ -660,17 +822,17 @@ final class AccountSession: ObservableObject {
             await registerPendingRecoverySecret(client: client, authSecret: newSecret)
             return nil
         }
-        let vault = AccountVault(remote: VaultRemote(client: client), masterKey: masterKey)
+        let accountVault = vault(client, masterKey)
         let iterations = iterations
         let wrap = try await CryptoWork.run { try VaultCrypto.passwordWrap(masterKey, password: new, iterations: iterations) }
-        try await run { try await vault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap] + VaultCrypto.passwordWraps($0)) } }
+        try await run { try await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap] + VaultCrypto.passwordWraps($0)) } }
         do {
             try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
         } catch {
-            try? await vault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: VaultCrypto.passwordWraps($0).filter { $0 != wrap }) }
+            try? await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: VaultCrypto.passwordWraps($0).filter { $0 != wrap }) }
             throw error
         }
-        try? await vault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) }
+        try? await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) }
         await registerPendingRecoverySecret(client: client, authSecret: newSecret)
         guard recoveryCodeNeedsReset else { return nil }
         return await issueFreshRecoveryCode(client: client, authSecret: newSecret)
@@ -702,21 +864,36 @@ final class AccountSession: ObservableObject {
                 let code = VaultCrypto.newRecoveryCode()
                 let iterations = iterations
                 let created = try await CryptoWork.run { try VaultCrypto.create(password: password, recoveryCode: code, iterations: iterations) }
+                // On a server that resets passwords, a code goes to the UI only once the server
+                // holds it. Until then it is an unresolved rotation: the vault's only recovery wrap
+                // is for a code nobody has seen, and the finish path (issueFreshRecoveryCode) sends
+                // this same code again and shows it when the server accepts it.
+                if caps.recovery {
+                    guard keyStore.setMasterKey(Data(code.utf8), account: freshCodeID),
+                          writeRotationInFlight(keep: try VaultCrypto.recoveryWraps(created.blob).map(\.box)) else {
+                        keyStore.deleteMasterKey(account: freshCodeID)
+                        keyStore.deleteMasterKey(account: rotationInFlightID)
+                        throw AccountError.keychainFailed
+                    }
+                }
                 do {
                     try await remote.put(created.blob, ifMatch: nil)
-                } catch AccountError.preconditionFailed {
+                } catch {
+                    if caps.recovery {
+                        keyStore.deleteMasterKey(account: freshCodeID)
+                        keyStore.deleteMasterKey(account: rotationInFlightID)
+                    }
                     // Another device created the vault first and showed its own code; use that vault.
+                    guard case AccountError.preconditionFailed = error else { throw error }
                     return await openVault(password: password, recoveryCode: nil, authSecret: authSecret)
                 }
-                keep(created.masterKey)
-                // Registered only after the vault exists, so the server's recovery secret always
-                // matches the code that wraps the vault. A failure is retried on the next sync.
-                if caps.recovery {
-                    keyStore.setMasterKey(Data(code.utf8), account: pendingRecoveryID)
-                    await registerPendingRecoverySecret(client: client, authSecret: authSecret)
+                if let seq = try? VaultCrypto.open(created.blob, masterKey: created.masterKey).seq {
+                    vault(client, created.masterKey).floor?.raise(seq)
                 }
-                return code
-            case .blob(let data, let etag):
+                guard keep(created.masterKey) else { return caps.recovery ? nil : code }
+                guard caps.recovery else { return code } // Opens the vault; this server resets nothing.
+                return await issueFreshRecoveryCode(client: client, authSecret: authSecret)
+            case .blob(let data, _):
                 let range = iterationRange, iterations = iterations
                 if let key = try? await CryptoWork.run({ try VaultCrypto.unwrap(data, password: password, iterationRange: range) }) {
                     keep(key)
@@ -735,7 +912,7 @@ final class AccountSession: ObservableObject {
                     return nil
                 }
                 let wrap = try await CryptoWork.run { try VaultCrypto.passwordWrap(key, password: password, iterations: iterations) }
-                try await remote.put(VaultCrypto.replacingPasswordWraps(data, with: [wrap]), ifMatch: etag)
+                try await vault(client, key).updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) }
                 keep(key)
                 return nil
             }
@@ -749,13 +926,14 @@ final class AccountSession: ObservableObject {
 
     /// Opens a locked vault with the recovery code and wraps its key for the current password.
     func unlockVault(recoveryCode: String, password: String) async throws {
+        guard VaultCrypto.validRecoveryCode(recoveryCode) != nil else { throw VaultError.wrongRecoveryCode }
         let client = makeClient(token)
         let remote = VaultRemote(client: client)
         guard case .blob(let data, _) = try await run({ try await remote.fetch() }) else { throw AccountError.notSupported }
         let iterations = iterations
         let key = try await CryptoWork.run { try VaultCrypto.unwrap(data, recoveryCode: recoveryCode) }
         let wrap = try await CryptoWork.run { try VaultCrypto.passwordWrap(key, password: password, iterations: iterations) }
-        try await run { try await AccountVault(remote: remote, masterKey: key).updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) } }
+        try await run { try await vault(client, key).updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap]) } }
         keep(key)
         await sync()
     }
@@ -787,9 +965,17 @@ final class AccountSession: ObservableObject {
         lastError = failure as? AccountError
     }
 
-    private func keep(_ key: SymmetricKey) {
-        keyStore.setMasterKey(key.withUnsafeBytes { Data($0) }, account: keyID)
+    /// Stores the vault key. If the keychain refuses, the vault isn't ready here: nothing goes on as
+    /// if it were (a private topic would quietly keep its key on this device only).
+    @discardableResult
+    private func keep(_ key: SymmetricKey) -> Bool {
+        guard keyStore.setMasterKey(key.withUnsafeBytes { Data($0) }, account: keyID) else {
+            vaultState = .failed(.keychainFailed)
+            lastError = .keychainFailed
+            return false
+        }
         vaultState = .ready
+        return true
     }
 
     // MARK: Private topics
@@ -833,7 +1019,7 @@ final class AccountSession: ObservableObject {
         if storage == .accountVault {
             if let masterKey {
                 do {
-                    try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).update { $0.topics[url] = password }
+                    try await vault(client, masterKey).update { $0.topics[url] = password }
                 } catch AccountError.notSupported {
                     vaultState = .unsupported
                     storage = .thisDeviceOnly
@@ -842,6 +1028,11 @@ final class AccountSession: ObservableObject {
                     lastError = error as? AccountError
                     throw error
                 }
+            } else if vaultState == .failed(.keychainFailed) {
+                // The vault is there but this device couldn't keep its key: don't quietly make a
+                // topic whose key never reaches the account.
+                try? await client.deleteReservation(topic: topic, deleteMessages: true)
+                throw AccountError.keychainFailed
             } else {
                 storage = .thisDeviceOnly
             }
@@ -898,47 +1089,26 @@ final class AccountSession: ObservableObject {
         do {
             info = try await client.account()
         } catch {
-            if current() { lastError = error as? AccountError }
+            if current() {
+                lastError = error as? AccountError
+                noteAuthFailure(error)
+            }
             return
         }
         guard current() else { return }
         lastError = nil
+        needsSignIn = false
         absorb(info)
-        let remote = Dictionary(info.topics(on: baseURL).map { ($0.topic, Self.name($0.displayName)) }, uniquingKeysWith: { a, _ in a })
-        let localRows = localSubscriptions()
-        let local = localRows.mapValues { Self.name($0.customDisplayName) }
-        let plan = AccountSyncPlan.make(remote: remote, local: local, snapshot: record.snapshot)
-        var succeeded = Set<String>()
-        for (topic, action) in plan {
-            guard current() else { return }
-            switch action {
-            case .keep:
-                succeeded.insert(topic)
-            case .subscribeLocally(let name):
-                subscribeLocally(topic)
-                if let subscription = store.getSubscription(baseUrl: baseURL, topic: topic) {
-                    store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
-                    succeeded.insert(topic)
-                }
-            case .unsubscribeLocally:
-                if let subscription = localRows[topic] { unsubscribeLocally(subscription) }
-                succeeded.insert(topic)
-            case .renameLocally(let name):
-                if let subscription = localRows[topic] {
-                    store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
-                    succeeded.insert(topic)
-                }
-            case .addRemotely(let name):
-                if (try? await client.addSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
-            case .removeRemotely:
-                if (try? await client.deleteSubscription(topic: topic)) != nil { succeeded.insert(topic) }
-            case .renameRemotely(let name, _):
-                if (try? await client.updateSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
-            }
+        // Topics this account reserved with everyone denied are its private topics, key or not, so
+        // a sign-out without a connection still removes them.
+        notePrivateTopics((info.reservations ?? []).filter { $0.everyone == "deny-all" && isValidTopicName($0.topic) }.map(\.topic))
+        let listed = info.topics(on: baseURL)
+        if listed.count <= Self.maxSyncedTopics {
+            await applyList(listed, client: client, record: record, current: current)
+        } else {
+            lastError = .tooManyTopics
         }
-        // Never fall back to the captured record: a nil one means signed out meanwhile.
         guard current(), var next = records.record(baseURL: baseURL) else { return }
-        next.snapshot = AccountSyncPlan.snapshot(after: plan, succeeded: succeeded, previous: record.snapshot)
         let topicChanged = next.syncTopic != info.syncTopic
         next.syncTopic = info.syncTopic
         records.set(next, baseURL: baseURL)
@@ -948,19 +1118,87 @@ final class AccountSession: ObservableObject {
         if vaultState == .ready, !rotationInProgress { await pruneRecoveryWraps(client: client) }
     }
 
+    /// Reconciles the account's list with this device. Local changes are applied first, with no
+    /// suspension between reading the rows and writing them, and each only to a row that still
+    /// reads as it did when the plan was made: an edit made meanwhile wins, and the next sync
+    /// merges it.
+    private func applyList(_ listed: [AccountTopic], client: AccountClient, record: AccountRecord, current: () -> Bool) async {
+        let remote = Dictionary(listed.map { ($0.topic, Self.displayName($0.displayName)) }, uniquingKeysWith: { a, _ in a })
+        let localRows = localSubscriptions()
+        let local = localRows.mapValues { Self.name($0.customDisplayName) }
+        let plan = AccountSyncPlan.make(remote: remote, local: local, snapshot: record.snapshot)
+        var succeeded = Set<String>()
+        func unchanged(_ topic: String) -> Subscription? {
+            guard let row = store.getSubscription(baseUrl: baseURL, topic: topic),
+                  Self.name(row.customDisplayName) == local[topic] else { return nil }
+            return row
+        }
+        for (topic, action) in plan {
+            switch action {
+            case .keep:
+                succeeded.insert(topic)
+            case .subscribeLocally(let name):
+                guard store.getSubscription(baseUrl: baseURL, topic: topic) == nil else { continue }
+                subscribeLocally(topic)
+                if let subscription = store.getSubscription(baseUrl: baseURL, topic: topic) {
+                    store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
+                    succeeded.insert(topic)
+                }
+            case .unsubscribeLocally:
+                if let subscription = unchanged(topic) { unsubscribeLocally(subscription); succeeded.insert(topic) }
+            case .renameLocally(let name):
+                if let subscription = unchanged(topic) {
+                    store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
+                    succeeded.insert(topic)
+                }
+            case .addRemotely, .removeRemotely, .renameRemotely:
+                continue
+            }
+        }
+        for (topic, action) in plan {
+            guard current() else { return }
+            switch action {
+            case .addRemotely(let name):
+                if (try? await client.addSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
+            case .removeRemotely:
+                if (try? await client.deleteSubscription(topic: topic)) != nil { succeeded.insert(topic) }
+            case .renameRemotely(let name, _):
+                if (try? await client.updateSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
+            default:
+                continue
+            }
+        }
+        // Never fall back to the captured record: a nil one means signed out meanwhile.
+        guard current(), var next = records.record(baseURL: baseURL) else { return }
+        next.snapshot = AccountSyncPlan.snapshot(after: plan, succeeded: succeeded, previous: record.snapshot)
+        records.set(next, baseURL: baseURL)
+    }
+
     /// Gives every private topic subscribed here the password the vault holds for it.
     private func applyVaultKeys(client: AccountClient) async {
         guard capabilities?.vault == true, vaultState == .ready || vaultState == .unknown, let masterKey else { return }
         let started = generation
         let contents: VaultContents
         do {
-            contents = try await AccountVault(remote: VaultRemote(client: client), masterKey: masterKey).contents()
+            do {
+                contents = try await vault(client, masterKey).contents()
+            } catch VaultError.tampered {
+                // A re-key whose `keep` never ran (the app stopped, or the keychain refused it).
+                guard let next = keyStore.masterKey(account: rekeyID).map(SymmetricKey.init) else { throw VaultError.tampered }
+                contents = try await vault(client, next).contents()
+                guard generation == started, isSignedIn, keep(next) else { return }
+                keyStore.deleteMasterKey(account: rekeyID)
+            }
             guard generation == started, isSignedIn else { return }
             vaultState = .ready
         } catch AccountError.notSupported {
             if generation == started { vaultState = .unsupported }
             return
+        } catch VaultError.rolledBack {
+            if generation == started { vaultState = .failed(.vaultRolledBack) }
+            return
         } catch {
+            if generation == started { noteAuthFailure(error) }
             return
         }
         var keyed: [String] = []
@@ -988,10 +1226,22 @@ final class AccountSession: ObservableObject {
         value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
+    /// A display name from the server, without control, format (bidi overrides, zero-width) or
+    /// line-separator characters, which could disguise one topic as another.
+    static func displayName(_ value: String?) -> String {
+        let scalars = (value ?? "").unicodeScalars.filter {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: return false
+            default: return true
+            }
+        }
+        return name(String(String.UnicodeScalarView(scalars)))
+    }
+
     // MARK: Sync topic
 
     func startWatching() {
-        guard watchSyncTopic, stream == nil, let token, let syncTopic = records.record(baseURL: baseURL)?.syncTopic,
+        guard watchSyncTopic, stream == nil, !needsSignIn, let token, let syncTopic = records.record(baseURL: baseURL)?.syncTopic,
               isValidTopicName(syncTopic) else { return }
         let stream = AccountSyncStream(baseURL: baseURL, topic: syncTopic, credential: token) { [weak self] in
             Task { @MainActor in self?.scheduleSync() }
@@ -1012,6 +1262,7 @@ final class AccountSession: ObservableObject {
             return try await body()
         } catch let error as AccountError {
             lastError = error
+            noteAuthFailure(error)
             throw error
         }
     }
@@ -1036,6 +1287,7 @@ final class AccountCenter: ObservableObject {
     func start() {
         guard observers.isEmpty else { return }
         for baseURL in AccountRecords.shared.all().keys { _ = session(for: baseURL) }
+        Task { await AccountSession.retryPendingRevokes() }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in AccountCenter.shared.becameActive() }

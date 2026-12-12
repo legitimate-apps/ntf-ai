@@ -1,6 +1,150 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Use https://ntf-ai.app for your notif account.": {
+      "comment": "Login screens: account server address and username checks (accounts hardening)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use https://ntf-ai.app for your notif account."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende https://ntf-ai.app für dein notif-Konto."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa https://ntf-ai.app para tu cuenta de notif."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez https://ntf-ai.app pour votre compte notif."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa https://ntf-ai.app per il tuo account notif."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik https://ntf-ai.app voor je notif-account."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj https://ntf-ai.app dla swojego konta notif."
+          }
+        }
+      }
+    },
+    "This server address can't be used with an account. Remove anything after the server name and try again.": {
+      "comment": "Login screens: account server address and username checks (accounts hardening)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server address can't be used with an account. Remove anything after the server name and try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Serveradresse kann nicht mit einem Konto verwendet werden. Entferne alles nach dem Servernamen und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta dirección de servidor no se puede usar con una cuenta. Quita todo lo que haya después del nombre del servidor e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette adresse de serveur ne peut pas être utilisée avec un compte. Supprimez tout ce qui suit le nom du serveur et réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo indirizzo del server non può essere usato con un account. Rimuovi tutto ciò che segue il nome del server e riprova."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit serveradres kan niet met een account worden gebruikt. Verwijder alles na de servernaam en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tego adresu serwera nie można użyć z kontem. Usuń wszystko po nazwie serwera i spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "Enter the password again to change the username for this server.": {
+      "comment": "Login screens: account server address and username checks (accounts hardening)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password again to change the username for this server."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib das Passwort erneut ein, um den Benutzernamen für diesen Server zu ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a introducir la contraseña para cambiar el nombre de usuario de este servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez à nouveau le mot de passe pour modifier le nom d'utilisateur de ce serveur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci di nuovo la password per cambiare il nome utente di questo server."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer het wachtwoord opnieuw in om de gebruikersnaam voor deze server te wijzigen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz ponownie hasło, aby zmienić nazwę użytkownika dla tego serwera."
+          }
+        }
+      }
+    },
     "It's free. No email needed.": {
       "comment": "Account intro sheet and account button (accounts UI)",
       "extractionState": "manual",
