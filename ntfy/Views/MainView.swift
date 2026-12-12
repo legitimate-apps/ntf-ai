@@ -17,6 +17,7 @@ struct MainView: View {
     @State private var tab: MainTab = .inbox
     @State private var searchFocusRequested = false
     @ObservedObject private var launchExperience = LaunchExperience.shared
+    @ObservedObject private var accountIntro = AccountIntro.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Topics `RetiredDefaultServerMigration` moved to ntf-ai.app that the user hasn't been told about.
@@ -53,6 +54,11 @@ struct MainView: View {
                     launchExperience.showingWhatsNew = false
                 }
             }
+            .sheet(isPresented: $accountIntro.showing, onDismiss: accountIntro.sheetDismissed) {
+                AccountIntroSheet(onCreate: { accountIntro.choose(.create) },
+                                  onSignIn: { accountIntro.choose(.signIn) },
+                                  onNotNow: { accountIntro.choose(.notNow) })
+            }
             .onAppear {
                 if linkRequest == nil, delegate.selectedBaseUrl == nil {
                     movedTopicsNotice = RetiredDefaultServerMigration.pendingNoticeTopics(defaults: appGroupDefaults)
@@ -76,10 +82,18 @@ struct MainView: View {
                 guard linkRequest == nil else { return }
                 launchExperience.prepare(hasSubscriptions: !(store.getSubscriptions() ?? []).isEmpty)
                 do { try await Task.sleep(nanoseconds: 600_000_000) } catch { return }
-                guard movedTopicsNotice.isEmpty, !isPresenting, !launchExperience.presentWhatsNew() else { return }
-                // The review question waits for a quiet moment on the Inbox, never over a sheet.
+                guard movedTopicsNotice.isEmpty, !isPresenting else { return }
+                if launchExperience.presentWhatsNew() {
+                    accountIntro.whatsNewShownThisLaunch = true
+                    return
+                }
+                // The account intro and the review question wait for a quiet moment, never over a sheet.
                 do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
-                guard tab == .inbox, linkRequest == nil, !isPresenting else { return }
+                guard linkRequest == nil, !isPresenting else { return }
+                // Once after real use (DESIGN-account-sheet.md); it takes this launch's quiet moment.
+                if !FeedbackCenter.editingText(),
+                   accountIntro.autoShowIfDue(openedForNotification: delegate.selectedBaseUrl != nil) { return }
+                guard tab == .inbox else { return }
                 ReviewPrompt.shared.considerAsking()
             }
     }
@@ -173,6 +187,8 @@ struct MainView: View {
 
     private func present(_ route: TopicLinkRoute, messageSequence: String? = nil) {
         let request = LinkRequest(route: route, messageSequence: messageSequence)
+        // Closed by the link, not answered: the intro may still come back another day.
+        AccountIntro.shared.closeForNavigation()
         let present = {
             delegate.selectedBaseUrl = nil
             LaunchExperience.shared.showingWhatsNew = false

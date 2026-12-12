@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AC1D00000000000000000001 /* AccountIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000002 /* AccountIntro.swift */; };
+		AC1D00000000000000000003 /* AccountLockTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000004 /* AccountLockTile.swift */; };
+		AC1D00000000000000000005 /* AccountIntroSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000006 /* AccountIntroSheet.swift */; };
+		AC1D00000000000000000007 /* AccountIntroTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000008 /* AccountIntroTests.swift */; };
 		B71D6E0000000000000000C3 /* SelfHostedWakeCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71D6E0000000000000000C1 /* SelfHostedWakeCheck.swift */; };
 		B71D6E0000000000000000C2 /* SelfHostedWakeCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71D6E0000000000000000C1 /* SelfHostedWakeCheck.swift */; };
 		B71D6E0000000000000000A3 /* NtfyShBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71D6E0000000000000000A1 /* NtfyShBridge.swift */; };
@@ -315,6 +319,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AC1D00000000000000000002 /* AccountIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountIntro.swift; sourceTree = "<group>"; };
+		AC1D00000000000000000004 /* AccountLockTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountLockTile.swift; sourceTree = "<group>"; };
+		AC1D00000000000000000006 /* AccountIntroSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountIntroSheet.swift; sourceTree = "<group>"; };
+		AC1D00000000000000000008 /* AccountIntroTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountIntroTests.swift; sourceTree = "<group>"; };
 		B71D6E0000000000000000C1 /* SelfHostedWakeCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfHostedWakeCheck.swift; sourceTree = "<group>"; };
 		557DE638A451FB775522B9EA /* InboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxTests.swift; sourceTree = "<group>"; };
 		5E4D1D57A3D6C3D97842879E /* ActionsPassthroughTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionsPassthroughTests.swift; sourceTree = "<group>"; };
@@ -705,12 +713,23 @@
 			path = ntfyNSE;
 			sourceTree = "<group>";
 		};
+		AC1D00000000000000000009 /* Account */ = {
+			isa = PBXGroup;
+			children = (
+				AC1D00000000000000000002 /* AccountIntro.swift */,
+				AC1D00000000000000000004 /* AccountLockTile.swift */,
+				AC1D00000000000000000006 /* AccountIntroSheet.swift */,
+			);
+			path = Account;
+			sourceTree = "<group>";
+		};
 		9474F202283170F000CDE4DD /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				02024E5F283D7CBB0064224A /* Extensions.swift */,
 				5A4E00010000000000000001 /* ShareSheet.swift */,
 				30D0A3191E9F40DCA43960C3 /* LazyView.swift */,
+				AC1D00000000000000000009 /* Account */,
 				29E8419A2FB417E400F927E4 /* Subscriptions */,
 				9474F1C2282F2AA700CDE4DD /* ContentView.swift */,
 				2939B2152F8F293C00A52946 /* Settings */,
@@ -841,6 +860,7 @@
 				DE1190000000000000000013 /* LocalizationTests.swift */,
 				FFB072E4CE7885C446A0546C /* ntfyTests.swift */,
 				557DE638A451FB775522B9EA /* InboxTests.swift */,
+				AC1D00000000000000000008 /* AccountIntroTests.swift */,
 				5E4D1D57A3D6C3D97842879E /* ActionsPassthroughTests.swift */,
 				0D01AFD4A75ED431CA08E8D3 /* AgentProtocolV2Tests.swift */,
 				E8EA2B924B869108A6988DC6 /* AnswerFinishTests.swift */,
@@ -1128,6 +1148,9 @@
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* RetiredDefaultServerMigration.swift in Sources */,
 				9474F1D2282F2D2C00CDE4DD /* AppDelegate.swift in Sources */,
 				117A00012FD0000100F927E4 /* LaunchExperience.swift in Sources */,
+				AC1D00000000000000000001 /* AccountIntro.swift in Sources */,
+				AC1D00000000000000000003 /* AccountLockTile.swift in Sources */,
+				AC1D00000000000000000005 /* AccountIntroSheet.swift in Sources */,
 				29E8419B2FB417E400F927E4 /* SubscriptionListView.swift in Sources */,
 				29E8419C2FB417E400F927E4 /* SubscriptionAddView.swift in Sources */,
 				A12940000000000000000003,
@@ -1306,6 +1329,7 @@
 				DE1190000000000000000004 /* LocalizationTests.swift in Sources */,
 				9B84D8DCA80BE0722286AFD4 /* ntfyTests.swift in Sources */,
 				10D1B7DA409F390611280E9E /* InboxTests.swift in Sources */,
+				AC1D00000000000000000007 /* AccountIntroTests.swift in Sources */,
 				EB219A86833F93373EAE7682 /* ActionsPassthroughTests.swift in Sources */,
 				82980DC8217B157C34E5F32B /* AgentProtocolV2Tests.swift in Sources */,
 				D8FA928E38C098A6C4758208 /* AnswerFinishTests.swift in Sources */,

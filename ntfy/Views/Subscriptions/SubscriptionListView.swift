@@ -103,6 +103,7 @@ struct SubscriptionListView: View {
         .modifier(ReadableCardWidth())
         .navigationTitle(String(localized: "Topics"))
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) { AccountToolbarButton() }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     addingAgentTopic = false
