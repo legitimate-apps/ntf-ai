@@ -190,38 +190,116 @@ final class TopicInviteTests: XCTestCase {
     // MARK: Sync
 
     func testAnAnswerForAnInvitationThisDeviceDoesNotHoldIsIgnored() {
-        for answer in [TopicInviteAnswer.join, .dismiss] {
-            XCTAssertEqual(TopicInviteSync.decide(answer: answer, held: false, invite: invite(), carrierServer: "https://ntfy.sh",
-                                                  subscribed: false, dismissed: false), .none)
-        }
-        XCTAssertEqual(TopicInviteSync.decide(answer: nil, held: true, invite: invite(), carrierServer: "https://ntfy.sh",
-                                              subscribed: false, dismissed: false), .none)
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: false, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: nil, authenticated: true, held: true, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
     }
 
-    func testACrossServerJoinNeverSubscribesByItself() {
-        XCTAssertEqual(TopicInviteSync.decide(answer: .join, held: true, invite: invite(server: "https://ntfy.example.com"),
-                                              carrierServer: "https://ntfy.sh", subscribed: false, dismissed: false), .needsTap)
-        XCTAssertEqual(TopicInviteSync.decide(answer: .join, held: true, invite: invite(server: "https://ntf-ai.app"),
-                                              carrierServer: "https://ntfy.sh", subscribed: false, dismissed: false), .needsTap)
-    }
-
-    func testASameServerJoinJoinsOnlyWhenAllowedAndNotYetSubscribed() {
-        XCTAssertEqual(TopicInviteSync.decide(answer: .join, held: true, invite: invite(server: "https://NTFY.sh/"),
-                                              carrierServer: "https://ntfy.sh", subscribed: false, dismissed: false), .joinIfAllowed)
+    func testOnlyAnAuthenticatedJoinOnTheSameServerJoinsBySync() {
+        // A plain-topic join: anyone who can publish there could have sent it.
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .join, authenticated: false, held: true, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
+        XCTAssertTrue(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: true, invite: invite(server: "https://NTFY.sh/"),
+                                                  carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
         // ntf-ai.app and its stored host are one server.
-        XCTAssertEqual(TopicInviteSync.decide(answer: .join, held: true, invite: invite(server: "https://ntf-ai.app"),
-                                              carrierServer: HostedServer.canonicalBaseURL, subscribed: false, dismissed: false), .joinIfAllowed)
-        XCTAssertEqual(TopicInviteSync.decide(answer: .join, held: true, invite: invite(), carrierServer: "https://ntfy.sh",
-                                              subscribed: true, dismissed: false), .none)
+        XCTAssertTrue(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: true, invite: invite(server: "https://ntf-ai.app"),
+                                                  carrierServer: HostedServer.canonicalBaseURL, subscribed: false, dismissedHere: false))
+        // Another server always takes a tap, authenticated or not.
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: true, invite: invite(server: "https://ntfy.example.com"),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
+        // Already subscribed, dismissed here, or a dismiss: nothing to do.
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: true, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: true, dismissedHere: false))
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .join, authenticated: true, held: true, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: true))
+        XCTAssertFalse(TopicInviteSync.joinsBySync(answer: .dismiss, authenticated: true, held: true, invite: invite(),
+                                                   carrierServer: "https://ntfy.sh", subscribed: false, dismissedHere: false))
     }
 
-    func testASyncedDismissAppliesOnce() {
-        XCTAssertEqual(TopicInviteSync.decide(answer: .dismiss, held: true, invite: invite(server: "https://ntfy.example.com"),
-                                              carrierServer: "https://ntfy.sh", subscribed: false, dismissed: false), .dismiss)
-        XCTAssertEqual(TopicInviteSync.decide(answer: .dismiss, held: true, invite: invite(), carrierServer: "https://ntfy.sh",
-                                              subscribed: false, dismissed: true), .none)
-        XCTAssertEqual(TopicInviteSync.decide(answer: .dismiss, held: true, invite: invite(), carrierServer: "https://ntfy.sh",
-                                              subscribed: true, dismissed: false), .none)
+    func testAnotherDevicesAnswerOnlyChangesTheCard() {
+        XCTAssertEqual(TopicInviteSync.status(answer: .join, subscribed: false, joining: false, dismissedHere: false), .joinedElsewhere)
+        let dismissed = TopicInviteSync.status(answer: .dismiss, subscribed: false, joining: false, dismissedHere: false)
+        XCTAssertEqual(dismissed, .dismissedElsewhere)
+        // A dismiss from elsewhere leaves Join on the card.
+        XCTAssertTrue(dismissed.joinable)
+        XCTAssertEqual(TopicInviteSync.status(answer: nil, subscribed: false, joining: false, dismissedHere: false), .pending)
+        XCTAssertEqual(TopicInviteSync.status(answer: .dismiss, subscribed: true, joining: false, dismissedHere: false), .joined)
+        XCTAssertEqual(TopicInviteSync.status(answer: .join, subscribed: false, joining: false, dismissedHere: true), .dismissed)
+    }
+
+    // MARK: Abuse cases, through the store and the invitation center
+
+    private struct Held {
+        let store: Store
+        let memory: TopicInviteMemory
+        let row: ntfy.Notification
+        let invite: TopicInvite
+        let key: AnswerKey
+        let suite: String
+    }
+
+    /// An invitation on a carrying topic, to a topic on the same (unreachable) server.
+    private func holdInvitation() throws -> Held {
+        let suite = "TopicInviteTests.\(UUID().uuidString)"
+        let memory = TopicInviteMemory(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let server = "https://invite-test.invalid"
+        let subscription = store.saveSubscription(baseUrl: server, topic: "carrier")
+        let object: [String: Any] = ["v": 1, "server": server, "topic": "target", "name": "Target"]
+        let actions = [carrier(object), button("join", sequence: "seq1"), button("dismiss", sequence: "seq1")]
+        _ = store.save(notificationsFromMessages: [
+            Message(id: "inv-1", time: 1_800_000_000, event: "message", topic: "carrier", message: "Topic: target",
+                    title: "New topic: Target", actions: actions, sequenceID: "seq1")
+        ], withSubscription: subscription)
+        let fetch = ntfy.Notification.fetchRequest()
+        fetch.predicate = NSPredicate(format: "id == %@", "inv-1")
+        let row = try XCTUnwrap(try store.context.fetch(fetch).first)
+        return Held(store: store, memory: memory, row: row, invite: try XCTUnwrap(row.topicInvite),
+                    key: try XCTUnwrap(AnswerKey(notification: row)), suite: suite)
+    }
+
+    private func answer(_ held: Held, _ body: String, verified: Bool, id: String = UUID().uuidString) {
+        _ = held.store.ackLog.saveAnswer(AgentAck.SeenAnswer(id: id, time: 1_800_000_010, label: AnswerMessage.readable(body),
+                                                             written: false, version: "inv-1", verified: verified),
+                                         forKey: held.key.id)
+    }
+
+    @MainActor
+    func testAForgedJoinOnAPlainTopicDoesNotSubscribe() throws {
+        let held = try holdInvitation()
+        defer { UserDefaults().removePersistentDomain(forName: held.suite) }
+        answer(held, "join", verified: false)
+        let center = TopicInviteCenter(store: held.store, memory: held.memory)
+        XCTAssertTrue(center.joining.isEmpty, "an unauthenticated join must not start a subscribe")
+        XCTAssertNil(held.store.getSubscription(baseUrl: held.invite.serverKey, topic: "target"))
+        XCTAssertEqual(center.status(of: held.row, held.invite), .joinedElsewhere)
+        XCTAssertEqual(center.pending.map(\.id), [held.invite.memoryKey], "it waits for a tap under Invitations")
+    }
+
+    @MainActor
+    func testAnEncryptedJoinJoinsBySync() throws {
+        let held = try holdInvitation()
+        defer { UserDefaults().removePersistentDomain(forName: held.suite) }
+        answer(held, "join", verified: true, id: "enc-1")
+        let center = TopicInviteCenter(store: held.store, memory: held.memory)
+        // The subscribe starts (it checks access first; this server can't be reached, so it stops there).
+        XCTAssertEqual(center.joining, [held.invite.memoryKey])
+        XCTAssertTrue(held.memory.isHandled(answerId: "enc-1"), "tried once, not on every change")
+    }
+
+    @MainActor
+    func testAForgedDismissLeavesTheInvitationReachable() throws {
+        let held = try holdInvitation()
+        defer { UserDefaults().removePersistentDomain(forName: held.suite) }
+        answer(held, "dismiss", verified: false)
+        let center = TopicInviteCenter(store: held.store, memory: held.memory)
+        let status = center.status(of: held.row, held.invite)
+        XCTAssertEqual(status, .dismissedElsewhere)
+        XCTAssertTrue(status.joinable, "the card keeps Join")
+        XCTAssertFalse(held.memory.isDismissed(held.invite), "a re-invite still alerts")
+        XCTAssertTrue(TopicInvite.isInvitation(held.row.actionsList()), "the card still shows")
     }
 
     // MARK: Banner

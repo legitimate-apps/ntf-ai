@@ -146,32 +146,54 @@ enum TopicInviteAnswer: String, Equatable {
     }
 }
 
-/// What another device's answer makes this one do (topic-v1 sync rules).
-enum TopicInviteSync {
-    enum Decision: Equatable {
-        /// Nothing to do here.
-        case none
-        /// Dismissed elsewhere: dismiss here too.
-        case dismiss
-        /// Joined elsewhere, on the carrying topic's own server: join here if this device's login
-        /// (or none) is let in; otherwise it waits for a tap.
-        case joinIfAllowed
-        /// Joined elsewhere on another server: this device joins only on a tap.
-        case needsTap
-    }
+/// Where an invitation stands on this device.
+enum TopicInviteStatus: Equatable {
+    case pending
+    case joining
+    /// Subscribed here (by this invitation or before it).
+    case joined
+    /// Dismissed on this device.
+    case dismissed
+    /// Another device answered Join; this one joins on a tap.
+    case joinedElsewhere
+    /// Another device answered Dismiss. The card stays, with Join, and the invitation still counts as
+    /// open here: on a plain topic anyone who can publish could have sent that answer.
+    case dismissedElsewhere
 
+    /// Join is offered (Join, Join anyway, Join here).
+    var joinable: Bool { self != .joined && self != .joining }
+    /// Listed under Invitations atop Topics.
+    var listed: Bool { self == .pending || self == .joining || self == .joinedElsewhere }
+}
+
+/// What another device's answer means here (topic-v1 sync rules). An answer on the carrying topic is
+/// only as trustworthy as that topic: on a plain one anyone who knows its name can publish
+/// `re-<seq>,ans` with `join`, so an answer subscribes this device on its own only when it is
+/// authenticated, read from inside the topic's end-to-end ciphertext (`AgentAck.SeenAnswer.verified`,
+/// the check encrypted ask answers get). A signed-in account syncs its topics itself; that is the
+/// other way an invitation joins every device. Anything else changes only the card.
+enum TopicInviteSync {
     /// - Parameters:
+    ///   - answer: the person's answer seen on the carrying topic, if any.
+    ///   - authenticated: that answer came from inside the topic's ciphertext.
     ///   - held: this device holds the invitation the answer names (a row on the carrying topic).
     ///   - carrierServer: the carrying topic's server, as stored.
-    static func decide(answer: TopicInviteAnswer?, held: Bool, invite: TopicInvite, carrierServer: String,
-                       subscribed: Bool, dismissed: Bool) -> Decision {
-        guard held, let answer else { return .none }
+    /// - Returns: true when this device should try to join without a tap (it still needs access).
+    static func joinsBySync(answer: TopicInviteAnswer?, authenticated: Bool, held: Bool, invite: TopicInvite,
+                            carrierServer: String, subscribed: Bool, dismissedHere: Bool) -> Bool {
+        guard held, answer == .join, authenticated, !subscribed, !dismissedHere else { return false }
+        // Another server always takes a tap on each device.
+        return invite.serverKey == TopicInvite.serverKey(carrierServer)
+    }
+
+    static func status(answer: TopicInviteAnswer?, subscribed: Bool, joining: Bool, dismissedHere: Bool) -> TopicInviteStatus {
+        if subscribed { return .joined }
+        if joining { return .joining }
+        if dismissedHere { return .dismissed }
         switch answer {
-        case .dismiss:
-            return dismissed || subscribed ? .none : .dismiss
-        case .join:
-            if subscribed { return .none }
-            return invite.serverKey == TopicInvite.serverKey(carrierServer) ? .joinIfAllowed : .needsTap
+        case .join: return .joinedElsewhere
+        case .dismiss: return .dismissedElsewhere
+        case nil: return .pending
         }
     }
 }

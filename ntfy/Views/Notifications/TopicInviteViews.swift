@@ -11,17 +11,6 @@ extension Notification {
     var topicInvite: TopicInvite? { TopicInvite.detect(in: actionsList())?.invite }
 }
 
-/// Where an invitation stands on this device.
-enum TopicInviteStatus: Equatable {
-    case pending
-    case joining
-    /// Subscribed here (by this invitation or before it).
-    case joined
-    case dismissed
-    /// Joined on another of the person's devices; this one joins on a tap.
-    case joinedElsewhere
-}
-
 /// One invitation held here: the newest message inviting to a server and topic.
 struct HeldInvite: Identifiable, Equatable {
     let notification: Notification
@@ -78,20 +67,17 @@ final class TopicInviteCenter: ObservableObject {
     }
 
     /// The answer seen on the carrying topic for this message (made here or on another device).
-    func seenAnswer(for notification: Notification) -> (answer: TopicInviteAnswer, id: String)? {
+    func seenAnswer(for notification: Notification) -> (answer: TopicInviteAnswer, id: String, authenticated: Bool)? {
         guard let key = AnswerKey(notification: notification),
               let seen = store.ackLog.answer(forKey: AckLog.key(baseUrl: key.baseUrl, topic: key.topic, sequence: key.sequence),
                                              version: key.version),
               let answer = TopicInviteAnswer(seenLabel: seen.label) else { return nil }
-        return (answer, seen.id)
+        return (answer, seen.id, seen.verified == true)
     }
 
     func status(of notification: Notification, _ invite: TopicInvite) -> TopicInviteStatus {
-        if isSubscribed(invite) { return .joined }
-        if joining.contains(invite.memoryKey) { return .joining }
-        if memory.isDismissed(invite) { return .dismissed }
-        if seenAnswer(for: notification)?.answer == .join { return .joinedElsewhere }
-        return .pending
+        TopicInviteSync.status(answer: seenAnswer(for: notification)?.answer, subscribed: isSubscribed(invite),
+                               joining: joining.contains(invite.memoryKey), dismissedHere: memory.isDismissed(invite))
     }
 
     /// Invitation rows, newest first. The predicate keeps it to messages carrying a topic-v1 link.
@@ -110,27 +96,23 @@ final class TopicInviteCenter: ObservableObject {
             guard let invite = row.topicInvite, let carrier = row.subscription?.baseUrl else { continue }
             applySynced(row, invite: invite, carrierServer: carrier)
             guard seen.insert(invite.memoryKey).inserted else { continue }
-            // Joined on another device still waits here: a join on another server needs a tap on each.
-            if [.pending, .joining, .joinedElsewhere].contains(status(of: row, invite)) {
+            // Joined on another device still waits here: it takes a tap on each device.
+            if status(of: row, invite).listed {
                 next.append(HeldInvite(notification: row, invite: invite))
             }
         }
         if next != pending { pending = next }
     }
 
-    /// Another device's answer: Dismiss applies here too; Join only on the carrying topic's own
-    /// server and only when this device is already let in; anything else waits for a tap.
+    /// Another device's answer. Only an authenticated Join (from inside the carrying topic's
+    /// ciphertext), on that topic's own server, subscribes here without a tap, and only when this
+    /// device is already let in. Any other answer only changes the card (`TopicInviteSync`).
     private func applySynced(_ row: Notification, invite: TopicInvite, carrierServer: String) {
         guard let seen = seenAnswer(for: row), !memory.isHandled(answerId: seen.id) else { return }
-        let decision = TopicInviteSync.decide(answer: seen.answer, held: true, invite: invite, carrierServer: carrierServer,
-                                              subscribed: isSubscribed(invite), dismissed: memory.isDismissed(invite))
         memory.markHandled(answerId: seen.id)
-        switch decision {
-        case .none, .needsTap:
-            break
-        case .dismiss:
-            memory.dismiss(invite)
-        case .joinIfAllowed:
+        if TopicInviteSync.joinsBySync(answer: seen.answer, authenticated: seen.authenticated, held: true, invite: invite,
+                                       carrierServer: carrierServer, subscribed: isSubscribed(invite),
+                                       dismissedHere: memory.isDismissed(invite)) {
             join(row, invite, publishes: false, opensTopic: false, asksWhenRefused: false)
         }
     }
@@ -324,7 +306,15 @@ struct TopicInviteCard: View {
         case .joinedElsewhere:
             VStack(alignment: .leading, spacing: 8) {
                 Text(String(localized: "Joined on another device")).font(.subheadline).foregroundColor(.secondary)
-                joinButton(String(localized: "Join here too"))
+                joinButton(String(localized: "Join here"))
+            }
+        case .dismissedElsewhere:
+            HStack(spacing: 12) {
+                Text(String(localized: "Dismissed on another device")).font(.subheadline).foregroundColor(.secondary)
+                Spacer(minLength: 0)
+                Button(String(localized: "Join")) { center.join(notification, invite) }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("topic-invite-join")
             }
         }
     }
@@ -357,7 +347,7 @@ struct TopicInviteMenu: View {
             Button { center.join(notification, invite) } label: {
                 Label(String(localized: "Join"), systemImage: "plus.circle")
             }
-            if status != .dismissed {
+            if status != .dismissed && status != .dismissedElsewhere {
                 Button(role: .destructive) { center.dismiss(notification, invite) } label: {
                     Label(String(localized: "Dismiss"), systemImage: "xmark.circle")
                 }
