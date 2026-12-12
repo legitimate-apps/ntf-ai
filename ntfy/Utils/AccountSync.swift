@@ -164,11 +164,11 @@ final class AccountRecords {
     /// plain date per server, so no change to the capabilities format can erase it. Once set, the
     /// server never gets a typed password again. A cached notif-auth-v1 entry without a pin (an
     /// earlier build) counts as one.
-    /// The app's own server (ntf-ai.app, ntfy-me.com, www, any spelling) is pinned in code, so a
+    /// The app's own origin (ntf-ai.app or ntfy-me.com, www too, https, no port or path) is pinned in code, so a
     /// fresh install or reinstall never probes it unpinned.
     func authPin(baseURL: String) -> Date? {
         let key = AccountServerID.canonical(baseURL)
-        if HostedServer.isOwnHost(key) { return .distantPast }
+        if AccountServerID.isOwnOrigin(baseURL) { return .distantPast }
         if let pins = defaults.dictionary(forKey: authPinsKey),
            let date = pins.first(where: { AccountServerID.canonical($0.key) == key })?.value as? Date { return date }
         return storedCapabilities()[key]?.derivesAuthSecret == true ? .distantPast : nil
@@ -293,7 +293,8 @@ enum AccountCredentialGate {
     static func prepare(_ credential: ServerCredential, baseURL: String,
                         records: AccountRecords = AccountRecords(defaults: .standard),
                         iterations: UInt32 = AccountCrypto.authIterations) -> ServerCredential {
-        guard case .basic(let username, let password) = credential, records.authPin(baseURL: baseURL) != nil,
+        guard case .basic(let username, let password) = credential, AccountServerID.validated(baseURL) != nil,
+              records.authPin(baseURL: baseURL) != nil,
               let secret = AccountCrypto.authSecret(password: password, baseURL: AccountServerID.canonical(baseURL),
                                                     username: username, iterations: iterations) else { return credential }
         return .basic(username: username, password: secret)

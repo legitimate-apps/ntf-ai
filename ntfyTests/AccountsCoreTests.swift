@@ -1368,29 +1368,42 @@ final class AccountsCoreTests: XCTestCase {
         } catch { XCTAssertEqual(error as? AccountError, .missingETag) }
     }
 
-    /// Every spelling of a server is one server: one pin, one salt.
+    /// Every spelling of a server is one server: one pin, one salt. A different path, scheme or
+    /// port is a different server.
     func testServerSpellingsShareOnePinAndOneSalt() {
         let fresh = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+        func salt(_ url: String) -> String? { AccountCrypto.authSecret(password: "pw", baseURL: url, username: "a", iterations: 1_000) }
         for spelling in ["https://ntf-ai.app", "https://NTF-AI.app", "https://ntf-ai.app:443/", "https://www.ntf-ai.app",
                          "https://ntf-ai.app.", "HTTPS://Ntfy-Me.com/", "ntf-ai.app", " https://ntf-ai.app/ "] {
             XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
             XCTAssertEqual(AccountServerID.canonical(spelling), "https://ntfy-me.com", spelling)
+            XCTAssertEqual(salt(spelling), salt("https://ntf-ai.app"), spelling)
         }
-        for stranger in ["https://ntf-ai.app.example.com", "https://notntf-ai.app", "https://example.org"] {
-            XCTAssertNil(fresh.authPin(baseURL: stranger), stranger)
+        for other in ["http://ntf-ai.app", "https://ntf-ai.app:8080", "https://ntf-ai.app/prefix",
+                      "https://ntf-ai.app.example.com", "https://notntf-ai.app", "https://example.org"] {
+            XCTAssertNil(fresh.authPin(baseURL: other), other)
+            XCTAssertNotEqual(AccountServerID.canonical(other), "https://ntfy-me.com", other)
+            XCTAssertNotEqual(salt(other), salt("https://ntf-ai.app"), other)
         }
-        XCTAssertEqual(AccountCrypto.authSecret(password: "pw", baseURL: "https://NTF-AI.app:443/", username: "Alex", iterations: 1_000),
-                       AccountCrypto.authSecret(password: "pw", baseURL: "https://ntf-ai.app", username: "alex", iterations: 1_000))
+        XCTAssertEqual(AccountServerID.canonical("https://ntf-ai.app:8080/"), "https://ntf-ai.app:8080")
+        XCTAssertEqual(AccountServerID.canonical("http://NTF-AI.app:80"), "http://ntf-ai.app")
+
+        XCTAssertNotEqual(salt("https://host.example/a"), salt("https://host.example/b"), "two servers behind one host")
+        XCTAssertEqual(AccountServerID.canonical("https://Host.Example:443/A/"), "https://host.example/A", "path case kept")
 
         fresh.pinAuth(baseURL: "https://Example.org:443/")
         for spelling in ["https://example.org", "https://EXAMPLE.org.", "https://example.org/", "example.org"] {
             XCTAssertNotNil(fresh.authPin(baseURL: spelling), spelling)
-            XCTAssertEqual(AccountCrypto.authSecret(password: "pw", baseURL: spelling, username: "a", iterations: 1_000),
-                           AccountCrypto.authSecret(password: "pw", baseURL: "https://example.org", username: "a", iterations: 1_000), spelling)
+            XCTAssertEqual(salt(spelling), salt("https://example.org"), spelling)
         }
-        XCTAssertEqual(AccountServerID.canonical("https://Example.org:443/"), "https://example.org")
-        XCTAssertEqual(AccountServerID.canonical("http://example.org:8080/ntfy"), "http://example.org:8080")
         XCTAssertNil(fresh.authPin(baseURL: "https://example.org:8443"), "another port is another server")
+        XCTAssertNil(fresh.authPin(baseURL: "https://example.org/ntfy"), "another path is another server")
+
+        for bad in ["https://user:pw@example.org", "https://example.org/?x=1", "https://example.org/#frag", "https://"] {
+            XCTAssertNil(AccountServerID.validated(bad), bad)
+        }
+        XCTAssertEqual(AccountCredentialGate.prepare(.basic(username: "a", password: "typed"), baseURL: "https://u@ntf-ai.app", records: fresh),
+                       .basic(username: "a", password: "typed"), "not an account server: nothing derived, nothing pinned")
     }
 
     /// A write past the wrap limit is refused before it reaches the server; every device would

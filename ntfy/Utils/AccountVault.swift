@@ -445,20 +445,39 @@ enum CryptoWork {
 
 /// One spelling per server wherever an account identifies it: auth pins, cached capabilities, the
 /// credential gate and the auth-secret salt. Lowercase scheme and host, no trailing dot, no default
-/// port, no path. The app's own server under any of its names (www included) is one server.
+/// port; the path stays (minus trailing slashes), since two servers can share a host. Only the app's
+/// own origin exactly (https, default port, no path, no userinfo) is the built-in identity.
 enum AccountServerID {
-    static func canonical(_ value: String) -> String {
+    /// nil for anything that can't be an account server: no host, userinfo, a query or a fragment.
+    static func validated(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
         guard let parts = URLComponents(string: withScheme), let scheme = parts.scheme?.lowercased(),
-              var host = parts.host?.lowercased(), !host.isEmpty else { return normalizeBaseUrl(value) }
+              ["http", "https"].contains(scheme), var host = parts.host?.lowercased(), !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { return nil }
         while host.hasSuffix(".") { host.removeLast() }
-        if HostedServer.isOwnHost(scheme + "://" + host) { return HostedServer.canonicalBaseURL }
+        guard !host.isEmpty else { return nil }
+        var path = parts.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        let port = parts.port == (scheme == "https" ? 443 : 80) ? nil : parts.port
+        if isOwnOrigin(scheme: scheme, host: host, port: port, path: path) { return HostedServer.canonicalBaseURL }
         var out = URLComponents()
         out.scheme = scheme
         out.host = host
-        let defaultPort = scheme == "https" ? 443 : scheme == "http" ? 80 : nil
-        if let port = parts.port, port != defaultPort { out.port = port }
-        return out.string ?? normalizeBaseUrl(value)
+        out.port = port
+        out.percentEncodedPath = path
+        return out.string
+    }
+
+    /// The canonical id, or the input as stored if it isn't a valid account server (callers that
+    /// send a password check `validated` first).
+    static func canonical(_ value: String) -> String { validated(value) ?? normalizeBaseUrl(value) }
+
+    /// The app's own server: https on the default port, no path, under either name or its www form.
+    static func isOwnOrigin(_ value: String) -> Bool { validated(value) == HostedServer.canonicalBaseURL }
+
+    private static func isOwnOrigin(scheme: String, host: String, port: Int?, path: String) -> Bool {
+        let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return scheme == "https" && port == nil && path.isEmpty && HostedServer.hosts.contains(bare)
     }
 }

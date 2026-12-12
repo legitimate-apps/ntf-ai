@@ -169,6 +169,8 @@ final class AccountSession: ObservableObject {
     ///   again: if it later answers 404, this throws `.authSchemeChanged` for the UI to show. If it
     ///   can't be reached, the pin stands and the derived secret is used.
     func loadCapabilities() async throws -> AccountCapabilities {
+        // Userinfo, a query or a fragment can't be part of an account server's identity.
+        guard AccountServerID.validated(baseURL) != nil else { throw AccountError.invalidRequest }
         let isPinned = records.authPin(baseURL: baseURL) != nil
         // With a pin, the cached capabilities may be gone or unreadable; the pin alone still means
         // notif-auth-v1.
