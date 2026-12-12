@@ -96,7 +96,9 @@ schemes, so to open your own app use an https Universal Link rather than a custo
 The question carries the request id as its ntfy `sequence_id`. Once answered, `ntf ask` acks: a message on that
 sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note ("✓ Got: Approve", "✓ Got your reply";
 "✓ Got it" from `ntf ack` with no note). From notif 1.26 the app shows it as a silent receipt on the question;
-`--no-ack` turns it off. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
+`--no-ack` turns it off. From notif 1.39, on a topic that has had an ack before, an answer that gets no ack within a
+minute reads "The agent hasn't confirmed" in the app, and a button tapped from a banner, the Lock Screen or a Watch
+gets a quiet follow-up notification; a later ack clears both. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
 outcome line, no buttons, priority 1, so the question reads as closed on every client.
 
 ## Approve Claude Code from your phone

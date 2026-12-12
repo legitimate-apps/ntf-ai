@@ -780,6 +780,13 @@ final class AckLog: ObservableObject {
         }
     }
 
+    /// True when an agent on this topic has confirmed an answer before (an ack, not a withdrawal):
+    /// the agent there acks, so a missing one means something (`AnswerConfirmation`).
+    func hasConfirmed(baseUrl: String, topic: String) -> Bool {
+        let prefix = Self.key(baseUrl: baseUrl, topic: topic, sequence: "")
+        return readState().records.contains { $0.key.hasPrefix(prefix) && $0.value.withdrawn != true }
+    }
+
     /// The ack on this version of the question, if any.
     func record(forKey key: String, version: String?) -> AgentAck.Record? {
         guard let record = readState().records[key], version == nil || record.version == version else { return nil }

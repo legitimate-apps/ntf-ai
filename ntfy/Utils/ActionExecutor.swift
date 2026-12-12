@@ -39,6 +39,7 @@ struct ActionExecutor {
         answer: AnswerKey? = nil,
         questionActions: [Action] = [],
         repeatable: Bool = false,
+        followsUpUnconfirmed: Bool = false,
         answerLog: AnswerLog = .shared,
         store: Store = .shared,
         onAnswerSuccess: (() -> Void)? = nil,
@@ -110,6 +111,9 @@ struct ActionExecutor {
             }
             http(action, baseUrl: baseUrl, credentialStore: credentialStore,
                  repeatable: repeatable, resultTag: resultTag(for: answer), tappedAt: Date(),
+                 followUp: followsUpUnconfirmed && answer.map {
+                     AnswerConfirmation.expects(baseUrl: $0.baseUrl, topic: $0.topic, locks: !repeatable)
+                 } == true,
                  execution: execution, report: report, completion: completion)
             return execution
         case "copy":
@@ -261,7 +265,7 @@ struct ActionExecutor {
     }
 
     private static func http(_ action: Action, baseUrl: String?, credentialStore: CredentialStoring,
-                             repeatable: Bool, resultTag: ActionResultTag?, tappedAt: Date,
+                             repeatable: Bool, resultTag: ActionResultTag?, tappedAt: Date, followUp: Bool = false,
                              execution: Progress, report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard let request = makeHTTPRequest(action, baseUrl: baseUrl, credentialStore: credentialStore) else {
             Log.w(tag, "Unable to execute HTTP action, no or invalid URL", action.id)
@@ -270,12 +274,12 @@ struct ActionExecutor {
             return
         }
         perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable,
-                resultTag: resultTag, tappedAt: tappedAt, attempt: 1, execution: execution, report: report, completion: completion)
+                resultTag: resultTag, tappedAt: tappedAt, followUp: followUp, attempt: 1, execution: execution, report: report, completion: completion)
     }
 
     private static func perform(_ request: URLRequest, action: Action, baseUrl: String?,
                                 credentialStore: CredentialStoring, repeatable: Bool, resultTag: ActionResultTag?, tappedAt: Date,
-                                attempt: Int, execution: Progress,
+                                followUp: Bool = false, attempt: Int, execution: Progress,
                                 report: @escaping (Bool) -> Void = { _ in }, completion: @escaping () -> Void) {
         guard !execution.isCancelled else { report(false); completion(); return }
         let server = cooldownServer(for: request, baseUrl: baseUrl)
@@ -307,7 +311,7 @@ struct ActionExecutor {
                 Log.w(self.tag, "HTTP \(method) action not processed, retrying in \(delay)s")
                 DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
                     perform(request, action: action, baseUrl: baseUrl, credentialStore: credentialStore, repeatable: repeatable,
-                            resultTag: resultTag, tappedAt: tappedAt, attempt: attempt + 1, execution: execution, report: report, completion: completion)
+                            resultTag: resultTag, tappedAt: tappedAt, followUp: followUp, attempt: attempt + 1, execution: execution, report: report, completion: completion)
                 }
                 return
             }
@@ -317,7 +321,8 @@ struct ActionExecutor {
                 Log.d(self.tag, "HTTP \(method) action succeeded", response)
                 recordOutcome(actionId: action.id, success: true, repeatable: repeatable)
                 report(true)
-                notifyActionResult(action, success: true, detail: nil, resultTag: resultTag, tappedAt: tappedAt, completion: completion)
+                notifyActionResult(action, success: true, detail: nil, resultTag: resultTag, tappedAt: tappedAt,
+                                   followUp: followUp, completion: completion)
             case .failure(let reason):
                 Log.e(self.tag, "HTTP \(method) action failed: \(reason)")
                 report(false)
@@ -505,6 +510,7 @@ struct ActionExecutor {
     /// only sign that this tap did nothing.
     private static func notifyActionResult(_ action: Action, success: Bool, detail: String?,
                                            resultTag: ActionResultTag? = nil, tappedAt: Date = Date(),
+                                           followUp: Bool = false,
                                            settled: ActionResultSettled = .shared,
                                            completion: @escaping () -> Void) {
         #if DEBUG
@@ -527,6 +533,14 @@ struct ActionExecutor {
         content.interruptionLevel = success ? .passive : .active
         content.relevanceScore = 0
         let request = UNNotificationRequest(identifier: resultNotificationId, content: content, trigger: nil /* now */)
+        // From 1.39: a banner answer to an agent that acks gets "sent, but the agent hasn't confirmed"
+        // a minute later unless the ack takes it back first (`AnswerConfirmation`).
+        if followUp, let posted {
+            UNUserNotificationCenter.current().add(AnswerConfirmation.followUp(label: action.label, tag: posted)) { error in
+                if let error { Log.e(tag, "Unable to schedule the unconfirmed-answer follow-up", error) }
+                if settled.isSettled(posted, since: tappedAt) { AnswerConfirmation.cancelPending([posted]) }
+            }
+        }
         UNUserNotificationCenter.current().add(request) { error in
             defer { completion() }
             if let error = error {
