@@ -60,7 +60,7 @@ struct AccountIntroSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 8)
-                Text(String(localized: "Free if you want one. No email needed."))
+                Text(String(localized: "It's free. No email needed."))
                     .font(.body)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

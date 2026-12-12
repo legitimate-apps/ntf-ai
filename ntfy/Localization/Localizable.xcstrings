@@ -1,50 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Free if you want one. No email needed.": {
+    "It's free. No email needed.": {
       "comment": "Account intro sheet and account button (accounts UI)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free if you want one. No email needed."
+            "value": "It's free. No email needed."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenlos und freiwillig. Ohne E-Mail."
+            "value": "Kostenlos. Keine E-Mail nötig."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis y opcional. Sin correo."
+            "value": "Es gratis. No hace falta correo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratuit et facultatif. Sans e-mail."
+            "value": "C'est gratuit. Sans e-mail."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis e facoltativo. Senza email."
+            "value": "È gratis. Non serve un'email."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis en vrijblijvend. Geen e-mail."
+            "value": "Het is gratis. Geen e-mail nodig."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Za darmo, jeśli chcesz. Bez e-maila."
+            "value": "Za darmo. Bez e-maila."
           }
         }
       }
