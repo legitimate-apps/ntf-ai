@@ -2906,6 +2906,74 @@ final class MarkAllReadUndoTests: XCTestCase {
     }
 }
 
+/// From 1.39: the extension's passive receipts say "notif", are marked, and earlier ones leave
+/// Notification Center at the start of every extension run instead of piling up until the app opens.
+final class ReceiptSweepTests: XCTestCase {
+    private func request(_ id: String, title: String = "", body: String = "", _ info: [AnyHashable: Any]) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.userInfo = info
+        return UNNotificationRequest(identifier: id, content: content, trigger: nil)
+    }
+
+    private func message(_ id: String, event: String = "message", tags: String = "") -> [AnyHashable: Any] {
+        ["id": id, "time": "1800000000", "event": event, "topic": "home", "tags": tags, "base_url": "https://agents.example"]
+    }
+
+    func testTheSweepTakesEveryKindOfReceiptAndNothingElse() {
+        var marked = message("m-sync")
+        marked[AgentAck.receiptKey] = AgentAck.synchronizedReceipt
+        let synchronized = String(localized: "Notification state synchronized")
+        let delivered = [
+            request("sync-marked", title: "notif", body: synchronized, marked),
+            request("sync-delete-pre139", title: "ntfy", body: synchronized, message("d1", event: "message_delete")),
+            request("sync-clear-pre139", title: "ntfy", body: synchronized, message("c1", event: "message_clear")),
+            request("sync-version-pre139", title: "ntfy", body: synchronized, message("v2")),
+            request("control-failure", title: "home", body: DeliveryHealthCopy.controlFailure(topic: "home"),
+                    message("c2", event: "message_clear")),
+            request("ack", title: "Front door", body: "Agent got it", message("a1", tags: "agent,ack")),
+            request("own-answer", title: "notif", body: synchronized, message("r1", tags: "re-door,ans")),
+            request("question", title: "Front door", body: "Front door is unlocked", message("q1", tags: "agent")),
+            request("a-message-titled-ntfy", title: "ntfy", body: "Server upgraded", message("n1")),
+            request("now", title: "notif", body: synchronized, marked),
+        ]
+        XCTAssertEqual(AgentAck.staleReceiptIdentifiers(in: delivered, shows: true, keeping: "now"),
+                       ["sync-marked", "sync-delete-pre139", "sync-clear-pre139", "sync-version-pre139", "own-answer"],
+                       "an ack shows while confirmations are on; a question, a real message, a notice to open the app and this run's own request stay")
+        XCTAssertEqual(AgentAck.staleReceiptIdentifiers(in: delivered, shows: false, keeping: "now"),
+                       ["sync-marked", "sync-delete-pre139", "sync-clear-pre139", "sync-version-pre139", "ack", "own-answer"])
+    }
+
+    func testTheExtensionTitlesItsReceiptNotifMarksItAndSweepsAtTheStart() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        _ = store.saveSubscription(baseUrl: "https://agents.example", topic: "home")
+
+        let service = NotificationService()
+        service.makeStore = { store }
+        var swept: [String] = []
+        service.sweepReceipts = { swept.append($0) }
+        let content = UNMutableNotificationContent()
+        content.title = "Front door"
+        content.userInfo = ["id": "c-1", "time": "1800000060", "event": "message_clear", "topic": "home",
+                            "base_url": "https://agents.example"]
+        var output: UNNotificationContent?
+        let done = expectation(description: "receipt")
+        service.didReceive(UNNotificationRequest(identifier: "r-sync", content: content, trigger: nil)) { output = $0; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        withExtendedLifetime(service) {}
+
+        let receipt = try XCTUnwrap(output)
+        XCTAssertEqual(receipt.title, "notif", "the app's name since the 1.38 rename, not ntfy")
+        XCTAssertEqual(receipt.body, String(localized: "Notification state synchronized"))
+        XCTAssertEqual(receipt.interruptionLevel, .passive)
+        XCTAssertEqual(receipt.userInfo[AgentAck.receiptKey] as? String, AgentAck.synchronizedReceipt)
+        XCTAssertTrue(AgentAck.isStaleReceipt(receipt, shows: true), "the next run's sweep takes it")
+        XCTAssertEqual(swept, ["r-sync"], "one sweep per run, keeping this request")
+    }
+}
+
 /// 1.39 polish: on iPad's top tab bar the badge sat over the end of "Inbox".
 final class InboxTabTitleTests: XCTestCase {
     func testTheIPadTitleMakesRoomForTheBadge() {

@@ -84,6 +84,9 @@ class NotificationService: UNNotificationServiceExtension {
     private(set) var deadline = ExtensionDeadline()
     /// Tests shorten the self-imposed cutoff.
     var processingBudget: TimeInterval = NotificationServiceTiming.processingBudget
+    /// Removes receipts earlier pushes left in Notification Center, never the request being handled
+    /// (its identifier is passed). A seam so tests can see it run.
+    var sweepReceipts: (_ keeping: String) -> Void = { AgentAck.removeDeliveredReceiptsIfHidden(keeping: $0) }
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         // On a Mac this process can outlive the banner and receive its taps; pass them to the app.
@@ -118,6 +121,11 @@ class NotificationService: UNNotificationServiceExtension {
         }
         NotificationResponseRelay.installInExtensionIfNeeded()
         NotificationExtensionLifetime.shared.requestStarted()
+        // Receipts earlier pushes left ("Notification state synchronized", a hidden ack, the person's
+        // own answer) go now, not only when the app next opens (from 1.39). After the fallback and the
+        // deadline are in place, and fire and forget: Notification Center answers on its own queue,
+        // nothing here waits for it, it takes none of our locks, and it never touches this request.
+        sweepReceipts(request.identifier)
         if self.store == nil { self.store = makeStore() }
         // The expiry path reads it under the lock; replacing it unlocked could free its `days` while
         // that read copies them (Thread Sanitizer, 2026-12-07).
@@ -393,7 +401,7 @@ class NotificationService: UNNotificationServiceExtension {
     private func deliverSynchronizationReceipt(_ content: UNMutableNotificationContent, _ baseUrl: String, _ received: Message) {
         // A custom relay may wrap a control in an alert. Suppressing that alert entirely needs
         // the filtering entitlement; use a passive receipt instead of the original placeholder.
-        content.title = "ntfy"
+        content.title = AgentAck.receiptTitle
         content.body = String(localized: "Notification state synchronized")
         content.subtitle = ""
         content.attachments = []
@@ -403,6 +411,7 @@ class NotificationService: UNNotificationServiceExtension {
         content.badge = NSNumber(value: Store.shared.totalUnreadCount())
         content.userInfo = received.toUserInfo()
         content.userInfo["base_url"] = baseUrl
+        content.userInfo[AgentAck.receiptKey] = AgentAck.synchronizedReceipt
         deliver(content)
     }
 
@@ -419,7 +428,7 @@ class NotificationService: UNNotificationServiceExtension {
             content.title = questionTitle.flatMap { $0.isEmpty ? nil : $0 } ?? topicName
             content.body = [String(localized: "Agent got it"), note].compactMap { $0 }.joined(separator: "\n")
         } else {
-            content.title = "ntfy"
+            content.title = AgentAck.receiptTitle
             content.body = String(localized: "Notification state synchronized")
         }
         content.subtitle = ""
@@ -432,6 +441,7 @@ class NotificationService: UNNotificationServiceExtension {
         content.badge = NSNumber(value: Store.shared.totalUnreadCount())
         content.userInfo = ack.toUserInfo()
         content.userInfo["base_url"] = baseUrl
+        if !shows { content.userInfo[AgentAck.receiptKey] = AgentAck.synchronizedReceipt }
         deliver(content)
         if !shows {
             // Best effort: the extension may be suspended before this runs. The app sweeps again.
@@ -491,7 +501,8 @@ class NotificationService: UNNotificationServiceExtension {
         let finish = { (avatar: Data?) in
             guard self.isPending else { return }
             let shown = AgentIdentity.communicationContent(content, name: name, avatar: avatar, conversation: conversation,
-                                                           donate: message.encryption != .decrypted)
+                                                           donate: message.encryption != .decrypted,
+                                                           hasOwnTitle: message.title?.isEmpty == false)
             self.bestAttemptContent = (shown.mutableCopy() as? UNMutableNotificationContent) ?? content
             self.deliver(shown)
         }

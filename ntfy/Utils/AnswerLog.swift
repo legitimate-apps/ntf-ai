@@ -656,33 +656,10 @@ final class DismissReceiptOutbox {
 }
 
 extension AgentAck {
-    /// With "Show agent confirmations" off, an ack the extension had to deliver (it can't drop a
-    /// push without Apple's filtering entitlement) leaves Notification Center once the app runs. So
-    /// does the receipt for the person's own answer, whatever the setting.
-    static func removeDeliveredReceiptsIfHidden(center: UNUserNotificationCenter = .current(),
-                                                shows: Bool = AgentAck.showsConfirmations()) {
-        center.getDeliveredNotifications { delivered in
-            let ids = delivered.filter { (!shows && isReceipt($0.request.content.userInfo))
-                || isAnswerReceipt($0.request.content.userInfo) }.map(\.request.identifier)
-            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
-        }
-    }
-
     /// An ack arriving while the app is open: never a banner or sound; in Notification Center only
     /// when confirmations show.
     static func foregroundPresentation(shows: Bool) -> UNNotificationPresentationOptions {
         shows ? [.list] : []
-    }
-
-    static func isReceipt(_ userInfo: [AnyHashable: Any]) -> Bool {
-        isAck(tags: (userInfo["tags"] as? String ?? "").components(separatedBy: ","))
-    }
-
-    /// The passive receipt the extension delivers for the person's own answer (`ans`, `re-<sequence>`),
-    /// or, from 1.33, for a question dismissed on one of their devices (`dis`, `re-<sequence>`).
-    static func isAnswerReceipt(_ userInfo: [AnyHashable: Any]) -> Bool {
-        AnswerMessage.answeredSequence(tags: (userInfo["tags"] as? String ?? "").components(separatedBy: ",")) != nil
-            || DismissReceipt.isReceipt(userInfo)
     }
 }
 

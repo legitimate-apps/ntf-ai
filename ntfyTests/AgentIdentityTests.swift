@@ -24,14 +24,14 @@ final class AgentIdentityTests: XCTestCase {
         XCTAssertEqual(content.threadIdentifier, "https://ntfy-me.com/deploys#Claude")
         content.categoryIdentifier = "ntfyActions.test"
         let shown = AgentIdentity.communicationContent(content, name: "Claude", avatar: nil,
-                                                       conversation: content.threadIdentifier, donate: false)
+                                                       conversation: content.threadIdentifier, donate: false, hasOwnTitle: false)
         // Without the Communication Notifications capability iOS refuses the intent; with it, the
         // content changes. Either way the app's own decisions survive.
         XCTAssertEqual(shown.threadIdentifier, "https://ntfy-me.com/deploys#Claude")
         XCTAssertEqual(shown.interruptionLevel, .timeSensitive)
         XCTAssertEqual(shown.categoryIdentifier, "ntfyActions.test")
         XCTAssertEqual(shown.userInfo["id"] as? String, "m1")
-        XCTAssertEqual(shown.body, "Deploy?")
+        XCTAssertEqual(shown.body, "Deploy?", "the topic's name stands in for a missing title; the agent's name replaces it")
         XCTAssertNotNil(shown.sound)
 
         let plain = UNMutableNotificationContent()
@@ -184,18 +184,45 @@ final class AgentIdentityTests: XCTestCase {
         XCTAssertEqual(CountingProtocol.count, 0)
     }
 
-    /// M3: the donated interaction never holds the message text, and a title iOS replaces with the
-    /// agent's name moves to the subtitle.
+    /// M3: the donated interaction never holds the message text. From 1.39 the question's title is
+    /// the body's first line: a communication notification draws the agent's name and the body only,
+    /// and iOS hands the title back unchanged with an empty subtitle (knowledge #40817), which the
+    /// old "moved to the subtitle when iOS renamed it" rule never caught.
     func testTheDonationHasNoTextAndTheQuestionTitleSurvives() {
         XCTAssertNil(AgentIdentity.messageIntent(body: nil, name: "Claude", avatar: nil, conversation: "c").content)
         let mine = UNMutableNotificationContent()
         mine.title = "Deploy PR #482?"
         mine.body = "CI passed."
+        let asIOSReturnsIt = mine.mutableCopy() as! UNMutableNotificationContent // title unchanged, subtitle empty
+        let kept = AgentIdentity.keepingDecisions(of: mine, in: asIOSReturnsIt)
+        XCTAssertEqual(kept.body, "Deploy PR #482?\nCI passed.", "the title shows under the agent's name")
+        XCTAssertEqual(kept.title, "", "never drawn for a communication notification; not left to show twice elsewhere")
         let renamed = UNMutableNotificationContent()
         renamed.title = "Claude"
         renamed.body = "CI passed."
-        XCTAssertEqual(AgentIdentity.keepingDecisions(of: mine, in: renamed).subtitle, "Deploy PR #482?")
-        XCTAssertEqual(AgentIdentity.keepingDecisions(of: mine, in: mine).subtitle, "", "control: title kept, nothing moved")
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: mine, in: renamed).body, "Deploy PR #482?\nCI passed.")
+        let titleOnly = UNMutableNotificationContent()
+        titleOnly.title = "Deploy?"
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: titleOnly, in: titleOnly).body, "Deploy?")
+        let warned = mine.mutableCopy() as! UNMutableNotificationContent
+        warned.subtitle = TopicEncryption.unencryptedMarker
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: warned, in: warned).body,
+                       "Deploy PR #482?\n\(TopicEncryption.unencryptedMarker)\nCI passed.", "the not-encrypted warning shows too")
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: mine, in: mine, hasOwnTitle: false).body, "CI passed.",
+                       "a topic name standing in for a title is not added")
+        let named = UNMutableNotificationContent()
+        named.title = "claude"
+        named.body = "CI passed."
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: named, in: named, sender: "Claude").body, "CI passed.",
+                       "a title that only repeats the agent's name shows once, in bold")
+        let repeated = UNMutableNotificationContent()
+        repeated.title = "Deploy PR #482?"
+        repeated.body = "deploy PR #482? CI passed."
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: repeated, in: repeated).body, "deploy PR #482? CI passed.",
+                       "a body that already starts with the title doesn't show it twice")
+        let bodyOnly = UNMutableNotificationContent()
+        bodyOnly.body = "Deploy?"
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: bodyOnly, in: bodyOnly).body, "Deploy?", "control: no title, nothing added")
     }
 
     /// MINOR 5: only a tag that names an agent is hidden; other `@` tags stay visible as before.

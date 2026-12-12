@@ -927,6 +927,63 @@ enum LockScreenButtons {
     }
 }
 
+/// The passive receipts the extension delivers in place of a push it would rather drop (dropping
+/// one needs Apple's filtering entitlement, which the app doesn't have): "Notification state
+/// synchronized" for a control or an already-shown version, an ack with "Show agent confirmations"
+/// off, and the person's own answer or dismissal. They leave Notification Center when the app runs,
+/// and from 1.39 also at the start of every extension run, so they don't pile up between app opens.
+/// Here, not in AnswerLog.swift, because the extension compiles this file.
+extension AgentAck {
+    /// What a receipt is titled: the app's name (notif from 1.39; "ntfy" before).
+    static let receiptTitle = "notif"
+    /// Marks a receipt the extension delivers with nothing to show (from 1.39), so the sweep finds it
+    /// whatever the push it stands for looked like.
+    static let receiptKey = "ntfy_receipt"
+    static let synchronizedReceipt = "synchronized"
+
+    /// With "Show agent confirmations" off, an ack's receipt goes. So do synchronized receipts and the
+    /// receipt for the person's own answer, whatever the setting. `keeping` is the identifier of the
+    /// request the extension is handling now: never removed, even when a reused identifier (an APNs
+    /// collapse id) would match an older receipt.
+    static func removeDeliveredReceiptsIfHidden(center: UNUserNotificationCenter = .current(),
+                                                shows: Bool = AgentAck.showsConfirmations(),
+                                                keeping: String? = nil) {
+        center.getDeliveredNotifications { delivered in
+            let ids = staleReceiptIdentifiers(in: delivered.map(\.request), shows: shows, keeping: keeping)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+
+    static func staleReceiptIdentifiers(in requests: [UNNotificationRequest], shows: Bool, keeping: String? = nil) -> [String] {
+        requests.filter { $0.identifier != keeping && isStaleReceipt($0.content, shows: shows) }.map(\.identifier)
+    }
+
+    static func isStaleReceipt(_ content: UNNotificationContent, shows: Bool) -> Bool {
+        let info = content.userInfo
+        return (!shows && isReceipt(info)) || isAnswerReceipt(info) || isSynchronizedReceipt(content)
+    }
+
+    /// Marked from 1.39. Before that a synchronized receipt carried only the push's own payload, so it
+    /// is known by the "ntfy" title over the synchronized line. Not by its control event alone: a
+    /// clear or delete the extension could not apply leaves an "Open the app to update notifications"
+    /// notice with the same event, and that one stays until the person acts on it.
+    static func isSynchronizedReceipt(_ content: UNNotificationContent) -> Bool {
+        if content.userInfo[receiptKey] as? String == synchronizedReceipt { return true }
+        return content.title == "ntfy" && content.body == String(localized: "Notification state synchronized")
+    }
+
+    static func isReceipt(_ userInfo: [AnyHashable: Any]) -> Bool {
+        isAck(tags: (userInfo["tags"] as? String ?? "").components(separatedBy: ","))
+    }
+
+    /// The passive receipt the extension delivers for the person's own answer (`ans`, `re-<sequence>`),
+    /// or, from 1.33, for a question dismissed on one of their devices (`dis`, `re-<sequence>`).
+    static func isAnswerReceipt(_ userInfo: [AnyHashable: Any]) -> Bool {
+        AnswerMessage.answeredSequence(tags: (userInfo["tags"] as? String ?? "").components(separatedBy: ",")) != nil
+            || DismissReceipt.isReceipt(userInfo)
+    }
+}
+
 /// From 1.39: what the person sees when an agent doesn't confirm an answer they sent. `ntf ask` and
 /// the ntf hooks stream the answers topic and send their ack the moment an answer lands (ntf
 /// `settle_with`), so a healthy ack reaches the phone within seconds. The slowest healthy path is a

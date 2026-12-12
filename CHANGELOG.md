@@ -21,6 +21,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - On iPad and Mac, the Inbox, Topics and Search titles and buttons line up with the list, and the Inbox unread badge no longer covers the word Inbox.
 - Notification status no longer warns about the relay's device limit for a self-hosted server that already wakes your device on its own, and the self-hosted wake-up checks are one row instead of one per topic.
 - The "✅" a notification button leaves behind now goes away by itself once the agent confirms or follows up on that message. If nothing confirms it, the ✅ stays as before, and a "⚠️ failed" always stays. Thanks to MoonCaves (#137)
+- An agent's question shows its title on the Lock Screen, as the first line under the agent's name. Before, only the agent's name and the message showed.
+- "Notification state synchronized" receipts now say notif, and old ones clear away when the next notification arrives instead of piling up until you open the app.
 - A pinch on an Apple Watch can no longer approve an agent's request by accident: buttons that send an answer are now red and never the one Double Tap presses.
 - When an agent that usually confirms your answers hasn't confirmed one after a minute, the question says so, so you can check before answering again. Answers from a banner, the Lock Screen or a Watch get a quiet notification too.
 
