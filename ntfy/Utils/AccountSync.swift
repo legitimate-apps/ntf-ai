@@ -338,6 +338,37 @@ enum AccountCredentialGate {
         }
     }
 
+    /// `prepare` with the key derivation (600 000 PBKDF2 rounds) off the main thread. The coverage
+    /// check runs on the caller's thread first, so nothing reaches the network before it.
+    static func prepareOffMain(_ credential: ServerCredential, baseURL: String,
+                               records: AccountRecords = AccountRecords(defaults: .standard),
+                               iterations: UInt32 = AccountCrypto.authIterations) async throws -> ServerCredential {
+        guard case .basic(let username, let password) = credential else { return credential }
+        switch records.coverage(baseURL: baseURL) {
+        case .stock:
+            return credential
+        case .refuse(let error):
+            throw error
+        case .derive(let server):
+            let secret = try await CryptoWork.run {
+                AccountCrypto.authSecret(password: password, baseURL: server, username: username, iterations: iterations)
+            }
+            guard let secret else { throw AccountError.invalidRequest }
+            return .basic(username: username, password: secret)
+        }
+    }
+
+    /// On a server that derives the secret, the username is part of its salt: a stored secret
+    /// can't follow a new username, so changing it needs the password typed again.
+    static func usernameChangeNeedsPassword(from old: String, to new: String, baseURL: String,
+                                            records: AccountRecords = AccountRecords(defaults: .standard)) -> Bool {
+        guard old != new else { return false }
+        if case .stock = records.coverage(baseURL: baseURL) { return false }
+        return true
+    }
+
+    static let reenterPasswordMessage = String(localized: "Enter the password again to change the username for this server.")
+
     static func message(for error: Error) -> String {
         if (error as? AccountError) == .useOwnServerURL {
             return String(localized: "Use https://ntf-ai.app for your notif account.")

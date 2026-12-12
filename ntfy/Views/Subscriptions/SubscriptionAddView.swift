@@ -357,14 +357,24 @@ struct SubscriptionAddView: View {
         guard let ticket = session.beginCheck(baseUrl: target.baseUrl, topic: target.topic) else { return }
         loading = true
         loginError = nil
-        let user: ServerCredential
-        do {
-            user = try AccountCredentialGate.prepare(login.credential, baseURL: ticket.baseUrl)
-        } catch {
-            loginError = AccountCredentialGate.message(for: error)
-            loading = false
-            return
+        let credential = login.credential
+        // The derived secret for a notif server is PBKDF2: off the main thread, behind the spinner.
+        Task { @MainActor in
+            let user: ServerCredential
+            do {
+                user = try await AccountCredentialGate.prepareOffMain(credential, baseURL: ticket.baseUrl)
+            } catch {
+                guard session.isActive(ticket.generation, isShowing: isShowing) else { return }
+                loginError = AccountCredentialGate.message(for: error)
+                loading = false
+                return
+            }
+            guard session.isActive(ticket.generation, isShowing: isShowing) else { return }
+            checkAuth(ticket: ticket, user: user)
         }
+    }
+
+    private func checkAuth(ticket: SubscriptionAddSession.Ticket, user: ServerCredential) {
         // See subscribeOrShowLoginAction: the handler is off-main, so hop before touching @State or Core Data.
         ApiService.shared.checkAuth(baseUrl: ticket.baseUrl, topic: ticket.topic, user: user) { result in
             DispatchQueue.main.async {

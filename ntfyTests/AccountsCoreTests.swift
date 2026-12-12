@@ -46,6 +46,9 @@ private final class FakeAccountServer {
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
     var tokenScopes: [String: String] = [:]
+    /// No connection: every request fails with 503.
+    var down = false
+    var vaultGetFails = false
     var mintNeedsTier = false
 
     func handle(_ request: URLRequest, body: Data) -> (Int, [String: String], Data) {
@@ -54,6 +57,7 @@ private final class FakeAccountServer {
         let auth = request.value(forHTTPHeaderField: "Authorization")
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         requests.append((method, path, auth, json))
+        if down { return (503, [:], Data()) }
         func ok(_ object: Any = ["success": true], status: Int = 200) -> (Int, [String: String], Data) {
             (status, ["Content-Type": "application/json"], try! JSONSerialization.data(withJSONObject: object))
         }
@@ -147,6 +151,7 @@ private final class FakeAccountServer {
             return ok()
         case ("GET", "/v1/account/vault"):
             guard vaultSupported else { return fail(404, 40401) }
+            if vaultGetFails { return fail(500, 50001) }
             guard let stored = vault[user] else { return (204, [:], Data()) }
             return (200, omitETag ? [:] : ["ETag": stored.etag], stored.data)
         case ("PUT", "/v1/account/vault"):
@@ -213,8 +218,13 @@ private final class FakeAccountProtocol: URLProtocol {
 
 private final class MemoryKeyStore: AccountKeyStoring {
     var keys: [String: Data] = [:]
+    var failWrites = false
     func masterKey(account: String) -> Data? { keys[account] }
-    func setMasterKey(_ key: Data, account: String) -> Bool { keys[account] = key; return true }
+    func setMasterKey(_ key: Data, account: String) -> Bool {
+        guard !failWrites else { return false }
+        keys[account] = key
+        return true
+    }
     func deleteMasterKey(account: String) -> Bool { keys[account] = nil; return true }
 }
 
@@ -522,7 +532,7 @@ final class AccountsCoreTests: XCTestCase {
         _ = phone.store.saveSubscription(baseUrl: base, topic: "kept")
         await phone.session.signOut()
         XCTAssertTrue(server.tokens.isEmpty)
-        XCTAssertTrue(phone.keys.keys.isEmpty)
+        XCTAssertEqual(Array(phone.keys.keys.keys), ["vault-seq|" + base + "|alex"], "only the vault counter stays (sign-out rule)")
         XCTAssertNil(phone.store.getBasicUser(baseUrl: base))
         XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "kept"))
         XCTAssertFalse(phone.session.isSignedIn)
@@ -1461,5 +1471,251 @@ final class AccountsCoreTests: XCTestCase {
         let after = try counts()
         XCTAssertEqual(after.rc, 2)
         XCTAssertEqual(after.pw, 1)
+    }
+
+    // MARK: Launch gate (hardening)
+
+    /// M4: recovering re-keys the vault. The old key (cached on other devices, or opened by an old
+    /// password or code) opens nothing written since; the contents carry over.
+    @MainActor
+    func testRecoverReKeysTheVaultAndOtherDevicesSignInAgain() async throws {
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let before = try XCTUnwrap(server.vault["alex"]?.data)
+        let oldKey = try VaultCrypto.unwrap(before, password: "forgotten", iterationRange: lowIterations)
+        let oldSeq = try VaultCrypto.open(before, masterKey: oldKey).seq
+
+        let newPhone = device()
+        try await newPhone.session.recover(username: "alex", recoveryCode: try XCTUnwrap(codeValue), newPassword: "fresh")
+        let after = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertThrowsError(try VaultCrypto.open(after, masterKey: oldKey), "the old key opens nothing now")
+        let newKey = try VaultCrypto.unwrap(after, password: "fresh", iterationRange: lowIterations)
+        let contents = try VaultCrypto.open(after, masterKey: newKey)
+        XCTAssertNotNil(contents.topics[topic.url])
+        XCTAssertGreaterThan(contents.seq, oldSeq)
+
+        // The first phone's token went with the recovery: it needs to sign in, and keeps its topics.
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.needsSignIn)
+        XCTAssertTrue(phone.session.isSignedIn)
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+        try await phone.session.signIn(username: "alex", password: "fresh")
+        XCTAssertFalse(phone.session.needsSignIn)
+        XCTAssertEqual(phone.session.vaultState, .ready)
+        XCTAssertEqual(phone.store.encryptionPasswordState(for: try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: topic.topic))),
+                       .on(try XCTUnwrap(contents.topics[topic.url])))
+    }
+
+    /// A 401 on the account means "sign in again", never a wipe.
+    @MainActor
+    func testRevokedTokenAsksToSignInAndRemovesNothing() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        let keysBefore = phone.keys.keys
+        server.tokens = [:]
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.needsSignIn)
+        XCTAssertTrue(phone.session.isSignedIn)
+        XCTAssertEqual(phone.keys.keys, keysBefore)
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: topic.topic))
+        do {
+            try await phone.session.signIn(username: "sam", password: "pw")
+            XCTFail("another account still can't sign in over this one")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .alreadySignedIn)
+        }
+        try await phone.session.signIn(username: "alex", password: "pw")
+        XCTAssertFalse(phone.session.needsSignIn)
+    }
+
+    /// The counter inside the ciphertext: an older vault than one this device saw is refused.
+    @MainActor
+    func testVaultOlderThanOneSeenIsRefused() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        _ = try await phone.session.createPrivateTopic(displayName: nil)
+        let older = try XCTUnwrap(server.vault["alex"]?.data)
+        let second = try await phone.session.createPrivateTopic(displayName: nil)
+        await phone.session.sync()
+        XCTAssertEqual(phone.session.vaultState, .ready)
+
+        server.setVault(older, user: "alex")
+        await phone.session.sync()
+        XCTAssertEqual(phone.session.vaultState, .failed(.vaultRolledBack))
+        do {
+            _ = try await phone.session.createPrivateTopic(displayName: nil)
+            XCTFail("nothing is written over a rolled-back vault")
+        } catch {}
+        let key = try VaultCrypto.unwrap(try XCTUnwrap(server.vault["alex"]?.data), password: "pw", iterationRange: lowIterations)
+        XCTAssertNil(try VaultCrypto.open(try XCTUnwrap(server.vault["alex"]?.data), masterKey: key).topics[second.url])
+
+        // Vaults from before the counter read as 0.
+        let legacy = try JSONDecoder().decode(VaultContents.self, from: Data(#"{"v":1,"topics":{}}"#.utf8))
+        XCTAssertEqual(legacy.seq, 0)
+    }
+
+    @MainActor
+    func testOfflineSignOutRevokesTheTokenAtTheNextLaunch() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.down = true
+        await phone.session.signOut()
+        XCTAssertFalse(phone.session.isSignedIn)
+        XCTAssertEqual(server.tokens.count, 1, "still valid on the server")
+        XCTAssertEqual(AccountSession.pendingRevokes(keyStore: phone.keys).count, 1)
+
+        let api = self.api, urlSession = self.urlSession!
+        let makeClient: (String, ServerCredential?) -> AccountClient = { AccountClient(baseURL: $0, credential: $1, api: api, session: urlSession) }
+        await AccountSession.retryPendingRevokes(keyStore: phone.keys, makeClient: makeClient)
+        XCTAssertEqual(AccountSession.pendingRevokes(keyStore: phone.keys).count, 1, "still offline: kept")
+        server.down = false
+        await AccountSession.retryPendingRevokes(keyStore: phone.keys, makeClient: makeClient)
+        XCTAssertTrue(server.tokens.isEmpty)
+        XCTAssertTrue(AccountSession.pendingRevokes(keyStore: phone.keys).isEmpty)
+    }
+
+    /// A private topic another device made, subscribed here before its key arrived, still goes
+    /// with an offline sign-out: the account's deny-all reservations mark it private.
+    @MainActor
+    func testOfflineSignOutRemovesPrivateTopicsThatNeverGotAKey() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let topic = try await phone.session.createPrivateTopic(displayName: nil)
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "public-one")
+        await phone.session.sync()
+
+        server.vaultGetFails = true
+        let other = device()
+        try await other.session.signIn(username: "alex", password: "pw")
+        let row = try XCTUnwrap(other.store.getSubscription(baseUrl: base, topic: topic.topic))
+        XCTAssertEqual(other.store.encryptionPasswordState(for: row), .off, "no key reached this device")
+        server.down = true
+        await other.session.signOut()
+        XCTAssertNil(other.store.getSubscription(baseUrl: base, topic: topic.topic))
+        XCTAssertNotNil(other.store.getSubscription(baseUrl: base, topic: "public-one"))
+    }
+
+    @MainActor
+    func testSyncedListIsCappedAndNamesLoseControlCharacters() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.subscriptions["alex"] = [("named", "Bank\u{202E}gnp.exe\u{0007}\u{200B}")]
+        await phone.session.sync()
+        XCTAssertEqual(localTopics(phone.store)["named"], "Bankgnp.exe")
+
+        server.subscriptions["alex"] = (0...AccountSession.maxSyncedTopics).map { ("t\($0)", nil) }
+        await phone.session.sync()
+        XCTAssertEqual(phone.session.lastError, .tooManyTopics)
+        XCTAssertEqual(Set(localTopics(phone.store).keys), ["named"], "nothing from the list is applied, nothing removed")
+    }
+
+    /// A rename made while the sync waits on the server outlives the server's older rename.
+    @MainActor
+    func testLocalEditDuringASyncIsNotOverwritten() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        let names = (0..<10).map { "b\($0)" }
+        for topic in names {
+            let sub = try XCTUnwrap(phone.store.saveSubscription(baseUrl: base, topic: topic))
+            phone.store.updateSubscription(subscription: sub, displayName: "Old")
+        }
+        await phone.session.sync()
+        server.subscriptions["alex"] = names.map { ($0, "Theirs") }
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "added-here")
+        let store = phone.store, base = self.base
+        server.hold = { request in
+            guard request.httpMethod == "POST", request.url?.path == "/v1/account/subscription" else { return }
+            DispatchQueue.main.sync {
+                for topic in names {
+                    store.updateSubscription(subscription: store.getSubscription(baseUrl: base, topic: topic)!, displayName: "Mine")
+                }
+            }
+        }
+        await phone.session.sync()
+        server.hold = nil
+        for topic in names { XCTAssertEqual(localTopics(phone.store)[topic], "Mine", topic) }
+    }
+
+    /// Repeated unknown answers while resolving a rotation send the same code again; the vault never
+    /// grows past the two candidates.
+    @MainActor
+    func testRepeatedUnknownAnswersResendTheSameCode() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        server.recoveryFails = true // 500
+        server.requests = []
+        let newPhone = device()
+        _ = try await newPhone.session.recover(username: "alex", recoveryCode: try XCTUnwrap(oldCodeValue), newPassword: "fresh")
+        XCTAssertTrue(newPhone.session.recoveryCodeNeedsReset)
+        var sent = Set<String>()
+        for _ in 0..<3 {
+            _ = try? await newPhone.session.resetRecoveryCode(password: "fresh")
+            XCTAssertEqual(try VaultCrypto.recoveryWraps(try XCTUnwrap(server.vault["alex"]?.data)).count, 2)
+            sent.formUnion(server.requests.filter { $0.path == "/v1/account/recovery" }.compactMap { $0.body["recovery_secret"] as? String })
+        }
+        XCTAssertEqual(sent.count, 1, "one code, sent again each time")
+        server.recoveryFails = false
+        let codeValue = try await newPhone.session.resetRecoveryCode(password: "fresh")
+        let code = try XCTUnwrap(codeValue)
+        XCTAssertEqual(server.recoverySecrets["alex"], AccountCrypto.recoveryAuth(code: code))
+        XCTAssertEqual(sent.first, AccountCrypto.recoveryAuth(code: code))
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(try XCTUnwrap(server.vault["alex"]?.data)).count, 1)
+        XCTAssertFalse(newPhone.session.recoveryCodeNeedsReset)
+    }
+
+    /// The sign-out rule: secrets go, rotation markers stay, so the same account signing in here
+    /// again finishes an unresolved rotation.
+    @MainActor
+    func testSignOutKeepsRotationMarkersSoTheNextSignInFinishesTheRotation() async throws {
+        let phone = device()
+        let oldCodeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        server.recoveryFails = true
+        let newPhone = device()
+        _ = try await newPhone.session.recover(username: "alex", recoveryCode: try XCTUnwrap(oldCodeValue), newPassword: "fresh")
+        XCTAssertTrue(newPhone.session.recoveryCodeNeedsReset)
+        await newPhone.session.signOut()
+        let left = newPhone.keys.keys.keys
+        XCTAssertTrue(left.contains { $0.hasPrefix("recovery-rotation|") })
+        XCTAssertFalse(left.contains { $0.hasPrefix("recovery-fresh|") || $0.hasPrefix("recovery-pending|") || $0.hasPrefix("vault-rekey|") })
+        XCTAssertFalse(left.contains(base + "|alex"), "the vault key goes")
+
+        server.recoveryFails = false
+        let shownValue = try await newPhone.session.signIn(username: "alex", password: "fresh")
+        let shown = try XCTUnwrap(shownValue, "sign-in finishes the rotation with a fresh code")
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: shown))
+    }
+
+    /// A keychain that refuses the vault key leaves the vault not ready, so a private topic can't
+    /// quietly end up with its key on this device only.
+    @MainActor
+    func testKeychainRefusingTheVaultKeyStopsInsteadOfFallingBack() async throws {
+        let keys = MemoryKeyStore()
+        keys.failWrites = true
+        let phone = device(keys: keys)
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertEqual(phone.session.vaultState, .failed(.keychainFailed))
+        do {
+            let made = try await phone.session.createPrivateTopic(displayName: nil)
+            XCTFail("made \(made.keyStorage)")
+        } catch {}
+    }
+
+    /// Merge review of #156: the username is in the derived secret's salt, so a pinned server needs
+    /// the password again to change it. The derivation itself runs off the main thread.
+    @MainActor
+    func testUsernameChangeOnAPinnedServerNeedsThePassword() async throws {
+        let records = AccountRecords(defaults: UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!)
+        XCTAssertTrue(AccountCredentialGate.usernameChangeNeedsPassword(from: "alex", to: "sam", baseURL: "https://ntf-ai.app", records: records))
+        XCTAssertFalse(AccountCredentialGate.usernameChangeNeedsPassword(from: "alex", to: "alex", baseURL: "https://ntf-ai.app", records: records))
+        XCTAssertFalse(AccountCredentialGate.usernameChangeNeedsPassword(from: "alex", to: "sam", baseURL: base, records: records), "stock server")
+        let typed = ServerCredential.basic(username: "alex", password: "typed")
+        let derived = try await AccountCredentialGate.prepareOffMain(typed, baseURL: "https://ntf-ai.app", records: records, iterations: 1_000)
+        XCTAssertEqual(derived, try AccountCredentialGate.prepare(typed, baseURL: "https://ntf-ai.app", records: records, iterations: 1_000))
+        let onMain = try await CryptoWork.run { Thread.isMainThread }
+        XCTAssertFalse(onMain)
     }
 }
