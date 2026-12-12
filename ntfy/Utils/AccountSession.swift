@@ -181,9 +181,9 @@ final class AccountSession: ObservableObject {
     }
 
     /// Signing in is allowed when signed out, or again as the same account after the server stopped
-    /// taking this device's token.
+    /// taking this device's token. Server usernames are case-sensitive, so "Phil" is not "phil".
     private func canSignIn(as username: String) -> Bool {
-        !isSignedIn || (needsSignIn && self.username?.lowercased() == username.lowercased())
+        !isSignedIn || (needsSignIn && self.username == username)
     }
 
     /// A 401 with our own token: mark the session, keep everything.
@@ -257,10 +257,10 @@ final class AccountSession: ObservableObject {
     func loginReplaced(bySigningInAs username: String) -> ReplacedLogin? {
         switch store.getBasicUser(baseUrl: baseURL) {
         case .basic(let existing, _)?:
-            return existing.lowercased() == username.lowercased() ? nil : .user(existing)
+            return existing == username ? nil : .user(existing)
         case .accessToken?:
             guard let known = records.record(baseURL: baseURL)?.username else { return .accessToken }
-            return known.lowercased() == username.lowercased() ? nil : .user(known)
+            return known == username ? nil : .user(known)
         case nil:
             return nil
         }
@@ -273,6 +273,9 @@ final class AccountSession: ObservableObject {
     @discardableResult
     func signUp(username: String, password: String) async throws -> String? {
         guard !isSignedIn else { throw AccountError.alreadySignedIn }
+        // New usernames are lowercase, so two accounts never differ only by case (the auth salt
+        // already lowercases them). Sign-in sends what was typed, for accounts made elsewhere.
+        let username = username.lowercased()
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         try await run { try await makeClient(nil).signUp(username: username, password: secret) }
         return try await signIn(username: username, password: password)
@@ -301,6 +304,13 @@ final class AccountSession: ObservableObject {
         } catch {
             try? await makeClient(credential).deleteToken()
             throw error
+        }
+        // Signing in again over a session that needs it: the server must name the same account,
+        // exactly, or this sign-in would run over the other account's data here.
+        if isSignedIn, info.username != self.username {
+            try? await makeClient(credential).deleteToken()
+            lastError = .alreadySignedIn
+            throw AccountError.alreadySignedIn
         }
         guard store.saveUser(baseUrl: baseURL, credential: credential) else {
             try? await makeClient(credential).deleteToken()

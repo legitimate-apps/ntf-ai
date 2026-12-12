@@ -49,6 +49,8 @@ private final class FakeAccountServer {
     /// No connection: every request fails with 503.
     var down = false
     var vaultGetFails = false
+    /// GET /v1/account names this account instead of the token's.
+    var accountNameOverride: String?
     var mintNeedsTier = false
 
     func handle(_ request: URLRequest, body: Data) -> (Int, [String: String], Data) {
@@ -108,7 +110,7 @@ private final class FakeAccountServer {
         case ("GET", "/v1/account"):
             let subs = (subscriptions[user] ?? []).map { ["base_url": "https://acct.invalid", "topic": $0.topic, "display_name": $0.name as Any] }
             let toks = tokens.filter { $0.value == user }.keys.sorted().map { ["token": $0, "label": "x"] }
-            return ok(["username": user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
+            return ok(["username": accountNameOverride ?? user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
                        "reservations": (reservations[user] ?? []).map { ["topic": $0, "everyone": "deny-all"] },
                        "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": messagingOnly ? nil : toks as Any?])
         case ("POST", "/v1/account/password"):
@@ -695,7 +697,7 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "alex"))
         XCTAssertTrue(phone.store.saveUser(baseUrl: base, credential: .basic(username: "phil", password: "x")))
         XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "alex"), .user("phil"))
-        XCTAssertNil(phone.session.loginReplaced(bySigningInAs: "Phil"))
+        XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "Phil"), .user("phil"), "usernames are case-sensitive")
         XCTAssertTrue(phone.store.saveUser(baseUrl: base, credential: .accessToken("tk_other")))
         XCTAssertEqual(phone.session.loginReplaced(bySigningInAs: "alex"), .accessToken)
         try await phone.session.signUp(username: "alex", password: "pw")
@@ -1717,5 +1719,50 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(derived, try AccountCredentialGate.prepare(typed, baseURL: "https://ntf-ai.app", records: records, iterations: 1_000))
         let onMain = try await CryptoWork.run { Thread.isMainThread }
         XCTAssertFalse(onMain)
+    }
+
+    /// Usernames are case-sensitive on the server: a session for "phil" that needs sign-in is never
+    /// re-entered as "Phil", and a server that answers with another account than the session's
+    /// gets its new token revoked and changes nothing here.
+    @MainActor
+    func testSignInAgainNeedsExactlyTheSameAccount() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "phil", password: "pw")
+        server.passwords["Phil"] = AccountCrypto.authSecret(password: "pw", baseURL: base, username: "Phil", iterations: 1_000)
+        server.tokens = [:]
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.needsSignIn)
+        do {
+            try await phone.session.signIn(username: "Phil", password: "pw")
+            XCTFail("another account")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .alreadySignedIn)
+        }
+        XCTAssertTrue(server.tokens.isEmpty)
+
+        server.accountNameOverride = "Phil"
+        let credentialBefore = phone.store.getBasicUser(baseUrl: base)
+        do {
+            try await phone.session.signIn(username: "phil", password: "pw")
+            XCTFail("the server named another account")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .alreadySignedIn)
+        }
+        XCTAssertTrue(server.tokens.isEmpty, "the new token is revoked")
+        XCTAssertEqual(phone.store.getBasicUser(baseUrl: base), credentialBefore, "nothing saved")
+        XCTAssertEqual(phone.session.username, "phil")
+
+        server.accountNameOverride = nil
+        try await phone.session.signIn(username: "phil", password: "pw")
+        XCTAssertFalse(phone.session.needsSignIn)
+    }
+
+    @MainActor
+    func testNewUsernamesAreLowercase() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "Phil", password: "pw")
+        XCTAssertNotNil(server.passwords["phil"])
+        XCTAssertNil(server.passwords["Phil"])
+        XCTAssertEqual(phone.session.username, "phil")
     }
 }
