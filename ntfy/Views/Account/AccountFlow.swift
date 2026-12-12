@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Combine
+import SwiftUI
+import UIKit
+
+/// Routes the account intro's buttons and the navigation-bar avatar to the account screens, keeps the avatar in
+/// step with the engine, and raises "Finish setting up your recovery code" when a rotation was left unresolved.
+@MainActor
+final class AccountFlow: ObservableObject {
+    static let shared = AccountFlow()
+
+    enum Route: String, Identifiable {
+        case signUp, signIn, recover, finishRecovery, page
+        var id: String { rawValue }
+    }
+
+    @Published var route: Route?
+    @Published private(set) var snapshot: AccountSnapshot
+    private(set) var engine: AccountEngine
+    private var cancellable: AnyCancellable?
+    private let intro: AccountIntro
+    private var launchChecked = false
+
+    /// Debug screenshots: which screen and state to open straight away (`-notifDebugAccountScene`).
+    var scene: String?
+
+    init(engine: AccountEngine? = nil, intro: AccountIntro = .shared) {
+        self.intro = intro
+        var chosen = engine
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        func value(_ flag: String) -> String? {
+            guard let i = arguments.firstIndex(of: flag), i + 1 < arguments.count else { return nil }
+            return arguments[i + 1]
+        }
+        if chosen == nil, let name = value("-notifDebugAccountFixture"),
+           let fixture = FixtureAccountEngine.Fixture(rawValue: name) {
+            chosen = FixtureAccountEngine(fixture, baseURL: value("-notifDebugAccountServer") ?? HostedServer.canonicalBaseURL)
+        }
+        scene = value("-notifDebugAccountScene")
+        #endif
+        let resolved = chosen ?? AccountCenter.shared.session(for: Config.appBaseUrl)
+        self.engine = resolved
+        self.snapshot = resolved.snapshot
+        cancellable = resolved.changed.sink { [weak self] in self?.reload() }
+        updateBadge()
+    }
+
+    /// Connects the intro sheet's buttons and the avatar to these screens. Called once at launch.
+    func install() {
+        AccountIntro.createAccount = { [weak self] in self?.route = .signUp }
+        AccountIntro.signIn = { [weak self] in self?.route = .signIn }
+        AccountIntro.openAccountPage = { [weak self] in self?.route = .page }
+        #if DEBUG
+        if let scene, let route = Route(rawValue: scene.components(separatedBy: ".").first ?? "") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.route = route }
+        }
+        #endif
+    }
+
+    /// A private topic tapped on the account page: the sheet closes, then the main view opens the topic.
+    private(set) var pendingTopicURL: String?
+
+    func open(topicURL: String) {
+        guard !topicURL.isEmpty else { return }
+        pendingTopicURL = topicURL
+        route = nil
+    }
+
+    /// The topic to open now that the sheet is gone, once.
+    func takePendingTopic() -> String? {
+        defer { pendingTopicURL = nil }
+        return pendingTopicURL
+    }
+
+    func reload() {
+        snapshot = engine.snapshot
+        updateBadge()
+    }
+
+    private func updateBadge() {
+        #if DEBUG
+        // Screenshots of the signed-in bars name the account themselves (-notifDebugAccountName).
+        if !snapshot.isSignedIn, ProcessInfo.processInfo.arguments.contains("-notifDebugAccountName") { return }
+        #endif
+        let badge: AccountBadgeState = snapshot.username.map { .signedIn(name: $0) } ?? .signedOut
+        if intro.badge != badge { intro.badge = badge }
+    }
+
+    /// Once a launch, before the intro gets its turn: an unresolved recovery-code rotation asks for the password.
+    /// True when the prompt opened.
+    @discardableResult
+    func checkAtLaunch() -> Bool {
+        guard AccountIntro.isAvailable, !launchChecked, route == nil else { return false }
+        launchChecked = true
+        reload()
+        guard snapshot.isSignedIn, snapshot.recoveryCodeNeedsReset else { return false }
+        route = .finishRecovery
+        return true
+    }
+}
+
+/// The words for an engine error, in the person's terms. Unknown errors keep their code so a report can name it.
+enum AccountErrorText {
+    /// `passwordOnly`: the form asked for the password alone, so a refusal means the password.
+    static func message(for error: Error, passwordOnly: Bool = false) -> String {
+        if passwordOnly, let error = error as? AccountError, error == .wrongPassword || error == .unauthorized {
+            return String(localized: "That password is wrong.")
+        }
+        if let error = error as? VaultError {
+            switch error {
+            case .wrongPassword: return String(localized: "That password doesn't open your private topics.")
+            case .wrongRecoveryCode: return String(localized: "That recovery code doesn't match this account.")
+            default: return String(localized: "Your private topics couldn't be opened. Try again.")
+            }
+        }
+        guard let error = error as? AccountError else {
+            if (error as NSError).domain == NSURLErrorDomain { return offline }
+            return String(localized: "Something went wrong. Try again.")
+        }
+        switch error {
+        case .network: return offline
+        case .userExists: return String(localized: "That username is taken. Try another.")
+        case .invalidUsername: return String(localized: "Use letters, numbers, dots, dashes or underscores.")
+        case .wrongPassword, .unauthorized: return String(localized: "The username or password is wrong.")
+        case .wrongRecoveryCode: return String(localized: "That recovery code doesn't match this username.")
+        case .rateLimited: return String(localized: "Too many tries. Wait a few minutes, then try again.")
+        case .signupDisabled: return String(localized: "This server isn't taking new accounts.")
+        case .notSupported: return String(localized: "This server doesn't support this yet.")
+        case .alreadySignedIn: return String(localized: "You're already signed in. Sign out first.")
+        case .authSchemeChanged:
+            return String(localized: "This server changed how sign-in works, so notif won't send it your password.")
+        case .useOwnServerURL: return AccountCredentialGate.message(for: error)
+        case .vaultLocked: return String(localized: "Enter your recovery code to open your private topics here.")
+        case .reservationLimit: return String(localized: "You have as many private topics as your account allows.")
+        case .reservationsNotAllowed: return String(localized: "Your account on this server can't have private topics.")
+        case .preconditionFailed, .missingETag:
+            return String(localized: "Another device changed your account at the same moment. Try again.")
+        case .vaultTooLarge: return String(localized: "Your account has too many private topics to save more.")
+        case .notSignedIn: return String(localized: "You're signed out. Sign in again.")
+        case .server(_, let code?, _) where code == 40090:
+            return String(localized: "This server needs the latest notif. Update the app, then try again.")
+        case .server(let status, let code, _):
+            return String(localized: "The server refused (\(String(code ?? status))). Try again later.")
+        default:
+            return String(localized: "Something went wrong. Try again.")
+        }
+    }
+
+    private static var offline: String {
+        String(localized: "Couldn't reach the server. Check your connection and try again.")
+    }
+}
+
+/// The account screens as sheets over the main view: one route at a time.
+struct AccountFlowSheet: View {
+    let route: AccountFlow.Route
+    @ObservedObject var flow: AccountFlow
+
+    var body: some View {
+        switch route {
+        case .signUp: SignUpView(flow: flow)
+        case .signIn: SignInView(flow: flow, startWithRecovery: false)
+        case .recover: SignInView(flow: flow, startWithRecovery: true)
+        case .finishRecovery: FinishRecoveryView(flow: flow)
+        case .page: AccountPageView(flow: flow).modifier(PageSizing())
+        }
+    }
+}
+
+/// The account page is a place, not a task: on iPad it takes the page-sized sheet (iOS 18+), so its sections show.
+private struct PageSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.presentationSizing(.page)
+        } else {
+            content
+        }
+    }
+}

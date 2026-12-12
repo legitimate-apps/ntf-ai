@@ -8,10 +8,26 @@ import UIKit
 /// On appear the tile settles, the shackle drops into the body as the spark seats, and one faint glint crosses the
 /// field under the glass, once. With Reduce Motion
 /// it is simply there, closed. Decorative: VoiceOver skips it. Reused by the account page and the recovery-code screen.
+/// The account screens draw other marks in the same glass (`mark`), so every screen's hero is one object.
 struct AccountLockTile: View {
+    /// What is cut into the glass. `.lock` is the account itself; the rest are SF Symbols in the same ink.
+    enum Mark: Equatable {
+        case lock, key, check, trash
+
+        var symbol: String? {
+            switch self {
+            case .lock: return nil
+            case .key: return "key.fill"
+            case .check: return "checkmark"
+            case .trash: return "trash.fill"
+            }
+        }
+    }
+
     var size: CGFloat = 88
     /// False draws the closed tile with no motion (a list row, a second appearance).
     var animated = true
+    var mark: Mark = .lock
 
     /// The app icon's gradient (AppIcon.icon: #3EE0A0 to #0E9F6E).
     static let emeraldTop = Color(red: 0x3E / 255, green: 0xE0 / 255, blue: 0xA0 / 255)
@@ -31,6 +47,16 @@ struct AccountLockTile: View {
     @State private var played = false
 
     private var dark: Bool { colorScheme == .dark }
+
+    /// Deleting keeps the material and changes the field: the system red, deepened toward the bottom.
+    static let redTop = Color(red: 0xFF / 255, green: 0x5A / 255, blue: 0x4F / 255)
+    static let redBottom = Color(red: 0xD7 / 255, green: 0x26 / 255, blue: 0x1E / 255)
+    static let redDeep = Color(red: 0x7A / 255, green: 0x10 / 255, blue: 0x0B / 255)
+
+    private var fieldColors: [Color] {
+        if mark == .trash { return [Self.redTop, Self.redBottom] }
+        return dark ? [Self.darkFieldTop, Self.darkFieldBottom] : [Self.emeraldTop, Self.emeraldBottom]
+    }
     private var tileShape: RoundedRectangle {
         // Apple's icon squircle ratio, so the tile reads as a sibling of the home-screen icon.
         RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -38,9 +64,7 @@ struct AccountLockTile: View {
 
     var body: some View {
         ZStack {
-            tileShape.fill(LinearGradient(colors: dark ? [Self.darkFieldTop, Self.darkFieldBottom]
-                                                       : [Self.emeraldTop, Self.emeraldBottom],
-                                          startPoint: .top, endPoint: .bottom))
+            tileShape.fill(LinearGradient(colors: fieldColors, startPoint: .top, endPoint: .bottom))
             // Frost: light gathers at the upper left of the field.
             tileShape.fill(RadialGradient(colors: [.white.opacity(dark ? 0.08 : 0.22), .white.opacity(0)],
                                           center: UnitPoint(x: 0.25, y: 0.05), startRadius: 0, endRadius: size * 0.8))
@@ -53,7 +77,8 @@ struct AccountLockTile: View {
         }
         .frame(width: size, height: size)
         .compositingGroup()
-        .shadow(color: (dark ? Self.emeraldTop.opacity(0.22) : Self.emeraldBottom.opacity(0.38)),
+        .shadow(color: mark == .trash ? Self.redBottom.opacity(dark ? 0.3 : 0.38)
+                    : (dark ? Self.emeraldTop.opacity(0.22) : Self.emeraldBottom.opacity(0.38)),
                 radius: size * 0.18, x: 0, y: size * 0.08)
         .scaleEffect(settled ? 1 : 0.85)
         .accessibilityHidden(true)
@@ -64,7 +89,7 @@ struct AccountLockTile: View {
 
     /// The icon's frosted glass: translucent white over the emerald field (pale mint), mint over the dark field.
     private var glassFill: LinearGradient {
-        dark
+        dark && mark != .trash
             ? LinearGradient(colors: [Self.darkGlass.opacity(0.95), Self.darkGlass.opacity(0.78)],
                              startPoint: .top, endPoint: .bottom)
             : LinearGradient(colors: [.white.opacity(0.78), .white.opacity(0.58)], startPoint: .top, endPoint: .bottom)
@@ -75,13 +100,17 @@ struct AccountLockTile: View {
     }
 
     /// The ink cut into the glass, drawn solid and faded as one layer so the shackle legs don't darken the body.
-    private var inkColor: Color { dark ? Self.darkFieldBottom : Self.emeraldDeep }
+    private var inkColor: Color {
+        if mark == .trash { return Self.redDeep }
+        return dark ? Self.darkFieldBottom : Self.emeraldDeep
+    }
     private var inkOpacity: Double { dark ? 0.85 : 0.88 }
 
     /// The glass object's edge against the field: a crisp deep-emerald contact edge (light) or an emerald glow (dark).
     private func glassEdge<V: View>(_ view: V) -> some View {
         view
-            .shadow(color: dark ? Self.emeraldTop.opacity(0.55) : Self.emeraldDeep.opacity(0.45),
+            .shadow(color: mark == .trash ? Self.redDeep.opacity(0.45)
+                        : (dark ? Self.emeraldTop.opacity(0.55) : Self.emeraldDeep.opacity(0.45)),
                     radius: dark ? size * 0.09 : size * 0.012, x: 0, y: dark ? 0 : size * 0.012)
     }
 
@@ -112,17 +141,26 @@ struct AccountLockTile: View {
         return ZStack {
             glassEdge(BubbleShape().fill(glassFill))
             BubbleShape().stroke(glassRim, lineWidth: 1)
-            ZStack {
-                lockSilhouette(g).foregroundColor(inkColor)
-                spark(width: g.width * 0.36, color: .black)
-                    .frame(height: g.bodyHeight)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .blendMode(.destinationOut)
+            if let symbol = mark.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.26, weight: .bold))
+                    .foregroundColor(inkColor)
+                    .opacity(inkOpacity)
+                    .scaleEffect(closed ? 1 : 0.6)
+                    .position(x: size * 0.5, y: size * 0.47)
+            } else {
+                ZStack {
+                    lockSilhouette(g).foregroundColor(inkColor)
+                    spark(width: g.width * 0.36, color: .black)
+                        .frame(height: g.bodyHeight)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .opacity(inkOpacity)
+                .frame(width: g.width, height: g.frameHeight)
+                .position(x: size * 0.5, y: size * 0.47)
             }
-            .compositingGroup()
-            .opacity(inkOpacity)
-            .frame(width: g.width, height: g.frameHeight)
-            .position(x: size * 0.5, y: size * 0.47)
         }
         .frame(width: size, height: size)
     }
