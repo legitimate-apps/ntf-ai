@@ -13,7 +13,7 @@ final class NavigationPilotUITests: XCTestCase {
     let newTopic = "zz-nav-118-new"
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.25.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.25.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launchEnvironment["DYLD_INSERT_LIBRARIES"] = setting("NTFYTestHarness")
     }
     func test00ResolveLaunchAlert() {
@@ -117,7 +117,7 @@ final class NavigationPilotUITests: XCTestCase {
         verifyVersion124UpdateSheet(app: app, german: false)
     }
     func testWhatsNewIsReplacedByURL() {
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         XCTAssertTrue(app.navigationBars["What's new"].waitForExistence(timeout: 8))
         app.open(URL(string: "https://ntfy-me.com/" + newTopic)!)
@@ -370,7 +370,7 @@ final class NavigationPilotUITests: XCTestCase {
     func testCaptureDirectWatch131() {
         let lang = ProcessInfo.processInfo.environment["NTFY_131_LANG"] ?? "en"
         app.launchArguments = ["-AppleLanguages", "(\(lang))", "-ntfyDebugLastSeenVersion", "1.30.0",
-                               "-notificationPermissionPrimerOffered", "YES"]
+                               "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if springboard.buttons["Allow"].waitForExistence(timeout: 1) { springboard.buttons["Allow"].tap() }
@@ -460,7 +460,7 @@ final class NavigationPilotUITests: XCTestCase {
         captureAX("server-headers")
         app.navigationBars.buttons["Settings"].tap()
         app.terminate()
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         XCTAssertTrue(app.navigationBars["What's new"].waitForExistence(timeout: 8))
         captureAX("whats-new")
@@ -719,7 +719,7 @@ extension NavigationPilotUITests {
 
         // What's new listing three versions, with Continue pinned.
         app.terminate()
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.22.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.22.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         if app.navigationBars["What's new"].waitForExistence(timeout: 8) { pause(); shot("whats-new-3") }
     }
@@ -740,7 +740,7 @@ final class GermanLocalizationUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.24.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.24.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
     }
     func capture(_ name: String) {
         let tree = XCTAttachment(string: app.debugDescription)
@@ -856,7 +856,7 @@ final class GermanLocalizationUITests: XCTestCase {
         app.buttons["Eigene HTTP-Header"].tap()
         capture("server-headers")
         app.terminate()
-        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         XCTAssertTrue(app.navigationBars["Neuigkeiten"].waitForExistence(timeout: 8))
         capture("whats-new-top")
@@ -949,7 +949,7 @@ private extension XCTestCase {
         let language = german ? ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
                               : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.23.0",
-                                         "-notificationPermissionPrimerOffered", "YES"]
+                                         "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for label in ["Allow", "Erlauben"] {
@@ -1074,7 +1074,7 @@ extension NavigationPilotUITests {
     }
     func testSmallFixCapture() {
         continueAfterFailure = true
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.22.0", "-notificationPermissionPrimerOffered", "YES"]
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.22.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if springboard.buttons["Allow"].waitForExistence(timeout: 2) { springboard.buttons["Allow"].tap() }
