@@ -1,6 +1,144 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage eines Agenten erscheint jetzt auf dem Sperrbildschirm, und eine Geste mit Daumen und Zeigefinger auf der Apple Watch kann keine mehr aus Versehen genehmigen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pregunta de un agente ahora aparece en la pantalla de bloqueo, y un gesto de pellizco en el Apple Watch ya no puede aprobarla por accidente."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La domanda di un agente ora compare sulla schermata di blocco, e un gesto di pizzico su Apple Watch non può più approvarla per sbaglio."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pytanie agenta pojawia się teraz na ekranie blokady, a gest szczypnięcia na Apple Watch nie zatwierdzi go już przez przypadek."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vraag van een agent verschijnt nu op het toegangsscherm, en een knijpgebaar op de Apple Watch kan er niet meer per ongeluk een goedkeuren."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La question d’un agent s’affiche maintenant sur l’écran verrouillé, et un pincement sur l’Apple Watch ne peut plus en approuver une par accident."
+          }
+        }
+      }
+    },
+    "If an agent doesn't confirm your answer within a minute, the question tells you. The ✅ clears once it does. Thanks to MoonCaves.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If an agent doesn't confirm your answer within a minute, the question tells you. The ✅ clears once it does. Thanks to MoonCaves."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigt ein Agent deine Antwort nicht innerhalb einer Minute, sagt dir die Frage Bescheid. Das ✅ verschwindet, sobald er bestätigt. Danke an MoonCaves."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si un agente no confirma tu respuesta en un minuto, la pregunta te lo indica. El ✅ desaparece en cuanto la confirma. Gracias a MoonCaves."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se un agente non conferma la tua risposta entro un minuto, la domanda te lo segnala. Il ✅ sparisce appena conferma. Grazie a MoonCaves."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli agent nie potwierdzi twojej odpowiedzi w ciągu minuty, pytanie cię o tym poinformuje. ✅ znika, gdy tylko potwierdzi. Podziękowania dla MoonCaves."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als een agent je antwoord niet binnen een minuut bevestigt, laat de vraag je dat weten. De ✅ verdwijnt zodra hij dat doet. Met dank aan MoonCaves."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si un agent ne confirme pas votre réponse dans la minute, la question vous le signale. Le ✅ disparaît dès qu’il confirme. Merci à MoonCaves."
+          }
+        }
+      }
+    },
+    "Messages you read show as read on your other devices, and Compact layout works again on iOS 26 and 27.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages you read show as read on your other devices, and Compact layout works again on iOS 26 and 27."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelesene Nachrichten erscheinen auch auf deinen anderen Geräten als gelesen, und „Kompaktes Layout“ funktioniert wieder unter iOS 26 und 27."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes que lees aparecen como leídos en tus otros dispositivos, y «Diseño compacto» vuelve a funcionar en iOS 26 y 27."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi che leggi risultano letti anche sugli altri dispositivi, e «Layout compatto» funziona di nuovo su iOS 26 e 27."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeczytane wiadomości są oznaczane jako przeczytane na twoich innych urządzeniach, a „Układ kompaktowy” znów działa w iOS 26 i 27."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten die je leest, staan ook op je andere apparaten als gelezen, en ‘Compacte indeling’ werkt weer op iOS 26 en 27."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages que vous lisez apparaissent comme lus sur vos autres appareils, et « Mise en page compacte » fonctionne à nouveau sous iOS 26 et 27."
+          }
+        }
+      }
+    },
     "The agent hasn't confirmed" : {
       "comment" : "Receipt (from 1.39): an answer went out but the agent, which confirms answers on this topic, hasn't confirmed it yet",
       "extractionState" : "manual",
