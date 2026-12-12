@@ -16,7 +16,7 @@ struct ReleaseNotes: Identifiable, Equatable {
         ReleaseNotes(version: "1.39.0", bullets: [
             String(localized: "An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident."),
             String(localized: "If an agent doesn't confirm your answer within a minute, the question tells you. The ✅ clears once it does. Thanks to MoonCaves."),
-            String(localized: "Messages you read show as read on your other devices, and Compact layout works again on iOS 26 and 27.")
+            String(localized: "Messages you read show as read on your other devices, and Compact layout works again.")
         ]),
         ReleaseNotes(version: "1.38.0", bullets: [
             String(localized: "NTF-AI is now called notif. Your topics, messages and settings stay as they are."),

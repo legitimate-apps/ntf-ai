@@ -93,48 +93,48 @@
         }
       }
     },
-    "Messages you read show as read on your other devices, and Compact layout works again on iOS 26 and 27.": {
+    "Messages you read show as read on your other devices, and Compact layout works again.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messages you read show as read on your other devices, and Compact layout works again on iOS 26 and 27."
+            "value": "Messages you read show as read on your other devices, and Compact layout works again."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gelesene Nachrichten erscheinen auch auf deinen anderen Geräten als gelesen, und „Kompaktes Layout“ funktioniert wieder unter iOS 26 und 27."
+            "value": "Gelesene Nachrichten erscheinen auch auf deinen anderen Geräten als gelesen, und „Kompaktes Layout“ funktioniert wieder."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los mensajes que lees aparecen como leídos en tus otros dispositivos, y «Diseño compacto» vuelve a funcionar en iOS 26 y 27."
+            "value": "Los mensajes que lees aparecen como leídos en tus otros dispositivos, y «Diseño compacto» vuelve a funcionar."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I messaggi che leggi risultano letti anche sugli altri dispositivi, e «Layout compatto» funziona di nuovo su iOS 26 e 27."
+            "value": "I messaggi che leggi risultano letti anche sugli altri dispositivi, e «Layout compatto» funziona di nuovo."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przeczytane wiadomości są oznaczane jako przeczytane na twoich innych urządzeniach, a „Układ kompaktowy” znów działa w iOS 26 i 27."
+            "value": "Przeczytane wiadomości są oznaczane jako przeczytane na twoich innych urządzeniach, a „Układ kompaktowy” znów działa."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Berichten die je leest, staan ook op je andere apparaten als gelezen, en ‘Compacte indeling’ werkt weer op iOS 26 en 27."
+            "value": "Berichten die je leest, staan ook op je andere apparaten als gelezen, en ‘Compacte indeling’ werkt weer."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les messages que vous lisez apparaissent comme lus sur vos autres appareils, et « Mise en page compacte » fonctionne à nouveau sous iOS 26 et 27."
+            "value": "Les messages que vous lisez apparaissent comme lus sur vos autres appareils, et « Mise en page compacte » fonctionne à nouveau."
           }
         }
       }
