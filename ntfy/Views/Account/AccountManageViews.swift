@@ -92,14 +92,14 @@ struct NewAgentKeyView: View {
         return String(localized: "Expires \(date.formatted(date: .abbreviated, time: .omitted))")
     }
 
-    /// What a key can do, as a labelled value: three words, and orange when it's the whole account.
+    /// What a key can do, as a labelled value; the warning triangle is orange when it's the whole account.
     @ViewBuilder private var access: some View {
         if flow.snapshot.agentKeysAreScoped {
             AccountValueRow(label: String(localized: "Access"), value: String(localized: "Messages on your topics"),
                             identifier: "key-access")
         } else {
-            AccountValueRow(label: String(localized: "Access"), value: String(localized: "Full account"),
-                            symbol: "exclamationmark.triangle.fill", tint: Color(uiColor: .systemOrange),
+            AccountValueRow(label: String(localized: "Access"), value: String(localized: "Full access"),
+                            symbol: "exclamationmark.triangle.fill", symbolTint: Color(uiColor: .systemOrange),
                             identifier: "key-full-access")
         }
     }

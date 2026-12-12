@@ -234,15 +234,16 @@ struct AccountValueRow: View {
     let label: String
     let value: String
     var symbol: String?
-    var tint: Color = .primary
+    /// Colours only the symbol; the value stays in the primary text colour.
+    var symbolTint: Color = .primary
     var identifier: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
             HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).foregroundColor(tint) }
-                Text(value).font(.body).foregroundColor(tint == .primary ? .primary : tint)
+                if let symbol { Image(systemName: symbol).foregroundColor(symbolTint) }
+                Text(value).font(.body).foregroundColor(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -315,8 +316,11 @@ struct SecretCard: View {
         VStack(alignment: .leading, spacing: 14) {
             Group {
                 if grouped && !dynamicTypeSize.isAccessibilitySize {
-                    // Five groups of five on one line, so no group sits alone on a second row.
-                    Text(groups.joined(separator: " ")).lineLimit(1).minimumScaleFactor(0.5)
+                    // Two rows, three groups then two, large enough to copy onto paper.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(groups.prefix(3).joined(separator: " ")).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(groups.dropFirst(3).joined(separator: " ")).lineLimit(1).minimumScaleFactor(0.7)
+                    }
                 } else {
                     let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .leading), count: columnCount)
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {

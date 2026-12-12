@@ -1,6 +1,102 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Password changed on another device" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwort auf einem anderen Gerät geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password changed on another device"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña cambiada en otro dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe modifié sur un autre appareil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password cambiata su un altro dispositivo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wachtwoord gewijzigd op een ander apparaat"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasło zmienione na innym urządzeniu"
+          }
+        }
+      }
+    },
+    "Signed out by the server" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Server abgemeldet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed out by the server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor cerró la sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecté par le serveur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnesso dal server"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitgelogd door de server"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wylogowano przez serwer"
+          }
+        }
+      }
+    },
     "Can't list keys and devices right now" : {
       "comment" : "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState" : "manual",
@@ -289,54 +385,6 @@
         }
       }
     },
-    "This device was signed out by the server. Nothing here was removed." : {
-      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Server hat dieses Gerät abgemeldet. Hier wurde nichts entfernt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This device was signed out by the server. Nothing here was removed."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El servidor cerró la sesión de este dispositivo. No se ha borrado nada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le serveur a déconnecté cet appareil. Rien n’a été supprimé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il server ha disconnesso questo dispositivo. Non è stato rimosso nulla."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De server heeft dit apparaat uitgelogd. Er is niets verwijderd."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serwer wylogował to urządzenie. Nic nie zostało usunięte."
-          }
-        }
-      }
-    },
     "Try again" : {
       "comment" : "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState" : "manual",
@@ -477,54 +525,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Twoje konto działa. Spróbuj teraz ponownie, aby móc wrócić, jeśli zapomnisz hasła."
-          }
-        }
-      }
-    },
-    "Your keys still work." : {
-      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Schlüssel funktionieren weiterhin."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your keys still work."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus claves siguen funcionando."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos clés fonctionnent toujours."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le tue chiavi funzionano ancora."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je sleutels werken nog."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Twoje klucze nadal działają."
           }
         }
       }
@@ -1005,54 +1005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pełny dostęp"
-          }
-        }
-      }
-    },
-    "Full account": {
-      "comment": "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ganzes Konto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full account"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toda la cuenta"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tout le compte"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tutto l’account"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hele account"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Całe konto"
           }
         }
       }
@@ -5133,54 +5085,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Odblokuj prywatne tematy"
-          }
-        }
-      }
-    },
-    "Your password changed on another device. Your recovery code opens them here." : {
-      "comment": "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your password changed on another device. Your recovery code opens them here."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Passwort wurde auf einem anderen Gerät geändert. Dein Wiederherstellungscode öffnet sie hier."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu contraseña cambió en otro dispositivo. Tu código de recuperación los abre aquí."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre mot de passe a changé sur un autre appareil. Votre code de récupération les ouvre ici."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La password è cambiata su un altro dispositivo. Il codice di recupero li apre qui."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je wachtwoord is op een ander apparaat gewijzigd. Je herstelcode opent ze hier."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasło zmieniono na innym urządzeniu. Kod odzyskiwania otworzy je tutaj."
           }
         }
       }

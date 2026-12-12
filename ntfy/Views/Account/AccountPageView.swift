@@ -131,7 +131,7 @@ struct AccountPageView: View {
             Section {
                 attentionRow(symbol: "person.crop.circle.badge.exclamationmark",
                              title: String(localized: "Sign in again"),
-                             detail: String(localized: "This device was signed out by the server. Nothing here was removed."),
+                             detail: String(localized: "Signed out by the server"),
                              identifier: "account-sign-in-again") { flow.route = .signIn }
             }
         }
@@ -139,7 +139,7 @@ struct AccountPageView: View {
             Section {
                 attentionRow(symbol: "lock.trianglebadge.exclamationmark.fill",
                              title: String(localized: "Unlock private topics"),
-                             detail: String(localized: "Your password changed on another device. Your recovery code opens them here."),
+                             detail: String(localized: "Password changed on another device"),
                              identifier: "account-unlock") { sheet = .unlock }
             }
         }
@@ -265,7 +265,17 @@ struct AccountPageView: View {
                 keysUnavailable
             }
         } header: {
-            Text(String(localized: "Agent keys"))
+            // On a server whose keys all reach the whole account, say so once here rather than on every row.
+            AdaptiveStack {
+                Text(String(localized: "Agent keys"))
+            } trailing: {
+                if !snapshot.agentKeysAreScoped && !snapshot.agentKeys.isEmpty {
+                    FullAccessLabel()
+                        .font(.footnote.weight(.semibold))
+                        .textCase(nil)
+                        .accessibilityIdentifier("account-keys-full-access")
+                }
+            }
         }
     }
 
@@ -273,10 +283,7 @@ struct AccountPageView: View {
     /// none, so no "make your first key" here, just a quiet retry.
     private var keysUnavailable: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "Can't list keys and devices right now")).font(.body).foregroundColor(.primary)
-                Text(String(localized: "Your keys still work.")).font(.subheadline).foregroundColor(.secondary)
-            }
+            Text(String(localized: "Can't list keys and devices right now")).font(.body).foregroundColor(.primary)
             Spacer(minLength: 8)
             if refreshing {
                 ProgressView().accessibilityLabel(String(localized: "In progress"))
@@ -316,7 +323,7 @@ struct AccountPageView: View {
                 revoke(token)
             }
         } label: {
-            AgentKeyRow(token: token, isDevice: isDevice, fullAccess: !isDevice && !snapshot.agentKeysAreScoped)
+            AgentKeyRow(token: token, isDevice: isDevice)
         }
         .hoverEffect(.highlight)
         .contextMenu {
@@ -456,8 +463,8 @@ struct AccountTokenDetailView: View {
                     if scoped {
                         value(String(localized: "Access"), String(localized: "Messages on your topics"))
                     } else {
-                        value(String(localized: "Access"), String(localized: "Full account"), symbol: "exclamationmark.triangle.fill",
-                              tint: Color(uiColor: .systemOrange))
+                        value(String(localized: "Access"), String(localized: "Full access"), symbol: "exclamationmark.triangle.fill",
+                              symbolTint: Color(uiColor: .systemOrange))
                     }
                 }
             }
@@ -498,8 +505,9 @@ struct AccountTokenDetailView: View {
         return formatter.localizedString(for: min(Date(timeIntervalSince1970: TimeInterval(used)), Date()), relativeTo: Date())
     }
 
-    private func value(_ label: String, _ value: String, symbol: String? = nil, tint: Color? = nil) -> some View {
-        AdaptiveValue(label: label, value: value, symbol: symbol, tint: tint)
+    private func value(_ label: String, _ value: String, symbol: String? = nil, tint: Color? = nil,
+                       symbolTint: Color? = nil) -> some View {
+        AdaptiveValue(label: label, value: value, symbol: symbol, tint: tint, symbolTint: symbolTint)
     }
 }
 
@@ -509,14 +517,16 @@ private struct AdaptiveValue: View {
     let value: String
     var symbol: String?
     var tint: Color?
+    /// Colours only the symbol; the words keep the readable text colour.
+    var symbolTint: Color?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var valueView: some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol) }
+            if let symbol { Image(systemName: symbol).foregroundColor(symbolTint ?? tint ?? .secondary) }
             Text(value).multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                .foregroundColor(tint ?? .secondary)
         }
-        .foregroundColor(tint ?? .secondary)
     }
 
     var body: some View {
@@ -535,6 +545,18 @@ private struct AdaptiveValue: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Full access": the warning triangle in orange, the words in the readable secondary colour (orange text on white
+/// is about 2:1).
+struct FullAccessLabel: View {
+    var body: some View {
+        Label {
+            Text(String(localized: "Full access")).foregroundColor(.secondary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundColor(Color(uiColor: .systemOrange))
+        }
     }
 }
 
@@ -558,23 +580,14 @@ struct AccountAvatar: View {
 }
 
 /// One key or device: its name, when it expires and when it was last used. The value itself was shown once and never
-/// again. On servers whose keys reach the whole account, each key says so in orange.
+/// again. Whether keys reach the whole account is said once, in the Agent keys header.
 struct AgentKeyRow: View {
     let token: AccountInfo.Token
     var isDevice = false
-    var fullAccess = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     static func name(_ token: AccountInfo.Token, isDevice: Bool) -> String {
         if let label = token.label, !label.isEmpty { return label }
         return isDevice ? String(localized: "Unnamed device") : String(localized: "Unnamed key")
-    }
-
-    private var fullAccessLabel: some View {
-        Label(String(localized: "Full access"), systemImage: "exclamationmark.triangle.fill")
-            .font(.subheadline)
-            .foregroundColor(Color(uiColor: .systemOrange))
-            .accessibilityIdentifier("account-key-full-access")
     }
 
     var body: some View {
@@ -585,10 +598,8 @@ struct AgentKeyRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.name(token, isDevice: isDevice)).font(.body).foregroundColor(.primary)
                     Text(Self.detail(token, now: Date(), showsExpiry: !isDevice)).font(.caption).foregroundColor(.secondary)
-                    if fullAccess, dynamicTypeSize.isAccessibilitySize { fullAccessLabel }
                 }
             }
-            if fullAccess, !dynamicTypeSize.isAccessibilitySize { fullAccessLabel.labelStyle(.titleOnly) }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
