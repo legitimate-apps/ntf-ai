@@ -128,7 +128,12 @@ enum AccountErrorText {
         case .rateLimited: return String(localized: "Too many tries. Wait a few minutes, then try again.")
         case .signupDisabled: return String(localized: "This server isn't taking new accounts.")
         case .notSupported: return String(localized: "This server doesn't support this yet.")
-        case .alreadySignedIn: return String(localized: "You're already signed in. Sign out first.")
+        case .alreadySignedIn: return String(localized: "This device is signed in to another account. Sign out first.")
+        case .keychainFailed: return String(localized: "This device couldn't store your account's key. Try again.")
+        case .tooManyTopics:
+            return String(localized: "Your account follows more topics than notif can sync. Remove some on another device, then try again.")
+        case .vaultRolledBack:
+            return String(localized: "The server sent an older copy of your private topics, so notif kept the newer one. Try again later.")
         case .authSchemeChanged:
             return String(localized: "This server changed how sign-in works, so notif won't send it your password.")
         case .useOwnServerURL: return AccountCredentialGate.message(for: error)

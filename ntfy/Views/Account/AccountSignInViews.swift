@@ -46,7 +46,9 @@ struct SignUpView: View {
         case "signUp.spinning": _username = State(initialValue: "maya"); _password = State(initialValue: "correct horse 42")
             _confirm = State(initialValue: "correct horse 42"); _busy = State(initialValue: true)
         case "signUp.code": _step = State(initialValue: .code(FixtureAccountEngine.sampleCode))
-        case "signUp.finish": _step = State(initialValue: .finish)
+        case "signUp.finish": _username = State(initialValue: "maya"); _step = State(initialValue: .finish)
+        case "signUp.finishFailed": _step = State(initialValue: .finish)
+            _error = State(initialValue: AccountErrorText.message(for: AccountError.network("")))
         case "signUp.done": _step = State(initialValue: .done)
         default: break
         }
@@ -56,9 +58,7 @@ struct SignUpView: View {
     var body: some View {
         switch step {
         case .form: form
-        case .finish:
-            // The code couldn't be registered, even on a retry: make one now, so none is shown before it works.
-            FinishRecoveryView(flow: flow, mode: .signUp, onClose: { step = .done }, onFinished: { step = .done })
+        case .finish: retry
         case .code(let code):
             RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: false) { step = .done }
         case .done:
@@ -69,6 +69,56 @@ struct SignUpView: View {
     }
 
     private var signedInName: String { flow.snapshot.username ?? "" }
+
+    /// The server didn't take the recovery code yet. The password is still in memory, so trying again needs
+    /// nothing typed; Later leaves it to the account page, which asks for the password then.
+    private var retry: some View {
+        AccountScreen(title: String(localized: "Your recovery code didn't go through"),
+                      subtitle: String(localized: "Your account works. Try again now, so you can get back in if you forget your password."),
+                      onClose: leaveRetry) {
+            AccountHero()
+        } content: {
+            if let error { AccountErrorBanner(message: error) }
+        } buttons: {
+            VStack(spacing: 10) {
+                Button(action: retryCode) { BusyLabel(title: String(localized: "Try again"), busy: busy) }
+                    .answerButtonStyle(.primary)
+                    .disabled(busy)
+                    .accessibilityIdentifier("signup-retry")
+                Button(action: leaveRetry) {
+                    Text(String(localized: "Later")).font(.body.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(InboxColor.ink)
+                .hoverEffect(.highlight)
+                .disabled(busy)
+                .accessibilityIdentifier("signup-retry-later")
+            }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func leaveRetry() {
+        password = ""
+        step = .done
+    }
+
+    private func retryCode() {
+        error = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let code = try await flow.engine.retryRecoveryRegistration(password: password)
+                flow.reload()
+                password = ""
+                step = code.map { .code($0) } ?? .done
+            } catch {
+                self.error = AccountErrorText.message(for: error)
+            }
+        }
+    }
 
     /// Where sign-up goes once the account exists: the code when the server has it, a password step when it
     /// couldn't be registered (never a code that doesn't work yet), or straight to done on servers without codes.
@@ -116,8 +166,10 @@ struct SignUpView: View {
             do {
                 let code = try await flow.engine.signUp(username: name, password: password)
                 flow.reload()
-                password = ""; confirm = ""
+                confirm = ""
                 step = Self.step(after: code, snapshot: flow.snapshot)
+                // Kept only for the retry step, which sends the same code again with it.
+                if step != .finish { password = "" }
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }
@@ -207,6 +259,8 @@ struct SignInView: View {
     init(flow: AccountFlow, startWithRecovery: Bool) {
         self.flow = flow
         var step: Step = startWithRecovery ? .recover : .signIn
+        // The server stopped taking this device's token: the same account signs in again, nothing was removed.
+        if flow.snapshot.needsSignIn, let name = flow.snapshot.username { _username = State(initialValue: name) }
         #if DEBUG
         switch flow.scene {
         case "signIn.wrong": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.wrongPassword))
@@ -223,6 +277,11 @@ struct SignInView: View {
     }
 
     private var signedInName: String { confirmSignOut ?? "" }
+
+    /// Signing back in to the account this device is still set up for (`needsSignIn`): no sign-out, no replace.
+    private var resigning: Bool {
+        flow.snapshot.needsSignIn && flow.snapshot.username == AccountFormRules.username(username)
+    }
 
     var body: some View {
         Group {
@@ -254,8 +313,8 @@ struct SignInView: View {
     }
 
     private var signInForm: some View {
-        AccountScreen(title: String(localized: "Sign in"),
-                      subtitle: signInSubtitle,
+        AccountScreen(title: resigning ? String(localized: "Sign in again") : String(localized: "Sign in"),
+                      subtitle: resigning ? String(localized: "Everything on this device is still here.") : signInSubtitle,
                       onClose: { flow.route = nil }) {
             AccountHero()
         } content: {
@@ -301,7 +360,7 @@ struct SignInView: View {
         } buttons: {
             Button(action: recover) { BusyLabel(title: String(localized: "Reset password"), busy: busy) }
                 .answerButtonStyle(.primary)
-                .disabled(AccountFormRules.username(username).isEmpty || recoveryCode.count < RecoveryCodeFormat.placeholder.count
+                .disabled(AccountFormRules.username(username).isEmpty || VaultCrypto.validRecoveryCode(recoveryCode) == nil
                           || !AccountFormRules.newPasswordReady(newPassword, confirm: confirm) || busy)
                 .accessibilityIdentifier("recover-submit")
         }
@@ -316,7 +375,7 @@ struct SignInView: View {
 
     private func submit(skipChecks: Bool) {
         let name = AccountFormRules.username(username)
-        if !skipChecks {
+        if !skipChecks && !resigning {
             if let current = flow.snapshot.username { confirmSignOut = current; return }
             switch flow.engine.loginReplaced(bySigningInAs: name) {
             case .user(let other)?:
@@ -384,7 +443,7 @@ struct SignInView: View {
 /// Asks for the password, then shows a fresh recovery code once. At launch when an earlier code never became active
 /// (`.launch`), from the account page (`.accountPage`), and at sign-up when the first code couldn't be registered.
 struct FinishRecoveryView: View {
-    enum Mode { case launch, accountPage, signUp }
+    enum Mode { case launch, accountPage }
 
     @ObservedObject var flow: AccountFlow
     var mode: Mode
@@ -416,7 +475,6 @@ struct FinishRecoveryView: View {
         switch mode {
         case .launch: return String(localized: "Make a new recovery code")
         case .accountPage: return String(localized: "New recovery code")
-        case .signUp: return String(localized: "One more step")
         }
     }
 
@@ -424,13 +482,12 @@ struct FinishRecoveryView: View {
         switch mode {
         case .launch: return String(localized: "The last one didn't finish. Throw it away and save the new one.")
         case .accountPage: return String(localized: "Enter your password. Your current code stops working.")
-        case .signUp: return String(localized: "Enter your password again to make your recovery code.")
         }
     }
 
     var body: some View {
         if let code {
-            RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: mode != .signUp, onDone: onFinished ?? close)
+            RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: true, onDone: onFinished ?? close)
         } else {
             AccountScreen(title: title, subtitle: subtitle, onClose: close) {
                 AccountHero()

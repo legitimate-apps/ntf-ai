@@ -14,6 +14,7 @@ struct AccountPageView: View {
     }
 
     @State private var sheet: PageSheet?
+    @State private var refreshing = false
     @State private var confirmSignOut = false
     /// A key or device whose swipe or menu asked to revoke it; the dialog anchors to that row.
     @State private var revoking: String?
@@ -126,6 +127,14 @@ struct AccountPageView: View {
     }
 
     @ViewBuilder private var attention: some View {
+        if snapshot.needsSignIn {
+            Section {
+                attentionRow(symbol: "person.crop.circle.badge.exclamationmark",
+                             title: String(localized: "Sign in again"),
+                             detail: String(localized: "This device was signed out by the server. Everything here is still here."),
+                             identifier: "account-sign-in-again") { flow.route = .signIn }
+            }
+        }
         if snapshot.privateTopicAvailability == .unavailable(.vaultLocked) {
             Section {
                 attentionRow(symbol: "lock.trianglebadge.exclamationmark.fill",
@@ -245,14 +254,43 @@ struct AccountPageView: View {
             ForEach(snapshot.agentKeys, id: \.token) { token in
                 tokenRow(token, isDevice: false)
             }
-            Button { sheet = .newKey } label: {
-                Label(String(localized: "New agent key"), systemImage: "plus.circle.fill").foregroundColor(InboxColor.ink)
+            if snapshot.tokensListed {
+                Button { sheet = .newKey } label: {
+                    Label(String(localized: "New agent key"), systemImage: "plus.circle.fill").foregroundColor(InboxColor.ink)
+                }
+                .hoverEffect(.highlight)
+                .accessibilityIdentifier("account-new-key")
+            } else {
+                keysUnavailable
             }
-            .hoverEffect(.highlight)
-            .accessibilityIdentifier("account-new-key")
         } header: {
             Text(String(localized: "Agent keys"))
         }
+    }
+
+    /// The server left the key list out (it couldn't read key scopes): the keys and devices are unknown, not
+    /// none, so no "make your first key" here, just a quiet retry.
+    private var keysUnavailable: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "Can't list keys and devices right now")).font(.body).foregroundColor(.primary)
+                Text(String(localized: "Your keys still work.")).font(.subheadline).foregroundColor(.secondary)
+            }
+            Spacer(minLength: 8)
+            if refreshing {
+                ProgressView().accessibilityLabel(String(localized: "In progress"))
+            } else {
+                Button(String(localized: "Try again")) {
+                    refreshing = true
+                    Task { await flow.engine.refresh(); flow.reload(); refreshing = false }
+                }
+                .buttonStyle(.borderless)
+                .foregroundColor(InboxColor.ink)
+                .hoverEffect(.highlight)
+                .accessibilityIdentifier("account-keys-retry")
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     /// Other devices signed in to this account. Signing one out revokes its token; it needs the password to come back.

@@ -18,6 +18,10 @@ struct AccountSnapshot: Equatable {
     var baseURL: String
     var username: String?
     var tokens: [AccountInfo.Token] = []
+    /// False when the server left the key list out (it couldn't read key scopes): unknown, not empty.
+    var tokensListed = true
+    /// The server stopped taking this device's token; signing in again as the same account restores it.
+    var needsSignIn = false
     var privateTopics: [PrivateTopicRow] = []
     var privateTopicAvailability: PrivateTopicAvailability = .unavailable(.notSignedIn)
     /// Where new private topics keep their key: the account vault (every signed-in device) or this device.
@@ -30,20 +34,14 @@ struct AccountSnapshot: Equatable {
 
     var isSignedIn: Bool { username != nil }
 
-    /// The token's `ntf_ai_scope`, read by name so this builds before and after the engine adds the field.
-    /// Once `AccountInfo.Token.scope` is on main, this is `token.scope` and `isDeviceSignIn` uses `isAgentKey`.
-    static func scope(of token: AccountInfo.Token) -> String? {
-        Mirror(reflecting: token).children.first { $0.label == "scope" }?.value as? String
-    }
-
     /// A token notif made when another device signed in, as opposed to a key for an agent. Servers that scope agent
     /// keys mark them `ntf_ai_scope: messaging`; once any token carries a scope, an unscoped one is a device.
     /// Servers that send no scope fall back to the label notif gives its own sign-ins ("notif (iPad)").
     static func isDeviceSignIn(_ token: AccountInfo.Token, scopesSent: Bool) -> Bool {
-        if scopesSent { return scope(of: token) != "messaging" }
+        if scopesSent { return !token.isAgentKey }
         return token.label?.hasPrefix("notif (") == true
     }
-    private var scopesSent: Bool { tokens.contains { Self.scope(of: $0) != nil } }
+    private var scopesSent: Bool { tokens.contains { $0.scope != nil } }
     var agentKeys: [AccountInfo.Token] { tokens.filter { !Self.isDeviceSignIn($0, scopesSent: scopesSent) } }
     var deviceSignIns: [AccountInfo.Token] { tokens.filter { Self.isDeviceSignIn($0, scopesSent: scopesSent) } }
 
@@ -70,6 +68,8 @@ protocol AccountEngine: AnyObject {
     func signIn(username: String, password: String) async throws -> String?
     func recover(username: String, recoveryCode: String, newPassword: String) async throws -> String?
     func resetRecoveryCode(password: String) async throws -> String?
+    /// Sign-up's code the server didn't take yet: sends the same code again while the password is in memory.
+    func retryRecoveryRegistration(password: String) async throws -> String?
     func signOut() async
     func deleteAccount(password: String) async throws
     func changePassword(current: String, new: String) async throws -> String?
@@ -96,6 +96,8 @@ extension AccountSession: AccountEngine {
             baseURL: baseURL,
             username: username,
             tokens: tokens.filter { $0.token != ownToken },
+            tokensListed: tokensListed,
+            needsSignIn: needsSignIn,
             privateTopics: topics,
             privateTopicAvailability: privateTopicAvailability,
             keyStorage: caps.vault && vaultState != .unsupported ? .accountVault : .thisDeviceOnly,
@@ -122,6 +124,8 @@ extension AccountSession: AccountEngine {
 final class FixtureAccountEngine: AccountEngine {
     enum Fixture: String {
         case signedOut, signedIn, stock, locked, pending, empty
+        /// The server left the key list out; the server stopped taking this device's token.
+        case keysUnknown, needsSignIn
     }
 
     private let subject = PassthroughSubject<Void, Never>()
@@ -148,7 +152,9 @@ final class FixtureAccountEngine: AccountEngine {
         s.username = "maya"
         s.privateTopicAvailability = fixture == .locked ? .unavailable(.vaultLocked) : .available(s.keyStorage)
         s.recoveryCodePending = fixture == .pending
-        if fixture != .empty {
+        s.needsSignIn = fixture == .needsSignIn
+        s.tokensListed = fixture != .keysUnknown
+        if fixture != .empty && fixture != .keysUnknown {
             let now = Int64(Date().timeIntervalSince1970)
             // Agent keys carry the scope on servers that send one; device sign-ins never do.
             let agent: String? = s.agentKeysAreScoped ? "messaging" : nil
@@ -187,16 +193,16 @@ final class FixtureAccountEngine: AccountEngine {
         await pause()
         guard !snapshot.isSignedIn else { throw AccountError.alreadySignedIn }
         if let error = failure(for: username) { throw error }
-        snapshot.username = username
+        snapshot.username = username.lowercased()
         snapshot.privateTopicAvailability = .available(snapshot.keyStorage)
-        // `nocode`: the code couldn't be registered even on retry, so none is returned and a reset is due.
-        if username.lowercased() == "nocode" { snapshot.recoveryCodeNeedsReset = true; return nil }
+        // `nocode`: the server didn't take the code yet, so none is returned and a reset is due.
+        if snapshot.username == "nocode" { snapshot.recoveryCodeNeedsReset = true; return nil }
         return snapshot.supportsRecovery ? Self.sampleCode : nil
     }
 
     func signIn(username: String, password: String) async throws -> String? {
         await pause()
-        guard !snapshot.isSignedIn else { throw AccountError.alreadySignedIn }
+        guard !snapshot.isSignedIn || (snapshot.needsSignIn && snapshot.username == username) else { throw AccountError.alreadySignedIn }
         if let error = failure(for: username) { throw error }
         if password == "wrong" { throw AccountError.wrongPassword }
         apply(.signedIn)
@@ -207,7 +213,7 @@ final class FixtureAccountEngine: AccountEngine {
     func recover(username: String, recoveryCode: String, newPassword: String) async throws -> String? {
         await pause()
         if let error = failure(for: username) { throw error }
-        if VaultCrypto.normalizeRecoveryCode(recoveryCode).count != RecoveryCodeFormat.length { throw AccountError.wrongRecoveryCode }
+        if VaultCrypto.validRecoveryCode(recoveryCode) == nil { throw AccountError.wrongRecoveryCode }
         apply(.signedIn)
         snapshot.username = username
         snapshot.recoveryRotationFailed = rotationFails
@@ -220,6 +226,13 @@ final class FixtureAccountEngine: AccountEngine {
         snapshot.recoveryCodePending = false
         snapshot.recoveryCodeNeedsReset = false
         return Self.resetCode
+    }
+
+    func retryRecoveryRegistration(password: String) async throws -> String? {
+        await pause()
+        if password == "wrong" { throw AccountError.network("The Internet connection appears to be offline.") }
+        snapshot.recoveryCodeNeedsReset = false
+        return Self.sampleCode
     }
 
     func signOut() async {
@@ -241,7 +254,7 @@ final class FixtureAccountEngine: AccountEngine {
 
     func unlockVault(recoveryCode: String, password: String) async throws {
         await pause()
-        if VaultCrypto.normalizeRecoveryCode(recoveryCode).count != RecoveryCodeFormat.length { throw VaultError.wrongRecoveryCode }
+        if VaultCrypto.validRecoveryCode(recoveryCode) == nil { throw VaultError.wrongRecoveryCode }
         snapshot.privateTopicAvailability = .available(.accountVault)
     }
 
@@ -267,14 +280,16 @@ final class FixtureAccountEngine: AccountEngine {
 
     func loginReplaced(bySigningInAs username: String) -> AccountSession.ReplacedLogin? { replacedLogin }
 
-    func refresh() async {}
+    func refresh() async {
+        await pause()
+        snapshot.tokensListed = true
+    }
 
     func setNeedsReset(_ value: Bool) { snapshot.recoveryCodeNeedsReset = value }
 }
 
 extension AccountInfo.Token {
-    /// A token as the server would send it. Decoded rather than built, so it survives fields the engine adds
-    /// (`ntf_ai_scope` is one: the memberwise initializer gains a parameter when it lands).
+    /// A token as the server would send it. Decoded rather than built, so it survives fields the engine adds.
     static func fixture(_ token: String, label: String?, lastAccess: Int64? = nil, expires: Int64? = nil,
                         scope: String? = nil) -> AccountInfo.Token {
         var json: [String: Any] = ["token": token, "provisioned": false]

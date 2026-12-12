@@ -172,15 +172,15 @@ struct AccountField: View {
 /// How a recovery code looks: 25 Crockford base32 characters in five groups of five.
 enum RecoveryCodeFormat {
     static let groupLength = 5
-    static let length = 25
+    static let length = VaultCrypto.recoveryCodeLength
     static var placeholder: String {
         Array(repeating: String(repeating: "X", count: groupLength), count: length / groupLength).joined(separator: "-")
     }
 
-    /// What the field shows as someone types or pastes: letters and digits only, upper case, a dash every five,
-    /// no longer than a whole code. Spaces and dashes typed by hand are dropped and put back in the right places.
+    /// What the field shows as someone types or pastes: the engine's reading of it (upper case, O as 0, I and L
+    /// as 1), only characters a code can hold, a dash every five, no longer than a whole code.
     static func typed(_ value: String) -> String {
-        let characters = value.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(length)
+        let characters = VaultCrypto.normalizeRecoveryCode(value).filter { VaultCrypto.recoveryCodeAlphabet.contains($0) }.prefix(length)
         return stride(from: 0, to: characters.count, by: groupLength).map { start -> String in
             let from = characters.index(characters.startIndex, offsetBy: start)
             let to = characters.index(from, offsetBy: groupLength, limitedBy: characters.endIndex) ?? characters.endIndex

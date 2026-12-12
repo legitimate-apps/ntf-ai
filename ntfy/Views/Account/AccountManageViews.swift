@@ -284,7 +284,7 @@ struct UnlockVaultView: View {
         } buttons: {
             Button(action: submit) { BusyLabel(title: String(localized: "Unlock"), busy: busy) }
                 .answerButtonStyle(.primary)
-                .disabled(code.count < RecoveryCodeFormat.placeholder.count || password.isEmpty || busy)
+                .disabled(VaultCrypto.validRecoveryCode(code) == nil || password.isEmpty || busy)
                 .accessibilityIdentifier("unlock-submit")
         }
         .interactiveDismissDisabled(busy)

@@ -12,6 +12,8 @@ private final class FakeAccountServer {
     var capabilitiesStatus = 200
     var vaultSupported = true
     var reservationsAllowed = true
+    /// A notif server that couldn't read key scopes leaves "tokens" out of GET /v1/account (fails closed).
+    var omitTokens = false
     var passwords: [String: String] = [:]
     var tokens: [String: String] = [:]
     var subscriptions: [String: [(topic: String, name: String?)]] = [:]
@@ -112,7 +114,7 @@ private final class FakeAccountServer {
             let toks = tokens.filter { $0.value == user }.keys.sorted().map { ["token": $0, "label": "x"] }
             return ok(["username": accountNameOverride ?? user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
                        "reservations": (reservations[user] ?? []).map { ["topic": $0, "everyone": "deny-all"] },
-                       "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": messagingOnly ? nil : toks as Any?])
+                       "limits": ["reservations": reservationsAllowed ? 5 : 0], "tokens": messagingOnly || omitTokens ? nil : toks as Any?])
         case ("POST", "/v1/account/password"):
             guard passwords[user] == json["password"] as? String else { return fail(400, 40026) }
             passwords[user] = json["new_password"] as? String
@@ -558,6 +560,22 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertNil(server.tokens[token.token])
         XCTAssertFalse(phone.session.tokens.contains { $0.token == token.token })
         XCTAssertEqual(server.tokens.count, 1, "this device's own token stays")
+    }
+
+    /// A missing "tokens" key means the list couldn't be read, not that there are no keys.
+    @MainActor
+    func testMissingTokenListIsUnknownNotEmpty() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.tokensListed)
+        server.omitTokens = true
+        await phone.session.sync()
+        XCTAssertFalse(phone.session.tokensListed)
+        XCTAssertTrue(phone.session.tokens.isEmpty)
+        server.omitTokens = false
+        await phone.session.sync()
+        XCTAssertTrue(phone.session.tokensListed)
     }
 
     @MainActor

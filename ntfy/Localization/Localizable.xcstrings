@@ -1,6 +1,582 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Can't list keys and devices right now" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel und Geräte können gerade nicht angezeigt werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't list keys and devices right now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden mostrar las claves y los dispositivos ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’afficher les clés et les appareils pour le moment"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al momento non è possibile elencare chiavi e dispositivi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleutels en apparaten kunnen nu niet worden getoond"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie można teraz wyświetlić kluczy i urządzeń"
+          }
+        }
+      }
+    },
+    "Everything on this device is still here." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles auf diesem Gerät ist noch da."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything on this device is still here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo lo de este dispositivo sigue aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout ce qui est sur cet appareil est toujours là."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto ciò che c’è su questo dispositivo è ancora qui."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles op dit apparaat is er nog."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wszystko na tym urządzeniu nadal tu jest."
+          }
+        }
+      }
+    },
+    "Sign in again" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut anmelden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se reconnecter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi di nuovo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opnieuw inloggen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaloguj się ponownie"
+          }
+        }
+      }
+    },
+    "The server sent an older copy of your private topics, so notif kept the newer one. Try again later." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat eine ältere Kopie deiner privaten Themen gesendet, deshalb hat notif die neuere behalten. Versuch es später noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server sent an older copy of your private topics, so notif kept the newer one. Try again later."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor envió una copia más antigua de tus tópicos privados, así que notif conservó la más reciente. Inténtalo más tarde."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a envoyé une copie plus ancienne de vos sujets privés, notif a donc gardé la plus récente. Réessayez plus tard."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server ha inviato una copia più vecchia dei tuoi argomenti privati, quindi notif ha tenuto quella più recente. Riprova più tardi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De server stuurde een oudere kopie van je privé-onderwerpen, dus notif heeft de nieuwere gehouden. Probeer het later opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serwer wysłał starszą kopię twoich prywatnych tematów, więc notif zachował nowszą. Spróbuj ponownie później."
+          }
+        }
+      }
+    },
+    "This device couldn't store your account's key. Try again." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät konnte den Schlüssel deines Kontos nicht speichern. Versuch es noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device couldn't store your account's key. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no pudo guardar la clave de tu cuenta. Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil n’a pas pu enregistrer la clé de votre compte. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo non è riuscito a salvare la chiave del tuo account. Riprova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit apparaat kon de sleutel van je account niet bewaren. Probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To urządzenie nie mogło zapisać klucza twojego konta. Spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "This device is signed in to another account. Sign out first." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist bei einem anderen Konto angemeldet. Melde dich zuerst ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device is signed in to another account. Sign out first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo tiene abierta otra cuenta. Cierra sesión primero."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil est connecté à un autre compte. Déconnectez-vous d’abord."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo ha già effettuato l’accesso a un altro account. Esci prima."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit apparaat is ingelogd op een ander account. Log eerst uit."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To urządzenie jest zalogowane na inne konto. Najpierw się wyloguj."
+          }
+        }
+      }
+    },
+    "This device was signed out by the server. Everything here is still here." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat dieses Gerät abgemeldet. Alles hier ist noch da."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device was signed out by the server. Everything here is still here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor cerró la sesión de este dispositivo. Todo sigue aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a déconnecté cet appareil. Tout est toujours là."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server ha disconnesso questo dispositivo. Qui è ancora tutto al suo posto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De server heeft dit apparaat uitgelogd. Alles is er nog."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serwer wylogował to urządzenie. Wszystko nadal tu jest."
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opnieuw proberen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spróbuj ponownie"
+          }
+        }
+      }
+    },
+    "Your account follows more topics than notif can sync. Remove some on another device, then try again." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Konto folgt mehr Themen, als notif synchronisieren kann. Entferne einige auf einem anderen Gerät und versuch es dann noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account follows more topics than notif can sync. Remove some on another device, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu cuenta sigue más tópicos de los que notif puede sincronizar. Quita algunos en otro dispositivo y vuelve a intentarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre compte suit plus de sujets que notif ne peut en synchroniser. Retirez-en quelques-uns sur un autre appareil, puis réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo account segue più argomenti di quanti notif possa sincronizzarne. Rimuovine alcuni da un altro dispositivo, poi riprova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je account volgt meer onderwerpen dan notif kan synchroniseren. Verwijder er een paar op een ander apparaat en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje konto obserwuje więcej tematów, niż notif może zsynchronizować. Usuń kilka na innym urządzeniu i spróbuj ponownie."
+          }
+        }
+      }
+    },
+    "Your account works. Try again now, so you can get back in if you forget your password." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Konto funktioniert. Versuch es jetzt noch einmal, damit du wieder hineinkommst, falls du dein Passwort vergisst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account works. Try again now, so you can get back in if you forget your password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu cuenta funciona. Vuelve a intentarlo ahora para poder entrar si olvidas tu contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre compte fonctionne. Réessayez maintenant pour pouvoir revenir si vous oubliez votre mot de passe."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo account funziona. Riprova ora, così potrai rientrare se dimentichi la password."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je account werkt. Probeer het nu opnieuw, zodat je er weer in kunt als je je wachtwoord vergeet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje konto działa. Spróbuj teraz ponownie, aby móc wrócić, jeśli zapomnisz hasła."
+          }
+        }
+      }
+    },
+    "Your keys still work." : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Schlüssel funktionieren weiterhin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your keys still work."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus claves siguen funcionando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos clés fonctionnent toujours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue chiavi funzionano ancora."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je sleutels werken nog."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje klucze nadal działają."
+          }
+        }
+      }
+    },
+    "Your recovery code didn't go through" : {
+      "comment" : "Account sign-up, sign-in and account page (accounts flows)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Wiederherstellungscode ist nicht angekommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your recovery code didn't go through"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu código de recuperación no se guardó"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre code de récupération n’est pas passé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il codice di recupero non è stato registrato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je herstelcode is niet aangekomen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod odzyskiwania nie został zapisany"
+          }
+        }
+      }
+    },
     "Access": {
       "comment": "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState": "manual",
@@ -333,54 +909,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Szyfrowane"
-          }
-        }
-      }
-    },
-    "Enter your password again to make your recovery code.": {
-      "comment": "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib dein Passwort noch einmal ein, um deinen Wiederherstellungscode zu erstellen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your password again to make your recovery code."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vuelve a introducir tu contraseña para crear tu código de recuperación."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez à nouveau votre mot de passe pour créer votre code de récupération."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci di nuovo la password per creare il codice di recupero."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voer je wachtwoord nog een keer in om je herstelcode te maken."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wpisz hasło jeszcze raz, aby utworzyć kod odzyskiwania."
           }
         }
       }
@@ -813,54 +1341,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niedostępne na tym serwerze"
-          }
-        }
-      }
-    },
-    "One more step": {
-      "comment": "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch ein Schritt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One more step"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un paso más"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encore une étape"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ancora un passaggio"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nog één stap"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeszcze jeden krok"
           }
         }
       }
@@ -2349,54 +2829,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ten serwer jeszcze tego nie obsługuje."
-          }
-        }
-      }
-    },
-    "You're already signed in. Sign out first." : {
-      "comment": "Account sign-up, sign-in and account page (accounts flows)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You're already signed in. Sign out first."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du bist schon angemeldet. Melde dich zuerst ab."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya has iniciado sesión. Ciérrala primero."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vous êtes déjà connecté. Déconnectez-vous d’abord."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hai già effettuato l’accesso. Esci prima."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je bent al ingelogd. Log eerst uit."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jesteś już zalogowany. Najpierw się wyloguj."
           }
         }
       }

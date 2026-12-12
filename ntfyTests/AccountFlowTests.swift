@@ -102,12 +102,27 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertEqual(snapshot.agentKeys.map(\.token), ["tk_b"])
     }
 
+    /// GET /v1/account without "tokens" decodes as nil (unknown); an empty list stays empty.
+    func testAbsentTokenListDecodesAsUnknown() throws {
+        let absent = try JSONDecoder().decode(AccountInfo.self, from: Data(#"{"username":"maya","role":"user"}"#.utf8))
+        let empty = try JSONDecoder().decode(AccountInfo.self, from: Data(#"{"username":"maya","role":"user","tokens":[]}"#.utf8))
+        XCTAssertNil(absent.tokens)
+        XCTAssertEqual(empty.tokens?.count, 0)
+    }
+
+    /// The account page offers no new key while the list is unknown; the fixture's retry brings it back.
+    func testUnknownKeyListIsNotAnEmptyOne() async {
+        let (flow, engine) = flow(.keysUnknown)
+        XCTAssertFalse(flow.snapshot.tokensListed)
+        XCTAssertTrue(flow.snapshot.agentKeys.isEmpty)
+        await engine.refresh()
+        flow.reload()
+        XCTAssertTrue(flow.snapshot.tokensListed)
+    }
+
     /// Where the server scopes agent keys, the scope decides, whatever a key is called.
-    func testScopeDecidesWhenTheServerSendsIt() throws {
+    func testScopeDecidesWhenTheServerSendsIt() {
         let named = AccountInfo.Token.fixture("tk_c", label: "notif (my agent)", scope: "messaging")
-        guard AccountSnapshot.scope(of: named) != nil else {
-            throw XCTSkip("AccountInfo.Token has no scope field yet (feat/accounts-hardening)")
-        }
         var snapshot = AccountSnapshot(baseURL: "https://example.com")
         snapshot.tokens = [named, .fixture("tk_d", label: "Laptop")]
         XCTAssertEqual(snapshot.agentKeys.map(\.token), ["tk_c"])
@@ -122,9 +137,9 @@ final class AccountFlowTests: XCTestCase {
         flow.reload()
         XCTAssertNil(code)
         XCTAssertEqual(SignUpView.step(after: code, snapshot: flow.snapshot), .finish)
-        let fresh = try await engine.resetRecoveryCode(password: "correct horse")
+        let fresh = try await engine.retryRecoveryRegistration(password: "correct horse")
         flow.reload()
-        XCTAssertEqual(fresh, FixtureAccountEngine.resetCode)
+        XCTAssertEqual(fresh, FixtureAccountEngine.sampleCode)
         XCTAssertFalse(flow.snapshot.recoveryCodeNeedsReset)
 
         let (ok, okEngine) = self.flow(.signedOut)
