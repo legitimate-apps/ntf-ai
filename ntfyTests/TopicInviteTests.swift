@@ -245,7 +245,8 @@ final class TopicInviteTests: XCTestCase {
         let memory = TopicInviteMemory(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
         store.saveNotificationRetention(.forever)
-        let server = "https://invite-test.invalid"
+        // The answer log outlives an in-memory store (app group defaults): a fresh server per test.
+        let server = "https://invite-\(UUID().uuidString.prefix(8).lowercased()).invalid"
         let subscription = store.saveSubscription(baseUrl: server, topic: "carrier")
         let object: [String: Any] = ["v": 1, "server": server, "topic": "target", "name": "Target"]
         let actions = [carrier(object), button("join", sequence: "seq1"), button("dismiss", sequence: "seq1")]
