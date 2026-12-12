@@ -227,7 +227,7 @@ extension AgentIdentity {
     static func communicationContent(_ content: UNMutableNotificationContent, name: String, avatar: Data?,
                                      conversation: String, donate: Bool = true, hasOwnTitle: Bool) -> UNNotificationContent {
         // Siri reads what the banner shows (`shownBody`).
-        let intent = messageIntent(body: shownBody(of: content, hasOwnTitle: hasOwnTitle), name: name, avatar: avatar,
+        let intent = messageIntent(body: shownBody(of: content, hasOwnTitle: hasOwnTitle, sender: name), name: name, avatar: avatar,
                                    conversation: conversation)
         if donate {
             let interaction = INInteraction(intent: messageIntent(body: nil, name: name, avatar: avatar,
@@ -236,14 +236,22 @@ extension AgentIdentity {
             interaction.donate(completion: nil)
         }
         guard let updated = try? content.updating(from: intent) else { return content }
-        return keepingDecisions(of: content, in: updated, hasOwnTitle: hasOwnTitle)
+        return keepingDecisions(of: content, in: updated, hasOwnTitle: hasOwnTitle, sender: name)
     }
 
     /// The lines a communication notification shows under the agent's name: the message's own title,
     /// the subtitle (the "Not encrypted" warning on an end-to-end topic), then the body. iOS draws
     /// neither the title nor the subtitle of a communication notification (iOS 26.5, knowledge #40817).
-    static func shownBody(of content: UNNotificationContent, hasOwnTitle: Bool) -> String {
-        let title = hasOwnTitle ? content.title.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    /// A title that only repeats the agent's name, or that the body already starts with, is left out.
+    static func shownBody(of content: UNNotificationContent, hasOwnTitle: Bool, sender: String? = nil) -> String {
+        var title = hasOwnTitle ? content.title.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        if let sender, title.compare(sender.trimmingCharacters(in: .whitespacesAndNewlines), options: options) == .orderedSame {
+            title = ""
+        }
+        if !title.isEmpty, content.body.trimmingCharacters(in: .whitespacesAndNewlines).range(of: title, options: options.union(.anchored)) != nil {
+            title = ""
+        }
         let subtitle = content.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
         return [title, subtitle, content.body].filter { !$0.isEmpty }.joined(separator: "\n")
     }
@@ -254,9 +262,9 @@ extension AgentIdentity {
     /// that moved it to the subtitle only when iOS had changed it never ran, and a subtitle isn't
     /// drawn either (iOS 26.5 simulator, 2026-12-11).
     static func keepingDecisions(of content: UNNotificationContent, in updated: UNNotificationContent,
-                                 hasOwnTitle: Bool = true) -> UNNotificationContent {
+                                 hasOwnTitle: Bool = true, sender: String? = nil) -> UNNotificationContent {
         guard let result = updated.mutableCopy() as? UNMutableNotificationContent else { return content }
-        result.body = shownBody(of: content, hasOwnTitle: hasOwnTitle)
+        result.body = shownBody(of: content, hasOwnTitle: hasOwnTitle, sender: sender)
         // Moved into the body, so nothing is left to show twice where a title or subtitle is drawn.
         if updated.title == content.title { result.title = "" }
         result.subtitle = ""

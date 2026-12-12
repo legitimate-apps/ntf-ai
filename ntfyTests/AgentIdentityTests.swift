@@ -210,6 +210,16 @@ final class AgentIdentityTests: XCTestCase {
                        "Deploy PR #482?\n\(TopicEncryption.unencryptedMarker)\nCI passed.", "the not-encrypted warning shows too")
         XCTAssertEqual(AgentIdentity.keepingDecisions(of: mine, in: mine, hasOwnTitle: false).body, "CI passed.",
                        "a topic name standing in for a title is not added")
+        let named = UNMutableNotificationContent()
+        named.title = "claude"
+        named.body = "CI passed."
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: named, in: named, sender: "Claude").body, "CI passed.",
+                       "a title that only repeats the agent's name shows once, in bold")
+        let repeated = UNMutableNotificationContent()
+        repeated.title = "Deploy PR #482?"
+        repeated.body = "deploy PR #482? CI passed."
+        XCTAssertEqual(AgentIdentity.keepingDecisions(of: repeated, in: repeated).body, "deploy PR #482? CI passed.",
+                       "a body that already starts with the title doesn't show it twice")
         let bodyOnly = UNMutableNotificationContent()
         bodyOnly.body = "Deploy?"
         XCTAssertEqual(AgentIdentity.keepingDecisions(of: bodyOnly, in: bodyOnly).body, "Deploy?", "control: no title, nothing added")
