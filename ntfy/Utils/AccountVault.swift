@@ -166,6 +166,12 @@ enum VaultCrypto {
         return try recoveryWrap(masterKey, code: code)
     }
 
+    /// The wrap `code` opens, if any.
+    static func recoveryWrap(matching code: String, in data: Data) throws -> RecoveryWrap? {
+        let key = AccountCrypto.recoveryWrapKey(code: code)
+        return try decode(data).rc.first { (try? openBox($0.box, key: key, aad: recoveryAAD))?.count == 32 }
+    }
+
     static func replacingRecoveryWraps(_ data: Data, with wraps: [RecoveryWrap]) throws -> Data {
         guard !wraps.isEmpty else { throw VaultError.malformed }
         var blob = try decode(data)

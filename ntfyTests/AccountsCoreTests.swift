@@ -33,6 +33,7 @@ private final class FakeAccountServer {
     var recoveryFails = false
     /// The next N vault writes fail with 500.
     var vaultPutFailures = 0
+    var onRecoveryPut: (() -> Void)?
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
     var tokenScopes: [String: String] = [:]
@@ -122,6 +123,7 @@ private final class FakeAccountServer {
             reservations[user, default: []].append(topic)
             return ok(["topic": topic], status: 201)
         case ("PUT", "/v1/account/recovery"):
+            onRecoveryPut?()
             if recoveryFails { return fail(500, 50001) }
             guard let password = json["password"] as? String, password == passwords[user] else { return fail(401, 40101) }
             recoverySecrets[user] = json["recovery_secret"] as? String
@@ -913,5 +915,32 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
         XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: oldCode))
         XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: newCode))
+    }
+
+    @MainActor
+    func testFailedRotationWithAnOwedPruneStillPrunesToTheServersCode() async throws {
+        let phone = device()
+        let codeValue = try await phone.session.signUp(username: "alex", password: "forgotten")
+        let code = try XCTUnwrap(codeValue)
+        // An owed prune: a stale wrap for some earlier code is still in the vault.
+        let stale = VaultCrypto.newRecoveryCode()
+        let start = try XCTUnwrap(server.vault["alex"]?.data)
+        let key = try VaultCrypto.unwrap(start, recoveryCode: code)
+        let extra = try VaultCrypto.recoveryWrap(for: stale, in: start, masterKey: key)
+        server.setVault(try VaultCrypto.replacingRecoveryWraps(start, with: VaultCrypto.recoveryWraps(start) + [extra]), user: "alex")
+
+        server.recoveryFails = true
+        server.onRecoveryPut = { [server] in server.vaultPutFailures = 2 }   // the immediate prunes fail too
+        let newPhone = device()
+        let rotated = try await newPhone.session.recover(username: "alex", recoveryCode: code, newPassword: "fresh")
+        XCTAssertNil(rotated)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 3)
+
+        server.onRecoveryPut = nil
+        await newPhone.session.sync()
+        let blob = try XCTUnwrap(server.vault["alex"]?.data)
+        XCTAssertEqual(try VaultCrypto.recoveryWraps(blob).count, 1)
+        XCTAssertNoThrow(try VaultCrypto.unwrap(blob, recoveryCode: code), "the server's current code")
+        XCTAssertThrowsError(try VaultCrypto.unwrap(blob, recoveryCode: stale))
     }
 }
