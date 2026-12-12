@@ -2132,13 +2132,25 @@ struct InboxEmptyState: View {
     var secondaryTitle: String? = nil
     var secondaryIdentifier = "empty-secondary-action"
     var secondaryAction: () -> Void = {}
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// iPhone landscape on iOS 26: the floating tab bar sits over the bottom of the screen, outside the safe area, so
+    /// a screen centred in the safe area put its last button half under the bar, and an empty screen doesn't scroll
+    /// (seen 2026-12-12). There the bar's room is kept free under the content, so it centres above the bar and still
+    /// clears it at the end of a scroll (AX sizes), a little tighter. Portrait, iPad and
+    /// the Mac (regular height) and earlier iOS, whose tab bar is inside the safe area, are unchanged.
+    private var besideFloatingBar: Bool {
+        guard #available(iOS 26, *) else { return false }
+        return verticalSizeClass == .compact
+    }
+    private static let floatingBarRoom: CGFloat = 56
 
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: besideFloatingBar ? 8 : 12) {
                     Image(systemName: symbol)
-                        .font(.system(size: 44))
+                        .font(.system(size: besideFloatingBar ? 32 : 44))
                         .foregroundColor(.secondary)
                         .accessibilityHidden(true)
                     Text(title)
@@ -2161,7 +2173,9 @@ struct InboxEmptyState: View {
                             .accessibilityIdentifier(secondaryIdentifier)
                     }
                 }
-                .padding(40)
+                .padding(.horizontal, 40)
+                .padding(.top, besideFloatingBar ? 12 : 40)
+                .padding(.bottom, besideFloatingBar ? 12 + Self.floatingBarRoom : 40)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: geometry.size.height)
