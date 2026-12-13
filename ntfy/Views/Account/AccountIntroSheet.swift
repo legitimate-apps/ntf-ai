@@ -81,7 +81,7 @@ struct AccountIntroSheet: View {
             .padding(.bottom, 16)
         }
         .modifier(PinnedButtons(pinned: !accessibilitySize) { buttons })
-        .modifier(SheetChrome())
+        .modifier(SheetChrome(fitsContent: true))
     }
 
     /// Light gathering at the tile's upper left and gone before the title.
@@ -215,13 +215,17 @@ struct PinnedButtons<Buttons: View>: ViewModifier {
 
 /// iPhone: the large detent with its grabber. iPad and the Mac present a form sheet on their own.
 struct SheetChrome: ViewModifier {
+    /// iPad and the Mac, iOS 18 and later: the form sheet grows with its text, so large text doesn't push the last
+    /// rows behind the buttons. Off for the account's steps, which would change height from one to the next.
+    var fitsContent = false
+
     func body(content: Content) -> some View {
         if #available(iOS 16.0, *) {
             if #available(iOS 18.0, *) {
                 content
                     .presentationDetents([.large])
                     .presentationDragIndicator(UIDevice.current.userInterfaceIdiom == .phone ? .visible : .hidden)
-                    .presentationSizing(.form)
+                    .presentationSizing(.form.fitted(horizontal: false, vertical: fitsContent))
             } else {
                 content
                     .presentationDetents([.large])
