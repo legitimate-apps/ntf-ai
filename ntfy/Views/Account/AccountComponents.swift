@@ -137,7 +137,7 @@ struct CircleIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight)
+        .closeButtonHover()
         .help(label)
         .accessibilityLabel(label)
     }
@@ -440,7 +440,7 @@ struct SavedCheck: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight)
+        .textButtonHover()
         // VoiceOver hears a switch with its state ("on"/"off"), not a button that is sometimes selected.
         .accessibilityRepresentation { Toggle(label, isOn: $isOn) }
         .accessibilityFocused($focused)

@@ -312,7 +312,7 @@ struct TopicInviteCard: View {
                 joinButton(String(localized: "Join"))
                 Button(String(localized: "Dismiss")) { center.dismiss(notification, invite) }
                     .answerButtonStyle(.secondary, expands: false)
-                    .inviteButtonHover()
+                    .answerButtonHover()
                     .accessibilityIdentifier("topic-invite-dismiss")
             }
         case .joining:
@@ -327,7 +327,7 @@ struct TopicInviteCard: View {
                 Spacer(minLength: 0)
                 Button(String(localized: "Open")) { center.join(notification, invite, publishes: false, opensTopic: true) }
                     .answerButtonStyle(.secondary, expands: false)
-                    .inviteButtonHover()
+                    .answerButtonHover()
                     .accessibilityIdentifier("topic-invite-open")
             }
         case .dismissed:
@@ -359,17 +359,8 @@ struct TopicInviteCard: View {
     private func joinButton(_ title: String) -> some View {
         Button(title) { center.join(notification, invite) }
             .answerButtonStyle(.primary, expands: false)
-            .inviteButtonHover()
+            .answerButtonHover()
             .accessibilityIdentifier("topic-invite-join")
-    }
-}
-
-extension View {
-    /// The pointer's highlight on an invitation's Join and Dismiss on an iPad, in the buttons' own shape. The Mac
-    /// doesn't draw this effect: there the answer button draws its own (`AnswerMetrics.drawsHover`).
-    func inviteButtonHover() -> some View {
-        contentShape(.hoverEffect, RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous))
-            .hoverEffect(.highlight)
     }
 }
 
@@ -454,11 +445,11 @@ struct TopicInvitationRow: View {
                     InviteButtons {
                         Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
                             .answerButtonStyle(.primary, expands: false)
-                            .inviteButtonHover()
+                            .answerButtonHover()
                             .accessibilityIdentifier("invitation-row-join")
                         Button(String(localized: "Dismiss")) { center.dismiss(held.notification, held.invite) }
                             .answerButtonStyle(.secondary, expands: false)
-                            .inviteButtonHover()
+                            .answerButtonHover()
                             .accessibilityIdentifier("invitation-row-dismiss")
                     }
                 }

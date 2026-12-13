@@ -118,7 +118,7 @@ struct SignUpView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(InboxColor.ink)
-                .hoverEffect(.highlight)
+                .textButtonHover()
                 .disabled(busy)
                 .accessibilityIdentifier("signup-retry-later")
             }
@@ -372,7 +372,7 @@ struct SignInView: View {
                     .foregroundColor(InboxColor.ink)
                     .buttonStyle(.plain)
                     .frame(minHeight: 44)
-                    .hoverEffect(.highlight)
+                    .textButtonHover()
                     .accessibilityIdentifier("signin-forgot")
             }
         } buttons: {
@@ -400,7 +400,7 @@ struct SignInView: View {
         .foregroundColor(InboxColor.ink)
         .buttonStyle(.plain)
         .frame(minHeight: 44)
-        .hoverEffect(.highlight)
+        .textButtonHover()
         .disabled(busy)
         .accessibilityIdentifier("signin-sign-out")
         .modifier(AnchoredConfirm(
@@ -605,7 +605,7 @@ struct FinishRecoveryView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundColor(InboxColor.ink)
-                        .hoverEffect(.highlight)
+                        .textButtonHover()
                         .accessibilityIdentifier("finish-later")
                     }
                 }

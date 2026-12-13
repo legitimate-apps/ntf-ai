@@ -109,7 +109,7 @@ struct AccountIntroSheet: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverEffect(.highlight)
+        .closeButtonHover()
         .help(String(localized: "Close"))
         .accessibilityLabel(String(localized: "Close"))
         .accessibilityIdentifier("account-intro-close")
@@ -139,7 +139,7 @@ struct AccountIntroSheet: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(InboxColor.ink)
-            .hoverEffect(.highlight)
+            .textButtonHover()
             .accessibilityIdentifier("account-intro-not-now")
         }
         .frame(maxWidth: Self.maxContentWidth)

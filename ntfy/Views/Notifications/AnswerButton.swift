@@ -286,13 +286,36 @@ struct AnswerButtonFace<Label: View>: View {
 
 /// The same highlight for a text button, which has no face of its own.
 struct MacHoverHighlight: ViewModifier {
+    /// How far past the label it reaches. A button with a 44 pt target needs no more height.
+    var outset = CGSize(width: 6, height: 6)
+    var cornerRadius: CGFloat = 8
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(hovering ? 0.08 : 0)).padding(-6))
+            .background(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.primary.opacity(hovering ? 0.08 : 0))
+                .padding(.horizontal, -outset.width).padding(.vertical, -outset.height))
             .onHover { hovering = $0 && AnswerMetrics.drawsHover }
+    }
+}
+
+extension View {
+    /// The pointer's highlight on an answer button on an iPad, in the button's own shape. The Mac doesn't draw this
+    /// effect: there the button draws its own (`AnswerMetrics.drawsHover`).
+    func answerButtonHover() -> some View {
+        contentShape(.hoverEffect, RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous))
+            .hoverEffect(.highlight)
+    }
+
+    /// The pointer's highlight on a text button with a 44 pt target: the system's on an iPad, our own on a Mac.
+    func textButtonHover() -> some View {
+        hoverEffect(.highlight).modifier(MacHoverHighlight(outset: CGSize(width: 6, height: 0)))
+    }
+
+    /// The same for a sheet's round close button: a 30 pt circle in a 44 pt target.
+    func closeButtonHover() -> some View {
+        hoverEffect(.highlight).modifier(MacHoverHighlight(outset: CGSize(width: -4, height: -4), cornerRadius: 18))
     }
 }
 

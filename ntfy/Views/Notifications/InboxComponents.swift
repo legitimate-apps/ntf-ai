@@ -1116,6 +1116,7 @@ private struct ActionBarButton: View {
     @GestureState private var touching = false
     @State private var tracker = AnswerFeedbackTracker()
     @State private var shakes = 0
+    @State private var hovering = false
 
     private var label: some View {
         HStack(spacing: 6) {
@@ -1142,7 +1143,8 @@ private struct ActionBarButton: View {
     /// which can't send anything. A long press that never completes tracks the finger for the press
     /// look and its tick; it fails as soon as the finger moves, so the list still scrolls.
     var body: some View {
-        AnswerButtonFace(role: role, phase: phase, pressed: touching && interactive, shakes: shakes) { label }
+        AnswerButtonFace(role: role, phase: phase, pressed: touching && interactive, hovering: hovering && interactive,
+                         shakes: shakes) { label }
             .allowsHitTesting(false)
             .overlay {
                 GeometryReader { geometry in
@@ -1168,6 +1170,8 @@ private struct ActionBarButton: View {
                     }
                 }
             }
+            .answerButtonHover()
+            .onHover { hovering = $0 && AnswerMetrics.drawsHover }
             .onChange(of: touching) { down in
                 if down && interactive { haptics.play(.press) }
             }
