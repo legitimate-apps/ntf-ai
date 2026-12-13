@@ -27,7 +27,7 @@ struct AccountIntroSheet: View {
     private var benefits: [Benefit] {
         [
             Benefit(symbol: "lock.shield.fill", title: String(localized: "Private topics"),
-                    detail: String(localized: "Only your devices can read them.")),
+                    detail: String(localized: "Only for you and your agents.")),
             Benefit(symbol: Self.devicesSymbol, title: String(localized: "On all your devices"),
                     detail: String(localized: "Your topics wherever you sign in.")),
             Benefit(symbol: "envelope.open.fill", title: String(localized: "Invitations"),

@@ -116,6 +116,9 @@ enum AccountError: Error, Equatable {
     case reservationsNotAllowed    // 401 on reservation: no tier with reservations
     case reservationLimit          // 42907
     case rateLimited               // 429
+    /// 42906: this network has made as many accounts as the server allows for now. The server checks this before it
+    /// looks at the name, so it also answers for an account that already exists.
+    case signUpLimit
     case notSupported              // 404: the server has no accounts (or this endpoint)
     case preconditionFailed        // 412
     case wrongRecoveryCode         // 401 on POST /v1/account/recover
@@ -161,6 +164,7 @@ enum AccountError: Error, Equatable {
         case (_, 40046): return .invalidUsername
         case (_, 40026): return .wrongPassword
         case (_, 40902): return .topicReserved
+        case (_, 42906): return .signUpLimit
         case (_, 42907): return .reservationLimit
         case (_, 40391): return .keyNotAllowed
         case (401, 40190): return .accountDeleted

@@ -303,6 +303,7 @@ struct TopicInviteCard: View {
                 Spacer(minLength: 0)
                 Button(String(localized: "Join anyway")) { center.join(notification, invite) }
                     .buttonStyle(.borderless)
+                    .modifier(MacHoverHighlight())
                     .accessibilityIdentifier("topic-invite-join")
             }
         case .joinedElsewhere:
@@ -316,6 +317,7 @@ struct TopicInviteCard: View {
                 Spacer(minLength: 0)
                 Button(String(localized: "Join")) { center.join(notification, invite) }
                     .buttonStyle(.borderless)
+                    .modifier(MacHoverHighlight())
                     .accessibilityIdentifier("topic-invite-join")
             }
         }
@@ -330,8 +332,8 @@ struct TopicInviteCard: View {
 }
 
 extension View {
-    /// The pointer's highlight on an invitation's Join and Dismiss, in the buttons' own shape, as every other button
-    /// gets on a Mac or an iPad with a pointer (device gate 12-12, F4).
+    /// The pointer's highlight on an invitation's Join and Dismiss on an iPad, in the buttons' own shape. The Mac
+    /// doesn't draw this effect: there the answer button draws its own (`AnswerMetrics.drawsHover`).
     func inviteButtonHover() -> some View {
         contentShape(.hoverEffect, RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous))
             .hoverEffect(.highlight)

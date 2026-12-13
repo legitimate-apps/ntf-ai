@@ -145,6 +145,9 @@ enum AnswerMetrics {
     static let pressedScale: CGFloat = 0.96
     /// Pressed fills darken by this much (brightness), with or without Reduce Motion.
     static let pressedDarken: Double = -0.07
+    /// The Mac runs the iPad app, and there `hoverEffect` draws nothing, so the button draws the pointer's highlight
+    /// itself. An iPad with a pointer keeps the system's.
+    static let drawsHover = ProcessInfo.processInfo.isiOSAppOnMac
 
     /// How far a pressed button shrinks. With Reduce Motion it doesn't move; it only darkens.
     static func scale(pressed: Bool, reduceMotion: Bool) -> CGFloat {
@@ -184,6 +187,8 @@ struct AnswerButtonFace<Label: View>: View {
     let role: AnswerRole
     var phase: AnswerPhase = .idle
     var pressed = false
+    /// The pointer is over the button, on a Mac.
+    var hovering = false
     /// Fill the width offered (answer bars), or hug the label (a single button in an empty state).
     var expands = true
     /// Bumped by the owner on a failed send; each change shakes once.
@@ -250,6 +255,12 @@ struct AnswerButtonFace<Label: View>: View {
         }
     }
 
+    /// A quiet fill and a line in the label's color, so the highlight shows without costing the label its contrast.
+    private var hoverLine: some View {
+        shape.fill(Color.primary.opacity(0.05)).overlay(shape.strokeBorder(foreground.opacity(0.45), lineWidth: 1.5))
+            .opacity(hovering && !pressed ? 1 : 0)
+    }
+
     @ViewBuilder private var background: some View {
         switch AnswerSurface.of(role: role, enabledLook: enabledLook) {
             case .outline:
@@ -260,15 +271,27 @@ struct AnswerButtonFace<Label: View>: View {
                     // The lit edge: a faint white line along the top that fades out by the middle.
                     .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0)],
                                                                startPoint: .top, endPoint: .center), lineWidth: 1))
-                    .brightness(pressed ? AnswerMetrics.pressedDarken : 0)
+                    .brightness(pressed || hovering ? AnswerMetrics.pressedDarken : 0)
                     .shadow(color: AnswerColor.fill.opacity(pressed ? 0.22 : 0.42), radius: pressed ? 2 : 7, x: 0, y: pressed ? 1 : 4)
             case .tint:
-                shape.fill(AnswerColor.tint).overlay(shape.fill(Color.black.opacity(pressed ? 0.06 : 0)))
+                shape.fill(AnswerColor.tint).overlay(shape.fill(Color.black.opacity(pressed ? 0.06 : 0))).overlay(hoverLine)
             case .destructiveTint:
-                shape.fill(AnswerColor.destructiveTint).overlay(shape.fill(Color.black.opacity(pressed ? 0.06 : 0)))
+                shape.fill(AnswerColor.destructiveTint).overlay(shape.fill(Color.black.opacity(pressed ? 0.06 : 0))).overlay(hoverLine)
             case .grey:
-                shape.fill(Color(.tertiarySystemFill)).overlay(shape.fill(Color.primary.opacity(pressed ? 0.08 : 0)))
+                shape.fill(Color(.tertiarySystemFill)).overlay(shape.fill(Color.primary.opacity(pressed ? 0.08 : 0))).overlay(hoverLine)
         }
+    }
+}
+
+/// The same highlight for a text button, which has no face of its own.
+struct MacHoverHighlight: ViewModifier {
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(hovering ? 0.08 : 0)).padding(-6))
+            .onHover { hovering = $0 && AnswerMetrics.drawsHover }
     }
 }
 
@@ -308,11 +331,14 @@ private struct AnswerStyledButton: View {
     @Environment(\.isEnabled) private var isEnabled
     @State private var tracker = AnswerFeedbackTracker()
     @State private var shakes = 0
+    @State private var hovering = false
 
     var body: some View {
-        AnswerButtonFace(role: role, phase: phase, pressed: configuration.isPressed, expands: expands, shakes: shakes) {
+        AnswerButtonFace(role: role, phase: phase, pressed: configuration.isPressed,
+                         hovering: hovering && isEnabled && phase == .idle, expands: expands, shakes: shakes) {
             configuration.label
         }
+        .onHover { hovering = $0 && AnswerMetrics.drawsHover }
         .onChange(of: configuration.isPressed) { pressed in
             if pressed && isEnabled && phase == .idle { haptics.play(.press) }
         }

@@ -193,7 +193,7 @@ final class FixtureAccountEngine: AccountEngine {
         switch username.lowercased() {
         case "taken": return AccountError.userExists
         case "offline": return AccountError.network("The Internet connection appears to be offline.")
-        case "busy": return AccountError.rateLimited
+        case "busy": return AccountError.signUpLimit
         case "oldapp": return AccountError.server(status: 400, code: 40090, message: nil)
         case "closed": return AccountError.signupDisabled
         default: return nil

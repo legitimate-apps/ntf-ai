@@ -319,12 +319,17 @@ final class AccountSession: ObservableObject {
         let username = username.lowercased()
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
         let earlier = unfinishedSignUp.flatMap { $0.username == username && $0.secret == secret ? $0 : nil }
+        // What to say if the account turns out not to be ours after all.
+        var refusal = AccountError.userExists
         if earlier?.created != true {
             unfinishedSignUp = (username, secret, false)
             do {
                 try await run { try await makeClient(nil).signUp(username: username, password: secret) }
             } catch AccountError.userExists where earlier != nil {
                 // Most likely ours, from the try whose answer got lost. Only the right password opens it.
+            } catch AccountError.signUpLimit where earlier != nil {
+                // The lost try may have been the last one this network had: the server says this before it looks at the name.
+                refusal = .signUpLimit
             } catch {
                 if AccountError.isDefiniteRefusal(error) { unfinishedSignUp = nil }
                 throw error
@@ -337,8 +342,8 @@ final class AccountSession: ObservableObject {
             return code
         } catch AccountError.wrongPassword {
             unfinishedSignUp = nil
-            lastError = .userExists
-            throw AccountError.userExists
+            lastError = refusal
+            throw refusal
         }
     }
 

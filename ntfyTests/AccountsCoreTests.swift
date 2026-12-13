@@ -50,6 +50,8 @@ private final class FakeAccountServer {
     /// The next request to this path is carried out, then its answer is lost: the app sees a 503.
     var loseAnswerTo: String?
     var recoverRateLimited = false
+    /// Accounts this network may still make; past it every sign-up gets 42906, also for a name that exists.
+    var signUpsLeft = Int.max
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
     var tokenScopes: [String: String] = [:]
@@ -94,8 +96,10 @@ private final class FakeAccountServer {
         case ("GET", "/v1/ntf-ai/account-capabilities"):
             return capabilities.map { (capabilitiesStatus, [:], Data($0.utf8)) } ?? fail(404, 40401)
         case ("POST", "/v1/account"):
+            if signUpsLeft <= 0 { return fail(429, 42906) }
             let name = json["username"] as? String ?? ""
             if passwords[name] != nil { return fail(409, 40901) }
+            signUpsLeft -= 1
             passwords[name] = json["password"] as? String
             return ok()
         default: break
@@ -530,6 +534,32 @@ final class AccountsCoreTests: XCTestCase {
         }
         XCTAssertEqual(server.requests.filter { $0.method == "POST" && $0.path == "/v1/account" }.count, 3,
                        "an account known to exist isn't asked for again: that would use up another sign-up")
+    }
+
+    /// The lost answer belonged to the last account this network could make: the server now refuses every sign-up
+    /// before it looks at the name, so the same try again must still get in. Anyone else hears about the limit.
+    @MainActor
+    func testTheLastSignUpANetworkAllowsFinishesAfterALostAnswer() async throws {
+        server.signUpsLeft = 1
+        server.loseAnswerTo = "/v1/account"
+        let phone = device()
+        _ = try? await phone.session.signUp(username: "alex", password: "generated")
+        let code = try await phone.session.signUp(username: "alex", password: "generated")
+        XCTAssertNotNil(code)
+        XCTAssertEqual(phone.session.username, "alex")
+
+        let other = device()
+        server.loseAnswerTo = "/v1/account"
+        for _ in 0..<2 {
+            do {
+                _ = try await other.session.signUp(username: "maya", password: "mine")
+                XCTFail("this network has no sign-ups left")
+            } catch {
+                if AccountError.isDefiniteRefusal(error) { XCTAssertEqual(error as? AccountError, .signUpLimit) }
+            }
+        }
+        XCTAssertEqual(other.session.lastError, .signUpLimit)
+        XCTAssertNil(other.session.username)
     }
 
     /// A name somebody else has stays taken, also when an earlier try ended without an answer.

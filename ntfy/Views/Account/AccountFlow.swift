@@ -144,6 +144,8 @@ enum AccountErrorText {
         case .wrongPassword, .unauthorized: return String(localized: "The username or password is wrong.")
         case .wrongRecoveryCode: return String(localized: "That recovery code doesn't match this username.")
         case .rateLimited: return String(localized: "Too many tries. Wait a few minutes, then try again.")
+        case .signUpLimit:
+            return String(localized: "Too many new accounts from this network. Use another network, or try again in a few hours.")
         case .signupDisabled: return String(localized: "This server isn't taking new accounts.")
         case .notSupported: return String(localized: "This server doesn't support this yet.")
         case .alreadySignedIn: return String(localized: "This device is signed in to another account. Sign out first.")

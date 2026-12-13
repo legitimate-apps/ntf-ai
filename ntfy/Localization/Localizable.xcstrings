@@ -2977,6 +2977,147 @@
         }
       }
     },
+    "Only for you and your agents.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for you and your agents."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für dich und deine Agenten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo para ti y tus agentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien que pour vous et vos agents."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo per te e i tuoi agenti."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen voor jou en je agents."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko dla ciebie i twoich agentów."
+          }
+        }
+      }
+    },
+    "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Themen sind nur für dich und die Agenten, denen du einen Schlüssel gibst. Nachrichten, die notif dorthin sendet, sind verschlüsselt, und einen Schlüssel kannst du jederzeit widerrufen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los tópicos privados son solo para ti y para los agentes a los que des una clave. Los mensajes que notif envía ahí van cifrados, y puedes revocar una clave cuando quieras."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sujets privés sont réservés à vous et aux agents à qui vous donnez une clé. Les messages que notif y envoie sont chiffrés, et une clé peut être révoquée à tout moment."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli argomenti privati sono solo per te e per gli agenti a cui dai una chiave. I messaggi che notif invia lì sono cifrati, e puoi revocare una chiave quando vuoi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privé-onderwerpen zijn alleen voor jou en de agents die je een sleutel geeft. Berichten die notif daarheen stuurt zijn versleuteld, en een sleutel trek je in wanneer je wilt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prywatne tematy są tylko dla ciebie i agentów, którym dasz klucz. Wiadomości, które notif tam wysyła, są szyfrowane, a klucz możesz odwołać w dowolnej chwili."
+          }
+        }
+      }
+    },
+    "Too many new accounts from this network. Use another network, or try again in a few hours.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many new accounts from this network. Use another network, or try again in a few hours."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele neue Konten aus diesem Netzwerk. Nutze ein anderes Netzwerk oder versuch es in ein paar Stunden noch einmal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiadas cuentas nuevas desde esta red. Usa otra red o vuelve a intentarlo en unas horas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de nouveaux comptes depuis ce réseau. Utilisez un autre réseau ou réessayez dans quelques heures."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppi nuovi account da questa rete. Usa un'altra rete o riprova tra qualche ora."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te veel nieuwe accounts vanaf dit netwerk. Gebruik een ander netwerk of probeer het over een paar uur opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zbyt wiele nowych kont z tej sieci. Użyj innej sieci albo spróbuj ponownie za kilka godzin."
+          }
+        }
+      }
+    },
     "Too many tries. Wait a few minutes, then try again." : {
       "comment": "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState": "manual",
@@ -7197,54 +7338,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Za darmo. Bez e-maila."
-          }
-        }
-      }
-    },
-    "Only your devices can read them.": {
-      "comment": "Account intro sheet and account button (accounts UI)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only your devices can read them."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur deine Geräte können sie lesen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo tus dispositivos los leen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seuls vos appareils peuvent les lire."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo i tuoi dispositivi li leggono."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alleen jouw apparaten lezen ze."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Czytają je tylko twoje urządzenia."
           }
         }
       }
@@ -53483,54 +53576,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Załóż darmowe konto notif, bez e-maila. Zaloguj się na innych urządzeniach, a twoje tematy też tam będą."
-          }
-        }
-      }
-    },
-    "Private topics belong to your account and are encrypted, so only your devices can read them. Give each agent its own key and revoke it any time." : {
-      "comment" : "1.40: What's new, invitation UI",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private topics belong to your account and are encrypted, so only your devices can read them. Give each agent its own key and revoke it any time."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Themen gehören zu deinem Konto und sind verschlüsselt, nur deine Geräte können sie lesen. Gib jedem Agenten einen eigenen Schlüssel und widerrufe ihn jederzeit."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los tópicos privados son de tu cuenta y están cifrados: solo tus dispositivos los leen. Da a cada agente su propia clave y revócala cuando quieras."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les sujets privés sont liés à votre compte et chiffrés : seuls vos appareils peuvent les lire. Donnez à chaque agent sa propre clé, révocable à tout moment."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gli argomenti privati sono legati al tuo account e cifrati: solo i tuoi dispositivi li leggono. Dai a ogni agente la sua chiave e revocala quando vuoi."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privé-onderwerpen horen bij je account en zijn versleuteld: alleen jouw apparaten lezen ze. Geef elke agent een eigen sleutel en trek die in wanneer je wilt."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prywatne tematy należą do twojego konta i są zaszyfrowane: czytają je tylko twoje urządzenia. Daj każdemu agentowi własny klucz i odwołaj go, kiedy chcesz."
           }
         }
       }

@@ -7,7 +7,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 ## 1.40.0
 
 - notif accounts: free, with no email. Tap the account button at the top of the Inbox or Topics to make one, then sign in on your other devices and your topics are there too.
-- Private topics belong to your account. Messages in them are encrypted on your devices before they're sent, and their keys are kept in your account, sealed with your password, so every device you sign in on can read them and the server can't.
+- Private topics belong to your account. Only you and the agents you give a key can use them. Messages notif sends there are encrypted before they leave your device, so the server can't read them, and the topic's encryption password is kept in your account, sealed with your own password, so every device you sign in on can read them. A message an agent sends without that password isn't encrypted, and notif marks it Not encrypted.
 - Agent keys: give each agent its own key on the Account page, choose how long it lasts, and revoke it any time. On ntf-ai.app a key can send and receive messages and nothing else, so it can't change your password or make other keys.
 - A recovery code resets a forgotten password. Resetting signs your other devices out and revokes every agent key.
 - The Account page lists the devices signed in to your account, and you can sign any of them out from there.
@@ -15,6 +15,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Deleting your account removes it from the server. Your other signed-in devices remove its private topics the next time they connect.
 - If your default server is your own ntfy server, the account is the one you have there: sign in with it, or sign up if the server allows it.
 - Pressing a button on a message in the app, such as a link or a request button, now marks the message read, as pressing it on the notification already did.
+- If too many accounts were made from your network, sign-up now says so and that another network works. If the connection dropped during the last one allowed, tapping Create account again still finishes it.
+- On a Mac, Join, Dismiss and the app's other answer-style buttons highlight under the pointer.
 - In the Activity menu, Delete all removes every message in Activity from this device. Messages in muted topics stay where they are.
 - A topic you mute leaves Activity right away, and its messages come back when you resume it. Before, the list kept them until you reopened the app.
 

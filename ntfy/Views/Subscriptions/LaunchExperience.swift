@@ -15,7 +15,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     static let shipped: [ReleaseNotes] = [
         ReleaseNotes(version: "1.40.0", bullets: [
             String(localized: "Create a free notif account, no email needed. Sign in on your other devices and your topics are there too."),
-            String(localized: "Private topics belong to your account and are encrypted, so only your devices can read them. Give each agent its own key and revoke it any time."),
+            String(localized: "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time."),
             String(localized: "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox.")
         ]),
         ReleaseNotes(version: "1.39.0", bullets: [
