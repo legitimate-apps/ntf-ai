@@ -18,6 +18,8 @@ struct ServerHeadersView: View {
     @State private var headers: [HeaderDraft] = []
     @State private var alertMessage: String?
     @State private var readFailed = false
+    /// Whether the Keychain holds headers for this server, so Delete only shows when there's something to delete.
+    @State private var hasSaved = false
 
     init(
         baseUrl: String,
@@ -53,7 +55,10 @@ struct ServerHeadersView: View {
 
             Section {
                 Button(String(localized: "Save"), action: save)
-                Button(String(localized: "Delete saved headers"), role: .destructive, action: delete)
+                    .disabled(!hasSaved && !readFailed && headers.allSatisfy { $0.name.isEmpty && $0.value.isEmpty })
+                if hasSaved || readFailed {
+                    Button(String(localized: "Delete saved headers"), role: .destructive, action: delete)
+                }
             }
         }
         .navigationTitle(String(localized: "Custom headers"))
@@ -78,6 +83,7 @@ struct ServerHeadersView: View {
             return
         }
         readFailed = false
+        hasSaved = !storedHeaders.isEmpty
         headers = storedHeaders
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
             .map { HeaderDraft(name: $0.key, value: $0.value) }
@@ -144,9 +150,12 @@ struct ServerHeadersView: View {
             alertMessage = String(localized: "The headers could not be saved to the Keychain.")
             return
         }
+        hasSaved = true
         if let onSaved {
             onSaved()
-            dismiss()
+            // Filled in, a name and value look like a login to iOS, which offers to save them when the page closes.
+            for index in headers.indices { headers[index].name = ""; headers[index].value = "" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { dismiss() }
             return
         }
         // A server known only by its headers has nothing else to keep it in the list.
@@ -160,6 +169,7 @@ struct ServerHeadersView: View {
             return
         }
         readFailed = false
+        hasSaved = false
         headers = [HeaderDraft(name: "", value: "")]
         alertMessage = String(localized: "Saved headers were deleted.")
     }

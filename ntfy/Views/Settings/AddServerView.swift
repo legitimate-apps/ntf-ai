@@ -219,6 +219,8 @@ struct AddServerView: View {
         }
         .navigationViewStyle(.stack)
         .onChange(of: model.step) { if $0 == .done { isShowing = false } }
+        // The keyboard would cover Custom headers, which is the way on.
+        .onChange(of: model.blocked) { if $0 != nil { addressFocused = false } }
         .onDisappear { model.close() }
     }
 

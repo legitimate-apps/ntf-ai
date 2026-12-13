@@ -151,7 +151,8 @@ struct ConnectAgentView: View {
     /// What the person has to set up beside the message, which names it and never holds it.
     private var alsoNeeded: String? {
         guard encrypted else { return nil }
-        let password = String(localized: "Your AI also needs this topic's password, which isn't in the message.")
+        let password = passwordCopied ? String(localized: "Password copied. It stays on this device and clears in 2 minutes.")
+            : String(localized: "Your AI also needs this topic's password, which isn't in the message.")
         return isPrivate ? password + " " + String(localized: "A private topic also needs an agent key. Make one on your account page.") : password
     }
 
@@ -168,10 +169,6 @@ struct ConnectAgentView: View {
                         Text(alsoNeeded).font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("connect-also-needed")
                     }
-                    if passwordCopied {
-                        Text(String(localized: "Password copied. It stays on this device and clears in 2 minutes."))
-                            .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
                 }
                 step(3, done: hello != nil,
                      title: hello == nil ? String(localized: "Wait for its hello") : String(localized: "Its first message arrived")) {
@@ -183,6 +180,7 @@ struct ConnectAgentView: View {
                             .accessibilityIdentifier("connect-not-readable")
                     }
                 }
+                .modifier(ShownWhenChanged(id: "connect-last-step", value: hello ?? notReadable ?? (everCopied ? "waiting" : "")))
             }
         } buttons: {
             VStack(spacing: 10) {
@@ -302,14 +300,27 @@ struct ConnectAgentView: View {
             return
         }
         if encrypted, let other = FirstHello.find(in: messages, since: mark) {
-            notReadable = other.encryptionState == .locked ? String(localized: "A message arrived, but with a different password.")
+            let warning = other.encryptionState == .locked ? String(localized: "A message arrived, but with a different password.")
                 : String(localized: "A message arrived, but it wasn't encrypted.")
+            if notReadable != warning { UIAccessibility.post(notification: .announcement, argument: warning) }
+            notReadable = warning
         }
         // A push can be late, or off. Ask the server too, every sixteen seconds while the page is open.
         ticks += 1
         if ticks % 8 == 0, let subscription {
             SubscriptionManager(store: store).poll(subscription)
         }
+    }
+}
+
+/// Scrolls the step into view when what it says changes: on iPad, and at large text, it can be below the buttons.
+private struct ShownWhenChanged: ViewModifier {
+    let id: String
+    let value: String
+    @Environment(\.accountScrollTo) private var scrollTo
+
+    func body(content: Content) -> some View {
+        content.id(id).onChange(of: value) { _ in scrollTo?.action(id) }
     }
 }
 
