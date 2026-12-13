@@ -555,6 +555,9 @@ extension NavigationPilotUITests {
     @discardableResult
     func openTopicSetting(_ title: String) -> Bool {
         guard openTopicMenu(), tapMenuItem("Topic settings") else { return false }
+        // XCUITest sometimes loses this tap and the menu stays open. Plain taps on the same build never
+        // got lost (22 of 22), so try once more before calling it a failure.
+        if !app.navigationBars["Topic settings"].waitForExistence(timeout: 3) { _ = tapMenuItem("Topic settings") }
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         // A row below the fold doesn't exist until the list scrolls to it.
         scrollUntilHittable(row, max: 4)
