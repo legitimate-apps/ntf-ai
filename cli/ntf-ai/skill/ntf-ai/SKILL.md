@@ -190,6 +190,9 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
   (it shows the plan and asks first; `ntf hook remove claude` undoes it). Only the person runs it: it changes Claude
   Code's settings. The phone can approve only on an encrypted topic; the terminal keeps working, and no answer on the
   phone within an hour (`--timeout`) is never an approval or a denial.
+  From ntf 0.9.0 the phone can also answer Claude Code's own question (AskUserQuestion) when it is one question with
+  one choice: the options are buttons and a written reply is the person's own answer (encrypted topic or
+  `--allow-unencrypted`); other questions arrive as a message and are answered in the terminal.
 - From ntf 0.7.3, the person runs `ntf hook install codex`, then reviews and trusts the command in Codex (`/hooks`).
   Codex waits up to five minutes for the phone before showing terminal approval choices. An authenticated Approve
   on an encrypted topic runs the action. Deny stops it. Answer in terminal or expiry withdraws the question and

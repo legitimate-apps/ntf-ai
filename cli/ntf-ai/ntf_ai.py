@@ -2709,7 +2709,7 @@ def qr_png(matrix, scale=8, quiet=4):
 
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none\n  has yet; don\'t resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived\n  doesn\'t mean seen, and it is never an answer.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none\n  has yet; don\'t resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived\n  doesn\'t mean seen, and it is never an answer.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n  From ntf 0.9.0 the phone can also answer your own single-choice question (AskUserQuestion): the answer you get is\n  the person\'s, tapped or written on their phone.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2907,6 +2907,9 @@ Without the CLI: `curl -s "https://ntf-ai.app/$TOPIC/json?poll=1&since=10m"`; an
   (it shows the plan and asks first; `ntf hook remove claude` undoes it). Only the person runs it: it changes Claude
   Code's settings. The phone can approve only on an encrypted topic; the terminal keeps working, and no answer on the
   phone within an hour (`--timeout`) is never an approval or a denial.
+  From ntf 0.9.0 the phone can also answer Claude Code's own question (AskUserQuestion) when it is one question with
+  one choice: the options are buttons and a written reply is the person's own answer (encrypted topic or
+  `--allow-unencrypted`); other questions arrive as a message and are answered in the terminal.
 - From ntf 0.7.3, the person runs `ntf hook install codex`, then reviews and trusts the command in Codex (`/hooks`).
   Codex waits up to five minutes for the phone before showing terminal approval choices. An authenticated Approve
   on an encrypted topic runs the action. Deny stops it. Answer in terminal or expiry withdraws the question and
@@ -3866,6 +3869,65 @@ def permission_decision(answer, approve_key, deny_key, encrypted, trust_plain):
     return None
 
 
+QUESTION_LABEL_MAX = 60     # a choice longer than this can't be a button; the terminal keeps the question
+
+
+def claude_choices(event):
+    """(question, [(label, description)]) when the phone can answer Claude's own question (AskUserQuestion): exactly
+    one question, one choice, 2-4 distinct labels. Several questions or a multi-select return None and stay a plain
+    message, answered in the terminal."""
+    questions = (event.get("tool_input") or {}).get("questions") if isinstance(event.get("tool_input"), dict) else None
+    if not isinstance(questions, list) or len(questions) != 1 or not isinstance(questions[0], dict):
+        return None
+    q = questions[0]
+    text, options = q.get("question"), q.get("options")
+    if not isinstance(text, str) or not text.strip() or q.get("multiSelect") or not isinstance(options, list):
+        return None
+    choices = []
+    for o in options:
+        label = o.get("label") if isinstance(o, dict) else None
+        if not isinstance(label, str) or not label.strip() or len(label) > QUESTION_LABEL_MAX or "\n" in label:
+            return None
+        choices.append((label, str(o.get("description") or "").strip()))
+    if not 2 <= len(choices) <= 4 or len({l for l, _ in choices}) != len(choices):
+        return None
+    return text, choices
+
+
+def choices_question(event, choices):
+    """Title and body for Claude's own question. The body starts with the question (see permission_question)."""
+    text, options = choices
+    lines = [text.strip(), ""] + [f"{label}: {desc}" if desc else label for label, desc in options]
+    lines += ["", "Choose here or write your own answer, or answer in the terminal."]
+    return f"{hook_place(event)}: Claude asks you", clip_text("\n".join(lines), HOOK_DETAIL_MAX)
+
+
+def question_decision(answer, event, keys, encrypted, trust_plain):
+    """Map what came back from the phone to the answer Claude Code takes for its own question, or None for "no
+    decision", which leaves the terminal menu in charge. Claude Code 2.1.346 takes `updatedInput`: the tool's input
+    again, plus `answers` {question: chosen label or the person's own words} (measured 2026-12-13). `keys` maps each
+    button's random key to its label. The answer becomes Claude's instruction, so it counts only when it is
+    trustworthy: authenticated on an encrypted topic, or on a plain topic the user opted into (`trust_plain`)."""
+    if not answer or not keys or not (encrypted or trust_plain):
+        return None
+    if encrypted and answer.get("authenticated") is not True:
+        return None
+    kind = answer.get("kind")
+    if kind in ("button", "structured"):
+        value = keys.get(answer_text(answer))
+    elif kind == "reply" and answer.get("reply_to") and not answer.get("default_body"):
+        value = clip_text(str(answer.get("answer") or "").strip(), HOOK_NOTE_MAX)
+    else:
+        value = None
+    if not value:
+        return None
+    tool_input = dict(event.get("tool_input") or {})
+    tool_input["answers"] = {tool_input["questions"][0]["question"]: value}
+    out = decision_output("allow")
+    out["hookSpecificOutput"]["decision"]["updatedInput"] = tool_input
+    return out
+
+
 class TranscriptWatch:
     """Notices that the terminal answered a permission dialog: the tool call's result lands in the session transcript.
 
@@ -3953,8 +4015,10 @@ def _detached_withdraw(server, topic, request_id, env, delay=2.0, on_eof=False):
 
 def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=False, agent_name=None, env=None,
                     cancel=None, poll_interval=None, wall_clock=time.time, on_terminal=None,
-                    clock=time.monotonic, codex=False):
-    """Ask the phone about one PermissionRequest. Returns the decision dict for stdout, or None (print nothing)."""
+                    clock=time.monotonic, codex=False, choices=None):
+    """Ask the phone about one PermissionRequest. Returns the decision dict for stdout, or None (print nothing).
+    `choices` (from claude_choices): this is Claude's own question, so the buttons are its options and the answer
+    goes back as the answer, not as an approval."""
     env = os.environ if env is None else env
     encrypted = bool(getattr(client, "topic_password", None))
     trust_plain = trust_plain and not codex
@@ -3969,7 +4033,18 @@ def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fals
     if codex:
         buttons.append(("Answer in terminal", "terminal"))
     wait = timeout if codex else max(5, timeout - HOOK_MARGIN)
-    title, body = permission_question(event, can_approve, codex)
+    if choices:
+        buttons = [(label, "pick-" + secrets.token_hex(16)) for label, _ in choices[1]]
+        keys = {key: label for label, key in buttons}
+        title, body = choices_question(event, choices)
+
+        def decide(answer):
+            return question_decision(answer, event, keys, encrypted, trust_plain)
+    else:
+        title, body = permission_question(event, can_approve, codex)
+
+        def decide(answer):
+            return permission_decision(answer, approve_key, deny_key, encrypted, trust_plain)
     cancel = cancel or threading.Event()
     terminal = threading.Event()
 
@@ -4002,7 +4077,7 @@ def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fals
     def accepts(answer):
         if codex and answer.get("kind") == "button" and answer.get("answer") == "terminal":
             return True
-        return permission_decision(answer, approve_key, deny_key, encrypted, trust_plain) is not None
+        return decide(answer) is not None
 
     # exp-<unix seconds>: from notif 1.33 the phone expires the buttons itself at the deadline, even if this
     # process is killed before it can withdraw.
@@ -4010,7 +4085,7 @@ def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fals
     sender = hook_sender(event, agent_name or ("Codex" if codex else CLAUDE_NAME))
     try:
         res = ask(client, topic, body, title=title, buttons=buttons, accept_reply=True, timeout=wait,
-                  reject_answers=[deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
+                  reject_answers=[] if choices else [deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
                   ack=True, linked_only=True, agent_name=sender, poll_interval=poll_interval,
                   clock=clock, wall_clock=wall_clock,
                   remind=[HOOK_REMIND] if wait >= HOOK_REMIND + HOOK_REMIND_LEFT else None, plain_remind=True,
@@ -4025,7 +4100,7 @@ def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fals
         cancel.set()
     decision = None
     if res.get("status") in ("answered", "rejected"):
-        decision = permission_decision(res, approve_key, deny_key, encrypted, trust_plain)
+        decision = decide(res)
     if decision is None and res.get("status") not in ("withdrawn", "dismissed"):
         # No usable answer: the terminal answered, the deadline passed, or the answer was not one we act on.
         try:
@@ -4097,9 +4172,20 @@ def run_hook(args, stdin, out, env):
         client.ledger_file = s["ledger_path"]
         configure_encryption(client, s, topic)
         if not codex and hook == "PermissionRequest" and event.get("tool_name") == "AskUserQuestion":
-            # Claude asking you something is not a permission: no Approve. One message with the question; the
-            # terminal stays the place to answer it.
-            claude_ping(event, client, topic, agent_name=s.get("agent_name"))
+            # Claude asking you something is not a permission: no Approve. One question with one choice gets its
+            # options as buttons where a phone answer can be trusted (ntf 0.9.0); anything else is one message with
+            # the question, and the terminal stays the place to answer it.
+            choices = claude_choices(event)
+            trust_plain = getattr(args, "allow_unencrypted", False)
+            if choices and (getattr(client, "topic_password", None) or trust_plain):
+                decision = hook_permission(event, client, topic, timeout=hook_timeout(args.timeout, codex),
+                                           trust_plain=trust_plain, agent_name=s.get("agent_name"), env=env,
+                                           choices=choices)
+                if decision:
+                    out.write(json.dumps(decision) + "\n")
+                    out.flush()
+            else:
+                claude_ping(event, client, topic, agent_name=s.get("agent_name"))
         elif hook == "PermissionRequest":
             timeout = hook_timeout(args.timeout, codex)
             decision = hook_permission(event, client, topic, timeout=timeout, codex=codex,
@@ -4331,7 +4417,11 @@ def run_hook_install(args, stdin, out, env, program=None, cwd=None):
                       f"  PermissionRequest (timeout {timeout} s): the phone gets what Claude wants to do, with "
                       + ("Approve and Deny" if encrypted or args.allow_unencrypted else "Deny") + "; the terminal "
                       "keeps working and whichever answers first wins.\n"
-                      "  Notification idle_prompt: one short message when Claude Code waits for you.\n"
+                      + ("  Claude's own question with one choice: its options are buttons on the phone, and a "
+                         "written reply answers in your words.\n" if encrypted or args.allow_unencrypted else
+                         "  Claude's own questions arrive as a message; answering them from the phone needs an "
+                         "encrypted topic.\n")
+                      + "  Notification idle_prompt: one short message when Claude Code waits for you.\n"
                       + ("  Stop: a message when Claude finishes a response.\n" if args.on_stop else ""))
         if not s.get("topic"):
             out.write("\nNo topic yet: run `ntf topic new --save` and `ntf link` first.\n")
@@ -4421,7 +4511,7 @@ EPILOG = """examples:
   {p} ack <request id> "Restarted"        a later note on an answered question (tagged agent,ack)
   {p} hook install codex                  Codex waits for your phone first (from ntf 0.7.3)
   {p} topic invite --to <topic> ntfy.sh/build-alerts   invite the person to another topic (from ntf 0.8.0)
-  {p} hook install claude                 Claude Code permission prompts on the phone, Approve/Deny (0.7.0)
+  {p} hook install claude                 Claude Code permission prompts and questions on the phone (0.7.0)
   {p} mcp                                 stdio MCP server with notify, ask, read, ack, subscribe_link, status and withdraw tools
   MCP setup by agent: https://ntf-ai.app/docs/agents
 
@@ -4635,7 +4725,7 @@ def build_parser(prog="ntf"):
                         "(60 to 86400 seconds, default 3600)")
         if name != "codex":
             hp.add_argument("--allow-unencrypted", action="store_true",
-                            help="Claude Code only: anyone who can read the plain topic can approve")
+                            help="Claude Code only: anyone who can read the plain topic can approve and answer Claude's questions")
             hp.add_argument("--on-stop", action="store_true", help="Claude Code only: also notify on Stop")
         if name == "claude":
             hp.add_argument("--withdraw", metavar="REQUEST_ID", help=argparse.SUPPRESS)

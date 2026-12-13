@@ -166,9 +166,14 @@ takes the hooks out again and leaves every other hook alone. On Windows a termin
 at once; its buttons expire on their own.
 
 What is covered: every Claude Code permission dialog in the terminal (`claude`), for the main session and subagents.
-When Claude asks you something itself (its AskUserQuestion tool), the phone gets that question and its options as a
-message with no buttons; answer it in the terminal. Not covered: Claude Code in the VS Code extension (open Claude Code
-issues report that hooks don't fire there; not tested here), and answering Claude's own questions from the phone.
+From ntf 0.9.0, when Claude asks you something itself (its AskUserQuestion tool) and it is one question with one
+choice, the phone gets the question with its options as buttons, and your tap is Claude's answer. A written reply on
+the question answers in your own words. The terminal menu keeps working and whichever answers first wins. Like Approve,
+this needs an encrypted topic or `--allow-unencrypted`, because the answer becomes Claude's instruction. Up to three
+options work from the lock screen; four open in notif. Several questions at once, a multi-select, or a plain topic
+without the opt-in arrive as a message with no buttons; answer those in the terminal (tested on Claude Code 2.1.346).
+Not covered: Claude Code in the VS Code extension (open Claude Code issues report that hooks don't fire there; not
+tested here).
 
 ## Approve Codex from your phone
 

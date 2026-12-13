@@ -14,6 +14,10 @@ in README.md under "From ntf X.Y".
 - New: an approval from `ntf hook` that nobody has answered after 10 minutes, on the phone or in the terminal, pings
   the phone once more, as long as the question stays open for at least 5 more minutes. The buttons stay the same and
   keep working from the lock screen. notif 1.33 and later alert for it unless "Agent reminders" is off.
+- New: `ntf hook` lets the phone answer Claude Code's own question (its AskUserQuestion tool) when it is one question
+  with one choice of 2 to 4 options: the options are the buttons, a written reply answers in the person's own words,
+  and the terminal menu keeps working. It needs an encrypted topic or `--allow-unencrypted`. Several questions, a
+  multi-select or a plain topic without the opt-in stay a message with no buttons, as before. No reinstall is needed.
 - Questions carry one more tag, `rcpt`. notif 1.42 hides it; older notif and other ntfy apps show it with the other tags.
   On an encrypted topic it is inside the ciphertext.
 - A confirmation is a message on `<topic>-answers`: `delivered:<request id>:<8 hex characters>`, tagged

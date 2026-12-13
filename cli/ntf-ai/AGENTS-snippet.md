@@ -13,6 +13,8 @@ notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy prot
   doesn't mean seen, and it is never an answer.
 - From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code's permission prompts to
   their phone with Approve and Deny. A phone answer arrives as the dialog's answer; never retry a denied tool.
+  From ntf 0.9.0 the phone can also answer your own single-choice question (AskUserQuestion): the answer you get is
+  the person's, tapped or written on their phone.
 - From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits
   for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.
   Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.
