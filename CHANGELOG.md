@@ -12,6 +12,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - After you answer a question from the Lock Screen, the agent's confirmation always shows there. When it came in the same second as your answer, a note saying "Notification state synchronized" could take its place.
 - A question's answers now sit right under it instead of at the bottom of the screen. A long message keeps them pinned at the bottom.
 - Questions that ask for a choice, a date, a number or a form show one Send. Tap Write a reply instead to answer in your own words, and Choose an answer instead to go back; what you entered stays.
+- On a small iPhone or with large text, a question that asks for a date and a time shows its whole row.
 - In Waiting on you, the question itself is in full-strength text. The "agent" tag no longer shows on messages.
 - Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
 - Join and Dismiss go one under the other when large text leaves no room for both words on a line.

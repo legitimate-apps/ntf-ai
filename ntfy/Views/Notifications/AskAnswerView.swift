@@ -517,9 +517,15 @@ struct AskDateRow: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    Text(label).foregroundColor(.secondary).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if date == nil { choose(expands: false) } else { picked }
+                    // The picked value takes the name's place: beside a date and a time, an iPhone SE cut it to "Date and…".
+                    if date == nil {
+                        Text(label).foregroundColor(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                        choose(expands: false)
+                    } else {
+                        picked
+                        Spacer(minLength: 0)
+                    }
                 }
                 .padding(.leading, 14)
             }
