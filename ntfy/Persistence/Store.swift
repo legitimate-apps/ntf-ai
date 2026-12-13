@@ -1985,28 +1985,101 @@ class Store: ObservableObject {
     }
 
     func delete(notifications: Set<Notification>) {
+        if let deleted = deleteForUndo(notifications: notifications) { finishDeleting(deleted) }
+    }
+
+    /// What `restore` needs to put deleted messages back as they were.
+    struct DeletedMessages {
+        fileprivate struct Row {
+            let values: [String: Any]
+            let subscription: NSManagedObjectID
+            let sequence: String
+            let lastEventID: String?
+        }
+        fileprivate let rows: [Row]
+        fileprivate let files: Set<String>
+    }
+
+    /// Deletes messages but keeps their downloads until `finishDeleting`. The files are queued with the
+    /// rows, so if the app quits in between, the next maintenance removes them.
+    func deleteForUndo(notifications: Set<Notification>) -> DeletedMessages? {
+        guard !notifications.isEmpty else { return nil }
+        var deleted: DeletedMessages?
         context.performAndWait {
             // Deleting history is local to this device, including its delivered banners. Capture
             // identities before deleting rows; this path never reads credentials or publishes.
-            let removals = notifications.compactMap { notification -> SequenceRemoval? in
+            let names = Array(Notification.entity().attributesByName.keys)
+            var rows: [DeletedMessages.Row] = []
+            var removals: [SequenceRemoval] = []
+            for notification in notifications {
                 guard let subscription = notification.subscription, let baseUrl = subscription.baseUrl,
-                      let topic = subscription.topic, let id = notification.id else { return nil }
-                return SequenceRemoval(baseUrl: baseUrl, topic: topic, sequence: notification.sequenceID ?? id)
+                      let topic = subscription.topic, let id = notification.id else { continue }
+                let sequence = notification.sequenceID ?? id
+                rows.append(.init(values: notification.dictionaryWithValues(forKeys: names).filter { !($0.value is NSNull) },
+                                  subscription: subscription.objectID, sequence: sequence,
+                                  lastEventID: sequenceState(sequence, in: subscription)?.value(forKey: "eventID") as? String))
+                removals.append(SequenceRemoval(baseUrl: baseUrl, topic: topic, sequence: sequence))
             }
-            var pendingFileCleanup = Set<String>()
+            let files = Set(notifications.compactMap(\.attachmentLocalPath).filter { !$0.isEmpty })
             do {
-                for notification in notifications {
-                    detachAttachmentLocalFile(for: notification, pendingFileCleanup: &pendingFileCleanup)
-                    context.delete(notification)
+                for path in files {
+                    NSEntityDescription.insertNewObject(forEntityName: "PendingAttachmentDeletion", into: context)
+                        .setValue(path, forKey: "path")
                 }
+                notifications.forEach(context.delete)
                 try context.save()
-                pendingFileCleanup.forEach { try? FileManager.default.removeItem(atPath: $0) }
                 removals.forEach(notificationRemover)
+                deleted = DeletedMessages(rows: rows, files: files)
             } catch {
                 Log.w(Store.tag, "Cannot delete notifications", error)
                 rollbackAndRefresh()
             }
         }
+        return deleted
+    }
+
+    /// Puts deleted messages back, unread ones unread. One whose topic is gone, or that the server has
+    /// since replaced or deleted, stays away.
+    func restore(_ deleted: DeletedMessages) {
+        context.performAndWait {
+            do {
+                for row in deleted.rows {
+                    guard let subscription = try? context.existingObject(with: row.subscription) as? Subscription,
+                          let id = row.values["id"] as? String else { continue }
+                    let same = Notification.fetchRequest()
+                    same.predicate = NSPredicate(format: "subscription == %@ AND (id == %@ OR id == %@ OR sequenceID == %@)",
+                                                 subscription, id, row.sequence, row.sequence)
+                    guard try context.count(for: same) == 0 else { continue }
+                    let state = sequenceState(row.sequence, in: subscription)
+                    let newEvent = state?.value(forKey: "eventID") as? String == row.lastEventID
+                        ? nil : state?.value(forKey: "event") as? String
+                    if newEvent == "message_delete" { continue }
+                    let notification = Notification(context: context)
+                    notification.setValuesForKeys(row.values)
+                    notification.subscription = subscription
+                    if newEvent == "message_clear" { notification.read = true }
+                }
+                try context.save()
+            } catch {
+                Log.w(Store.tag, "Cannot restore deleted notifications", error)
+                rollbackAndRefresh()
+            }
+        }
+    }
+
+    /// Undo is over: removes the downloads `deleteForUndo` left.
+    func finishDeleting(_ deleted: DeletedMessages) {
+        deleted.files.forEach { try? FileManager.default.removeItem(atPath: $0) }
+    }
+
+    /// The newest event the server sent for a sequence.
+    private func sequenceState(_ sequence: String, in subscription: Subscription) -> NSManagedObject? {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "SequenceState")
+        request.predicate = NSPredicate(format: "subscription == %@ AND sequenceID == %@", subscription, sequence)
+        request.fetchLimit = 1
+        let state = (try? context.fetch(request))?.first
+        state.map(refreshFromStore)
+        return state
     }
 
     /// Shared by Activity's pages and Delete all. An expired mute lets the topic back in.

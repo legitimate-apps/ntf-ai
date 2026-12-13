@@ -2520,6 +2520,83 @@ final class WaitingVoiceOverActionsTests: XCTestCase {
     }
 }
 
+final class MessageDeleteUndoTests: XCTestCase {
+    private var store: Store!
+    private var subscription: ntfy.Subscription!
+    private var expire: (() -> Void)?
+
+    /// On disk: deleting the same message twice queues its download twice, and only SQLite checks that rule.
+    override func setUpWithError() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        store = Store(storeURL: folder.appendingPathComponent("ntfy.sqlite"), credentialStore: InMemoryCredentialStore(),
+                      topicSecrets: InMemoryTopicSecretStore())
+        store.notificationRemover = { _ in }
+        subscription = store.saveSubscription(baseUrl: "https://undo-delete.invalid", topic: "deploys")
+    }
+
+    private func receive(_ event: String, id: String, sequence: String? = nil, after seconds: Int64 = 0) {
+        store.save(notificationsFromMessages: [Message(id: id, time: Int64(Date().timeIntervalSince1970) - 60 + seconds, event: event,
+                                                       topic: "deploys", message: "Deployed", title: "Done", priority: 4,
+                                                       tags: ["tada"], sequenceID: sequence)],
+                   withSubscription: subscription)
+    }
+
+    private func rows() throws -> [ntfy.Notification] { try store.context.fetch(ntfy.Notification.fetchRequest()) }
+
+    private func makeUndo() -> MessageDeleteUndo {
+        MessageDeleteUndo(store: store, undoManager: { nil }, announce: { _ in }, schedule: { _, work in self.expire = work.perform })
+    }
+
+    func testUndoBringsBackTheMessageWithItsDownloadAndTheWindowEndsIt() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: file)
+        receive("message", id: "one")
+        let row = try XCTUnwrap(rows().first)
+        row.attachmentLocalPath = file.path
+        try store.context.save()
+        let names = Array(row.entity.attributesByName.keys)
+        let before = row.dictionaryWithValues(forKeys: names) as NSDictionary
+        let undo = makeUndo()
+
+        undo.delete([row])
+        XCTAssertTrue(try rows().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        undo.undo()
+        XCTAssertNil(undo.last)
+        let restored = try XCTUnwrap(rows().first)
+        XCTAssertEqual(restored.dictionaryWithValues(forKeys: names) as NSDictionary, before)
+        XCTAssertFalse(restored.read)
+        XCTAssertEqual(restored.subscription, subscription)
+
+        undo.delete([restored])
+        expire?()
+        XCTAssertNil(undo.last)
+        undo.undo()
+        XCTAssertTrue(try rows().isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testWhatTheServerDidMeanwhileStands() throws {
+        let undo = makeUndo()
+        for (event, expected) in [("message_delete", []), ("message_clear", [true]), ("message", [false])] {
+            let sequence = "s-\(event)"
+            receive("message", id: sequence, sequence: sequence)
+            undo.delete(Set(try rows()))
+            receive(event, id: "later-\(event)", sequence: sequence, after: 5)
+            undo.undo()
+            XCTAssertEqual(try rows().map(\.read), expected, event)
+            store.delete(notifications: Set(try rows()))
+        }
+        receive("message", id: "gone")
+        undo.delete(Set(try rows()))
+        store.delete(subscription: subscription)
+        undo.undo()
+        XCTAssertTrue(try rows().isEmpty)
+    }
+}
+
 final class MarkAllReadUndoTests: XCTestCase {
     private func makeIsolatedDefaults() -> (UserDefaults, String) {
         let suite = "mark-all-read-undo-test-\(UUID().uuidString)"

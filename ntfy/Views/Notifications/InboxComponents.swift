@@ -1710,7 +1710,7 @@ struct MessageRowActions: ViewModifier {
                 }
                 Button(action: toggleRead) { readLabel(swipe: false) }
                 Button(role: .destructive) {
-                    store.delete(notification: notification)
+                    MessageDeleteUndo.shared.delete([notification])
                 } label: {
                     Label(String(localized: "Delete"), systemImage: AppSymbol.delete())
                 }
@@ -1721,7 +1721,7 @@ struct MessageRowActions: ViewModifier {
             }
             .swipeActions(edge: .trailing) {
                 Button(role: .destructive) {
-                    store.delete(notification: notification)
+                    MessageDeleteUndo.shared.delete([notification])
                 } label: {
                     Label(String(localized: "Delete"), systemImage: AppSymbol.delete(swipe: true))
                 }
