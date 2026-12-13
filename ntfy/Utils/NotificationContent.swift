@@ -956,8 +956,7 @@ extension AgentAck {
     static let synchronizedReceipt = "synchronized"
 
     /// What the receipt for an answer says, or nil when the store has no words for it. iOS often
-    /// stops the extension before it can remove the receipt, so after an Approve on the Lock Screen
-    /// this is what the person reads. "Your answer: X" only for one that was encrypted with the
+    /// stops the extension before it can remove the receipt, so the person can read it. "Your answer: X" only for one that was encrypted with the
     /// topic's key: on a plain topic anyone could have sent it, and it says "Answered X", as the
     /// question does in the app. `answer` is the answer's message, tagged `re-<sequence>`.
     static func answerReceipt(baseUrl: String, answer: Message, log: AckLog = .shared) -> String? {

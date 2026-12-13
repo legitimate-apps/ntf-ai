@@ -3016,36 +3016,79 @@ final class ReceiptSweepTests: XCTestCase {
         XCTAssertEqual(swept, ["r-sync"], "one sweep per run, keeping this request")
     }
 
-    /// The removal a second later often never runs (the test iPhone, 12-05 and 12-13), so after an
-    /// Approve on the Lock Screen this text is what the person reads.
-    func testTheReceiptAfterAnAnswerSaysWhatHappened() throws {
+    // MARK: what the receipt says. Its removal a second later often never runs (the test iPhone,
+    // 12-05 and 12-13), so the person reads it.
+
+    private let approve = #"[{"id":"a","action":"http","label":"Approve","url":"https://agents.example/home-answers","body":"approve"}]"#
+
+    private func message(_ id: String, _ info: [String: String]) throws -> Message {
+        try XCTUnwrap(Message.from(userInfo: ["id": id, "event": "message", "topic": "home", "message": ""].merging(info) { $1 }))
+    }
+
+    /// A question "q-1" on a fresh store, and the extension's answer to each push after it.
+    private func storeWithQuestion(at time: Int) throws -> (store: Store, home: Subscription) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("receipt-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
         store.ackLog = AckLog(directory: dir)
         store.saveNotificationRetention(.forever)
         let home = store.saveSubscription(baseUrl: "https://agents.example", topic: "home")
-        let approve = #"[{"id":"a","action":"http","label":"Approve","url":"https://agents.example/home-answers","body":"approve"}]"#
-        let question = try XCTUnwrap(Message.from(userInfo: ["id": "q-1", "time": "1800000000", "event": "message", "topic": "home",
-                                                             "message": "Deploy?", "tags": "agent", "actions": approve]))
-        store.save(notificationFromMessage: question, withSubscription: home)
+        store.save(notificationFromMessage: try message("q-1", ["time": "\(time)", "title": "Deploy?", "message": "All checks passed.",
+                                                                "tags": "agent", "actions": approve]), withSubscription: home)
+        return (store, home)
+    }
 
-        func receipt(_ id: String, _ info: [String: String]) throws -> UNNotificationContent {
-            let service = NotificationService()
-            service.makeStore = { store }
-            service.sweepReceipts = { _ in }
-            let content = UNMutableNotificationContent()
-            content.userInfo = ["id": id, "event": "message", "topic": "home", "base_url": "https://agents.example"].merging(info) { $1 }
-            var output: UNNotificationContent?
-            let done = expectation(description: id)
-            service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output = $0; done.fulfill() }
-            wait(for: [done], timeout: 5)
-            withExtendedLifetime(service) {}
-            return try XCTUnwrap(output)
-        }
-        let answer = try receipt("r-1", ["time": "1800000010", "message": "Approve", "tags": "ans,re-q-1"])
+    private func shown(_ id: String, _ info: [String: String], store: Store, server: [Message]? = nil) throws -> UNNotificationContent {
+        let service = NotificationService()
+        service.makeStore = { store }
+        service.sweepReceipts = { _ in }
+        service.reread = { _, _, _, done in done(server) }
+        let content = UNMutableNotificationContent()
+        content.userInfo = ["id": id, "event": "message", "topic": "home", "base_url": "https://agents.example"].merging(info) { $1 }
+        var output: UNNotificationContent?
+        let done = expectation(description: id)
+        service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output = $0; done.fulfill() }
+        wait(for: [done], timeout: 5)
+        withExtendedLifetime(service) {}
+        return try XCTUnwrap(output)
+    }
+
+    func testTheReceiptAfterAnAnswerSaysWhatHappened() throws {
+        let now = Int(Date().timeIntervalSince1970)
+        let (store, _) = try storeWithQuestion(at: now - 20)
+        let answer = try shown("r-1", ["time": "\(now)", "message": "Approve", "tags": "ans,re-q-1"], store: store)
         XCTAssertEqual(answer.body, String(localized: "Answered \("Approve")"), "a plain topic: anyone could have sent it")
         XCTAssertTrue(AgentAck.isStaleReceipt(answer, shows: true), "still swept, whatever it says")
+    }
+
+    /// The app's own clear and the agent's ack in one second (ntf-ai.app, 2026-12-13 04:47:38): the
+    /// push can't be ordered by itself, and the re-read gives no message to show.
+    func testAnAckInTheSameSecondAsTheClearStillShows() throws {
+        let now = Int(Date().timeIntervalSince1970)
+        let (store, home) = try storeWithQuestion(at: now - 20)
+        let clear = try message("c-1", ["time": "\(now)", "event": "message_clear", "sequence_id": "q-1"])
+        store.save(notificationFromMessage: clear, withSubscription: home)
+        let info = ["time": "\(now)", "message": "Approved. Deploying.", "tags": "agent,ack", "sequence_id": "q-1"]
+        let question = try message("q-1", ["time": "\(now - 20)", "title": "Deploy?", "message": "All checks passed.", "tags": "agent", "actions": approve])
+        let ack = try shown("k-1", info, store: store, server: [question, clear, try message("k-1", info)])
+        XCTAssertEqual(ack.title, "Deploy?")
+        XCTAssertEqual(ack.body, [String(localized: "Agent got it"), "Approved. Deploying."].joined(separator: "\n"))
+    }
+
+    /// The app, awake for the tap, can fetch the ack before its push reaches the extension.
+    func testAnAckTheAppAlreadyFetchedStillShows() throws {
+        let now = Int(Date().timeIntervalSince1970)
+        let (store, home) = try storeWithQuestion(at: now - 20)
+        let info = ["time": "\(now)", "message": "Approved. Deploying.", "tags": "agent,ack", "sequence_id": "q-1"]
+        store.save(notificationFromMessage: try message("k-1", info), withSubscription: home)
+        let ack = try shown("k-1", info, store: store)
+        XCTAssertEqual(ack.title, "Deploy?")
+        XCTAssertEqual(ack.body, [String(localized: "Agent got it"), "Approved. Deploying."].joined(separator: "\n"))
+        // A withdrawn question is not a confirmation.
+        store.save(notificationFromMessage: try message("q-2", ["time": "\(now)", "title": "Deploy again?", "tags": "agent", "actions": approve]), withSubscription: home)
+        let withdraw = ["time": "\(now + 1)", "event": "message_delete", "sequence_id": "q-2"]
+        store.save(notificationFromMessage: try message("d-1", withdraw), withSubscription: home)
+        XCTAssertEqual(try shown("d-1", withdraw, store: store).body, String(localized: "Notification state synchronized"))
     }
 }
 
