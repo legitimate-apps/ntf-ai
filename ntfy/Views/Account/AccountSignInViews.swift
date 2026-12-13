@@ -155,6 +155,7 @@ struct SignUpView: View {
             .disabled(!ready)
             .accessibilityIdentifier("signup-create")
         }
+        .returnSubmits(when: ready, create)
         .interactiveDismissDisabled(busy)
     }
 
@@ -319,6 +320,8 @@ struct SignInView: View {
         return String(localized: "Your account on \(unbrokenHost(flow.snapshot.serverLabel))")
     }
 
+    private var signInReady: Bool { !AccountFormRules.username(username).isEmpty && !password.isEmpty && !busy }
+
     private var signInForm: some View {
         AccountScreen(title: resigning ? String(localized: "Sign in again") : String(localized: "Sign in"),
                       subtitle: resigning ? String(localized: "Everything on this device is still here.") : signInSubtitle,
@@ -341,9 +344,10 @@ struct SignInView: View {
         } buttons: {
             Button { submit(skipChecks: false) } label: { BusyLabel(title: String(localized: "Sign in"), busy: busy) }
                 .answerButtonStyle(.primary)
-                .disabled(AccountFormRules.username(username).isEmpty || password.isEmpty || busy)
+                .disabled(!signInReady)
                 .accessibilityIdentifier("signin-submit")
         }
+        .returnSubmits(when: signInReady) { submit(skipChecks: false) }
         .interactiveDismissDisabled(busy)
     }
 
@@ -406,11 +410,16 @@ struct SignInView: View {
         } buttons: {
             Button(action: recover) { BusyLabel(title: String(localized: "Reset password"), busy: busy) }
                 .answerButtonStyle(.primary)
-                .disabled(AccountFormRules.username(username).isEmpty || VaultCrypto.validRecoveryCode(recoveryCode) == nil
-                          || !AccountFormRules.newPasswordReady(newPassword, confirm: confirm) || busy)
+                .disabled(!recoverReady)
                 .accessibilityIdentifier("recover-submit")
         }
+        .returnSubmits(when: recoverReady, recover)
         .interactiveDismissDisabled(busy)
+    }
+
+    private var recoverReady: Bool {
+        !AccountFormRules.username(username).isEmpty && VaultCrypto.validRecoveryCode(recoveryCode) != nil
+            && AccountFormRules.newPasswordReady(newPassword, confirm: confirm) && !busy
     }
 
     private var rotationKept: some View {
@@ -565,6 +574,7 @@ struct FinishRecoveryView: View {
                     }
                 }
             }
+            .returnSubmits(when: !password.isEmpty && !busy, submit)
             .interactiveDismissDisabled(busy)
         }
     }

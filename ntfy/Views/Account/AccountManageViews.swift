@@ -169,6 +169,7 @@ struct NewPrivateTopicView: View {
                 .disabled(busy)
                 .accessibilityIdentifier("topic-create")
         }
+        .returnSubmits(when: !name.trimmingCharacters(in: .whitespaces).isEmpty && !busy, create)
         .interactiveDismissDisabled(busy)
     }
 
@@ -210,6 +211,8 @@ struct ChangePasswordView: View {
         #endif
     }
 
+    private var ready: Bool { !current.isEmpty && AccountFormRules.newPasswordReady(new, confirm: confirm) && !busy }
+
     var body: some View {
         if done {
             AccountSuccessView(title: String(localized: "Password changed"),
@@ -235,9 +238,10 @@ struct ChangePasswordView: View {
             } buttons: {
                 Button(action: submit) { BusyLabel(title: String(localized: "Change password"), busy: busy) }
                     .answerButtonStyle(.primary)
-                    .disabled(current.isEmpty || !AccountFormRules.newPasswordReady(new, confirm: confirm) || busy)
+                    .disabled(!ready)
                     .accessibilityIdentifier("password-submit")
             }
+            .returnSubmits(when: ready, submit)
             .interactiveDismissDisabled(busy)
         }
     }
@@ -270,6 +274,8 @@ struct UnlockVaultView: View {
     @State private var error: String?
     @State private var busy = false
 
+    private var ready: Bool { VaultCrypto.validRecoveryCode(code) != nil && !password.isEmpty && !busy }
+
     var body: some View {
         AccountScreen(title: String(localized: "Unlock private topics"),
                       subtitle: String(localized: "Enter your recovery code and your current password. You only do this once on this device."),
@@ -284,9 +290,10 @@ struct UnlockVaultView: View {
         } buttons: {
             Button(action: submit) { BusyLabel(title: String(localized: "Unlock"), busy: busy) }
                 .answerButtonStyle(.primary)
-                .disabled(VaultCrypto.validRecoveryCode(code) == nil || password.isEmpty || busy)
+                .disabled(!ready)
                 .accessibilityIdentifier("unlock-submit")
         }
+        .returnSubmits(when: ready, submit)
         .interactiveDismissDisabled(busy)
     }
 

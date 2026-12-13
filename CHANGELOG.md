@@ -16,6 +16,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - If your default server is your own ntfy server, the account is the one you have there: sign in with it, or sign up if the server allows it.
 - Pressing a button on a message in the app, such as a link or a request button, now marks the message read, as pressing it on the notification already did.
 - In the Activity menu, Delete all removes every message in Activity from this device. Messages in muted topics stay where they are.
+- A topic you mute leaves Activity right away, and its messages come back when you resume it. Before, the list kept them until you reopened the app.
 
 ## 1.39.0
 

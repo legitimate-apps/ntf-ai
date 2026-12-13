@@ -46,6 +46,26 @@ final class TopicMuteTests: XCTestCase {
         XCTAssertFalse(store.isTopicMuted(baseUrl: sub.baseUrl!, topic: sub.topic!, now: now))
     }
 
+    /// The Inbox's Activity list stays open while a topic is muted from Topics, so it has to follow the mute itself.
+    func testActivityDropsATopicTheMomentItIsMutedAndBringsItBackWhenResumed() throws {
+        let store = Store(inMemory: true)
+        let builds = store.saveSubscription(baseUrl: "https://mute.example", topic: "builds")
+        let noise = store.saveSubscription(baseUrl: "https://mute.example", topic: "noise")
+        let time = Int64(Date().timeIntervalSince1970)
+        for (index, sub) in [builds, noise].enumerated() {
+            store.save(notificationsFromMessages: [
+                Message(id: sub.topic!, time: time - Int64(index), event: "message", topic: sub.topic!, message: "kept")
+            ], withSubscription: sub)
+        }
+        let activity = NotificationsObservable(scope: .activity, context: store.context)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["builds", "noise"])
+        try store.setTopicMute(until: Date().addingTimeInterval(3600), subscription: noise)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["builds"])
+        try store.setTopicMute(until: nil, subscription: noise)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["builds", "noise"])
+        XCTAssertEqual(noise.notificationCount(), 1)
+    }
+
     func testEveryPriorityAndCriticalOptInIsQuietWhileHistoryAndBadgeRemain() throws {
         let store = Store.shared
         let sub = store.saveSubscription(baseUrl: "https://mute.example", topic: "priority-\(UUID().uuidString)")

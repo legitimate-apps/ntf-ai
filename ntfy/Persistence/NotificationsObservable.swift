@@ -23,6 +23,9 @@ class NotificationsObservable: NSObject, ObservableObject {
     private var query = ""
     private var capacity = pageSize
     private var publishedOrder: [(NSManagedObjectID, Int64)] = []
+    /// A topic changed in this context and isn't on disk yet. Activity's fetch reads the mute from the
+    /// store, so until the save it still sees the old one and the list has to be fetched again after it.
+    private var topicsAwaitSave = false
     @Published private(set) var notifications: [Notification] = []
     @Published private(set) var hasOlder = false
     private(set) var fetchCount = 0
@@ -41,6 +44,15 @@ class NotificationsObservable: NSObject, ObservableObject {
         observers.append(NotificationCenter.default.addObserver(
             forName: .NSManagedObjectContextObjectsDidChange, object: context, queue: nil
         ) { [weak self] in self?.apply($0) })
+        if scope == .activity {
+            observers.append(NotificationCenter.default.addObserver(
+                forName: .NSManagedObjectContextDidSave, object: context, queue: nil
+            ) { [weak self] _ in
+                guard let self, self.topicsAwaitSave else { return }
+                self.topicsAwaitSave = false
+                self.refetch()
+            })
+        }
         observers.append(NotificationCenter.default.addObserver(
             forName: Store.didResetHistory, object: nil, queue: .main
         ) { [weak self] _ in self?.refetch() })
@@ -126,6 +138,7 @@ class NotificationsObservable: NSObject, ObservableObject {
             let topics = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey, NSRefreshedObjectsKey]
                 .flatMap { (info[$0] as? Set<NSManagedObject> ?? []).compactMap { $0 as? Subscription } }
             if topics.contains(where: { $0.changedValuesForCurrentEvent()["mutedUntil"] != nil || $0.isDeleted || $0.isInserted }) {
+                if topics.contains(where: \.hasChanges) { topicsAwaitSave = true }
                 refetch(); return
             }
         }

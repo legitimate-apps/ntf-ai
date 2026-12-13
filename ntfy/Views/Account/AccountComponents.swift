@@ -211,6 +211,14 @@ struct AccountField: View {
     }
 }
 
+extension View {
+    /// Return in any of the form's fields presses its main button, when that button could be pressed. Not for
+    /// forms with something left to choose below the field (a key's expiry) or with no way back (delete).
+    func returnSubmits(when ready: Bool, _ action: @escaping () -> Void) -> some View {
+        onSubmit { if ready { action() } }
+    }
+}
+
 /// How a recovery code looks: 25 Crockford base32 characters in five groups of five.
 enum RecoveryCodeFormat {
     static let groupLength = 5
