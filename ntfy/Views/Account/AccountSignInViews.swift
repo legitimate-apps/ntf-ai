@@ -1,6 +1,31 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
+import AuthenticationServices
+
+/// Offers a new password to the person's password manager. iOS watches sign-in forms by itself, but it makes no offer
+/// for a password someone typed into a new-password form, and one it generated can go unsaved, which leaves only the
+/// recovery code to get back in. A login that's already saved with this password isn't asked about again.
+enum SavedLogin {
+    static let domain = "ntf-ai.app"
+
+    /// What the password manager calls the login. One domain covers every server, so a self-hosted one is named.
+    static func title(server: String) -> String { server == domain ? "notif" : "notif (\(server))" }
+
+    @MainActor static func offer(username: String, password: String, server: String) {
+        guard #available(iOS 26.2, *), !username.isEmpty, !password.isEmpty else { return }
+        Task { @MainActor in
+            // Asked while a sheet or screen is still changing, iOS never shows the offer.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows).first(where: { $0.isKeyWindow }) else { return }
+            // Declined, no password manager, or the domain isn't verified yet: the account works either way.
+            try? await ASCredentialDataManager().save(password: ASPasswordCredential(user: username, password: password),
+                                                      for: ASAutoFillURLScope(host: domain),
+                                                      title: title(server: server), anchor: window)
+        }
+    }
+}
 
 /// What a form accepts before it calls the server.
 enum AccountFormRules {
@@ -172,8 +197,10 @@ struct SignUpView: View {
         Task {
             defer { busy = false }
             do {
-                let code = try await flow.engine.signUp(username: name, password: password)
+                let chosen = password
+                let code = try await flow.engine.signUp(username: name, password: chosen)
                 flow.reload()
+                SavedLogin.offer(username: name, password: chosen, server: flow.snapshot.serverLabel)
                 step = Self.step(after: code, snapshot: flow.snapshot)
             } catch {
                 self.error = AccountErrorText.message(for: error)
@@ -489,8 +516,10 @@ struct SignInView: View {
         Task {
             defer { busy = false }
             do {
-                let code = try await flow.engine.recover(username: name, recoveryCode: recoveryCode, newPassword: newPassword)
+                let chosen = newPassword
+                let code = try await flow.engine.recover(username: name, recoveryCode: recoveryCode, newPassword: chosen)
                 flow.reload()
+                SavedLogin.offer(username: name, password: chosen, server: flow.snapshot.serverLabel)
                 if let code { step = .code(code) } else { step = .rotationKept }
             } catch AccountError.alreadySignedIn {
                 confirmSignOut = flow.snapshot.username ?? ""
