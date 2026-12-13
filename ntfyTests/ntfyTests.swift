@@ -2631,7 +2631,7 @@ final class ntfyTests: XCTestCase {
                 continue
             }
             XCTAssertTrue(message.contains("403"))
-            XCTAssertTrue(message.contains("Settings > Servers > Custom headers"))
+            XCTAssertTrue(message.contains("Custom headers"))
             XCTAssertFalse(message.contains("Invalid login"))
         }
     }

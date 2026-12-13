@@ -132,6 +132,7 @@ final class ServerListTests: XCTestCase {
 @MainActor
 final class AddServerModelTests: XCTestCase {
     private let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+    private let credentials = InMemoryCredentialStore()
     private var added: [String] = []
 
     override func tearDown() async throws { FakeServer.reply = { _ in nil }; FakeServer.failure = .cannotConnectToHost }
@@ -145,7 +146,8 @@ final class AddServerModelTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         addTeardownBlock { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: directory) }
         return AddServerModel(store: store, picksSaved: picksSaved, session: URLSession(configuration: config),
-                              bridge: NtfyShBridge(store: store, defaults: defaults, network: false, stateDirectory: directory)) { [weak self] in self?.added.append($0) }
+                              bridge: NtfyShBridge(store: store, defaults: defaults, network: false, stateDirectory: directory),
+                              credentials: credentials) { [weak self] in self?.added.append($0) }
     }
 
     private func proceed(_ model: AddServerModel, _ address: String? = nil, file: StaticString = #filePath, line: UInt = #line) async {
@@ -244,6 +246,37 @@ final class AddServerModelTests: XCTestCase {
         await proceed(answered, "proxy.local")
         XCTAssertEqual(added, [], "a secure server answered, so its answer stands")
         XCTAssertNotNil(answered.error)
+    }
+
+    /// A proxy that wants its own headers answers before ntfy does, so they have to be taken before the server is added.
+    func testAServerBehindAProxyTakesItsHeadersFirst() async {
+        var lets = false
+        let model = model { _ in lets ? (200, #"{"success":true}"#) : (403, "<html>Cloudflare Access</html>") }
+        await proceed(model, "home.example")
+        XCTAssertEqual(model.blocked, "https://home.example")
+        XCTAssertEqual(added, [])
+        XCTAssertTrue(credentials.setHTTPHeaders(["X-Key": "wrong"], baseUrl: "https://home.example"))
+        model.headersSaved(for: "https://home.example")
+        await proceed(model)
+        XCTAssertEqual(model.blocked, "https://home.example", "still blocked, so they can be corrected")
+        lets = true
+        await proceed(model)
+        XCTAssertNil(model.blocked)
+        XCTAssertEqual(added, ["https://home.example"])
+        model.close()
+        XCTAssertEqual(credentials.httpHeaders(baseUrl: "https://home.example"), ["X-Key": "wrong"], "an added server keeps its headers")
+    }
+
+    func testHeadersForAServerThatWasNeverAddedAreRemoved() async {
+        let model = model { _ in (403, "<html>Cloudflare Access</html>") }
+        await proceed(model, "home.example")
+        XCTAssertTrue(credentials.setHTTPHeaders(["X-Key": "secret"], baseUrl: "https://home.example"))
+        model.headersSaved(for: "https://home.example")
+        model.close()
+        XCTAssertEqual(credentials.httpHeaders(baseUrl: "https://home.example"), [:], "nothing would list them")
+        let offline = self.model { _ in nil }
+        await proceed(offline, "home.example")
+        XCTAssertNil(offline.blocked, "no answer at all isn't a proxy's")
     }
 
     func testAnUnreachableOrMistypedAddressSaysSoAndSavesNothing() async {

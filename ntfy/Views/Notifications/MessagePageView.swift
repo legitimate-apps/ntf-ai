@@ -292,6 +292,7 @@ struct MessagePageView: View {
                     } reply: { text, focusDelay in
                         replyField(state, text: text, focusDelay: focusDelay)
                     }
+                    .id(notification.askIdentity(schema))
                 } else if detection.schema != nil {
                     // Past its deadline the control stays visible but can't send.
                     AskAnswerView(notification: notification, schema: detection.schema!, place: .page, disabled: true) { _, _, _ in }

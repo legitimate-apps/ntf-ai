@@ -291,16 +291,6 @@ struct NotificationListView: View {
         }
     }
     
-    /// The saved login and custom headers for this topic's server, so the copied commands ask for
-    /// them instead of publishing anonymously and failing. Names only: no secret leaves the Keychain.
-    private func publishAuth(baseUrl: String) -> PublishCommand.Auth {
-        PublishCommand.Auth(
-            username: store.getBasicUser(baseUrl: baseUrl).flatMap { $0.isAccessToken ? nil : $0.username },
-            accessToken: store.getBasicUser(baseUrl: baseUrl)?.isAccessToken ?? false,
-            headerNames: KeychainCredentialStore.shared.httpHeaders(baseUrl: baseUrl).keys.sorted()
-        )
-    }
-
     @ViewBuilder
     private var notificationRows: some View {
         // The empty state is a row of the list, not an overlay on top of it. As an overlay it sat over
@@ -311,7 +301,7 @@ struct NotificationListView: View {
                 baseUrl: baseUrl,
                 topic: subscription.topicName(),
                 encrypted: subscription.encrypted,
-                auth: publishAuth(baseUrl: baseUrl),
+                auth: .saved(baseUrl: baseUrl, topic: subscription.topicName(), store: store),
                 sendingTest: sendingTest,
                 onTest: sendSampleQuestion,
                 onCopy: showCopyConfirmation

@@ -89,22 +89,40 @@ enum ShareContent {
     }
 }
 
-/// `ntf send` for a topic. The CLI's default server is ntf-ai.app, so that one is left out.
+/// `ntf` for a topic. The CLI's default server is ntf-ai.app, so that one is left out.
 enum NtfCommand {
     static let defaultServer = HostedServer.publicBaseURL
 
     static func send(baseUrl: String, topic: String, encrypted: Bool,
                      message: String = "Hello from notif") -> String {
+        command("send", [PublishCommand.shellQuoted(message)], baseUrl: baseUrl, topic: topic, encrypted: encrypted)
+    }
+
+    static func command(_ name: String, _ arguments: [String], baseUrl: String, topic: String, encrypted: Bool) -> String {
         let url = PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
         let server = url.hasSuffix("/" + topic) ? String(url.dropLast(topic.count + 1)) : url
-        var parts = ["ntf", "send"]
+        var parts = ["ntf", name]
         if server.lowercased() != defaultServer { parts += ["--server", PublishCommand.shellQuoted(server)] }
         parts += ["--topic", PublishCommand.shellQuoted(topic)]
         // Named explicitly so a missing password fails instead of sending plaintext (ntf 0.4.1+).
         if encrypted { parts += ["--password-env", "NTF_TOPIC_PASSWORD"] }
-        parts.append(PublishCommand.shellQuoted(message))
-        return parts.joined(separator: " ")
+        return (parts + arguments).joined(separator: " ")
     }
+}
+
+extension PublishCommand.Auth {
+    /// The login and custom headers a command for this topic has to name, so it doesn't publish anonymously and fail.
+    /// Names only: no secret leaves the Keychain. On ntf-ai.app anyone can send to a topic that isn't private in an
+    /// account, so being signed in there adds nothing to its commands.
+    static func saved(baseUrl: String, topic: String, store: Store, records: AccountRecords = .shared) -> Self {
+        let open = HostedServer.isOwnHost(baseUrl) && records.record(baseURL: baseUrl)?.privateTopics?.contains(topic) != true
+        let user = open ? nil : store.getBasicUser(baseUrl: baseUrl)
+        return Self(username: user.flatMap { $0.isAccessToken ? nil : $0.username },
+                    accessToken: user?.isAccessToken ?? false,
+                    headerNames: KeychainCredentialStore.shared.httpHeaders(baseUrl: baseUrl).keys.sorted())
+    }
+
+    var needsLogin: Bool { username != nil || accessToken }
 }
 
 // MARK: - Share sheet items
@@ -239,11 +257,7 @@ struct ShareRequest: Identifiable {
     /// for the password, tokens and header values stay placeholders) and add "needs a login" to the text.
     static func topic(_ subscription: Subscription, store: Store, onCopied: (() -> Void)? = nil) -> ShareRequest? {
         guard let baseUrl = subscription.baseUrl else { return nil }
-        let user = store.getBasicUser(baseUrl: baseUrl)
-        let auth = PublishCommand.Auth(
-            username: user.flatMap { $0.isAccessToken ? nil : $0.username },
-            accessToken: user?.isAccessToken ?? false,
-            headerNames: KeychainCredentialStore.shared.httpHeaders(baseUrl: baseUrl).keys.sorted())
+        let auth = PublishCommand.Auth.saved(baseUrl: baseUrl, topic: subscription.topicName(), store: store)
         return ShareContent.topic(baseUrl: baseUrl, topic: subscription.topicName(),
                                   displayName: subscription.shortDisplayName(), encrypted: subscription.encrypted,
                                   needsLogin: !auth.isEmpty, auth: auth)

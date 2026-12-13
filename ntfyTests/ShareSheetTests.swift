@@ -59,6 +59,24 @@ final class ShareSheetTests: XCTestCase {
         XCTAssertEqual(topic.ntf, "ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'")
     }
 
+    /// Signing in to a notif account saves its login for ntf-ai.app, where a topic that isn't private takes anyone's
+    /// message: its commands and Connect an AI said a login was needed.
+    func testAnAccountAsksForNoLoginOnATopicThatIsntPrivate() {
+        let name = "share-auth-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore()), records = AccountRecords(defaults: defaults)
+        records.set(AccountRecord(username: "maya", privateTopics: ["diary"]), baseURL: "https://ntfy-me.com")
+        for server in ["https://ntfy-me.com", "https://home.example"] {
+            XCTAssertTrue(store.saveUser(baseUrl: server, credential: .accessToken("tk_maya")))
+        }
+        func needsLogin(_ server: String, _ topic: String) -> Bool {
+            PublishCommand.Auth.saved(baseUrl: server, topic: topic, store: store, records: records).needsLogin
+        }
+        XCTAssertFalse(needsLogin("https://ntfy-me.com", "builds"))
+        XCTAssertTrue(needsLogin("https://ntfy-me.com", "diary"), "a private topic needs a key")
+        XCTAssertTrue(needsLogin("https://home.example", "builds"), "a server of your own may refuse strangers")
+    }
+
     func testCredentialsNeverReachTheSharedTextOrCommands() {
         let auth = PublishCommand.Auth(username: "phil", accessToken: true, headerNames: ["X-Secret"])
         let topic = hosted(needsLogin: true, auth: auth)

@@ -542,6 +542,25 @@ final class AgentInstructionsTests: XCTestCase {
         XCTAssertTrue(text.contains("hello this way now"), "the connect page waits for a first message, so the agent is asked for one")
     }
 
+    /// Curl sends in the clear, so an encrypted topic's message names only the command that encrypts, and says where the
+    /// password goes without holding it.
+    func testAnEncryptedTopicIsTaughtTheCommandThatEncrypts() {
+        let text = AgentInstructions.encryptedText(baseUrl: "https://home.example", topic: "my-agent")
+        XCTAssertFalse(text.contains("curl -"), text)
+        XCTAssertTrue(text.contains("pipx install ntf-ai"))
+        for command in ["send", "ask", "read"] {
+            XCTAssertTrue(text.contains("ntf \(command) --server 'https://home.example' --topic 'my-agent' --password-env NTF_TOPIC_PASSWORD"), command)
+        }
+        XCTAssertTrue(text.contains("Never ask me to paste the password here"))
+        XCTAssertTrue(text.contains("hello this way now"))
+        XCTAssertFalse(text.contains("NTF_TOKEN"), "no token line where none is needed")
+        XCTAssertTrue(AgentInstructions.encryptedText(baseUrl: "https://ntf-ai.app", topic: "t", isPrivate: true).contains("agent key"))
+        let behindProxy = PublishCommand.Auth(username: "phil", headerNames: ["CF-Access-Client-Id"])
+        let login = AgentInstructions.encryptedText(baseUrl: "https://home.example", topic: "t", auth: behindProxy)
+        XCTAssertTrue(login.contains("NTF_USER") && login.contains("CF-Access-Client-Id"))
+        XCTAssertFalse(login.contains("phil"), "named, never filled in")
+    }
+
     /// Every line must be true, also for a self-hosted server on plain HTTP.
     func testTheSchemeFollowsTheServer() {
         let text = AgentInstructions.text(baseUrl: "http://192.168.1.20:8080", topic: "lab")
@@ -586,9 +605,14 @@ final class FirstRunTests: XCTestCase {
         let backlog = row("yesterday", -86_400), before = row("before", -30)
         let update = row("update", 20, sequence: "before"), test = row("late-test", 25, sequence: "test")
         let known: Set<String> = ["before", "test"]
-        XCTAssertNil(FirstHello.find(in: [backlog, before, update, test], known: known, opened: opened))
+        let mark = FirstHello.Mark(known: known, at: opened)
+        XCTAssertNil(FirstHello.find(in: [backlog, before, update, test], since: mark))
         let second = row("second", 50), first = row("first", 40)
-        XCTAssertEqual(FirstHello.find(in: [second, first, update, backlog], known: known, opened: opened)?.id, "first")
+        XCTAssertEqual(FirstHello.find(in: [second, first, update, backlog], since: mark)?.id, "first")
+        first.encryption = NotificationEncryption.unencrypted.rawValue
+        second.encryption = NotificationEncryption.decrypted.rawValue
+        XCTAssertEqual(FirstHello.find(in: [second, first], since: mark, encrypted: true)?.id, "second",
+                       "on an encrypted topic a plain message doesn't mean the password is set up")
     }
 }
 
@@ -3059,6 +3083,14 @@ final class ReceiptSweepTests: XCTestCase {
         let answer = try shown("r-1", ["time": "\(now)", "message": "Approve", "tags": "ans,re-q-1"], store: store)
         XCTAssertEqual(answer.body, String(localized: "Answered \("Approve")"), "a plain topic: anyone could have sent it")
         XCTAssertTrue(AgentAck.isStaleReceipt(answer, shows: true), "still swept, whatever it says")
+    }
+
+    /// The extension can leave the receipt on the Lock Screen: a pick is named there, words the person wrote aren't.
+    func testTheReceiptNeverRepeatsAWrittenAnswer() throws {
+        let now = Int(Date().timeIntervalSince1970)
+        let (store, _) = try storeWithQuestion(at: now - 20)
+        let answer = try shown("r-2", ["time": "\(now)", "message": "The spare key is under the pot", "tags": "ans,re-q-1"], store: store)
+        XCTAssertEqual(answer.body, String(localized: "Reply sent"))
     }
 
     /// The app's own clear and the agent's ack in one second (ntf-ai.app, 2026-12-13 04:47:38): the

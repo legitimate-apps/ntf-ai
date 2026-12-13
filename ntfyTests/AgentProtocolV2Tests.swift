@@ -614,6 +614,21 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
         _ = row
     }
 
+    /// A half-filled answer goes with its question: a reminder of the same one keeps it, another one on the same message
+    /// starts empty.
+    func testAnAnswerBelongsToItsQuestion() throws {
+        let store = Store(inMemory: true)
+        func identity(_ message: String, _ schema: String) throws -> AskIdentity {
+            let row = ntfy.Notification(context: store.context)
+            row.title = "Deploy"; row.message = message
+            return row.askIdentity(try XCTUnwrap(AskSchema.decode(json: Data(schema.utf8))))
+        }
+        let first = try identity("How many?", #"{"v":2,"kind":"number","min":1,"max":9}"#)
+        XCTAssertEqual(try identity("How many?", #"{"v":2,"kind":"number","min":1,"max":9,"rem":2,"exp":1900000000}"#), first)
+        XCTAssertNotEqual(try identity("How many, really?", #"{"v":2,"kind":"number","min":1,"max":9}"#), first)
+        XCTAssertNotEqual(try identity("How many?", #"{"v":2,"kind":"number","min":1,"max":3}"#), first)
+    }
+
     /// RED on 1.32: a reminder was only read from an ask-v2 schema, so the vault's halfway
     /// re-alert on the same sequence came in silent.
     func testATaggedReminderOnAPlainApprovalAlertsOnceWhileItWaits() {

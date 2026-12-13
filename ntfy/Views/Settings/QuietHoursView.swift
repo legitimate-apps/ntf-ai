@@ -83,11 +83,10 @@ struct QuietHoursView: View {
     private var allowedTopics: some View {
         List {
             ForEach(store.getSubscriptions() ?? [], id: \.objectID) { subscription in
-                let identity = topicUrl(baseUrl: normalizeBaseUrl(subscription.baseUrl!), topic: subscription.topic!)
                 Toggle(isOn: Binding(get: { schedule.allows(subscription) }, set: { schedule.setAllowed($0, subscription) })) {
                     VStack(alignment: .leading) {
                         Text(subscription.shortDisplayName())
-                        Text(shortUrl(url: HostedServer.publicURL(identity))).font(.caption).foregroundColor(.secondary)
+                        Text(shortUrl(url: HostedServer.publicURL(subscription.urlString()))).font(.caption).foregroundColor(.secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 }
             }

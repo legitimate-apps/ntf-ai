@@ -9,9 +9,11 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - With no topics yet, the Inbox and Topics show three ways to start: add your ntfy topics, connect an AI or app, or send yourself a test.
 - Send myself a test sends a real notification ten seconds later, so you can lock the screen and try Approve and Decline. The app then says whether it arrived, and if notifications are off it takes you to the setting.
 - Connect an AI or app is now three steps: copy the message, paste it into your AI, and the page tells you when its first message arrives. The message asks the AI to say hello. It's the same page after you add a topic and in the topic's menu.
+- On an encrypted topic, that message teaches the AI the `ntf` command, which encrypts. It used to give a curl command, which sends in the clear. Copy password is next to it, and the page says if a message arrives that isn't encrypted or has another password.
+- With a notif account, Connect an AI or app and Share topic no longer say an ordinary topic needs a login.
 - After you answer a question from the Lock Screen, the agent's confirmation always shows there. When it came in the same second as your answer, a note saying "Notification state synchronized" could take its place.
 - A question's answers now sit right under it instead of at the bottom of the screen. A long message keeps them pinned at the bottom.
-- Questions that ask for a choice, a date, a number or a form show one Send. Tap Write a reply instead to answer in your own words, and Choose an answer instead to go back; what you entered stays.
+- Questions that ask for a choice, a date, a number or a form show one Send. Tap Write a reply instead to answer in your own words, and Choose an answer instead to go back; what you entered stays. If the AI replaces the question, you start on the new one with nothing filled in.
 - On a small iPhone or with large text, a question that asks for a date and a time shows its whole row.
 - In Waiting on you, the question itself is in full-strength text. The "agent" tag no longer shows on messages.
 - Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
@@ -20,7 +22,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - On iPad and Mac, the list and what you open from it sit side by side in Inbox, Topics, Settings and Search. Up and Down move through your messages, and Command-Delete deletes the open one.
 - On a Mac, Approve, Decline and the buttons in the account sheets light up under the pointer. On iPad, answer buttons do too.
 - Settings has a Servers page: every server you use is on one line, and opening one shows its sign-in, instant notifications, custom headers and topics. Make it the default or remove it there.
-- Add server asks for an address, checks it, and asks you to sign in only if the server needs it. It then offers the topics saved on that server and shows the one line a self-hosted server needs for instant notifications. With a wrong password it says so and saves nothing.
+- Add server asks for an address, checks it, and asks you to sign in only if the server needs it. It then offers the topics saved on that server and shows the one line a self-hosted server needs for instant notifications. With a wrong password it says so and saves nothing. If a proxy such as Cloudflare Access answers first, you can enter its custom headers right there.
 - In Add topic, you pick the server from a list. "Send messages to" shows the full address your app or script posts to; tap it to copy.
 - Allowed topics and custom headers show ntf-ai.app instead of its older address.
 - Settings fits one screen: each row shows its current value and opens its own page. A line at the top appears only when something stops notifications, with the button that fixes it.
@@ -30,6 +32,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Write a message opens with the message field and the photo and file buttons; tags, priority, links and delay are under Options. notif asks the server for its size limit only when you attach something, and says so if the server takes no files.
 - A new password says what's wrong with it in red, and only once it's really wrong.
 - On iPhone and iPad, Save, Send, Continue and Subscribe stay readable before you've filled in what they need. On iOS 26 and later, and on a Mac, they turn green with white words once you can tap them.
+- On iOS 18 and earlier in light mode, Send in Write a message was white on white. It's readable again.
 - In Topics, VoiceOver says "Waiting on you", "Urgent" or "High priority" where it used to read out the name of the icon.
 - Topic settings: one page for a topic's name, icon, mute, sound, quiet alert, pin, layout, sending address and encryption. The topic's menu and the menu on its row in Topics are shorter and open it. The name starts as the one you see, so you can edit it instead of typing it again.
 - "Clear all notifications" in a topic's menu is now "Delete all messages", which is what it does.

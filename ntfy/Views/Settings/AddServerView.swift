@@ -19,11 +19,13 @@ final class AddServerModel: ObservableObject {
 
     @Published var address = "" {
         // Another address is another server: what the last one answered no longer applies, and its login isn't for this one.
-        didSet { if address != oldValue { cancel(); step = .address; login = ServerLoginInput(); error = nil } }
+        didSet { if address != oldValue { cancel(); step = .address; login = ServerLoginInput(); error = nil; blocked = nil } }
     }
     @Published var login = ServerLoginInput()
     @Published private(set) var step = Step.address
     @Published private(set) var error: String?
+    /// The server whose address answered, but not as ntfy does: often a proxy that wants headers of its own first.
+    @Published private(set) var blocked: String?
     @Published private var work: Task<Void, Never>?
 
     let store: Store
@@ -31,14 +33,18 @@ final class AddServerModel: ObservableObject {
     private let picksSaved: Bool
     private let session: URLSession?
     private let bridge: NtfyShBridge
+    let credentials: CredentialStoring
     private let onAdded: (String) -> Void
+    /// Servers given headers here and not added yet. Their headers go with the sheet, since nothing else would list them.
+    private var headersOnly: Set<String> = []
 
     init(store: Store, picksSaved: Bool = false, session: URLSession? = nil, bridge: NtfyShBridge = .shared,
-         onAdded: @escaping (String) -> Void = { _ in }) {
+         credentials: CredentialStoring = KeychainCredentialStore.shared, onAdded: @escaping (String) -> Void = { _ in }) {
         self.store = store
         self.picksSaved = picksSaved
         self.session = session
         self.bridge = bridge
+        self.credentials = credentials
         self.onAdded = onAdded
     }
 
@@ -74,9 +80,18 @@ final class AddServerModel: ObservableObject {
         work = nil
     }
 
+    func close() {
+        cancel()
+        for server in headersOnly { _ = credentials.deleteHTTPHeaders(baseUrl: server) }
+        headersOnly = []
+    }
+
+    func headersSaved(for server: String) { headersOnly.insert(server) }
+
     func proceed() {
         guard canContinue else { return }
         error = nil
+        blocked = nil
         if case .signIn(let server) = step { signIn(to: server) } else { find() }
     }
 
@@ -121,7 +136,9 @@ final class AddServerModel: ObservableObject {
                     work = nil
                     step = .signIn(server)
                     return
-                case .Error(let text): message = text
+                case .Error(let text):
+                    message = text
+                    blocked = failure == nil ? server : nil
                 }
                 guard Self.mayOnlySpeakHttp(failure) else { break }
             }
@@ -149,6 +166,7 @@ final class AddServerModel: ObservableObject {
 
     private func finish(_ server: String, signedIn: ServerLoginInput.SignedIn? = nil) {
         store.addServer(baseUrl: server)
+        headersOnly.remove(server)
         bridge.sync(reason: "login changed")
         onAdded(server)
         if let signedIn, signedIn.topics.contains(where: { store.getSubscription(baseUrl: server, topic: $0.topic) == nil }) {
@@ -201,7 +219,7 @@ struct AddServerView: View {
         }
         .navigationViewStyle(.stack)
         .onChange(of: model.step) { if $0 == .done { isShowing = false } }
-        .onDisappear { model.cancel() }
+        .onDisappear { model.close() }
     }
 
     private var form: some View {
@@ -219,6 +237,21 @@ struct AddServerView: View {
                     .accessibilityIdentifier("add-server-address")
             } footer: {
                 if case .signIn = model.step {} else { error }
+            }
+            if let server = model.blocked {
+                Section {
+                    NavigationLink(String(localized: "Custom headers")) {
+                        ServerHeadersView(baseUrl: server, credentialStore: model.credentials) {
+                            model.headersSaved(for: server)
+                            // Once this page is gone: the answer can replace the one underneath.
+                            NavigationSettle.after { model.proceed() }
+                        }
+                        .environmentObject(model.store)
+                    }
+                    .accessibilityIdentifier("add-server-headers")
+                } footer: {
+                    Text(String(localized: "For a server behind Cloudflare Access or another proxy that asks for extra headers."))
+                }
             }
             if case .signIn(let server) = model.step {
                 Section {

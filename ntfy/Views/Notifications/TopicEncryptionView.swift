@@ -285,7 +285,9 @@ struct TopicEncryptionHelpView: View {
     @State private var includePassword = false
     @State private var copied = false
 
-    private var needsToken: Bool { store.getBasicUser(baseUrl: subscription.baseUrl ?? "") != nil }
+    private var needsToken: Bool {
+        PublishCommand.Auth.saved(baseUrl: subscription.baseUrl ?? "", topic: subscription.topicName(), store: store).needsLogin
+    }
 
     private var snippet: String {
         let pw = includePassword ? password : nil

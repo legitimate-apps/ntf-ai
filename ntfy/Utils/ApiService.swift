@@ -433,7 +433,7 @@ class ApiService {
                     // empty or unrelated JSON response returned by a proxy/security service.
                     let refusal = data.flatMap { try? JSONDecoder().decode(AuthErrorResponse.self, from: $0) }
                     if httpResponse.statusCode == 403 && !(refusal?.isNtfyForbidden ?? false) {
-                        completionHandler(.Error(String(localized: "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them in Settings > Servers > Custom headers.")))
+                        completionHandler(.Error(String(localized: "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them under the server's Custom headers.")))
                     } else {
                         completionHandler(.Unauthorized)
                     }

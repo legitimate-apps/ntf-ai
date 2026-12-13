@@ -1854,6 +1854,7 @@ struct MessageCard: View {
                                   openPage: { open(false) }) { body, summary, written in
                         AgentReply.sendAnswer(body, summary: summary, written: written, to: notification)
                     }
+                    .id(notification.askIdentity(schema))
                 }
             } else if !items.isEmpty || detection != .none || notification.questionDeadline != nil {
                 if detection != .none || notification.questionDeadline != nil {
@@ -2114,6 +2115,7 @@ struct WaitingRow: View {
                               openPage: { open(false) }) { body, summary, written in
                     AgentReply.sendAnswer(body, summary: summary, written: written, to: notification)
                 }
+                .id(notification.askIdentity(schema))
                 .environment(\.actionBarMissedTap) { open(false) }
             } else if !receipt.resolved {
                 if detection != .none || notification.questionDeadline != nil {

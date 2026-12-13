@@ -10,17 +10,22 @@ struct ServerHeadersView: View {
     }
 
     @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
     private let credentialStore: CredentialStoring
     private let baseUrl: String
+    /// Set by Add server, which can't reach the server without these headers and tries again once they're saved.
+    private let onSaved: (() -> Void)?
     @State private var headers: [HeaderDraft] = []
     @State private var alertMessage: String?
     @State private var readFailed = false
 
     init(
         baseUrl: String,
-        credentialStore: CredentialStoring = KeychainCredentialStore.shared
+        credentialStore: CredentialStoring = KeychainCredentialStore.shared,
+        onSaved: (() -> Void)? = nil
     ) {
         self.credentialStore = credentialStore
+        self.onSaved = onSaved
         self.baseUrl = normalizeBaseUrl(baseUrl)
     }
 
@@ -137,6 +142,11 @@ struct ServerHeadersView: View {
         }
         guard credentialStore.setHTTPHeaders(values, baseUrl: baseUrl) else {
             alertMessage = String(localized: "The headers could not be saved to the Keychain.")
+            return
+        }
+        if let onSaved {
+            onSaved()
+            dismiss()
             return
         }
         // A server known only by its headers has nothing else to keep it in the list.

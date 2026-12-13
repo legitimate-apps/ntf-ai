@@ -960,11 +960,12 @@ extension AgentAck {
     /// stops the extension before it can remove the receipt, so the person can read it. "Your answer:
     /// X" only for one that was encrypted with the topic's key: on a plain topic anyone could have
     /// sent it, and it says "Answered X", as the question does in the app. `answer` is the answer's
-    /// message, tagged `re-<sequence>`.
+    /// message, tagged `re-<sequence>`. Words the person wrote are never repeated on the Lock Screen.
     static func answerReceipt(baseUrl: String, answer: Message, log: AckLog = .shared) -> String? {
         guard let sequence = AnswerMessage.answeredSequence(tags: answer.tags),
               let seen = log.answer(forKey: AckLog.key(baseUrl: baseUrl, topic: answer.topic, sequence: sequence), version: nil),
               seen.id == answer.id, !seen.label.isEmpty else { return nil }
+        if seen.written { return String(localized: "Reply sent") }
         return seen.verified == true ? String(localized: "Your answer: \(seen.label)") : String(localized: "Answered \(seen.label)")
     }
 

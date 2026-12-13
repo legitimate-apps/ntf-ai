@@ -1,6 +1,241 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Your AI also needs this topic's password, which isn't in the message.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your AI also needs this topic's password, which isn't in the message."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine KI braucht außerdem das Passwort dieses Themas. Es steht nicht in der Nachricht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu IA también necesita la contraseña de este tópico, que no está en el mensaje."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alla tua IA serve anche la password di questo argomento, che non è nel messaggio."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje AI potrzebuje też hasła tego tematu. Nie ma go w wiadomości."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je AI heeft ook het wachtwoord van dit onderwerp nodig. Dat staat niet in het bericht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre IA a aussi besoin du mot de passe de ce sujet, qui n’est pas dans le message."
+          }
+        }
+      }
+    },
+    "A message arrived, but it wasn't encrypted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message arrived, but it wasn't encrypted."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Nachricht ist angekommen, aber sie war nicht verschlüsselt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llegó un mensaje, pero no estaba cifrado."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È arrivato un messaggio, ma non era cifrato."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomość dotarła, ale nie była zaszyfrowana."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kwam een bericht binnen, maar het was niet versleuteld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un message est arrivé, mais il n’était pas chiffré."
+          }
+        }
+      }
+    },
+    "A message arrived, but with a different password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message arrived, but with a different password."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Nachricht ist angekommen, aber mit einem anderen Passwort."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llegó un mensaje, pero con otra contraseña."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È arrivato un messaggio, ma con un’altra password."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomość dotarła, ale z innym hasłem."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kwam een bericht binnen, maar met een ander wachtwoord."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un message est arrivé, mais avec un autre mot de passe."
+          }
+        }
+      }
+    },
+    "For a server behind Cloudflare Access or another proxy that asks for extra headers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a server behind Cloudflare Access or another proxy that asks for extra headers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für einen Server hinter Cloudflare Access oder einem anderen Proxy, der zusätzliche Header verlangt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para un servidor detrás de Cloudflare Access u otro proxy que pide cabeceras adicionales."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per un server dietro Cloudflare Access o un altro proxy che richiede intestazioni aggiuntive."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dla serwera za Cloudflare Access lub innym proxy, które wymaga dodatkowych nagłówków."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor een server achter Cloudflare Access of een andere proxy die om extra headers vraagt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour un serveur derrière Cloudflare Access ou un autre proxy qui demande des en-têtes supplémentaires."
+          }
+        }
+      }
+    },
+    "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them under the server's Custom headers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them under the server's Custom headers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Zugriff wurde blockiert (HTTP 403), aber dies ist keine ntfy-Fehlerantwort. Ein Reverse-Proxy oder eine Sicherheitsprüfung könnte die Ursache sein. Prüfe die Konfiguration oder trage zusätzliche Zugangsdaten unter „Eigene Header“ des Servers ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ha bloqueado el acceso (HTTP 403), pero esta no es una respuesta de error de ntfy. Puede deberse a un proxy inverso o a una comprobación de seguridad. Revisa su configuración o, si requiere credenciales adicionales, añádelas en las Cabeceras personalizadas del servidor."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'accesso è stato bloccato (HTTP 403), ma questa non è una risposta di errore di ntfy. La causa potrebbe essere un proxy inverso o un controllo di sicurezza. Controlla la configurazione oppure, se servono credenziali aggiuntive, aggiungile nelle Intestazioni personalizzate del server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp został zablokowany (HTTP 403), ale to nie jest odpowiedź błędu ntfy. Przyczyną może być odwrotny serwer proxy lub kontrola bezpieczeństwa. Sprawdź konfigurację lub, jeśli wymagane są dodatkowe dane logowania, dodaj je we Własnych nagłówkach serwera."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De toegang is geblokkeerd (HTTP 403), maar dit is geen foutmelding van ntfy. Een reverseproxy of beveiligingscontrole kan de oorzaak zijn. Controleer de configuratie of voeg extra inloggegevens toe bij de Aangepaste headers van de server."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès a été bloqué (HTTP 403), mais cette réponse d’erreur ne vient pas de ntfy. Un proxy inverse ou un contrôle de sécurité peut en être la cause. Vérifiez sa configuration ou, si des identifiants supplémentaires sont requis, ajoutez-les dans les En-têtes personnalisés du serveur."
+          }
+        }
+      }
+    },
     "Find a message": {
       "extractionState": "manual",
       "localizations": {
@@ -2394,53 +2629,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ est déjà dans vos serveurs."
-          }
-        }
-      }
-    },
-    "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them in Settings > Servers > Custom headers.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them in Settings > Servers > Custom headers."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Zugriff wurde blockiert (HTTP 403), aber dies ist keine ntfy-Fehlerantwort. Ein Reverse-Proxy oder eine Sicherheitsprüfung könnte die Ursache sein. Prüfe die Konfiguration oder trage zusätzliche Zugangsdaten unter Einstellungen > Server > Eigene Header ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ha bloqueado el acceso (HTTP 403), pero esta no es una respuesta de error de ntfy. Puede deberse a un proxy inverso o a una comprobación de seguridad. Revisa su configuración o, si requiere credenciales adicionales, añádelas en Ajustes > Servidores > Cabeceras personalizadas."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L'accesso è stato bloccato (HTTP 403), ma questa non è una risposta di errore di ntfy. La causa potrebbe essere un proxy inverso o un controllo di sicurezza. Controlla la configurazione oppure, se servono credenziali aggiuntive, aggiungile in Impostazioni > Server > Intestazioni personalizzate."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dostęp został zablokowany (HTTP 403), ale to nie jest odpowiedź błędu ntfy. Przyczyną może być odwrotny serwer proxy lub kontrola bezpieczeństwa. Sprawdź konfigurację lub, jeśli wymagane są dodatkowe dane logowania, dodaj je w Ustawienia > Serwery > Własne nagłówki."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De toegang is geblokkeerd (HTTP 403), maar dit is geen foutmelding van ntfy. Een reverseproxy of beveiligingscontrole kan de oorzaak zijn. Controleer de configuratie of voeg extra inloggegevens toe in Instellingen > Servers > Aangepaste headers."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’accès a été bloqué (HTTP 403), mais cette réponse d’erreur ne vient pas de ntfy. Un proxy inverse ou un contrôle de sécurité peut en être la cause. Vérifiez sa configuration ou, si des identifiants supplémentaires sont requis, ajoutez-les dans Réglages > Serveurs > En-têtes personnalisés."
           }
         }
       }

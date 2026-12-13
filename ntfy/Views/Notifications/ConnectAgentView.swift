@@ -42,17 +42,67 @@ enum AgentInstructions {
         ]
         return lines.joined(separator: "\n")
     }
+
+    /// For a topic with a password. Only `ntf` encrypts, so nothing here sends with curl, and the password itself is never
+    /// in the text: the person sets it up where the agent runs.
+    static func encryptedText(baseUrl: String, topic: String, auth: PublishCommand.Auth = .none, isPrivate: Bool = false) -> String {
+        func ntf(_ name: String, _ arguments: String...) -> String {
+            NtfCommand.command(name, arguments, baseUrl: baseUrl, topic: topic, encrypted: true)
+        }
+        var lines = [
+            "Send me phone notifications with notif. This topic is end-to-end encrypted, so use its command, ntf: it encrypts every message before it leaves this machine. A message sent with curl would not be encrypted.",
+            "",
+            "Topic URL: \(PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic))",
+            "Keep it out of repos, logs and transcripts.",
+            "",
+            "Install: pipx install ntf-ai",
+            "Password: ntf reads this topic's password from the environment variable NTF_TOPIC_PASSWORD, or from a file with --password-file PATH in place of --password-env. If neither is set up, tell me how to do it myself, outside this chat. Never ask me to paste the password here, and never put it in a command.",
+        ]
+        if isPrivate {
+            lines.append("This topic also needs an agent key, which I make in the app. ntf reads it from NTF_TOKEN; I'll set it up the same way.")
+        } else if auth.needsLogin {
+            lines.append("This server also needs a login. ntf reads an access token from NTF_TOKEN, or name:password from NTF_USER; I'll set it up the same way.")
+        }
+        if !auth.headerNames.isEmpty {
+            lines.append("This server also expects these request headers, which ntf can't send: \(auth.headerNames.joined(separator: ", ")). Ask me how this machine should reach it.")
+        }
+        lines += [
+            "",
+            "Send a notification:",
+            ntf("send", "'Build finished'"),
+            "",
+            "Send me a one-line hello this way now, so I can see that it works.",
+            "",
+            "Ask me a question and wait for the answer:",
+            ntf("ask", "'Deploy now?'"),
+            "It prints my answer. Exit code 0 is an answer, 3 is no, 4 is no answer in time, which is never a yes.",
+            "",
+            "Read what I wrote to you:",
+            ntf("read", "--since", "1h", "--no-agent"),
+            "",
+            "Full guide: \(guideUrl)",
+        ]
+        return lines.joined(separator: "\n")
+    }
 }
 
-/// The first message to reach a topic while its connect page is open. A backlog fetched late, an update to an older
+/// The first message to reach a topic after its connect page was used. A backlog fetched late, an update to an older
 /// message and the app's own test never count.
 enum FirstHello {
+    /// What counts from here on: taken when the message is copied, so an agent that was already there can't answer for it.
+    struct Mark: Equatable {
+        let known: Set<String>
+        let at: Date
+    }
+
     /// Room for a server clock that runs behind this device's.
     static let clockSlack: TimeInterval = 120
 
-    static func find(in notifications: [Notification], known: Set<String>, opened: Date) -> Notification? {
+    /// On an encrypted topic only a message this device could decrypt counts: anything else means its password isn't set up.
+    static func find(in notifications: [Notification], since mark: Mark, encrypted: Bool = false) -> Notification? {
         notifications
-            .filter { !known.contains(sequence($0)) && TimeInterval($0.time) >= opened.timeIntervalSince1970 - clockSlack }
+            .filter { !mark.known.contains(sequence($0)) && TimeInterval($0.time) >= mark.at.timeIntervalSince1970 - clockSlack
+                && (!encrypted || $0.encryptionState == .decrypted) }
             .min { $0.time < $1.time }
     }
 
@@ -76,25 +126,34 @@ struct ConnectAgentView: View {
     let onDone: () -> Void
 
     @State private var copied: String?
-    @State private var everCopied = false
     @State private var showsAll = false
     @State private var hello: String?
-    @State private var known: Set<String>?
-    @State private var opened = Date()
+    @State private var mark: FirstHello.Mark?
+    @State private var passwordCopied = false
+    /// Set while a message came in that this topic's password didn't encrypt.
+    @State private var notReadable: String?
     @State private var ticks = 0
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .subheadline) private var numberSize: CGFloat = 28
     private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    private var auth: PublishCommand.Auth {
-        PublishCommand.Auth(
-            username: store.getBasicUser(baseUrl: baseUrl).flatMap { $0.isAccessToken ? nil : $0.username },
-            accessToken: store.getBasicUser(baseUrl: baseUrl)?.isAccessToken ?? false,
-            headerNames: KeychainCredentialStore.shared.httpHeaders(baseUrl: baseUrl).keys.sorted()
-        )
+    private var everCopied: Bool { mark != nil }
+    private var subscription: Subscription? { store.getSubscription(baseUrl: baseUrl, topic: topic) }
+    private var encrypted: Bool { subscription?.encrypted == true }
+    private var isPrivate: Bool { subscription?.isPrivateInAccount == true }
+    private var auth: PublishCommand.Auth { .saved(baseUrl: baseUrl, topic: topic, store: store) }
+
+    private var instructions: String {
+        encrypted ? AgentInstructions.encryptedText(baseUrl: baseUrl, topic: topic, auth: auth, isPrivate: isPrivate)
+            : AgentInstructions.text(baseUrl: baseUrl, topic: topic, auth: auth)
     }
 
-    private var instructions: String { AgentInstructions.text(baseUrl: baseUrl, topic: topic, auth: auth) }
+    /// What the person has to set up beside the message, which names it and never holds it.
+    private var alsoNeeded: String? {
+        guard encrypted else { return nil }
+        let password = String(localized: "Your AI also needs this topic's password, which isn't in the message.")
+        return isPrivate ? password + " " + String(localized: "A private topic also needs an agent key. Make one on your account page.") : password
+    }
 
     var body: some View {
         AccountScreen(title: hello == nil ? Self.title : String(localized: "You're connected"), onClose: onDone) {
@@ -105,12 +164,23 @@ struct ConnectAgentView: View {
                 step(2, done: hello != nil, title: String(localized: "Paste it into your AI")) {
                     Text(String(localized: "Claude Code, Codex, Cursor or another that can run commands"))
                         .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let alsoNeeded {
+                        Text(alsoNeeded).font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("connect-also-needed")
+                    }
+                    if passwordCopied {
+                        Text(String(localized: "Password copied. It stays on this device and clears in 2 minutes."))
+                            .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 step(3, done: hello != nil,
                      title: hello == nil ? String(localized: "Wait for its hello") : String(localized: "Its first message arrived")) {
                     if let hello {
                         Text(verbatim: hello).font(.subheadline).foregroundColor(.secondary).lineLimit(3)
                             .accessibilityIdentifier("connect-hello")
+                    } else if let notReadable {
+                        Text(notReadable).font(.subheadline).foregroundColor(InboxColor.warning).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("connect-not-readable")
                     }
                 }
             }
@@ -119,10 +189,15 @@ struct ConnectAgentView: View {
                 if hello == nil {
                     copyButton(String(localized: "Copy message"), as: "message", role: .primary) { instructions }
                         .accessibilityIdentifier("connect-copy")
-                    copyButton(String(localized: "Copy just the address"), as: "address", role: .secondary) {
-                        PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
+                    if let subscription, case .on(let password) = store.encryptionPasswordState(for: subscription) {
+                        copyButton(String(localized: "Copy password"), as: "password", role: .secondary, secret: true) { password }
+                            .accessibilityIdentifier("connect-copy-password")
+                    } else {
+                        copyButton(String(localized: "Copy just the address"), as: "address", role: .secondary) {
+                            PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
+                        }
+                        .accessibilityIdentifier("connect-copy-address")
                     }
-                    .accessibilityIdentifier("connect-copy-address")
                 } else {
                     Button(action: onDone) { Text(String(localized: "Done")).frame(maxWidth: .infinity) }
                         .answerButtonStyle(.primary)
@@ -179,12 +254,17 @@ struct ConnectAgentView: View {
         }
     }
 
-    private func copyButton(_ label: String, as which: String, role: AnswerRole, text: @escaping () -> String) -> some View {
+    private func copyButton(_ label: String, as which: String, role: AnswerRole, secret: Bool = false,
+                            text: @escaping () -> String) -> some View {
         Button {
-            UIPasteboard.general.string = text()
+            if secret { SecretPasteboard.copy(text()) } else { UIPasteboard.general.string = text() }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             copied = which
-            everCopied = true
+            if secret {
+                passwordCopied = true
+            } else if mark == nil {
+                mark = .init(known: Set(newest().map(FirstHello.sequence) + [ignoring].compactMap { $0 }), at: Date())
+            }
             onUse()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if copied == which { copied = nil } }
         } label: {
@@ -196,7 +276,7 @@ struct ConnectAgentView: View {
     // MARK: The hello
 
     private func newest() -> [Notification] {
-        guard let subscription = store.getSubscription(baseUrl: baseUrl, topic: topic) else { return [] }
+        guard let subscription else { return [] }
         let request = Notification.fetchRequest()
         request.predicate = NSPredicate(format: "subscription == %@", subscription)
         request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
@@ -210,22 +290,24 @@ struct ConnectAgentView: View {
             hello = "Hello from Claude Code. I'll tell you here when a build finishes."
         }
         #endif
-        guard known == nil else { return }
-        opened = Date()
-        known = Set(newest().map(FirstHello.sequence) + [ignoring].compactMap { $0 })
     }
 
     private func look() {
-        guard hello == nil, let known else { return }
-        if let first = FirstHello.find(in: newest(), known: known, opened: opened) {
+        guard hello == nil, let mark else { return }
+        let messages = newest()
+        if let first = FirstHello.find(in: messages, since: mark, encrypted: encrypted) {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: String(localized: "Its first message arrived"))
             withAnimation { hello = [first.formatMessage(), first.formatTitle() ?? ""].first { !$0.isEmpty } }
             return
         }
+        if encrypted, let other = FirstHello.find(in: messages, since: mark) {
+            notReadable = other.encryptionState == .locked ? String(localized: "A message arrived, but with a different password.")
+                : String(localized: "A message arrived, but it wasn't encrypted.")
+        }
         // A push can be late, or off. Ask the server too, every sixteen seconds while the page is open.
         ticks += 1
-        if ticks % 8 == 0, everCopied, let subscription = store.getSubscription(baseUrl: baseUrl, topic: topic) {
+        if ticks % 8 == 0, let subscription {
             SubscriptionManager(store: store).poll(subscription)
         }
     }

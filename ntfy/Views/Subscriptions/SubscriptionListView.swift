@@ -26,6 +26,8 @@ struct SubscriptionListView: View {
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
     @State private var openedSubscription: Subscription?
+    /// The topic a link opened was left again, so its message doesn't open a second time.
+    @State private var leftLinkedTopic = false
     
     private var subscriptionManager: SubscriptionManager {
         return SubscriptionManager(store: store)
@@ -41,7 +43,7 @@ struct SubscriptionListView: View {
                 }
         } detail: {
             if let openedSubscription {
-                NotificationListView(subscription: openedSubscription, openMessageSequence: openMessageSequence)
+                NotificationListView(subscription: openedSubscription, openMessageSequence: linkedMessage(in: openedSubscription))
             } else {
                 PanePlaceholder(symbol: "number", text: String(localized: "No topic selected"))
             }
@@ -51,12 +53,23 @@ struct SubscriptionListView: View {
         .sheet(isPresented: $showingAddDialog) {
             SubscriptionAddView(isShowing: $showingAddDialog, topicLink: addTopicLink)
         }
+        .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
             if twoPanes, let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
         }
     }
 
     private var twoPanes: Bool { PaneLayout.isTwo(sizeClass) && !subscriptionsModel.subscriptions.isEmpty }
+
+    private func isLinked(_ subscription: Subscription?) -> Bool {
+        if case .open(let url) = linkRoute { return subscription?.urlString() == url }
+        return false
+    }
+
+    /// The message a tapped notification asks for, on its own topic only: another can have one with the same id.
+    private func linkedMessage(in subscription: Subscription) -> String? {
+        isLinked(subscription) && !leftLinkedTopic ? openMessageSequence : nil
+    }
 
     /// Beside its list a topic stays open, so a tap on its row says "read" for what came in since.
     private func open(_ subscription: Subscription) {
@@ -118,7 +131,7 @@ struct SubscriptionListView: View {
                     set: { if !$0 { openedSubscription = nil } }
                 )) {
                     if let subscription = openedSubscription {
-                        NotificationListView(subscription: subscription, openMessageSequence: openMessageSequence)
+                        NotificationListView(subscription: subscription, openMessageSequence: linkedMessage(in: subscription))
                     }
                 } label: {
                     EmptyView()

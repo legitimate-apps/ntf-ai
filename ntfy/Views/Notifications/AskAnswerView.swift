@@ -10,6 +10,13 @@ import UIKit
 extension Notification {
     /// The question's `ask-v2` link, read once per draw.
     var askDetection: AskSchema.Detection { AskSchema.detect(in: actionsList()) }
+
+    /// What is being asked, as the identity of the answer half filled in under it: an agent that puts another question on
+    /// the message starts it empty. A reminder sends the same question again, so it isn't part of this.
+    func askIdentity(_ schema: AskSchema) -> AskIdentity {
+        AskIdentity(title: title ?? "", message: message ?? "", input: schema.input)
+    }
+
     /// An agent's or a typed question: answering it takes its buttons away (`AnswerState.locks`).
     var locksAfterAnswer: Bool { AgentQuestion.locksAfterAnswer(tags: parseAllTags(tags), actions: actionsList()) }
 
@@ -183,6 +190,12 @@ extension AgentAvatar {
                   subscriptionIdentity: notification.subscription?.iconIdentity,
                   size: size)
     }
+}
+
+struct AskIdentity: Hashable {
+    let title: String
+    let message: String
+    let input: AskSchema.Input
 }
 
 /// What has been entered in a typed question's control and not sent yet.

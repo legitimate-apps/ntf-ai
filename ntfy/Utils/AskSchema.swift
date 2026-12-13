@@ -17,46 +17,46 @@ struct AskSchema: Equatable {
     enum Kind: String { case choice, number, date, text, form }
     enum DateMode: String { case date, time, datetime }
 
-    struct Option: Equatable {
+    struct Option: Hashable {
         let key: String
         let label: String
         /// Shown red, and needs a second step before it sends.
         let destructive: Bool
     }
 
-    struct ChoiceSpec: Equatable {
+    struct ChoiceSpec: Hashable {
         var options: [Option]
         var multi: Bool
         var minCount: Int
         var maxCount: Int
     }
 
-    struct NumberSpec: Equatable {
+    struct NumberSpec: Hashable {
         var min: Decimal?
         var max: Decimal?
         var step: Decimal
         var unit: String?
     }
 
-    struct DateSpec: Equatable {
+    struct DateSpec: Hashable {
         var mode: DateMode
         var min: String?
         var max: String?
     }
 
-    struct TextSpec: Equatable {
+    struct TextSpec: Hashable {
         var placeholder: String?
         var max: Int
     }
 
-    struct Field: Equatable {
+    struct Field: Hashable {
         let key: String
         let label: String
         let optional: Bool
         let input: Input
     }
 
-    indirect enum Input: Equatable {
+    indirect enum Input: Hashable {
         case choice(ChoiceSpec)
         case number(NumberSpec)
         case date(DateSpec)
@@ -693,6 +693,11 @@ enum AnswerMessage {
                 }
             }
         }
+        // A button's answer is its label, or the body it posts.
+        let sent = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let button = questionActions.first(where: { action in
+            AgentQuestion.isAnswerAction(action) && [action.label, action.body ?? ""].contains { $0.caseInsensitiveCompare(sent) == .orderedSame }
+        }), !sent.isEmpty { return (button.label, false) }
         return (readable(body), true)
     }
 
