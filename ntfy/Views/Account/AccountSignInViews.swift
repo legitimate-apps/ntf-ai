@@ -157,6 +157,12 @@ struct SignUpView: View {
         }
         .returnSubmits(when: ready, create)
         .interactiveDismissDisabled(busy)
+        // Not sooner: iOS reads the fields as the form leaves to offer saving the password. Kept only for the
+        // retry step, which sends the same code again with it.
+        .onDisappear {
+            confirm = ""
+            if step != .finish { password = "" }
+        }
     }
 
     private func create() {
@@ -168,10 +174,7 @@ struct SignUpView: View {
             do {
                 let code = try await flow.engine.signUp(username: name, password: password)
                 flow.reload()
-                confirm = ""
                 step = Self.step(after: code, snapshot: flow.snapshot)
-                // Kept only for the retry step, which sends the same code again with it.
-                if step != .finish { password = "" }
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }
@@ -349,6 +352,7 @@ struct SignInView: View {
         }
         .returnSubmits(when: signInReady) { submit(skipChecks: false) }
         .interactiveDismissDisabled(busy)
+        .onDisappear { if step != .recover { password = "" } } // Not sooner: see SignUpView's form.
     }
 
     /// The words for a refused password while signing in again. Servers without the deleted-account code (40190)
@@ -415,6 +419,7 @@ struct SignInView: View {
         }
         .returnSubmits(when: recoverReady, recover)
         .interactiveDismissDisabled(busy)
+        .onDisappear { if step != .signIn { newPassword = ""; confirm = ""; recoveryCode = "" } } // Not sooner: see SignUpView's form.
     }
 
     private var recoverReady: Bool {
@@ -451,7 +456,6 @@ struct SignInView: View {
             do {
                 let code = try await flow.engine.signIn(username: name, password: password)
                 flow.reload()
-                password = ""
                 if let code { step = .code(code) } else { flow.route = nil }
             } catch AccountError.alreadySignedIn {
                 confirmSignOut = flow.snapshot.username ?? ""
@@ -487,7 +491,6 @@ struct SignInView: View {
             do {
                 let code = try await flow.engine.recover(username: name, recoveryCode: recoveryCode, newPassword: newPassword)
                 flow.reload()
-                newPassword = ""; confirm = ""; recoveryCode = ""
                 if let code { step = .code(code) } else { step = .rotationKept }
             } catch AccountError.alreadySignedIn {
                 confirmSignOut = flow.snapshot.username ?? ""

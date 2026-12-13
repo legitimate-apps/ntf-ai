@@ -213,8 +213,15 @@ struct DeleteActivityConfirmation: ViewModifier {
                                    isPresented: $isPresented, titleVisibility: .visible) {
             Button(String(localized: "Delete"), role: .destructive) { store.deleteAllActivity() }
         } message: {
-            Text(String(localized: "Every message in Activity is deleted from this device. This can't be undone."))
+            Text(deletesQuestions
+                 ? String(localized: "Every message in Activity is deleted from this device, including the questions waiting for your answer. This can't be undone.")
+                 : String(localized: "Every message in Activity is deleted from this device. This can't be undone."))
         }
+    }
+
+    /// An unanswered question is a message in Activity too, so it goes with the rest; a muted topic's stays.
+    private var deletesQuestions: Bool {
+        WaitingObservable.shared.notifications.contains { !TopicMute.isMuted(until: $0.subscription?.mutedUntil) }
     }
 }
 

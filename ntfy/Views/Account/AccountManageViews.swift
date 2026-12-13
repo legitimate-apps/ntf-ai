@@ -243,6 +243,7 @@ struct ChangePasswordView: View {
             }
             .returnSubmits(when: ready, submit)
             .interactiveDismissDisabled(busy)
+            .onDisappear { current = ""; new = ""; confirm = "" } // Not sooner: see SignUpView's form.
         }
     }
 
@@ -254,7 +255,6 @@ struct ChangePasswordView: View {
             do {
                 let fresh = try await flow.engine.changePassword(current: current, new: new)
                 flow.reload()
-                current = ""; new = ""; confirm = ""
                 if let fresh { code = fresh } else { done = true }
             } catch {
                 self.error = AccountErrorText.message(for: error, passwordOnly: true)
