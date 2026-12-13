@@ -4879,7 +4879,7 @@ def run(args, parser, stdin, out, env, as_json, prog):
             raise NtfError(f"sent, but can't read whether it arrived: {failed}", failed.code)
         if not got.marks:
             sys.stderr.write(f"{prog}: sent, but no device confirmed it within {args.timeout:g}s. It may still arrive. "
-                             "Only notif 1.42 or later confirms\n")
+                             "Only notif 1.42 or later confirms, and the person can turn that off\n")
             return EXIT_TIMEOUT
         if not as_json:
             seconds = max(0, (got.first or 0) - (sent.get("time") or got.first or 0))
