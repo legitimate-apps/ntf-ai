@@ -643,7 +643,7 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
         XCTAssertFalse(ProtocolTag.isHidden("exp-soon"))
         XCTAssertFalse(ProtocolTag.isHidden("rem-"))
         XCTAssertFalse(ProtocolTag.isHidden("export"))
-        XCTAssertFalse(ProtocolTag.isHidden("agent"), "control")
+        XCTAssertFalse(ProtocolTag.isHidden("backup"), "control")
     }
 
     /// RED on 1.32: a dismissed receipt from the person's other device was stored as a reply and
