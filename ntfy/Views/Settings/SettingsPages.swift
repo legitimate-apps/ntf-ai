@@ -130,6 +130,7 @@ struct NotificationProblemSection: View {
 struct NotificationSettingsView: View {
     @AppStorage(AgentAck.showKey, store: AgentAck.defaults) private var showAgentConfirmations = true
     @AppStorage(AgentReminder.settingKey, store: AgentAck.defaults) private var agentReminders = true
+    @AppStorage(DeliveryConfirmation.settingKey, store: AgentAck.defaults) private var confirmsDelivery = true
     @AppStorage(LockScreenButtons.key, store: LockScreenButtons.defaults) private var buttonsWithoutUnlocking = false
     @AppStorage(Config.ntfyShBridgeKey, store: NtfyShBridge.defaults) private var ntfyShBridge = true
     @State private var confirmingUnlocked = false
@@ -154,6 +155,10 @@ struct NotificationSettingsView: View {
                     .accessibilityIdentifier("settings-agent-reminders")
                 Toggle(String(localized: "Show agent confirmations"), isOn: $showAgentConfirmations)
                     .accessibilityIdentifier("settings-agent-confirmations")
+            }
+            Section(footer: Text(String(localized: "Only when the agent asks. It learns when its message reached this device, not whether you saw it."))) {
+                Toggle(String(localized: "Tell agents a message arrived"), isOn: $confirmsDelivery)
+                    .accessibilityIdentifier("settings-delivery-confirmations")
             }
             // On a Mac every button opens the app, so there is nothing to allow.
             if !ProcessInfo.processInfo.isiOSAppOnMac {

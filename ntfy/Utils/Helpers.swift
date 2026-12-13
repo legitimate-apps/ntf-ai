@@ -260,6 +260,14 @@ enum ProtocolTag {
 
     static func isDismissed(_ tag: String) -> Bool { tag.lowercased() == dismissed }
 
+    /// From 1.42, on an agent's message: it wants to know the message reached this person's devices
+    /// (`DeliveryConfirmation`), which answer with `dlv` beside `re-<sequence>`.
+    static let receiptRequest = "rcpt"
+    static let delivered = "dlv"
+
+    static func isReceiptRequest(_ tag: String) -> Bool { tag.lowercased() == receiptRequest }
+    static func isDelivered(_ tag: String) -> Bool { tag.lowercased() == delivered }
+
     /// The whole number after `prefix`, digits only: `exp-1795100300` is 1795100300.
     static func number(_ tag: String, prefix: String) -> Int64? {
         let lowered = tag.lowercased()
@@ -277,7 +285,7 @@ enum ProtocolTag {
 
     static func isHidden(_ tag: String) -> Bool {
         tag.lowercased() == agent || isNoReply(tag) || isReply(tag) || AgentAck.isAck(tag) || isAnswer(tag) || isIdentity(tag)
-            || isDeadline(tag) || isReminder(tag) || isDismissed(tag)
+            || isDeadline(tag) || isReminder(tag) || isDismissed(tag) || isReceiptRequest(tag) || isDelivered(tag)
     }
 }
 

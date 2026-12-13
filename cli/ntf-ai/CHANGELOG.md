@@ -3,6 +3,19 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## 0.9.0
+
+- New: from notif 1.42, each device confirms that a question arrived. `ntf ask` says so on stderr, and its `--json`,
+  MCP `ask`, `ntf status` and MCP `status` carry `devices` (how many confirmed) and, once one has, `delivered_at`.
+  After a minute with none, `ntf ask` warns if a device confirmed an earlier question on the same topic. Waiting,
+  answers and exit codes are unchanged.
+- New: `ntf send --confirm "message"` waits up to 30 seconds (`--timeout`) for the first device to confirm and exits 4
+  if none does. The message id is printed as soon as it is sent.
+- Questions carry one more tag, `rcpt`. notif 1.42 hides it; older notif and other ntfy apps show it with the other tags.
+  On an encrypted topic it is inside the ciphertext.
+- A confirmation is a message on `<topic>-answers`: `delivered:<request id>:<8 hex characters>`, tagged
+  `agent,dlv,re-<request id>`. `ntf read` and `ntf listen` leave it out. ntf 0.8 and older ignore it in `ntf ask`.
+
 ## 0.8.0
 
 - New: `ntf topic invite [--to CARRYING_TOPIC] TOPIC [--name ...] [--note ...] [--icon EMOJI]` sends a topic

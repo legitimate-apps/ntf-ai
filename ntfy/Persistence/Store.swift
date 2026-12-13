@@ -105,6 +105,8 @@ class Store: ObservableObject {
         didSet { clearThrough = nil }
     }
     var clearThrough: ClearThroughCoordinator? = ClearThroughCoordinator()
+    /// Tells an agent that asked that its message got here (`DeliveryConfirmation`).
+    var deliveryConfirmer: DeliveryConfirmer = .shared
     var clearPacer = ClearPacer(cooldown: .shared)
     /// Clears still owed to stock servers, across launches. In-memory stores keep their own.
     var clearOutbox: ClearOutbox
@@ -1821,7 +1823,19 @@ class Store: ObservableObject {
         case .stored, .handled, .acknowledged, .answered: DeliveryReceipt.record(baseUrl: baseUrl, topic: topic)
         default: break // A deferred reconciliation has not demonstrated recovery yet.
         }
+        if case .stored(let message) = stored { confirmDelivery(of: [message], baseUrl: baseUrl) }
         return stored
+    }
+
+    /// For the messages that ask for it, once they are stored. Nothing is sent when the server's
+    /// sign-in can't be read: without it the confirmation would go out as somebody else.
+    private func confirmDelivery(of messages: [Message], baseUrl: String) {
+        let asking = messages.filter { $0.tags?.contains(where: ProtocolTag.isReceiptRequest) == true }
+        guard !asking.isEmpty else { return }
+        let (credential, hasAccount) = transportLogin(baseUrl: baseUrl)
+        guard !hasAccount || credential != nil,
+              case .success = credentialStore.readTransportHTTPHeaders(baseUrl: baseUrl) else { return }
+        deliveryConfirmer.confirm(asking, baseUrl: baseUrl, credential: credential)
     }
 
     /// Stores `messages` and returns only the ones that were actually inserted, i.e. the messages the
@@ -1932,6 +1946,7 @@ class Store: ObservableObject {
         if newMessages != nil {
             DeliveryReceipt.record(topicUrl: request.topicUrl)
             if let topic = messages.first?.topic { clearThrough?.reconcile(baseUrl: request.baseUrl, topic: topic, messages: messages) }
+            confirmDelivery(of: newMessages ?? [], baseUrl: request.baseUrl)
         }
         return newMessages
     }

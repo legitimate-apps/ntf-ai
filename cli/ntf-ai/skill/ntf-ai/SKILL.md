@@ -33,7 +33,7 @@ Give the person only that link. With the app installed, opening it on their iPho
 confirm **Subscribe**; or in the app, **+ → Scan QR code**. Nothing subscribes without their confirmation. They must
 never subscribe to the `<topic>-answers` topic (button answers go there so a tap doesn't buzz their phone again). Send a
 test and ask them to confirm it arrived before relying on the channel: an HTTP 200 proves the server took it, not that
-the phone showed it.
+the phone showed it. From ntf 0.9.0 and notif 1.42, `ntf send --confirm "Test"` also tells you whether it reached a device.
 
 ## 2. Notify
 
@@ -42,6 +42,7 @@ ntf send "Build finished: 0 failures"
 ntf send --title "Deploy" --priority high --tags rocket "Deployed v2 to staging"
 ntf send --attach screenshot.png "Here is the page after the fix"     # uploads the file; the phone shows the image
 ntf send --attach-url https://example.com/report.pdf "Report is ready"
+ntf send --confirm "Backup failed"                                    # wait until a device says it arrived (ntf 0.9.0)
 ```
 
 Without the CLI (tag every message you send `agent`, so your messages are never mistaken for the person's replies):
@@ -95,6 +96,24 @@ tapped from a banner, the Lock Screen or a Watch gets a quiet follow-up notifica
 later note (no note: "✓ Got it"); the newest ack wins. If `ntf ask` stops without an answer (the timeout, or Ctrl-C),
 it replaces the question with a quiet copy instead: no buttons, and "No answer in 10 min; the agent moved on" or
 "The agent stopped waiting; no answer needed". `--json` returns `sequence_id`, and `ack` (`id`, `message`) or `settled_id`.
+
+### Did it arrive?
+
+From ntf 0.9.0 and notif 1.42, each device that gets a question says so. While it waits, `ntf ask` prints `the question
+arrived on the person's device in 2s` on stderr, and `--json` adds `devices` (how many have confirmed) and
+`delivered_at` (Unix time of the first). `ntf status --json` has both too. `ntf send --confirm` does the same for a
+message that isn't a question: it waits up to 30 seconds (`--timeout`) for the first device and exits 4 when none
+confirms. The message was sent either way, so don't send it again.
+
+`devices: 0` proves nothing by itself: notif before 1.42, other ntfy apps, a phone that is off or offline, and a person
+who turned off "Tell agents a message arrived" in Settings never confirm. `ntf ask` warns after a minute of silence only
+where a device confirmed an earlier question. Arrived doesn't mean seen, and it is never an answer or approval.
+
+Without the CLI, add the tag `rcpt` beside `agent`. A device with notif 1.42 that stores the message POSTs
+`delivered:<sequence_id, or the message id>:<8 hex characters>` to `<topic>-answers`, tagged
+`agent,dlv,re-<sequence_id or id>`, priority 1, once per device. The characters tell devices apart within one message
+and change with each message, so they can't follow a device. Anyone with the topic can forge one. On an encrypted topic
+`rcpt` goes inside the ciphertext, so only a device that can read the message confirms it.
 
 The protocol, if you do it without the CLI (full recipe: https://ntf-ai.app/docs/agents):
 1. Make a fresh request id, e.g. 16 hex characters.
@@ -203,7 +222,7 @@ Dismiss http buttons are left out. The person decides; don't send the same invit
 
 From notif 1.27 and ntf 0.4.0, use a choice for a fixed set of answers, a number for a bounded quantity, a date for
 scheduling, text for a short string, or a form for 1-6 related fields. Simple single choices with at most 3 options
-keep the 0.3.0 wire bytes. Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
+keep the 0.3.0 wire bytes (plus the `rcpt` tag from 0.9.0). Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
 action. Older clients get buttons or a Reply link plus a readable body hint. From notif 1.26 the ordinary reply box
 continues to work; native controls require 1.27.
 

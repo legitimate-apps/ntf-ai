@@ -32,9 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CLI_DIR = os.path.dirname(HERE)
 
 # Behaviour that only notif 1.26 has. Until 1.26 is the only version people run, a paragraph that names one of these
-# must say which version brought it, so a 1.25 user is never told they can do something they can't.
+# must say which version brought it (or name a later one), so a 1.25 user is never told they can do something they can't.
 APP_126_TERMS = ("Waiting on you", "reply box", "You replied")
-APP_126_MARK = "1.26"
+APP_126_MARK = re.compile(r"1\.26|notif 1\.(?:2[7-9]|[3-9]\d)")
 # The app's own receipt label (ACK-SPEC.md), which a text may quote; it is not an ack body.
 APP_RECEIPT_TEXT = ("✓ Agent got it",)
 
@@ -362,7 +362,7 @@ def check_text(name, text, f, app=None, kind=None):
             say(f"doesn't say a question waits at most {days} days (the app's WaitingRule.maxAge)")
 
     for p in paragraphs(text):
-        if any(t in p for t in APP_126_TERMS + (rt + "<",)) and APP_126_MARK not in p and not p.lstrip().startswith("#"):
+        if any(t in p for t in APP_126_TERMS + (rt + "<",)) and not APP_126_MARK.search(p) and not p.lstrip().startswith("#"):
             say("describes 1.26 behaviour without saying so: " + re.sub(r"\s+", " ", p.strip())[:100])
     return errs
 

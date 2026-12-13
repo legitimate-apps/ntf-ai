@@ -47558,6 +47558,102 @@
         }
       }
     },
+    "Tell agents a message arrived": {
+      "extractionState": "manual",
+      "comment": "Settings toggle: this device confirms to the agent that its message was delivered",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell agents a message arrived"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankunft von Nachrichten an Agenten melden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisar a los agentes cuando llega un mensaje"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvisa gli agenti all’arrivo di un messaggio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informuj agentów o dostarczeniu wiadomości"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents laten weten dat een bericht is aangekomen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prévenir les agents qu’un message est arrivé"
+          }
+        }
+      }
+    },
+    "Only when the agent asks. It learns when its message reached this device, not whether you saw it.": {
+      "extractionState": "manual",
+      "comment": "Settings footer under \"Tell agents a message arrived\"",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only when the agent asks. It learns when its message reached this device, not whether you saw it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur wenn der Agent darum bittet. Er erfährt, wann seine Nachricht auf diesem Gerät ankam, nicht, ob du sie gesehen hast."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo si el agente lo pide. Sabrá cuándo llegó su mensaje a este dispositivo, no si lo has visto."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se l’agente lo chiede. Saprà quando il suo messaggio è arrivato su questo dispositivo, non se l’hai visto."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko gdy agent o to poprosi. Dowie się, kiedy jego wiadomość dotarła na to urządzenie, a nie, czy została przeczytana."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen als de agent erom vraagt. Die ziet wanneer het bericht op dit apparaat aankwam, niet of je het hebt gezien."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniquement si l’agent le demande. Il apprend quand son message est arrivé sur cet appareil, pas si vous l’avez vu."
+          }
+        }
+      }
+    },
     "Agent stopped waiting": {
       "comment": "Receipt at large text sizes: the agent stopped waiting for an answer (the time follows on its own line)",
       "extractionState": "manual",

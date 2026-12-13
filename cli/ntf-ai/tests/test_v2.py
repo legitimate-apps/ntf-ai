@@ -54,7 +54,7 @@ class SchemaTests(unittest.TestCase):
         with patch.object(n,'wait_for_answer',return_value=None),patch.object(n,'record_ask',create=True):
             n.ask(c,'topic','Deploy?',request_id='RID',timeout=0,settle=False)
         expected={'topic':'topic','message':'Deploy?','attach_url':None,'title':'Your agent needs an answer','priority':None,
-                  'tags':['agent'],'markdown':False,'actions':[
+                  'tags':['agent','rcpt'],'markdown':False,'actions':[
             {'action':'http','label':'Approve','url':'https://ntf-ai.app/topic-answers','method':'POST',
              'headers':{'Content-Type':'text/plain'},'body':'reply:RID:approve','clear':True},
             {'action':'http','label':'Reject','url':'https://ntf-ai.app/topic-answers','method':'POST',
@@ -185,6 +185,8 @@ class ProtocolEdges(unittest.TestCase):
             def read(self): return b'{"id":"question0001","time":1000,"sequence_id":"RID"}'
         fixtures=json.loads((pathlib.Path(__file__).parent/'fixtures/v1-wire.json').read_text(encoding='utf-8'))
         for f in fixtures:
+            body=json.loads(f['request']['body']);body['tags'].append('rcpt')  # all that ntf 0.9.0 adds to the 0.3.0 wire
+            f['request']['body']=json.dumps(body)
             with self.subTest(options=f['options']):
                 calls=[]; c=n.Client('https://ntf-ai.app'); c.poll=lambda *a:[]
                 def capture(method,url,data=None,headers=None,**kw):

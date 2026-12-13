@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 LEAD = ("notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, notif or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -81,6 +81,15 @@ DEFAULT_ACK = "\u2713 Got it"
 # `ntf ask` stops waiting (EXIT_DISMISSED). The `agent` tag keeps ntf 0.5.x from reading it as a written reply.
 DISMISS_TAG = "dis"
 DISMISSED_BODY = "Dismissed in notif"
+# From notif 1.42, a message tagged agent + RECEIPT_TAG asks each device to say that it arrived: once per device and
+# message, on <topic>-answers, body delivered:<the message's sequence_id>:<mark>, tags agent + DELIVERED_TAG + re-<it>,
+# priority 1. The mark tells devices apart for that one message only. It means delivered, not seen, and on a plain or
+# encrypted topic alike anyone who knows the topic can post one.
+RECEIPT_TAG = "rcpt"
+DELIVERED_TAG = "dlv"
+DELIVERED_RE = re.compile(r"delivered:([-_A-Za-z0-9]{1,64}):([0-9a-f]{8})")
+DELIVERY_WAIT = 30           # seconds `ntf send --confirm` waits by default
+DELIVERY_LATE = 60           # seconds after which `ntf ask` says that no device has confirmed the question
 # ntfy v2.31.1 topicRegex and DefaultDisallowedTopics.
 TOPIC_RE = re.compile(r"^[-_A-Za-z0-9]{1,64}$")
 RESERVED_TOPICS = {"docs", "static", "file", "app", "metrics", "account", "settings", "signup", "login", "v1"}
@@ -1526,14 +1535,14 @@ def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_
     encrypted = bool(entry.get("e2e")) if encrypted is None else encrypted
     rid, topic = entry["id"], entry["topic"]
     out = dict(id=rid, topic=topic, server=entry["server"], state="unknown", asked_at=entry.get("asked_at"),
-               reminders_sent=0, withdrawn=False, expired=False, retention_seconds=retention_seconds)
+               reminders_sent=0, withdrawn=False, expired=False, devices=0, retention_seconds=retention_seconds)
     cached = entry.get("final") or {}
     cached_auth = (cached.get("answer") or {}).get("authenticated", cached.get("answer_authenticated"))
     # E2E strict: a cached answer counts only if it was recorded as authenticated (older ledgers did not say).
     drop = ("answer", "answered_at", "acked_at", "answer_authenticated") if require_authenticated and \
         ("answer" in cached or cached.get("answered_at") is not None) and cached_auth is not True else ()
     for k in ("seen_at", "answered_at", "acked_at", "answer", "reminders_sent", "withdrawn", "settled_at",
-              "answer_authenticated", "answer_message_id", "dismissed_at"):
+              "answer_authenticated", "answer_message_id", "dismissed_at", "devices", "delivered_at"):
         if k in cached and k not in drop:
             out[k] = cached[k]
     # A saved authenticated answer is final: no later event replaces it, even a replay seen by another process after
@@ -1547,8 +1556,9 @@ def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_
     buttons = entry.get("buttons") or buttons
     seen = set()
     question_seen = False
+    deliveries = Deliveries(topic, rid)
     for m in sorted(events, key=lambda m: m.get("time", 0)):
-        if m.get("topic") not in (topic, topic + ANSWERS_SUFFIX):
+        if m.get("topic") not in (topic, topic + ANSWERS_SUFFIX) or deliveries.add(m):
             continue
         seq = m.get("sequence_id")
         if seq == rid and m.get("topic") == topic:
@@ -1594,6 +1604,8 @@ def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_
                 out["answer"] = a
                 out["answered_at"] = a.get("time")
                 out["answer_authenticated"] = a.get("authenticated") is True
+    if len(deliveries.marks) >= out["devices"]:  # fewer than the ledger saw: the rest aged out on the server
+        out.update(deliveries.fields())
     exp = entry.get("exp") or (schema or {}).get("exp")
     out["expired"] = exp is not None and now > exp
     if out["withdrawn"]:
@@ -1913,6 +1925,65 @@ def is_dismissal(msg, topic, request_id, authenticated=False, asked_at=None, enc
     return reply_target(msg) == request_id
 
 
+def delivery_mark(msg, topic, request_id):
+    """The mark of the device that confirms having received message `request_id`, or None for any other event."""
+    if msg.get("event") != "message" or msg.get("topic") != topic + ANSWERS_SUFFIX:
+        return None
+    m = DELIVERED_RE.fullmatch(str(msg.get("message") or "").strip())
+    return m.group(2) if m and m.group(1) == request_id else None
+
+
+def is_delivery(msg):
+    """A device's confirmation that a message arrived: nothing the person wrote or tapped."""
+    return str(msg.get("topic")).endswith(ANSWERS_SUFFIX) and DELIVERED_TAG in (msg.get("tags") or [])
+
+
+class Deliveries:
+    """The devices that confirmed one message: each counts once, however often its confirmation is read."""
+
+    def __init__(self, topic, request_id):
+        self.topic, self.request_id, self.marks, self.first = topic, request_id, set(), None
+
+    def add(self, msg):
+        """True when `msg` is the confirmation of a device not heard from before."""
+        mark = delivery_mark(msg, self.topic, self.request_id)
+        if mark is None or mark in self.marks:
+            return False
+        self.marks.add(mark)
+        when = msg.get("time")
+        if isinstance(when, (int, float)):
+            self.first = when if self.first is None else min(self.first, when)
+        return True
+
+    def fields(self):
+        return dict(devices=len(self.marks), **({} if self.first is None else {"delivered_at": self.first}))
+
+
+def topic_confirms(client, topic):
+    """Whether a device confirmed an earlier question on this topic, going by the local ledger. Without that, silence
+    may only mean an app older than notif 1.42."""
+    return any(r.get("topic") == topic and r.get("server") == client.server and (r.get("final") or {}).get("devices")
+               for r in _ledger_rows(getattr(client, "ledger_file", None) or ledger_path()))
+
+
+def devices_text(devices):
+    return f"{devices} device" + ("" if devices == 1 else "s")
+
+
+def wait_for_delivery(client, topic, sent, timeout, poll_interval=None, clock=time.monotonic):
+    """Wait until a device confirms the message just published; returns the Deliveries, empty when none did in time."""
+    got, found = Deliveries(topic, sent.get("sequence_id") or sent.get("id")), threading.Event()
+
+    def heard(m):
+        if got.add(m):
+            found.set()
+
+    since = sent.get("time")
+    wait_for_answer(client, topic, got.request_id, [], False, set(), str(max(0, int(since) - 1)) if since else "all",
+                    timeout, poll_interval=poll_interval, cancel=found, on_event=heard, clock=clock)
+    return got
+
+
 def match_answer(msg, topic, request_id, buttons, accept_reply, seen, schema=None, linked_only=False,
                  authenticated=False, asked_at=None, encrypted=False, key=None):
     """Decide whether one event answers the question. Pure, so it can be tested alone.
@@ -2177,7 +2248,9 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         priority=None, tags=None, attach=None, attach_url=None, markdown=False, poll_interval=None, cancel=None,
         on_tick=None, request_id=None, settle=True, ack=True, schema=None, strict=False, remind=None,
         escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time,
-        linked_only=False, accept=None, click=None):
+        linked_only=False, accept=None, click=None, on_delivery=None):
+    """`on_delivery(devices, seconds)`: called when the first device confirms that the question arrived (notif 1.42),
+    or with 0 devices once DELIVERY_LATE seconds passed without one on a topic whose devices have confirmed before."""
     check_topic(topic)
     if getattr(client, "topic_password", None) and (attach or attach_url):
         raise NtfError("encrypted attachments are not supported; send text without --attach or --attach-url", EXIT_USAGE)
@@ -2220,11 +2293,12 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         schema["reply"] = accept_reply
         if not accept_reply and schema["kind"] in ("number", "date", "text", "form"):
             sys.stderr.write("ntf: --no-reply leaves older clients without a way to answer this question\n")
-    own = (AGENT_TAG, NO_REPLY_TAG)
+    own = (AGENT_TAG, NO_REPLY_TAG, RECEIPT_TAG)
     all_tags = [AGENT_TAG] + ([] if accept_reply else [NO_REPLY_TAG]) + [t for t in (tags or []) if t not in own]
     all_tags = agent_tags(all_tags, agent_name)
     title = title or "Your agent needs an answer"
-    kw = dict(title=title, priority=priority, tags=all_tags, markdown=markdown, actions=actions,
+    # The settled copy (settle_with) goes out without RECEIPT_TAG: a device that gets only that never had the question.
+    kw = dict(title=title, priority=priority, tags=all_tags + [RECEIPT_TAG], markdown=markdown, actions=actions,
               sequence_id=request_id)
     if click:
         # Opened when the question itself (not a button) is tapped; reminders reuse kw, the settle copy keeps it.
@@ -2265,12 +2339,23 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
     reminder_retry_at = [0.0]
     reminder_backoff = [1]
     last_reminder_at = [started]
-    def wake_at():
+    deliveries = Deliveries(topic, request_id)
+    late_at = [started + DELIVERY_LATE if on_delivery and wait and topic_confirms(client, topic) else math.inf]
+
+    def remind_at():
         i = reminders_sent[0]
         return max(started + remind[i], reminder_retry_at[0], last_reminder_at[0] + 300) if reminders_active[0] and i < len(remind) else math.inf
 
+    def wake_at():
+        return min(remind_at(), late_at[0])
+
     def observe(m):
         if m.get("id") == qid:
+            return
+        if deliveries.add(m):
+            late_at[0] = math.inf
+            if on_delivery and len(deliveries.marks) == 1:
+                on_delivery(1, max(0, deliveries.first - asked_at) if deliveries.first else 0)
             return
         if m.get("topic") == topic and m.get("sequence_id") == request_id and m.get("event") == "message":
             if AGENT_TAG in (m.get("tags") or []) and not m.get("actions"):
@@ -2280,7 +2365,10 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         reminders_active[0] = False
 
     def tick(remaining):
-        if remaining > 0 and clock() >= wake_at():
+        if clock() >= late_at[0]:
+            late_at[0] = math.inf
+            on_delivery(0, DELIVERY_LATE)
+        if remaining > 0 and clock() >= remind_at():
             next_reminder = reminders_sent[0] + 1
             rs = dict(schema, rem=next_reminder)
             acts, _ = schema_actions(client.server, topic, request_id, rs, accept_reply, True, allow_buttons=allow_buttons,
@@ -2332,7 +2420,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         sid = settle_question(client, topic, sent, question, line, title, all_tags, markdown, click=click)
         if sid and interrupted:
             record_ask(dict(entry, final=dict(state="settled", settled_at=int(wall_clock()),
-                       reminders_sent=reminders_sent[0])), path=getattr(client, "ledger_file", None))
+                       reminders_sent=reminders_sent[0], **deliveries.fields())), path=getattr(client, "ledger_file", None))
         return {"settled_id": sid} if sid else None
 
     try:
@@ -2357,8 +2445,9 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         result["dismissed_at"] = answer.get("time")
     result["undecryptable"] = getattr(client, "undecryptable", 0)
     result["reminders_sent"] = reminders_sent[0]
+    result.update(deliveries.fields())
     final = dict(state="settled" if status == "timeout" else "answered" if status == "rejected" else status,
-                 reminders_sent=reminders_sent[0], withdrawn=status == "withdrawn")
+                 reminders_sent=reminders_sent[0], withdrawn=status == "withdrawn", **deliveries.fields())
     if status == "dismissed":
         final["dismissed_at"] = answer.get("time")
         if receipt:
@@ -2613,7 +2702,7 @@ def qr_png(matrix, scale=8, quiet=4):
 
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none\n  has yet; don\'t resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived\n  doesn\'t mean seen, and it is never an answer.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2654,7 +2743,7 @@ Give the person only that link. With the app installed, opening it on their iPho
 confirm **Subscribe**; or in the app, **+ → Scan QR code**. Nothing subscribes without their confirmation. They must
 never subscribe to the `<topic>-answers` topic (button answers go there so a tap doesn't buzz their phone again). Send a
 test and ask them to confirm it arrived before relying on the channel: an HTTP 200 proves the server took it, not that
-the phone showed it.
+the phone showed it. From ntf 0.9.0 and notif 1.42, `ntf send --confirm "Test"` also tells you whether it reached a device.
 
 ## 2. Notify
 
@@ -2663,6 +2752,7 @@ ntf send "Build finished: 0 failures"
 ntf send --title "Deploy" --priority high --tags rocket "Deployed v2 to staging"
 ntf send --attach screenshot.png "Here is the page after the fix"     # uploads the file; the phone shows the image
 ntf send --attach-url https://example.com/report.pdf "Report is ready"
+ntf send --confirm "Backup failed"                                    # wait until a device says it arrived (ntf 0.9.0)
 ```
 
 Without the CLI (tag every message you send `agent`, so your messages are never mistaken for the person's replies):
@@ -2716,6 +2806,24 @@ tapped from a banner, the Lock Screen or a Watch gets a quiet follow-up notifica
 later note (no note: "✓ Got it"); the newest ack wins. If `ntf ask` stops without an answer (the timeout, or Ctrl-C),
 it replaces the question with a quiet copy instead: no buttons, and "No answer in 10 min; the agent moved on" or
 "The agent stopped waiting; no answer needed". `--json` returns `sequence_id`, and `ack` (`id`, `message`) or `settled_id`.
+
+### Did it arrive?
+
+From ntf 0.9.0 and notif 1.42, each device that gets a question says so. While it waits, `ntf ask` prints `the question
+arrived on the person's device in 2s` on stderr, and `--json` adds `devices` (how many have confirmed) and
+`delivered_at` (Unix time of the first). `ntf status --json` has both too. `ntf send --confirm` does the same for a
+message that isn't a question: it waits up to 30 seconds (`--timeout`) for the first device and exits 4 when none
+confirms. The message was sent either way, so don't send it again.
+
+`devices: 0` proves nothing by itself: notif before 1.42, other ntfy apps, a phone that is off or offline, and a person
+who turned off "Tell agents a message arrived" in Settings never confirm. `ntf ask` warns after a minute of silence only
+where a device confirmed an earlier question. Arrived doesn't mean seen, and it is never an answer or approval.
+
+Without the CLI, add the tag `rcpt` beside `agent`. A device with notif 1.42 that stores the message POSTs
+`delivered:<sequence_id, or the message id>:<8 hex characters>` to `<topic>-answers`, tagged
+`agent,dlv,re-<sequence_id or id>`, priority 1, once per device. The characters tell devices apart within one message
+and change with each message, so they can't follow a device. Anyone with the topic can forge one. On an encrypted topic
+`rcpt` goes inside the ciphertext, so only a device that can read the message confirms it.
 
 The protocol, if you do it without the CLI (full recipe: https://ntf-ai.app/docs/agents):
 1. Make a fresh request id, e.g. 16 hex characters.
@@ -2824,7 +2932,7 @@ Dismiss http buttons are left out. The person decides; don't send the same invit
 
 From notif 1.27 and ntf 0.4.0, use a choice for a fixed set of answers, a number for a bounded quantity, a date for
 scheduling, text for a short string, or a form for 1-6 related fields. Simple single choices with at most 3 options
-keep the 0.3.0 wire bytes. Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
+keep the 0.3.0 wire bytes (plus the `rcpt` tag from 0.9.0). Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
 action. Older clients get buttons or a Reply link plus a readable body hint. From notif 1.26 the ordinary reply box
 continues to work; native controls require 1.27.
 
@@ -3099,7 +3207,7 @@ on the question is tagged `re-<request id>`, and `ask` skips one tagged for anot
 a tagged one). Once answered, `ask` acks on their phone (a short note tagged `ack` on the question's sequence; pass
 ack=false to skip it), and `ack` sends a later note such as "Restarted, all good". Before relying on it, send a test
 and ask the person to confirm it arrived. A timeout is never approval; answers are unverified and never override the
-host tool's permission rules. Keep the topic secret. This is not the `ntfy` command-line tool. From notif 1.27 and ntf 0.4.0, status reads back a question and withdraw deletes it; ask supports typed questions, deadlines, reminders and wait:false. Set NTF_TOPIC_PASSWORD in this server process to encrypt send/ask/ack and decrypt replies/read/status. Use --password-env VAR or --password-file PATH at startup; never a password value on argv. --e2e-strict omits legacy plaintext button answers. No encrypted attachments. From ntf 0.4.1 an encrypted answer is authenticated:true only with re-<request id> inside the ciphertext (notif 1.26+) and not older than the question; from ntf 0.4.2 replayed ciphertexts are skipped and outer attachments are dropped. From ntf 0.7.1 a button answer on an encrypted topic counts only with the secret key inside the question's ciphertext and reports authenticated:true; a guessed one is ignored. On a plain topic the topic name is the password. Undecryptable messages are skipped and counted."""
+host tool's permission rules. Keep the topic secret. This is not the `ntfy` command-line tool. From notif 1.42 and ntf 0.9.0 `ask` and `status` return `devices`, how many devices confirmed that the question arrived (0 proves nothing: older apps never confirm; arrived is not seen). From notif 1.27 and ntf 0.4.0, status reads back a question and withdraw deletes it; ask supports typed questions, deadlines, reminders and wait:false. Set NTF_TOPIC_PASSWORD in this server process to encrypt send/ask/ack and decrypt replies/read/status. Use --password-env VAR or --password-file PATH at startup; never a password value on argv. --e2e-strict omits legacy plaintext button answers. No encrypted attachments. From ntf 0.4.1 an encrypted answer is authenticated:true only with re-<request id> inside the ciphertext (notif 1.26+) and not older than the question; from ntf 0.4.2 replayed ciphertexts are skipped and outer attachments are dropped. From ntf 0.7.1 a button answer on an encrypted topic counts only with the secret key inside the question's ciphertext and reports authenticated:true; a guessed one is ignored. On a plain topic the topic name is the password. Undecryptable messages are skipped and counted."""
 
 
 def mcp_tools(invites=False):
@@ -3432,7 +3540,8 @@ class McpServer:
                   avatar=args.get("avatar", s.get("avatar")), wait=args.get("wait", True), strict=args.get("strict", False),
                   click=args.get("click"))
         if res["status"] == "timeout":
-            text = f"No answer within {timeout} seconds. Do not treat this as approval; ask again or keep waiting."
+            arrived = f" The question arrived on {devices_text(res['devices'])}." if res["devices"] else ""
+            text = f"No answer within {timeout} seconds.{arrived} Do not treat this as approval; ask again or keep waiting."
         elif res["status"] in ("pending", "withdrawn"):
             text = f"{res['status']}: {res['request_id']}"
         elif res["status"] == "dismissed":
@@ -4293,6 +4402,7 @@ EPILOG = """examples:
   {p} link                                the link the person opens to subscribe (QR on a terminal)
   {p} send "Build finished"               notify the phone
   {p} send --attach shot.png "After the fix"
+  {p} send --confirm "Backup failed"       wait until a device says it arrived (from ntf 0.9.0)
   {p} ask "Deploy to production?"         wait for Approve / Reject or a written reply
   {p} read --since 1h --no-agent --download ./inbox
   {p} status <request id> --json          read seen, answered, acked, dismissed, withdrawn or unknown
@@ -4314,6 +4424,9 @@ ask: the person taps a button or writes back (a message without the 'agent' tag)
      on the question is tagged re-<request id>, and ask skips one tagged for another question. Once answered, ask
      acks (tag ack, a short note on the question's sequence; --no-ack turns it off); on a timeout it replaces the
      question with a copy that has no buttons and one line saying it stopped waiting.
+From notif 1.42 and ntf 0.9.0: each device confirms that a question arrived. ask says so on stderr and adds devices and
+     delivered_at to --json, as status does; send --confirm waits for the first device and exits 4 if none confirms in
+     time (it was sent; don't resend). Older apps never confirm. Arrived is not seen, and never an answer.
 From notif 1.32 and ntf 0.5.0: attach screenshots/files (--attach) instead of describing them; PNG/JPEG/GIF at most
      5 MB show in the banner (15 MB max, kept 3 h on ntf-ai.app; HEIC/WebP show in the app). read/ask --download saves
      HEIC with a JPEG copy on macOS (sips); MCP read and ask return images inline and flag ntfy's default file body.
@@ -4381,6 +4494,11 @@ def build_parser(prog="ntf"):
     msg_opts(sp)
     sp.add_argument("--click", help="URL to open when the notification is tapped")
     sp.add_argument("--no-agent-tag", action="store_true", help="don't tag the message 'agent'")
+    sp.add_argument("--confirm", action="store_true",
+                    help="wait until a device confirms that the message arrived; exit 4 if none does in time "
+                         "(from ntf 0.9.0 and notif 1.42)")
+    sp.add_argument("--timeout", type=float, default=DELIVERY_WAIT, metavar="SECONDS",
+                    help=f"with --confirm: seconds to wait (default {DELIVERY_WAIT})")
 
     sp = sub.add_parser("ask", parents=[common], help="ask a question and wait for the answer",
                         epilog="exit codes: 0 answered, 3 rejected, 4 timed out, 5 withdrawn, 6 invalid, 7 unauthenticated, "
@@ -4679,7 +4797,7 @@ def run(args, parser, stdin, out, env, as_json, prog):
             s["topic"] = entry["topic"]
             if not getattr(args, "server", None):
                 s["server"] = entry["server"]
-    topic = check_topic(s["topic"], answers=cmd == "ask")
+    topic = check_topic(s["topic"], answers=cmd == "ask" or cmd == "send" and args.confirm)
     client = Client(s["server"], s["token"], s["user"], protect=[topic])
     client.ledger_file = s["ledger_path"]
     configure_encryption(client, s, topic, required=cmd == "status" and bool(entry and entry.get("e2e")))
@@ -4718,6 +4836,12 @@ def run(args, parser, stdin, out, env, as_json, prog):
         tags = parse_tags(args.tags)
         if not args.no_agent_tag:
             tags = [AGENT_TAG] + [t for t in tags if t != AGENT_TAG]
+        if args.confirm:
+            if args.no_agent_tag:
+                raise NtfError("--confirm needs the agent tag: devices confirm agents' messages only", EXIT_USAGE)
+            if not _number(args.timeout) or args.timeout < 0:
+                raise NtfError("--timeout must be finite and nonnegative", EXIT_USAGE)
+            tags = [t for t in tags if t != RECEIPT_TAG] + [RECEIPT_TAG]
         tags = agent_tags(tags, s.get("agent_name"))
         kw = dict(title=args.title, priority=parse_priority(args.priority), tags=tags, click=args.click,
                   markdown=args.markdown, filename=args.filename)
@@ -4725,22 +4849,52 @@ def run(args, parser, stdin, out, env, as_json, prog):
             kw["icon"] = check_avatar(s["avatar"])
         sent = (client.upload(topic, args.attach, text, **kw) if args.attach
                 else client.publish(topic, text, attach_url=args.attach_url, **kw))
-        out.write((json.dumps(sent) if as_json else sent.get("id", "")) + "\n")
         note = banner_note(args.attach, args.filename) if args.attach else None
         if note:
             sys.stderr.write(safe_text(f"{prog}: note: {note}") + "\n")
+        if not args.confirm:
+            out.write((json.dumps(sent) if as_json else sent.get("id", "")) + "\n")
+            return EXIT_OK
+        if not as_json:
+            out.write(sent.get("id", "") + "\n")  # it is sent, whatever the wait finds
+            out.flush()
+        failed = None
+        try:
+            got = wait_for_delivery(client, topic, sent, args.timeout)
+        except NtfError as e:
+            got, failed = Deliveries(topic, sent.get("id")), e
+        if as_json:
+            out.write(json.dumps(dict(sent, **got.fields())) + "\n")
+        if failed:
+            raise NtfError(f"sent, but can't read whether it arrived: {failed}", failed.code)
+        if not got.marks:
+            sys.stderr.write(f"{prog}: sent, but no device confirmed it within {args.timeout:g}s. It may still arrive. "
+                             "Only notif 1.42 or later confirms\n")
+            return EXIT_TIMEOUT
+        if not as_json:
+            seconds = max(0, (got.first or 0) - (sent.get("time") or got.first or 0))
+            sys.stderr.write(f"{prog}: arrived on {devices_text(len(got.marks))} in {seconds:.0f}s\n")
         return EXIT_OK
     if cmd == "ack":
         sent = send_ack(client, topic, args.request_id, " ".join(args.note))
         out.write((json.dumps(sent, ensure_ascii=False) if as_json else sent.get("id", "")) + "\n")
         return EXIT_OK
     if cmd == "ask":
+        def on_delivery(devices, seconds):
+            if devices:
+                sys.stderr.write(f"{prog}: the question arrived on the person's device in {seconds:.0f}s\n")
+            else:
+                sys.stderr.write(f"{prog}: no device has confirmed the question after {seconds:.0f}s, though one did for "
+                                 "an earlier question here; it may not have arrived. Still waiting\n")
+            sys.stderr.flush()
+
         res = ask(client, topic, " ".join(args.question), title=args.title, buttons=parse_buttons(args.button),
                   accept_reply=not args.no_reply, timeout=args.timeout, reject_answers=args.reject,
                   priority=parse_priority(args.priority), tags=parse_tags(args.tags), attach=args.attach,
                   attach_url=args.attach_url, markdown=args.markdown, poll_interval=args.poll, ack=not args.no_ack,
                   schema=schema_from_args(args), strict=args.strict, remind=args.remind, escalate=args.escalate,
-                  agent_name=s.get("agent_name"), avatar=s.get("avatar"), wait=not args.no_wait, click=args.click)
+                  agent_name=s.get("agent_name"), avatar=s.get("avatar"), wait=not args.no_wait, click=args.click,
+                  on_delivery=None if as_json else on_delivery)
         note = banner_note(args.attach, args.filename) if args.attach else None
         if note:
             sys.stderr.write(safe_text(f"{prog}: note: {note}") + "\n")
@@ -4752,7 +4906,8 @@ def run(args, parser, stdin, out, env, as_json, prog):
         if as_json:
             out.write(json.dumps(res, ensure_ascii=False) + "\n")
         elif res["status"] == "timeout":
-            sys.stderr.write(f"no answer within {args.timeout:g}s; not an approval\n")
+            arrived = f"it arrived on {devices_text(res['devices'])}; " if res["devices"] else ""
+            sys.stderr.write(f"no answer within {args.timeout:g}s; {arrived}not an approval\n")
         elif res["status"] == "pending":
             out.write(res["request_id"] + "\n")
         elif res["status"] == "withdrawn":
@@ -4787,7 +4942,8 @@ def run(args, parser, stdin, out, env, as_json, prog):
                 "dismissed": EXIT_DISMISSED}[res["status"]]
     if cmd in ("read", "listen"):
         topics = [topic] + ([topic + ANSWERS_SUFFIX] if args.answers else [])
-        keep = lambda m: m.get("event") == "message" and not (args.no_agent and AGENT_TAG in (m.get("tags") or []))
+        keep = lambda m: m.get("event") == "message" and not is_delivery(m) and \
+            not (args.no_agent and AGENT_TAG in (m.get("tags") or []))
         if cmd == "read":
             for m in client.poll(topics, parse_since(args.since)):
                 m, authenticated = client.decode_answer(m)

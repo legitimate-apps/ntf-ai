@@ -47,6 +47,7 @@ ntf topic new --save                          # agent-<32 hex>, saved to ~/.conf
 ntf link                                      # subscribe link, plus a QR code on a terminal
 ntf send "Build finished"                     # tagged "agent"
 ntf send --attach screenshot.png "Here is the page after the fix"
+ntf send --confirm "Backup failed"            # wait until a device says it arrived; exit 4 if none does in 30 s (0.9.0)
 ntf ask "Merge PR 42 into main?"              # Approve/Reject or a written reply; exit 0 answered, 3 rejected, 4 timed out
 ntf ask --json --button "Ship it=ship" --button "Wait=wait" --reject wait "Release now?"
 ntf ask --click https://example.com/draft/42 "Send this draft?"   # tapping the question (not a button) opens the link
@@ -101,6 +102,24 @@ sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note 
 minute reads "The agent hasn't confirmed" in the app, and a button tapped from a banner, the Lock Screen or a Watch
 gets a quiet follow-up notification; a later ack clears both. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
 outcome line, no buttons, priority 1, so the question reads as closed on every client.
+
+## Did it arrive?
+
+From ntf 0.9.0 and notif 1.42, each device that gets a question says so. While it waits, `ntf ask` prints `the question
+arrived on the person's device in 2s` on stderr, and `--json` adds `devices` (how many have confirmed) and
+`delivered_at` (Unix time of the first). `ntf status --json` has both too. `ntf send --confirm` does the same for a
+message that isn't a question: it waits up to 30 seconds (`--timeout`) for the first device and exits 4 when none
+confirms. The message was sent either way, so don't send it again.
+
+`devices: 0` proves nothing by itself: notif before 1.42, other ntfy apps, a phone that is off or offline, and a person
+who turned off "Tell agents a message arrived" in Settings never confirm. `ntf ask` warns after a minute of silence only
+where a device confirmed an earlier question. Arrived doesn't mean seen, and it is never an answer or approval.
+
+Without the CLI, add the tag `rcpt` beside `agent`. A device with notif 1.42 that stores the message POSTs
+`delivered:<sequence_id, or the message id>:<8 hex characters>` to `<topic>-answers`, tagged
+`agent,dlv,re-<sequence_id or id>`, priority 1, once per device. The characters tell devices apart within one message
+and change with each message, so they can't follow a device. Anyone with the topic can forge one. On an encrypted topic
+`rcpt` goes inside the ciphertext, so only a device that can read the message confirms it.
 
 ## Approve Claude Code from your phone
 
@@ -249,7 +268,7 @@ guide's `agents.md` to check the guide and its built pages too, and run its reci
 
 From notif 1.27 and ntf 0.4.0, use a choice for a fixed set of answers, a number for a bounded quantity, a date for
 scheduling, text for a short string, or a form for 1-6 related fields. Simple single choices with at most 3 options
-keep the 0.3.0 wire bytes. Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
+keep the 0.3.0 wire bytes (plus the `rcpt` tag from 0.9.0). Other questions carry compact JSON in the fragment `#ask-v2=` of an "Answer in notif"
 action. Older clients get buttons or a Reply link plus a readable body hint. From notif 1.26 the ordinary reply box
 continues to work; native controls require 1.27.
 

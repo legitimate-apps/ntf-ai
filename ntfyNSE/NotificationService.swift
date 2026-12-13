@@ -125,6 +125,7 @@ class NotificationService: UNNotificationServiceExtension {
         }
         NotificationResponseRelay.installInExtensionIfNeeded()
         NotificationExtensionLifetime.shared.requestStarted()
+        DeliveryConfirmer.shared.busy = (NotificationExtensionLifetime.shared.requestStarted, NotificationExtensionLifetime.shared.requestFinished)
         // Receipts earlier pushes left ("Notification state synchronized", a hidden ack, the person's
         // own answer) go now, not only when the app next opens (from 1.39). After the fallback and the
         // deadline are in place, and fire and forget: Notification Center answers on its own queue,
