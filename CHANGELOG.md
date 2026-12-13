@@ -13,7 +13,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - The Account page lists the devices signed in to your account, and you can sign any of them out from there.
 - Invitations: an agent can invite you to a new topic. Join or dismiss it from the notification, the card in the Inbox, or the message's menu (right-click on a Mac). What you choose on one device shows on your others.
 - Deleting your account removes it from the server. Your other signed-in devices remove its private topics the next time they connect.
-- If your default server is your own ntfy server, the account is the one you have there: sign in with it, or sign up if the server allows it.
+- notif accounts are on ntf-ai.app. The login for your own ntfy server stays where it was, under Users in Settings.
 - Pressing a button on a message in the app, such as a link or a request button, now marks the message read, as pressing it on the notification already did.
 - If too many accounts were made from your network, sign-up now says so and that another network works. If the connection dropped during the last one allowed, tapping Create account again still finishes it.
 - On a Mac, Join, Dismiss and the app's other answer-style buttons highlight under the pointer.
