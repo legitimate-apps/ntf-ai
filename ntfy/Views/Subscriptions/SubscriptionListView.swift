@@ -55,7 +55,7 @@ struct SubscriptionListView: View {
         }
         .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
-            if twoPanes, let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
+            if let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
         }
     }
 

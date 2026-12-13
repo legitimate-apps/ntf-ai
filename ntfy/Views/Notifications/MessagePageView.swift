@@ -41,7 +41,8 @@ struct MessagePageView: View {
 
     var body: some View {
         if notification.isDeleted || notification.managedObjectContext == nil {
-            Color.clear
+            // Its agent deleted it, or its topic left this device: nothing to read here, so back to the list.
+            Color.clear.onAppear { presentationMode.wrappedValue.dismiss() }
         } else {
             page
         }
