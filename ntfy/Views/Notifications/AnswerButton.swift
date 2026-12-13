@@ -221,6 +221,7 @@ struct AnswerButtonFace<Label: View>: View {
     var body: some View {
         content
             .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
             .foregroundColor(foreground)
             .padding(.horizontal, expands ? 12 : 22)
             .padding(.vertical, 8)

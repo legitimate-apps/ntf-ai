@@ -9,6 +9,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - With no topics yet, the Inbox and Topics show three ways to start: add your ntfy topics, connect an AI or app, or send yourself a test.
 - Send myself a test sends a real notification ten seconds later, so you can lock the screen and try Approve and Decline. The app then says whether it arrived, and if notifications are off it takes you to the setting.
 - Connect an AI or app is now three steps: copy the message, paste it into your AI, and the page tells you when its first message arrives. The message asks the AI to say hello. It's the same page after you add a topic and in the topic's menu.
+- After you answer a question from the Lock Screen, the note that can stay there says "Answered Approve" instead of "Notification state synchronized".
 - Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
 - Join and Dismiss go one under the other when large text leaves no room for both words on a line.
 - "Not encrypted", "Joined" and error messages use darker text in light mode and are easier to read in both modes.

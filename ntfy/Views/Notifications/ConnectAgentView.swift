@@ -119,7 +119,7 @@ struct ConnectAgentView: View {
                 if hello == nil {
                     copyButton(String(localized: "Copy message"), as: "message", role: .primary) { instructions }
                         .accessibilityIdentifier("connect-copy")
-                    copyButton(String(localized: "Copy address for a script or website"), as: "address", role: .secondary) {
+                    copyButton(String(localized: "Copy just the address"), as: "address", role: .secondary) {
                         PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
                     }
                     .accessibilityIdentifier("connect-copy-address")
@@ -220,7 +220,7 @@ struct ConnectAgentView: View {
         if let first = FirstHello.find(in: newest(), known: known, opened: opened) {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: String(localized: "Its first message arrived"))
-            withAnimation { hello = first.formatTitle() ?? first.formatMessage() }
+            withAnimation { hello = [first.formatMessage(), first.formatTitle() ?? ""].first { !$0.isEmpty } }
             return
         }
         // A push can be late, or off. Ask the server too, every sixteen seconds while the page is open.

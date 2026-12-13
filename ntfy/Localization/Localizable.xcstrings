@@ -1834,49 +1834,49 @@
         }
       }
     },
-    "Copy address for a script or website": {
+    "Copy just the address": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy address for a script or website"
+            "value": "Copy just the address"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adresse für Skript oder Website kopieren"
+            "value": "Nur die Adresse kopieren"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copiar dirección para un script o web"
+            "value": "Copiar solo la dirección"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copier l'adresse pour un script ou un site"
+            "value": "Copier seulement l'adresse"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia indirizzo per uno script o un sito"
+            "value": "Copia solo l'indirizzo"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopieer adres voor een script of site"
+            "value": "Alleen het adres kopiëren"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopiuj adres dla skryptu lub strony"
+            "value": "Kopiuj tylko adres"
           }
         }
       }

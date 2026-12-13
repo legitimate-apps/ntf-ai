@@ -379,7 +379,8 @@ class NotificationService: UNNotificationServiceExtension {
             // it. Dropping the push needs the filtering entitlement, so it is a passive receipt
             // removed right after delivery, and again when the app next runs.
             content.relevanceScore = 0
-            deliverSynchronizationReceipt(content, baseUrl, received)
+            deliverSynchronizationReceipt(content, baseUrl, received,
+                                          text: AgentAck.answerReceipt(baseUrl: baseUrl, answer: received, log: store?.ackLog ?? .shared))
             let identifier = request.identifier
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) {
                 UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [identifier])
@@ -398,11 +399,11 @@ class NotificationService: UNNotificationServiceExtension {
         handlePresentation(request, content, baseUrl, message)
     }
 
-    private func deliverSynchronizationReceipt(_ content: UNMutableNotificationContent, _ baseUrl: String, _ received: Message) {
+    private func deliverSynchronizationReceipt(_ content: UNMutableNotificationContent, _ baseUrl: String, _ received: Message, text: String? = nil) {
         // A custom relay may wrap a control in an alert. Suppressing that alert entirely needs
         // the filtering entitlement; use a passive receipt instead of the original placeholder.
         content.title = AgentAck.receiptTitle
-        content.body = String(localized: "Notification state synchronized")
+        content.body = text ?? String(localized: "Notification state synchronized")
         content.subtitle = ""
         content.attachments = []
         content.categoryIdentifier = ""

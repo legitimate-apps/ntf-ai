@@ -943,8 +943,8 @@ enum LockScreenButtons {
 
 /// The passive receipts the extension delivers in place of a push it would rather drop (dropping
 /// one needs Apple's filtering entitlement, which the app doesn't have): "Notification state
-/// synchronized" for a control or an already-shown version, an ack with "Show agent confirmations"
-/// off, and the person's own answer or dismissal. They leave Notification Center when the app runs,
+/// synchronized" for a control, an already-shown version, the person's own dismissal or an ack with
+/// "Show agent confirmations" off, and "Your answer: …" or "Answered …" for an answer. They leave Notification Center when the app runs,
 /// and from 1.39 also at the start of every extension run, so they don't pile up between app opens.
 /// Here, not in AnswerLog.swift, because the extension compiles this file.
 extension AgentAck {
@@ -954,6 +954,18 @@ extension AgentAck {
     /// whatever the push it stands for looked like.
     static let receiptKey = "ntfy_receipt"
     static let synchronizedReceipt = "synchronized"
+
+    /// What the receipt for an answer says, or nil when the store has no words for it. iOS often
+    /// stops the extension before it can remove the receipt, so after an Approve on the Lock Screen
+    /// this is what the person reads. "Your answer: X" only for one that was encrypted with the
+    /// topic's key: on a plain topic anyone could have sent it, and it says "Answered X", as the
+    /// question does in the app. `answer` is the answer's message, tagged `re-<sequence>`.
+    static func answerReceipt(baseUrl: String, answer: Message, log: AckLog = .shared) -> String? {
+        guard let sequence = AnswerMessage.answeredSequence(tags: answer.tags),
+              let seen = log.answer(forKey: AckLog.key(baseUrl: baseUrl, topic: answer.topic, sequence: sequence), version: nil),
+              seen.id == answer.id, !seen.label.isEmpty else { return nil }
+        return seen.verified == true ? String(localized: "Your answer: \(seen.label)") : String(localized: "Answered \(seen.label)")
+    }
 
     /// With "Show agent confirmations" off, an ack's receipt goes. So do synchronized receipts and the
     /// receipt for the person's own answer, whatever the setting. `keeping` is the identifier of the

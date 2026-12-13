@@ -3015,6 +3015,38 @@ final class ReceiptSweepTests: XCTestCase {
         XCTAssertTrue(AgentAck.isStaleReceipt(receipt, shows: true), "the next run's sweep takes it")
         XCTAssertEqual(swept, ["r-sync"], "one sweep per run, keeping this request")
     }
+
+    /// The removal a second later often never runs (the test iPhone, 12-05 and 12-13), so after an
+    /// Approve on the Lock Screen this text is what the person reads.
+    func testTheReceiptAfterAnAnswerSaysWhatHappened() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("receipt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.ackLog = AckLog(directory: dir)
+        store.saveNotificationRetention(.forever)
+        let home = store.saveSubscription(baseUrl: "https://agents.example", topic: "home")
+        let approve = #"[{"id":"a","action":"http","label":"Approve","url":"https://agents.example/home-answers","body":"approve"}]"#
+        let question = try XCTUnwrap(Message.from(userInfo: ["id": "q-1", "time": "1800000000", "event": "message", "topic": "home",
+                                                             "message": "Deploy?", "tags": "agent", "actions": approve]))
+        store.save(notificationFromMessage: question, withSubscription: home)
+
+        func receipt(_ id: String, _ info: [String: String]) throws -> UNNotificationContent {
+            let service = NotificationService()
+            service.makeStore = { store }
+            service.sweepReceipts = { _ in }
+            let content = UNMutableNotificationContent()
+            content.userInfo = ["id": id, "event": "message", "topic": "home", "base_url": "https://agents.example"].merging(info) { $1 }
+            var output: UNNotificationContent?
+            let done = expectation(description: id)
+            service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output = $0; done.fulfill() }
+            wait(for: [done], timeout: 5)
+            withExtendedLifetime(service) {}
+            return try XCTUnwrap(output)
+        }
+        let answer = try receipt("r-1", ["time": "1800000010", "message": "Approve", "tags": "ans,re-q-1"])
+        XCTAssertEqual(answer.body, String(localized: "Answered \("Approve")"), "a plain topic: anyone could have sent it")
+        XCTAssertTrue(AgentAck.isStaleReceipt(answer, shows: true), "still swept, whatever it says")
+    }
 }
 
 /// 1.39 polish: on iPad's top tab bar the badge sat over the end of "Inbox".
