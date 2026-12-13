@@ -149,6 +149,9 @@ struct LockScreenPicture: View {
     /// The test question alone under the clock, for the page that says to lock the phone.
     var test = false
 
+    /// Compact on an iPhone held sideways, where the clock would push the words under the button.
+    @Environment(\.verticalSizeClass) private var height
+
     static let ink = Color(red: 0xF2 / 255, green: 0xFF / 255, blue: 0xF9 / 255)
     static let field = LinearGradient(colors: [Color(red: 0x18 / 255, green: 0x5D / 255, blue: 0x43 / 255),
                                                Color(red: 0x0F / 255, green: 0x3A / 255, blue: 0x2A / 255)],
@@ -156,7 +159,7 @@ struct LockScreenPicture: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if test && !FirstRunDevice.onMac {
+            if test && !FirstRunDevice.onMac && height != .compact {
                 Text(verbatim: "9:41")
                     .font(.system(size: 60, weight: .semibold, design: .rounded)).foregroundColor(Self.ink)
                     .padding(.top, 10).padding(.bottom, 14)
