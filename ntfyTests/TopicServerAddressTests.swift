@@ -44,4 +44,13 @@ final class TopicServerAddressTests: XCTestCase {
         XCTAssertEqual(TopicServerAddressPolicy.ambiguousNames(in: [first, second]), ["work"])
         XCTAssertTrue(TopicServerAddressPolicy.ambiguousNames(in: [first]).isEmpty)
     }
+
+    func testANameTypedInSettingsIsStoredOnlyWhenItDiffersFromTheTopics() {
+        let topic = Store(inMemory: true).saveSubscription(baseUrl: "https://one.example", topic: "backup")
+        for same in ["backup", " backup ", ""] { XCTAssertNil(topic.rename(to: same), same) }
+        XCTAssertEqual(topic.rename(to: " Nightly backup "), "Nightly backup")
+        topic.customDisplayName = "Nightly backup"
+        XCTAssertNil(topic.rename(to: "Nightly backup"))
+        for none in ["backup", " "] { XCTAssertEqual(topic.rename(to: none), "", none) }
+    }
 }

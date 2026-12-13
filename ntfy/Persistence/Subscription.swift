@@ -29,6 +29,14 @@ extension Subscription {
         return topicName()
     }
 
+    /// What to store for a name typed over `shortDisplayName()`: empty for none, so a topic never gets its own name
+    /// as a custom one. Nil when nothing changed.
+    func rename(to typed: String) -> String? {
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chosen = typed == topicName() ? "" : typed
+        return typed == shortDisplayName() || chosen == (customDisplayName ?? "") ? nil : chosen
+    }
+
     /// `host/topic` — the full address with the scheme stripped, matching how the app renders
     /// topic URLs everywhere else.
     func shortUrlString() -> String {

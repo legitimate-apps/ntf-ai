@@ -10,6 +10,8 @@ struct TopicSettingsView: View {
     @ObservedObject private var layoutStore = TopicLayoutStore.shared
     @ObservedObject private var bridge = NtfyShBridge.shared
     @State private var name = ""
+    /// What the name field started with, so only a change made here is saved, not one that came from another device.
+    @State private var savedName = ""
     @State private var loaded = false
     @State private var sound = ""
     @State private var quietAlert = ""
@@ -75,7 +77,7 @@ struct TopicSettingsView: View {
         }
     }
 
-    /// The topic's own name shows through while no other is set.
+    /// Starts with the name in use, to edit or replace. Left empty, the topic's own name shows through.
     private var nameRow: some View {
         let field = TextField(subscription.topicName(), text: $name)
             .autocapitalization(.none)
@@ -190,7 +192,8 @@ struct TopicSettingsView: View {
     /// Also on the way back from a page, so each row shows what was just chosen there.
     private func load() {
         if !loaded {
-            name = subscription.customDisplayName ?? ""
+            name = subscription.shortDisplayName()
+            savedName = name
             loaded = true
         }
         let chosen = TopicSoundLibrary.shared.resolvedChoice(for: identity)
@@ -203,9 +206,10 @@ struct TopicSettingsView: View {
 
     private func saveName() {
         // The topic can go while its settings are open: unsubscribed on another device.
-        guard loaded, !subscription.isDeleted, subscription.managedObjectContext != nil,
-              name.trimmingCharacters(in: .whitespacesAndNewlines) != subscription.customDisplayName ?? "" else { return }
-        store.updateSubscription(subscription: subscription, displayName: name)
+        guard loaded, name != savedName, !subscription.isDeleted, subscription.managedObjectContext != nil,
+              let chosen = subscription.rename(to: name) else { return }
+        savedName = name
+        store.updateSubscription(subscription: subscription, displayName: chosen)
         AccountTopicsChange.announce(baseUrl: subscription.baseUrl)
     }
 }
