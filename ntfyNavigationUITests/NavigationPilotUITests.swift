@@ -409,7 +409,7 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.staticTexts["aaa-nav-000"].waitForExistence(timeout: 5))
         captureAX("topic-and-attachments")
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Accessibility fixture")).firstMatch.press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Copy message"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 4))
         captureAX("message-menu")
         app.tapCoordinateOutsideMenu()
         if app.buttons["Open image"].exists { app.buttons["Open image"].tap() }
@@ -780,7 +780,7 @@ final class GermanLocalizationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Bild öffnen"].firstMatch.exists)
         capture("topic")
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Accessibility fixture")).firstMatch.press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Nachricht kopieren"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Text kopieren"].waitForExistence(timeout: 4))
         capture("message-menu")
         app.tapCoordinateOutsideMenu()
         app.buttons["Themenaktionen"].tap()
@@ -1775,7 +1775,7 @@ extension NavigationPilotUITests {
                 let key = "\(kind)|\(id)|\(label)"
                 guard seen.insert(key).inserted else { continue }
                 // Skip empty / system chrome controls (keyboard keys, scroll bars, tab bar spacers).
-                if label.isEmpty && id.isEmpty { continue }
+                if (label.isEmpty && id.isEmpty) || id == "dictation" { continue }
                 if !el.isEnabled {
                     if let reason = expectedDisabled[id] ?? expectedDisabled[label] {
                         print("SWEEP_EXPECTED_DISABLED screen=\(screen) kind=\(kind) label='\(label)' id='\(id)' reason='\(reason)'")
@@ -2000,6 +2000,7 @@ extension NavigationPilotUITests {
                         "Reject": "Answer buttons disabled while selecting messages (prevents accidental answers)",
                         "Roll back": "Answer buttons disabled while selecting messages (prevents accidental answers)",
                         "Keep": "Answer buttons disabled while selecting messages (prevents accidental answers)",
+                        "Copy ref": "Message buttons disabled while selecting messages",
                     ])
                     XCTAssertFalse(delBtn.isEnabled, "Delete disabled when 0 messages selected")
                     let probeRow = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Probe question'")).firstMatch
@@ -2241,12 +2242,17 @@ extension NavigationPilotUITests {
                 auditDisabledControls(screen: "sheet-add-server", expectedDisabled: ["Continue": "No address typed yet"])
                 dismissCurrentSheet(screen: "sheet-add-server")
             case "settings-quiet-hours":
+                // Times and exceptions show once quiet hours are on.
+                let on = app.switches["Enable quiet hours"].firstMatch
+                let knob = on.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+                knob.tap(); pause()
                 let allowed = app.buttons["Allowed topics"].firstMatch
                 if requireControl(allowed, name: "Allowed topics", screen: page.row, scrollMax: 8) {
                     allowed.tap(); pause(0.5)
                     auditDisabledControls(screen: "settings-quiet-allowed-topics")
                     back()
                 }
+                toTop(); knob.tap(); pause()
             case "settings-help":
                 toTop(); openRow("settings-send-feedback")
                 auditDisabledControls(screen: "sheet-feedback", expectedDisabled: ["Send": "Feedback note is empty"])
@@ -2479,13 +2485,18 @@ extension NavigationPilotUITests {
     func testEncryptionHelpCopySnippetReachableAtAX5() {
         continueAfterFailure = true
         launchSelfSeeded(style: "light", ax5: true)
-        openText("e2e-vault")
-        XCTAssertTrue(openTopicMenu(), "Topic actions opens on e2e-vault at AX5")
+        openText("deploys")
+        XCTAssertTrue(openTopicMenu(), "Topic actions opens at AX5")
         XCTAssertTrue(scrollAndTapMenuItem("Topic settings"), "Topic settings opens at AX5")
         let encryption = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'End-to-end encryption'")).firstMatch
         smallScrollUntilHittable(encryption, max: 24)
         encryption.tap(); pause()
         XCTAssertTrue(app.navigationBars["Encryption"].waitForExistence(timeout: 4), "Encryption sheet presented")
+        // The sender's page needs a password this device can read, which the seeded encrypted topic lacks.
+        let generate = app.buttons["encryption-generate"].firstMatch
+        smallScrollUntilHittable(generate, max: 16)
+        generate.tap(); pause(0.4)
+        app.buttons["encryption-save"].firstMatch.tap(); pause()
         let helpLink = app.buttons["encryption-sender"].firstMatch
         smallScrollUntilHittable(helpLink, max: 16)
         XCTAssertTrue(helpLink.exists && helpLink.isHittable, "Set up the sender reachable at AX5")
