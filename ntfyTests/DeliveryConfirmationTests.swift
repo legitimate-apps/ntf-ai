@@ -19,7 +19,7 @@ final class DeliveryConfirmationTests: XCTestCase {
         super.setUp()
         (clock, sent, statuses) = (Date(timeIntervalSince1970: 1_800_000_000), [], [])
         defaults = device()
-        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
         store.saveNotificationRetention(.forever)
         store.notificationRemover = { _ in }
         store.ingestClock = { [unowned self] in self.clock }
