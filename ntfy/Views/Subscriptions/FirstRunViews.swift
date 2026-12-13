@@ -52,8 +52,14 @@ struct FirstRunView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // The picture goes first when room is short: the choices are what the screen is for.
                     if !typeSize.isAccessibilitySize && geometry.size.height > 380 {
-                        LockScreenPicture(cards: geometry.size.height > 560 ? 2 : 1)
-                            .padding(.bottom, 22)
+                        // Its Approve and Decline look real, so a tap on it shows the real thing.
+                        Button { FirstRunCenter.shared.choice = .test } label: {
+                            LockScreenPicture(cards: geometry.size.height > 560 ? 2 : 1)
+                        }
+                        .buttonStyle(FirstRunPictureStyle())
+                        .accessibilityHint(Choice.test.title)
+                        .accessibilityIdentifier("first-run-picture")
+                        .padding(.bottom, 22)
                     }
                     Text(String(localized: "Get your first notification"))
                         .font(.system(.title2, design: .rounded).weight(.bold))
@@ -138,6 +144,18 @@ private struct FirstRunRowStyle: ButtonStyle {
         configuration.label
             .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
             .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : (hovering ? 0.04 : 0))))
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+    }
+}
+
+private struct FirstRunPictureStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        configuration.label
+            .overlay(shape.fill(Color.white.opacity(configuration.isPressed ? 0.1 : (hovering ? 0.05 : 0))))
             .contentShape(shape)
             .onHover { hovering = $0 }
     }
