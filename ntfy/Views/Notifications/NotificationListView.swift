@@ -540,6 +540,25 @@ struct NotificationListView: View {
     
 }
 
+/// The commands a new, empty topic offers. curl and the plain URL can't encrypt, so an encrypted topic gets `ntf` only.
+enum TopicPublishHelp {
+    struct Block {
+        let title: String
+        let text: String
+    }
+
+    static func blocks(baseUrl: String, topic: String, encrypted: Bool, auth: PublishCommand.Auth) -> [Block] {
+        let send = String(localized: "Send a message")
+        if encrypted {
+            return [Block(title: send, text: NtfCommand.send(baseUrl: baseUrl, topic: topic, encrypted: true))]
+        }
+        return [Block(title: send, text: PublishCommand.simple(baseUrl: baseUrl, topic: topic, auth: auth)),
+                Block(title: String(localized: "With a title and high priority"),
+                      text: PublishCommand.titled(baseUrl: baseUrl, topic: topic, auth: auth)),
+                Block(title: String(localized: "Publish URL"), text: PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic))]
+    }
+}
+
 /// What a new, empty topic shows: ready-to-run publish commands with the full https:// URL, each
 /// copyable with one tap, plus where to learn more. See `PublishCommand` for why the scheme matters.
 struct TopicPublishHelpView: View {
@@ -566,20 +585,11 @@ struct TopicPublishHelpView: View {
             Text(String(localized: "Send a message to this topic from any computer, server or script. Copy a command and run it in a terminal:"))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            copyBlock(title: String(localized: "Send a message"),
-                      text: PublishCommand.simple(baseUrl: baseUrl, topic: topic, auth: auth))
-            copyBlock(title: String(localized: "With a title and high priority"),
-                      text: PublishCommand.titled(baseUrl: baseUrl, topic: topic, auth: auth))
-            copyBlock(title: String(localized: "Publish URL"),
-                      text: PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic))
-            if !auth.isEmpty {
-                Text(authNote)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            ForEach(TopicPublishHelp.blocks(baseUrl: baseUrl, topic: topic, encrypted: encrypted, auth: auth), id: \.title) { block in
+                copyBlock(title: block.title, text: block.text)
             }
-            if encrypted {
-                Text(String(localized: "These commands send unencrypted messages. For encrypted ones, open Topic settings > End-to-end encryption."))
+            if let note = encrypted ? encryptedNote : auth.isEmpty ? nil : authNote {
+                Text(note)
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -591,6 +601,11 @@ struct TopicPublishHelpView: View {
             }
         }
         .padding(.vertical, 24)
+    }
+
+    private var encryptedNote: String {
+        let note = String(localized: "This topic is encrypted, so send with ntf: it encrypts each message with the password in NTF_TOPIC_PASSWORD. To set it up, open Topic settings > End-to-end encryption.")
+        return auth.needsLogin ? note + " " + String(localized: "This server also needs an access token.") : note
     }
 
     private var authNote: String {

@@ -988,49 +988,49 @@
         }
       }
     },
-    "These commands send unencrypted messages. For encrypted ones, open Topic settings > End-to-end encryption.": {
+    "This topic is encrypted, so send with ntf: it encrypts each message with the password in NTF_TOPIC_PASSWORD. To set it up, open Topic settings > End-to-end encryption.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These commands send unencrypted messages. For encrypted ones, open Topic settings > End-to-end encryption."
+            "value": "This topic is encrypted, so send with ntf: it encrypts each message with the password in NTF_TOPIC_PASSWORD. To set it up, open Topic settings > End-to-end encryption."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Befehle senden unverschlüsselte Nachrichten. Für verschlüsselte öffne Themeneinstellungen > Ende-zu-Ende-Verschlüsselung."
+            "value": "Dieses Thema ist verschlüsselt, sende also mit ntf: Es verschlüsselt jede Nachricht mit dem Passwort in NTF_TOPIC_PASSWORD. Zum Einrichten öffne Themeneinstellungen > Ende-zu-Ende-Verschlüsselung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estos comandos envían mensajes sin cifrar. Para cifrarlos, abre Ajustes del tópico > Cifrado de extremo a extremo."
+            "value": "Este tópico está cifrado, así que envía con ntf: cifra cada mensaje con la contraseña de NTF_TOPIC_PASSWORD. Para configurarlo, abre Ajustes del tópico > Cifrado de extremo a extremo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questi comandi inviano messaggi in chiaro. Per quelli cifrati, apri Impostazioni argomento > Crittografia end-to-end."
+            "value": "Questo argomento è cifrato, quindi invia con ntf: cifra ogni messaggio con la password in NTF_TOPIC_PASSWORD. Per configurarlo, apri Impostazioni argomento > Crittografia end-to-end."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te polecenia wysyłają niezaszyfrowane wiadomości. Aby wysyłać zaszyfrowane, otwórz Ustawienia tematu > Szyfrowanie end-to-end."
+            "value": "Ten temat jest szyfrowany, więc wysyłaj przez ntf: szyfruje każdą wiadomość hasłem z NTF_TOPIC_PASSWORD. Aby to skonfigurować, otwórz Ustawienia tematu > Szyfrowanie end-to-end."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze opdrachten sturen onversleutelde berichten. Open Onderwerpinstellingen > End-to-endversleuteling voor versleutelde berichten."
+            "value": "Dit onderwerp is versleuteld, dus stuur met ntf: dat versleutelt elk bericht met het wachtwoord in NTF_TOPIC_PASSWORD. Open Onderwerpinstellingen > End-to-endversleuteling om het in te stellen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ces commandes envoient des messages en clair. Pour les chiffrer, ouvrez Réglages du sujet > Chiffrement de bout en bout."
+            "value": "Ce sujet est chiffré : envoyez avec ntf, qui chiffre chaque message avec le mot de passe de NTF_TOPIC_PASSWORD. Pour le configurer, ouvrez Réglages du sujet > Chiffrement de bout en bout."
           }
         }
       }

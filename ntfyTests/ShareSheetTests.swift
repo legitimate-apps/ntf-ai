@@ -59,6 +59,15 @@ final class ShareSheetTests: XCTestCase {
         XCTAssertEqual(topic.ntf, "ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'")
     }
 
+    /// A new encrypted topic listed curl commands and its URL, which all send plaintext.
+    func testAnEmptyEncryptedTopicOffersOnlyTheEncryptingCommand() {
+        func texts(_ encrypted: Bool) -> [String] {
+            TopicPublishHelp.blocks(baseUrl: "https://ntfy-me.com", topic: "alerts-abc", encrypted: encrypted, auth: .none).map(\.text)
+        }
+        XCTAssertEqual(texts(true), ["ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'"])
+        XCTAssertEqual(texts(false).count, 3)
+    }
+
     /// Signing in to a notif account saves its login for ntf-ai.app, where a topic that isn't private takes anyone's
     /// message: its commands and Connect an AI said a login was needed.
     func testAnAccountAsksForNoLoginOnATopicThatIsntPrivate() {
