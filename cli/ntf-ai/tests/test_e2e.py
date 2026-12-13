@@ -412,7 +412,7 @@ class AttachmentTests(Base):
             self.assertEqual(f.read(), photo)
         q = [m for m in poll(self.topic) if m.get("actions")][0]
         self.assertEqual(len(q["actions"]), 2)
-        self.assertEqual(q["tags"], ["agent"])
+        self.assertEqual(q["tags"], ["agent", "rcpt"])
         # The ack is only a note: the question (and its screenshot) stays as sent, and the ack doesn't repeat it.
         latest = [m for m in poll(self.topic) if m.get("sequence_id") == q["sequence_id"]][-1]
         self.assertEqual((latest.get("actions"), latest.get("attachment"), latest["tags"]), (None, None, ["agent", "ack"]))
@@ -427,8 +427,9 @@ class SettleTests(Base):
         question, latest = msgs[0], msgs[-1]
         self.assertTrue(question.get("actions"))
         self.assertIsNone(latest.get("actions"))
-        self.assertEqual((latest["title"], latest["tags"], latest["priority"]),
-                         (question["title"], question["tags"], 1))
+        # The question asks devices to confirm it arrived; its closing note doesn't.
+        self.assertEqual((question["tags"], latest["title"], latest["tags"], latest["priority"]),
+                         (["agent", "rcpt"], question["title"], ["agent"], 1))
         return latest
 
     def acked(self, sequence_id):
