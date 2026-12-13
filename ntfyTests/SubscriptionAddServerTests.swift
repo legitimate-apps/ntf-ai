@@ -119,7 +119,7 @@ final class SubscriptionAddServerTests: XCTestCase {
                        "Cancelling while auth is in flight must not subscribe anything (including an empty topic)")
         XCTAssertNil(delegate.selectedBaseUrl, "Cancelling while auth is in flight must not schedule a tab switch")
         let rendered = try recognizedText(in: window)
-        XCTAssertFalse(rendered.localizedCaseInsensitiveContains("Connect an agent"),
+        XCTAssertFalse(rendered.localizedCaseInsensitiveContains("Connect an AI or app"),
                        "Connect an agent step must not appear after Cancel. Rendered: \(rendered)")
         XCTAssertFalse(rendered.localizedCaseInsensitiveContains("Get notified"),
                        "Notification priming step must not appear after Cancel. Rendered: \(rendered)")

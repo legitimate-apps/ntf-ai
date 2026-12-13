@@ -539,6 +539,7 @@ final class AgentInstructionsTests: XCTestCase {
         XCTAssertTrue(text.contains("over plain HTTPS"))
         XCTAssertTrue(text.contains("update it without actions or delete it"), "a clear is a read, not a withdrawal")
         XCTAssertFalse(text.contains("clear it"))
+        XCTAssertTrue(text.contains("hello this way now"), "the connect page waits for a first message, so the agent is asked for one")
     }
 
     /// Every line must be true, also for a self-hosted server on plain HTTP.
@@ -546,6 +547,48 @@ final class AgentInstructionsTests: XCTestCase {
         let text = AgentInstructions.text(baseUrl: "http://192.168.1.20:8080", topic: "lab")
         XCTAssertTrue(text.contains("over plain HTTP:"))
         XCTAssertFalse(text.contains("HTTPS"))
+    }
+}
+
+/// First run may say "It works" or "You're connected" only for something that happened.
+final class FirstRunTests: XCTestCase {
+    private let due = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func verdict(_ phase: FirstRunTestView.Phase, entry: AnswerEntry? = nil, arrived: Bool = false, after: TimeInterval) -> FirstRunTestView.Phase {
+        FirstRunTest.verdict(phase, entry: entry, arrived: arrived, due: due, now: due.addingTimeInterval(after))
+    }
+
+    private func entry(_ kind: AnswerEntry.Kind, _ label: String, ok: Bool = true) -> AnswerEntry {
+        AnswerEntry(kind: kind, label: label, text: nil, at: due, ok: ok)
+    }
+
+    func testTheTestIsDoneOnlyWhenItArrivedOrWasAnswered() {
+        XCTAssertEqual(verdict(.coming, after: 6), .coming, "late, not missed: one measured came 6 s after it was due")
+        XCTAssertEqual(verdict(.coming, after: 21), .missed)
+        XCTAssertEqual(verdict(.missed, arrived: true, after: 60), .done(nil), "a late one still counts")
+        XCTAssertEqual(verdict(.done(nil), after: 300), .done(nil), "a banner cleared later doesn't undo it")
+        XCTAssertEqual(verdict(.coming, entry: entry(.tap, SampleQuestion.Answer.decline.label), after: 3), .done(.decline))
+        XCTAssertEqual(verdict(.done(nil), entry: entry(.tap, SampleQuestion.Answer.approve.label), after: 9), .done(.approve))
+        XCTAssertEqual(verdict(.coming, entry: entry(.dismissed, ""), after: 3), .done(nil), "swiped away, so it arrived")
+        XCTAssertEqual(verdict(.coming, entry: entry(.tap, SampleQuestion.Answer.approve.label, ok: false), after: 3), .coming,
+                       "an answer that didn't send isn't an approval")
+    }
+
+    func testTheHelloIsTheFirstNewMessageAndNeverABacklog() throws {
+        let store = Store(inMemory: true)
+        let opened = Date(timeIntervalSince1970: 1_800_000_000)
+        func row(_ id: String, _ offset: TimeInterval, sequence: String? = nil) -> ntfy.Notification {
+            let row = ntfy.Notification(context: store.context)
+            row.id = id; row.sequenceID = sequence; row.message = id
+            row.time = Int64(opened.timeIntervalSince1970 + offset)
+            return row
+        }
+        let backlog = row("yesterday", -86_400), before = row("before", -30)
+        let update = row("update", 20, sequence: "before"), test = row("late-test", 25, sequence: "test")
+        let known: Set<String> = ["before", "test"]
+        XCTAssertNil(FirstHello.find(in: [backlog, before, update, test], known: known, opened: opened))
+        let second = row("second", 50), first = row("first", 40)
+        XCTAssertEqual(FirstHello.find(in: [second, first, update, backlog], known: known, opened: opened)?.id, "first")
     }
 }
 

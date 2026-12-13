@@ -394,6 +394,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         }
     }
 
+    /// The system's question, asked by something the person just did that needs it (a test, a new topic, a copied
+    /// address). `completion` says whether notifications may be shown.
+    func askToNotify(completion: @escaping (Bool) -> Void = { _ in }) {
+        notificationAuthorizationStatus { status in
+            guard status == .notDetermined else { completion(status != .denied); return }
+            NotificationPermissionPolicy.recordPrimerOffered()
+            self.requestStandardNotificationAuthorization {
+                self.notificationAuthorizationStatus { completion($0 != .denied && $0 != .notDetermined) }
+            }
+        }
+    }
+
     func requestStandardNotificationAuthorization(completion: (() -> Void)? = nil) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { success, error in
             if success {

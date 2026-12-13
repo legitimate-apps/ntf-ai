@@ -12,7 +12,7 @@ import UIKit
 struct AccountLockTile: View {
     /// What is cut into the glass. `.lock` is the account itself; the rest are SF Symbols in the same ink.
     enum Mark: Equatable {
-        case lock, key, check, trash
+        case lock, key, check, trash, bell, sparkles
 
         var symbol: String? {
             switch self {
@@ -20,6 +20,8 @@ struct AccountLockTile: View {
             case .key: return "key.fill"
             case .check: return "checkmark"
             case .trash: return "trash.fill"
+            case .bell: return "bell.fill"
+            case .sparkles: return "sparkles"
             }
         }
     }

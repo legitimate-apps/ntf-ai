@@ -72,6 +72,29 @@ enum SampleQuestion {
                         options: options)
     }
 
+    /// Sends the question and returns its request id, or nil when the topic's key can't be read right now (it is
+    /// never sent in plaintext instead). With a `delay` the server holds it that long, ten seconds at least.
+    @discardableResult
+    static func send(to subscription: Subscription, store: Store, delay: TimeInterval = 0,
+                     completion: @escaping (ApiService.PublishError?) -> Void) -> String? {
+        let keyState = store.topicKeyState(for: subscription)
+        guard keyState != .unavailable, let baseUrl = subscription.baseUrl else { return nil }
+        let topic = subscription.topicName()
+        let question = question(baseUrl: baseUrl, topic: topic)
+        var options = question.options
+        if delay > 0 { options.delay = "\(Int(delay))s" }
+        let key = AnswerKey(baseUrl: baseUrl, topic: topic, sequence: question.requestID)
+        // Before the publish: the notification can arrive, and be answered, before the response does.
+        remember(key)
+        ApiService.shared.publish(
+            subscription: subscription, user: store.getBasicUser(baseUrl: baseUrl),
+            message: body, title: title, priority: priority, tags: question.tags, options: options,
+            encryptionKey: keyState.key,
+            completionHandler: { DispatchQueue.main.async { completion(nil) } },
+            failureHandler: { error in DispatchQueue.main.async { claim(key); completion(error) } })
+        return question.requestID
+    }
+
     // MARK: Playing the agent
 
     static let pendingKey = "sampleQuestionsPending"

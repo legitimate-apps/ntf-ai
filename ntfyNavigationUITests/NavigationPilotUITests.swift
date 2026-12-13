@@ -281,7 +281,7 @@ final class NavigationPilotUITests: XCTestCase {
         openTopics()
         guard !app.staticTexts["aaa-nav-000"].exists else { throw XCTSkip("Run with --seed --empty-fixture") }
         captureAX("empty-topic-list")
-        XCTAssertTrue(app.staticTexts["No topics yet"].exists)
+        XCTAssertTrue(app.buttons["first-run-test"].exists)
     }
     /// Settings, "Use buttons without unlocking": off by default, and one tap turns it on.
     func testCaptureLockScreenButtonsSetting() {
@@ -1254,10 +1254,10 @@ extension NavigationPilotUITests {
         app.swipeUp(); pause(); shot("topic-claude-code-2")
         if openTopicMenu() {
             shot("topic-menu")
-            if tapFirst(["Connect an agent"]) {
+            if tapFirst(["Connect an AI or app"]) {
                 pause(1.2); captureAX("connect-sheet")
                 app.swipeUp(); pause(); shot("connect-sheet-2")
-                app.buttons["connect-done"].firstMatch.tap(); pause()
+                app.buttons["account-close"].firstMatch.tap(); pause()
             } else { app.tapCoordinateOutsideMenu() }
         }
         back()
@@ -1299,7 +1299,7 @@ extension NavigationPilotUITests {
         if reachedStep2 {
             pause(); captureAX("add-step2")
             app.swipeUp(); pause(); shot("add-step2-bottom")
-            app.buttons["connect-done"].firstMatch.tap()
+            app.buttons["account-close"].firstMatch.tap()
             XCTAssertTrue(app.navigationBars.staticTexts["my-agent"].waitForExistence(timeout: 8), "Done opens the new topic")
             pause(1.2); shot("add-new-topic")
         } else {
@@ -1710,9 +1710,9 @@ extension NavigationPilotUITests {
     func testInboxEmptyCapture() {
         launchInbox()
         captureAX("inbox-empty")
-        XCTAssertTrue(app.buttons["Connect your first agent"].exists)
+        XCTAssertTrue(app.buttons["first-run-connect"].exists)
         tab("Topics"); captureAX("topics-empty")
-        XCTAssertTrue(app.buttons["Connect your first agent"].exists)
+        XCTAssertTrue(app.buttons["first-run-connect"].exists)
     }
 
     /// A card tapped inside a topic opens its page, and the page stays until Back.
@@ -1988,7 +1988,7 @@ extension NavigationPilotUITests {
     @discardableResult
     private func scrollAndTapMenuItem(_ label: String) -> Bool {
         let item = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-        let candidates = ["Topic details", "End-to-end encryption", "Compact layout", "Topic icon", "Rename", "Notification sound", "Alert if quiet", "Mute topic", "Copy publish URL", "Connect an agent", "Send test"]
+        let candidates = ["Topic details", "End-to-end encryption", "Compact layout", "Topic icon", "Rename", "Notification sound", "Alert if quiet", "Mute topic", "Copy publish URL", "Connect an AI or app", "Send test"]
         for _ in 0..<12 {
             if item.exists && item.isHittable {
                 item.tap(); pause(0.5); return true
@@ -2309,7 +2309,7 @@ extension NavigationPilotUITests {
 
         // 3. Every sheet from Topic actions on deploys.
         let simpleSheets: [(item: String, screen: String, expectedText: String)] = [
-            ("Connect an agent", "sheet-connect", "connect-done"),
+            ("Connect an AI or app", "sheet-connect", "connect-copy"),
             ("Show QR code", "sheet-qr", "Share"),
             ("Mute topic", "sheet-mute", "1 hour"),
             ("Alert if quiet", "sheet-quiet", "Off"),

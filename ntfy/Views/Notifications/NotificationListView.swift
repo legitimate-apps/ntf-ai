@@ -420,7 +420,7 @@ struct NotificationListView: View {
                 }
                 // Step 2 of Add topic, again whenever another agent should use this topic.
                 Button { showConnectSheet = true } label: {
-                    Label(String(localized: "Connect an agent"), systemImage: "point.3.connected.trianglepath.dotted")
+                    Label(ConnectAgentView.title, systemImage: "point.3.connected.trianglepath.dotted")
                 }
                 .accessibilityIdentifier("topic-connect-agent")
                 // Sharing, together: the link with its commands, the code, the bare publish URL.
@@ -543,44 +543,24 @@ struct NotificationListView: View {
 
     /// A new topic's first button: a test approval with Approve and Decline (`SampleQuestion`).
     private func sendSampleQuestion() {
-        guard !sendingTest, let baseUrl = subscription.baseUrl else { return }
-        // Never fall back to plaintext on an encrypted topic whose key can't be read right now.
-        let keyState = store.topicKeyState(for: subscription)
-        if keyState == .unavailable {
+        guard !sendingTest, subscription.baseUrl != nil else { return }
+        sendingTest = true
+        let sent = SampleQuestion.send(to: subscription, store: store) { error in
+            sendingTest = false
+            if let error {
+                publishError = error.userMessage
+                activeAlert = .publishFailed
+                showAlert = true
+            } else {
+                subscriptionManager.pollWithOutcome(subscription, manual: true) { _ in }
+            }
+        }
+        if sent == nil {
+            // Never fall back to plaintext on an encrypted topic whose key can't be read right now.
+            sendingTest = false
             activeAlert = .encryptionUnavailable
             showAlert = true
-            return
         }
-        let question = SampleQuestion.question(baseUrl: baseUrl, topic: subscription.topicName())
-        let key = AnswerKey(baseUrl: baseUrl, topic: subscription.topicName(), sequence: question.requestID)
-        // Before the publish: the notification can arrive, and be answered, before the response does.
-        SampleQuestion.remember(key)
-        sendingTest = true
-        ApiService.shared.publish(
-            subscription: subscription,
-            user: store.getBasicUser(baseUrl: baseUrl),
-            message: SampleQuestion.body,
-            title: SampleQuestion.title,
-            priority: SampleQuestion.priority,
-            tags: question.tags,
-            options: question.options,
-            encryptionKey: keyState.key,
-            completionHandler: {
-                DispatchQueue.main.async {
-                    sendingTest = false
-                    subscriptionManager.pollWithOutcome(subscription, manual: true) { _ in }
-                }
-            },
-            failureHandler: { error in
-                DispatchQueue.main.async {
-                    SampleQuestion.claim(key)
-                    sendingTest = false
-                    publishError = error.userMessage
-                    activeAlert = .publishFailed
-                    showAlert = true
-                }
-            }
-        )
     }
 
     private func sendTestNotification() {

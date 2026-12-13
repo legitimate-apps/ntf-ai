@@ -35,7 +35,7 @@ struct SubscriptionAddView: View {
     /// The topic address read from a QR code, filling the sheet the same way a Universal Link does.
     @State private var scannedLink: TopicLink?
     @State private var showServerDetails = false
-    /// Step 2 (DECISION change 10): the topic just added, shown as "Connect an agent".
+    /// Step 2 (DECISION change 10): the topic just added, shown as "Connect an AI or app".
     @State private var connecting: ConnectStep?
 
     struct ConnectStep: Equatable {
@@ -45,7 +45,7 @@ struct SubscriptionAddView: View {
     }
 
     /// - Parameter newAgentTopic: opened to connect an agent, so a hard-to-guess name on the default
-    ///   server is filled in and Subscribe goes straight on to "Connect an agent".
+    ///   server is filled in and Subscribe goes straight on to "Connect an AI or app".
     init(isShowing: Binding<Bool>, topicLink: TopicLink? = nil, newAgentTopic: Bool = false,
          checkNotificationStatus: ((@escaping (UNAuthorizationStatus) -> Void) -> Void)? = nil) {
         self.topicLink = topicLink
@@ -71,7 +71,7 @@ struct SubscriptionAddView: View {
                     ConnectAgentView(baseUrl: connecting.baseUrl, topic: connecting.topic) {
                         resetAndHide(openingTopicUrl: connecting.url)
                     }
-                    .navigationBarBackButtonHidden(true)
+                    .navigationBarHidden(true)
                 } else if let primingTopicUrl {
                     permissionPrimingView(topicUrl: primingTopicUrl)
                 } else {
@@ -413,7 +413,7 @@ struct SubscriptionAddView: View {
         let effectiveTopic = topic ?? sanitizedTopic
         let urls = topicURLs ?? [topicUrl(baseUrl: effectiveBaseUrl, topic: effectiveTopic)]
         guard let url = urls.first, let expectedGeneration = generation ?? session.activeGeneration() else { return }
-        // One topic named here, on the app's default server, goes on to "Connect an agent". Topics picked
+        // One topic named here, on the app's default server, goes on to "Connect an AI or app". Topics picked
         // from an account, arriving by a shared link or QR code, or named on another server were made
         // elsewhere and already have their senders; their menu still offers Connect an agent. Two people
         // subscribing to an existing ntfy.sh topic read the step as unfinished setup (persona review, 2026-12-07).

@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
+// Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// What the Inbox and Topics show before the first topic: a notification as it looks on a Lock Screen, then the three
+/// ways in. People arrive with ntfy topics, with an agent or app to connect, or with neither, so no way in outranks
+/// another, and the third one needs nothing but this device.
+struct FirstRunView: View {
+    enum Choice: String, CaseIterable, Identifiable {
+        case topics, connect, test
+        var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .topics: return "number"
+            case .connect: return "sparkles"
+            case .test: return "bell.fill"
+            }
+        }
+        var title: String {
+            switch self {
+            case .topics: return String(localized: "Add your ntfy topics")
+            case .connect: return String(localized: "Connect an AI or app")
+            case .test: return String(localized: "Send myself a test")
+            }
+        }
+        var detail: String {
+            switch self {
+            case .topics: return String(localized: "ntfy.sh or your own server")
+            case .connect: return String(localized: "Claude Code, a script, your site")
+            case .test: return FirstRunDevice.onMac ? String(localized: "See one on your Mac")
+                                                    : String(localized: "See one on your Lock Screen")
+            }
+        }
+    }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// iPhone landscape on iOS 26: the floating tab bar covers the bottom of the screen, outside the safe area, so the
+    /// last row needs room to scroll clear of it (`InboxEmptyState` has the history).
+    private var floatingBarRoom: CGFloat {
+        guard #available(iOS 26, *), verticalSizeClass == .compact else { return 0 }
+        return 56
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // The picture goes first when room is short: the choices are what the screen is for.
+                    if !typeSize.isAccessibilitySize && geometry.size.height > 380 {
+                        LockScreenPicture(cards: geometry.size.height > 560 ? 2 : 1)
+                            .padding(.bottom, 22)
+                    }
+                    Text(String(localized: "Get your first notification"))
+                        .font(.system(.title2, design: .rounded).weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 12)
+                    FirstRunChoices(choices: Choice.allCases) { FirstRunCenter.shared.choice = $0 }
+                }
+                // The large title's margin, as UIKit picks it. On iPad and Mac the stack is already the readable column.
+                .padding(.horizontal, geometry.size.width < 414 ? 16 : 20)
+                .padding(.top, 8)
+                .padding(.bottom, 24 + floatingBarRoom)
+            }
+        }
+    }
+}
+
+/// A Mac has no Lock Screen: its banners drop in at the top right.
+enum FirstRunDevice {
+    static var onMac: Bool {
+        #if DEBUG
+        // Screenshots of the Mac's words from a simulator.
+        if UserDefaults.standard.bool(forKey: "notifDebugOnMac") { return true }
+        #endif
+        return ProcessInfo.processInfo.isiOSAppOnMac
+    }
+}
+
+/// The ways in as equal rows; the finished test offers the first two again.
+struct FirstRunChoices: View {
+    let choices: [FirstRunView.Choice]
+    let onChoose: (FirstRunView.Choice) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(choices) { choice in
+                Button { onChoose(choice) } label: { FirstRunRow(choice: choice) }
+                    .buttonStyle(FirstRunRowStyle())
+                    .accessibilityIdentifier("first-run-\(choice.rawValue)")
+            }
+        }
+    }
+}
+
+private struct FirstRunRow: View {
+    let choice: FirstRunView.Choice
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: choice.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(LockScreenPicture.ink)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(LockScreenPicture.field))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(choice.title).font(.body.weight(.semibold)).foregroundColor(.primary)
+                Text(choice.detail).font(.subheadline).foregroundColor(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold)).foregroundColor(Color(uiColor: .tertiaryLabel))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 64)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct FirstRunRowStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        configuration.label
+            .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
+            .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : (hovering ? 0.04 : 0))))
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+    }
+}
+
+/// Notifications as a Lock Screen shows them, on the brand's dark green with light text.
+struct LockScreenPicture: View {
+    var cards = 2
+    /// The test question alone under the clock, for the page that says to lock the phone.
+    var test = false
+
+    static let ink = Color(red: 0xF2 / 255, green: 0xFF / 255, blue: 0xF9 / 255)
+    static let field = LinearGradient(colors: [Color(red: 0x18 / 255, green: 0x5D / 255, blue: 0x43 / 255),
+                                               Color(red: 0x0F / 255, green: 0x3A / 255, blue: 0x2A / 255)],
+                                      startPoint: .top, endPoint: .bottom)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if test && !FirstRunDevice.onMac {
+                Text(verbatim: "9:41")
+                    .font(.system(size: 60, weight: .semibold, design: .rounded)).foregroundColor(Self.ink)
+                    .padding(.top, 10).padding(.bottom, 14)
+            }
+            card(title: test ? SampleQuestion.title : String(localized: "Deploy to production?"), message: test ? SampleQuestion.body : String(localized: "All 48 checks passed."),
+                 time: String(localized: "now"), answers: true)
+            if cards > 1 && !test {
+                card(title: String(localized: "Package at the front door"), message: String(localized: "Left by the mat."),
+                     time: String(localized: "5m ago"), answers: false)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Self.field))
+        // A picture of a notification: its size stays put, and VoiceOver hears one sentence.
+        .dynamicTypeSize(.large)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(test ? String(localized: "The test on a Lock Screen, with Approve and Decline")
+                                 : String(localized: "Example notifications: a question with Approve and Decline, and a package at the front door"))
+    }
+
+    private func card(title: String, message: String, time: String, answers: Bool) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                if let icon = AppIconImage.rounded {
+                    Image(uiImage: icon).resizable().frame(width: 36, height: 36)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                        Spacer(minLength: 6)
+                        Text(time).font(.caption).opacity(0.75)
+                    }
+                    Text(message).font(.subheadline).opacity(0.9).lineLimit(test ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if answers {
+                HStack(spacing: 8) {
+                    ForEach([String(localized: "Approve"), String(localized: "Decline")], id: \.self) { label in
+                        Text(label).font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity).frame(height: 34)
+                            .background(Capsule().fill(Color.white.opacity(0.16)))
+                    }
+                }
+            }
+        }
+        .foregroundColor(Self.ink)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.12)))
+    }
+}
+
+// MARK: - The sheet
+
+/// Which first-run sheet is open. It lives above the tabs, because the first topic takes the first-run screen away
+/// while its sheet is still open.
+final class FirstRunCenter: ObservableObject {
+    static let shared = FirstRunCenter()
+    @Published var choice: FirstRunView.Choice?
+
+    init() {
+        #if DEBUG
+        // Screenshots: `-notifDebugFirstRun connect|connected` or a state of the test.
+        if let scene = FirstRunFlow.debugScene { choice = scene.hasPrefix("connect") ? .connect : .test }
+        #endif
+    }
+}
+
+struct FirstRunSheet: ViewModifier {
+    @ObservedObject private var center = FirstRunCenter.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(get: { center.choice != nil }, set: { if !$0 { center.choice = nil } })) {
+            FirstRunFlow(start: center.choice ?? .topics) { center.choice = nil }
+        }
+    }
+}
+
+/// One sheet for all three ways in, so a finished test can go on to connecting something real without closing.
+private struct FirstRunFlow: View {
+    let onClose: () -> Void
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var delegate: AppDelegate
+    @State private var step: FirstRunView.Choice
+    @StateObject private var test = FirstRunTest()
+    /// The topic to connect: the one the test made, or a new one that is added on the first copy.
+    @State private var target: FirstRunTopic?
+    @State private var needsForm = false
+
+    init(start: FirstRunView.Choice, onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        _step = State(initialValue: start)
+    }
+
+    private var isShowing: Binding<Bool> { Binding(get: { true }, set: { if !$0 { onClose() } }) }
+
+    var body: some View {
+        switch step {
+        case .topics:
+            SubscriptionAddView(isShowing: isShowing)
+        case .test:
+            FirstRunTestView(phase: test.phase, onAgain: { test.start(store: store, delegate: delegate) },
+                             onSettings: delegate.openNotificationSettings, onChoose: choose, onClose: onClose)
+                .modifier(FirstRunTestWatch(test: test, store: store, delegate: delegate))
+                .onAppear {
+                    #if DEBUG
+                    if let scene = Self.debugScene { test.show(scene); return }
+                    #endif
+                    if test.phase == .preparing { test.start(store: store, delegate: delegate) }
+                }
+        case .connect:
+            if needsForm {
+                // The default server asks for a login, or can't be reached: the form says which and takes the login.
+                SubscriptionAddView(isShowing: isShowing, newAgentTopic: true)
+            } else if let target {
+                ConnectAgentView(baseUrl: target.baseUrl, topic: target.topic, ignoring: test.sequence,
+                                 onUse: { use(target) }, onDone: onClose)
+            } else {
+                AccountScreen(title: ConnectAgentView.title, onClose: onClose) {
+                    AccountLockTile(mark: .sparkles)
+                } content: {
+                    ProgressView().frame(maxWidth: .infinity)
+                } buttons: { EmptyView() }
+                .onAppear(perform: prepareConnect)
+            }
+        }
+    }
+
+    private func choose(_ choice: FirstRunView.Choice) {
+        if choice == .connect { target = test.topic }
+        withAnimation(.easeInOut(duration: 0.25)) { step = choice }
+    }
+
+    private func prepareConnect() {
+        let topic = FirstRunTopic.new(store: store)
+        topic.check(store: store) { error in
+            if error == nil { target = topic } else { needsForm = true }
+        }
+    }
+
+    /// The first copy is the moment the address is about to be used: add the topic, and ask to notify.
+    private func use(_ target: FirstRunTopic) {
+        target.add(store: store)
+        delegate.askToNotify()
+    }
+
+    #if DEBUG
+    static var debugScene: String? { UserDefaults.standard.string(forKey: "notifDebugFirstRun") }
+    #endif
+}
+
+/// A topic the app makes by itself: a hard-to-guess name on the default server.
+struct FirstRunTopic: Equatable {
+    let baseUrl: String
+    let topic: String
+
+    static func new(store: Store) -> FirstRunTopic {
+        FirstRunTopic(baseUrl: normalizeBaseUrl(store.getDefaultBaseUrl()), topic: TopicNameGenerator.random())
+    }
+
+    func subscription(in store: Store) -> Subscription? { store.getSubscription(baseUrl: baseUrl, topic: topic) }
+
+    /// Nil when the server lets this device use the topic, else why not.
+    func check(store: Store, completion: @escaping (String?) -> Void) {
+        ApiService.shared.checkAuth(baseUrl: baseUrl, topic: topic, user: store.getTransportCredential(baseUrl: baseUrl)) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .Success: completion(nil)
+                case .Unauthorized: completion(String(localized: "Your default server asks for a login. Add a topic there first."))
+                case .Error(let message): completion(message)
+                }
+            }
+        }
+    }
+
+    func add(store: Store) {
+        guard subscription(in: store) == nil else { return }
+        SubscriptionManager(store: store).subscribe(baseUrl: baseUrl, topic: topic)
+    }
+}
+
+// MARK: - Send myself a test
+
+/// Sends the test question as a push that arrives ten seconds later, so the phone can be locked by then, and works out
+/// what came of it. It says "It works" only for a notification iOS showed or an answer the person gave, never for a
+/// message the app fetched itself.
+final class FirstRunTest: ObservableObject {
+    /// The server's shortest wait before it sends a message.
+    static let delay: TimeInterval = 10
+    /// How long after it was due a test counts as missed. One measured 2026-12-13 came 6 s after it was due.
+    static let grace: TimeInterval = 20
+
+    @Published private(set) var phase: FirstRunTestView.Phase = .preparing
+    private(set) var topic: FirstRunTopic?
+    private(set) var sequence: String?
+    private var due: Date?
+    /// Counts the sends, so an answer that comes late from an earlier one changes nothing.
+    private var run = 0
+
+    func start(store: Store, delegate: AppDelegate) {
+        run += 1
+        let run = run
+        sequence = nil; due = nil
+        phase = .preparing
+        delegate.askToNotify { [weak self] allowed in
+            guard let self, self.run == run else { return }
+            guard allowed else { self.phase = .off; return }
+            self.prepareTopic(store: store, run: run)
+        }
+    }
+
+    private func prepareTopic(store: Store, run: Int) {
+        if let topic, topic.subscription(in: store) != nil { waitForPush(topic, store: store, run: run); return }
+        let new = FirstRunTopic.new(store: store)
+        new.check(store: store) { [weak self] error in
+            guard let self, self.run == run else { return }
+            if let error { self.phase = .failed(error); return }
+            self.topic = new
+            new.add(store: store)
+            self.waitForPush(new, store: store, run: run)
+        }
+    }
+
+    /// A push sent before Firebase has tied this device to the topic reaches nobody, so wait for that, ten seconds
+    /// at most: past it the test goes anyway, and a miss is reported as a miss.
+    private func waitForPush(_ topic: FirstRunTopic, store: Store, run: Int) {
+        RegistrationRepair.wait(isReady: { topic.subscription(in: store)?.fcmSubscribed ?? false }, remaining: 20) { [weak self] in
+            guard let self, self.run == run, let subscription = topic.subscription(in: store) else { return }
+            self.sequence = SampleQuestion.send(to: subscription, store: store, delay: Self.delay) { [weak self] error in
+                guard let self, self.run == run else { return }
+                if let error { self.phase = .failed(error.userMessage); return }
+                self.due = Date().addingTimeInterval(Self.delay)
+                self.phase = .coming
+            }
+            if self.sequence == nil { self.phase = .failed(String(localized: "Try again in a moment.")) }
+        }
+    }
+
+    /// Asked every two seconds while the sheet is open, and when the app comes back to the front.
+    func look(log: AnswerLog = .shared, now: Date = Date()) {
+        guard let topic, let sequence, let due, phase.isWaiting else { return }
+        let entry = log.entry(for: AnswerKey(baseUrl: topic.baseUrl, topic: topic.topic, sequence: sequence))
+        let run = run
+        UNUserNotificationCenter.current().getDeliveredNotifications { [weak self] delivered in
+            let arrived = Self.contains(delivered.map(\.request.content.userInfo), topic: topic.topic, sequence: sequence)
+            DispatchQueue.main.async {
+                guard let self, self.run == run, self.phase.isWaiting else { return }
+                let next = Self.verdict(self.phase, entry: entry, arrived: arrived, due: due, now: now)
+                if next != self.phase { self.phase = next }
+            }
+        }
+    }
+
+    static func verdict(_ phase: FirstRunTestView.Phase, entry: AnswerEntry?, arrived: Bool, due: Date, now: Date) -> FirstRunTestView.Phase {
+        // An answer, or a swipe that cleared it unanswered: either way it arrived.
+        if let entry, entry.ok { return .done(SampleQuestion.Answer.allCases.first { $0.label == entry.label }) }
+        if arrived || phase == .done(nil) { return .done(nil) }
+        return now > due.addingTimeInterval(grace) ? .missed : phase
+    }
+
+    static func contains(_ banners: [[AnyHashable: Any]], topic: String, sequence: String) -> Bool {
+        banners.contains {
+            guard let message = Message.from(userInfo: $0) else { return false }
+            return message.topic == topic && message.sequence == sequence
+        }
+    }
+
+    #if DEBUG
+    func show(_ scene: String) {
+        let phases: [String: FirstRunTestView.Phase] = [
+            "preparing": .preparing, "coming": .coming, "arrived": .done(nil), "approved": .done(.approve),
+            "missed": .missed, "off": .off]
+        phase = phases[scene] ?? .preparing
+    }
+    #endif
+}
+
+private struct FirstRunTestWatch: ViewModifier {
+    @ObservedObject var test: FirstRunTest
+    let store: Store
+    let delegate: AppDelegate
+    @Environment(\.scenePhase) private var scenePhase
+    private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(tick) { _ in if scenePhase == .active { test.look() } }
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active else { return }
+                test.look()
+                // Back from Settings with notifications on: send it without another tap.
+                guard test.phase == .off else { return }
+                delegate.notificationAuthorizationStatus { status in
+                    if status == .authorized, test.phase == .off { test.start(store: store, delegate: delegate) }
+                }
+            }
+    }
+}
+
+/// "Lock your iPhone", then what came back.
+struct FirstRunTestView: View {
+    enum Phase: Equatable {
+        case preparing, coming
+        /// It arrived; the answer once there is one.
+        case done(SampleQuestion.Answer?)
+        case missed, off, failed(String)
+
+        /// Still worth looking for an arrival or an answer: a missed test can come late.
+        var isWaiting: Bool {
+            switch self {
+            case .coming, .missed, .done(nil): return true
+            default: return false
+            }
+        }
+    }
+
+    let phase: Phase
+    var onAgain: () -> Void = {}
+    var onSettings: () -> Void = {}
+    var onChoose: (FirstRunView.Choice) -> Void = { _ in }
+    let onClose: () -> Void
+
+    var body: some View {
+        switch phase {
+        case .preparing:
+            AccountScreen(title: String(localized: "Getting your test ready"), onClose: onClose) {
+                LockScreenPicture(test: true)
+            } content: { ProgressView() } buttons: { EmptyView() }
+        case .coming:
+            AccountScreen(title: Self.lockTitle, subtitle: Self.lockDetail, onClose: onClose) {
+                LockScreenPicture(test: true)
+            } content: { EmptyView() } buttons: { again(.secondary) }
+        case .done(let answer):
+            AccountScreen(title: String(localized: "It works"), subtitle: Self.doneDetail(answer), onClose: onClose) {
+                AccountLockTile(mark: .check)
+            } content: {
+                FirstRunChoices(choices: [.connect, .topics], onChoose: onChoose)
+            } buttons: { EmptyView() }
+        case .missed:
+            AccountScreen(title: String(localized: "It hasn't arrived"),
+                          subtitle: String(localized: "Check your connection, then send another."), onClose: onClose) {
+                AccountLockTile(mark: .bell)
+            } content: { EmptyView() } buttons: { again(.primary) }
+        case .off:
+            AccountScreen(title: String(localized: "Notifications are off"),
+                          subtitle: String(localized: "Turn them on in Settings and the test is sent when you come back."),
+                          onClose: onClose) {
+                AccountLockTile(mark: .bell)
+            } content: { EmptyView() } buttons: {
+                Button(action: onSettings) { Text(String(localized: "Open Settings")).frame(maxWidth: .infinity) }
+                    .answerButtonStyle(.primary)
+                    .accessibilityIdentifier("first-run-settings")
+            }
+        case .failed(let reason):
+            AccountScreen(title: String(localized: "The test wasn't sent"), subtitle: reason, onClose: onClose) {
+                AccountLockTile(mark: .bell)
+            } content: { EmptyView() } buttons: {
+                Button(action: onAgain) { Text(String(localized: "Try again")).frame(maxWidth: .infinity) }
+                    .answerButtonStyle(.primary)
+            }
+        }
+    }
+
+    private func again(_ role: AnswerRole) -> some View {
+        Button(action: onAgain) { Text(String(localized: "Send another")).frame(maxWidth: .infinity) }
+            .answerButtonStyle(role)
+            .accessibilityIdentifier("first-run-again")
+    }
+
+    static var lockTitle: String {
+        if FirstRunDevice.onMac { return String(localized: "Watch the top right corner") }
+        return String(localized: "Lock your screen")
+    }
+    static var lockDetail: String {
+        FirstRunDevice.onMac ? String(localized: "A test arrives in a few seconds. Point at it to approve or decline.")
+            : String(localized: "A test arrives in a few seconds. Touch and hold it to approve or decline.")
+    }
+    static func doneDetail(_ answer: SampleQuestion.Answer?) -> String {
+        switch answer {
+        case .approve: return String(localized: "You approved the test. Now connect something real.")
+        case .decline: return String(localized: "You declined the test. Now connect something real.")
+        case nil: return String(localized: "Your test arrived. Now connect something real.")
+        }
+    }
+}
