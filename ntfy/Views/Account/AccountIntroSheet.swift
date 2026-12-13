@@ -204,7 +204,8 @@ struct PinnedButtons<Buttons: View>: ViewModifier {
     func body(content: Content) -> some View {
         if pinned {
             content.modifier(BottomBar {
-                buttons.padding(.horizontal, 28).padding(.bottom, 8)
+                // An iPhone's home bar adds its own room below; an iPad's or the Mac's sheet ends right here.
+                buttons.padding(.horizontal, 28).padding(.bottom, UIDevice.current.userInterfaceIdiom == .phone ? 8 : 28)
             })
         } else {
             content
