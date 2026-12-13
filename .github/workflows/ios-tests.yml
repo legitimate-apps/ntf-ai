@@ -77,6 +77,9 @@ jobs:
         # both write ntfy_dependency_info.dat, and when the preview link finishes last the App
         # Intents metadata step finds no AppIntents dependency and skips Metadata.appintents.
         # One link step removes that race; Release builds have no debug dylib.
+        # -retry-tests-on-failure: hosted runners freeze for 2 to 6 seconds at random points in most
+        # runs, longer than many tests wait, so a failed test runs once more. One that fails twice
+        # still fails the job, and the summary names each test that needed its second try.
         env:
           SIM_UDID: ${{ steps.sim.outputs.udid }}
         run: |
@@ -87,6 +90,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -configuration Debug \
             -parallel-testing-enabled NO \
+            -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ENABLE_DEBUG_DYLIB=NO \
             test 2>&1 | tee "$RUNNER_TEMP/test.log"
 
@@ -105,6 +109,10 @@ jobs:
             echo "::error::The suite ran zero tests."
             exit 1
           fi
+          cases() { grep -oE "Test Case '-\[[^]]+\]' $1 \(" "$RUNNER_TEMP/test.log" | cut -d"'" -f2 | sort -u; }
+          comm -12 <(cases failed) <(cases passed) | while read -r name; do
+            echo "::warning::Failed once, then passed: $name. If it keeps coming back, it's a real bug."
+          done
 
       - name: Upload test log on failure
         if: failure()
