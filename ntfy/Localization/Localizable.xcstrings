@@ -17371,49 +17371,49 @@
         }
       }
     },
-    "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain `curl -d` messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them.": {
+    "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain `curl -d` messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."
+            "value": "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verschlüssle beim Sender mit dem Passwort des Themas und sende das Ergebnis als Nachrichteninhalt. Die App entschlüsselt es beim Empfang. Einfache Nachrichten mit `curl -d` kommen weiterhin an und werden als „Nicht verschlüsselt“ markiert, da jeder mit Kenntnis des Themennamens senden kann."
+            "value": "Verschlüssle beim Sender mit dem Passwort des Themas und sende das Ergebnis als Nachrichteninhalt. Die App entschlüsselt es beim Empfang. Einfache Nachrichten mit curl -d kommen weiterhin an und werden als „Nicht verschlüsselt“ markiert, da jeder mit Kenntnis des Themennamens senden kann."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cifra en el origen con la contraseña del tópico y publica el resultado como cuerpo del mensaje. La app lo descifra al llegar. Los mensajes de `curl -d` sin cifrar siguen llegando, marcados como «Sin cifrar», ya que cualquiera que conozca el nombre del tópico puede enviarlos."
+            "value": "Cifra en el origen con la contraseña del tópico y publica el resultado como cuerpo del mensaje. La app lo descifra al llegar. Los mensajes de curl -d sin cifrar siguen llegando, marcados como «Sin cifrar», ya que cualquiera que conozca el nombre del tópico puede enviarlos."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cifra dal lato del mittente con la password dell'argomento, poi pubblica il risultato come corpo del messaggio. L'app lo decifra all'arrivo. I normali messaggi `curl -d` arrivano comunque, contrassegnati 'Non cifrato', perché chiunque conosca il nome dell'argomento può inviarli."
+            "value": "Cifra dal lato del mittente con la password dell'argomento, poi pubblica il risultato come corpo del messaggio. L'app lo decifra all'arrivo. I normali messaggi curl -d arrivano comunque, contrassegnati 'Non cifrato', perché chiunque conosca il nome dell'argomento può inviarli."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zaszyfruj wiadomość po stronie nadawcy hasłem tematu, a wynik wyślij jako treść. Aplikacja odszyfruje go po odebraniu. Zwykłe wiadomości `curl -d` nadal docierają, z oznaczeniem „Niezaszyfrowane”, bo może je wysłać każdy, kto zna nazwę tematu."
+            "value": "Zaszyfruj wiadomość po stronie nadawcy hasłem tematu, a wynik wyślij jako treść. Aplikacja odszyfruje go po odebraniu. Zwykłe wiadomości curl -d nadal docierają, z oznaczeniem „Niezaszyfrowane”, bo może je wysłać każdy, kto zna nazwę tematu."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Versleutel aan de verzendkant met het wachtwoord van het onderwerp en publiceer het resultaat als berichttekst. De app ontsleutelt het bij ontvangst. Gewone `curl -d`-berichten komen ook aan, met het label 'Niet versleuteld', want iedereen die de onderwerpnaam kent, kan ze sturen."
+            "value": "Versleutel aan de verzendkant met het wachtwoord van het onderwerp en publiceer het resultaat als berichttekst. De app ontsleutelt het bij ontvangst. Gewone curl -d-berichten komen ook aan, met het label 'Niet versleuteld', want iedereen die de onderwerpnaam kent, kan ze sturen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiffrez le message à l’envoi avec le mot de passe du sujet, puis publiez le résultat comme corps du message. L’app le déchiffre à la réception. Les messages `curl -d` en clair arrivent aussi, avec la mention « Non chiffré », car toute personne qui connaît le nom du sujet peut en envoyer."
+            "value": "Chiffrez le message à l’envoi avec le mot de passe du sujet, puis publiez le résultat comme corps du message. L’app le déchiffre à la réception. Les messages curl -d en clair arrivent aussi, avec la mention « Non chiffré », car toute personne qui connaît le nom du sujet peut en envoyer."
           }
         }
       }

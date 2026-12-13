@@ -38,7 +38,7 @@ struct QuietHoursView: View {
                             })) {
                                 VStack(alignment: .leading) {
                                     Text(subscription.shortDisplayName())
-                                    Text(identity).font(.caption).foregroundColor(.secondary)
+                                    Text(shortUrl(url: HostedServer.publicURL(identity))).font(.caption).foregroundColor(.secondary)
                                 }.fixedSize(horizontal: false, vertical: true)
                             }
                         }

@@ -475,8 +475,8 @@ struct SubscriptionItemRowView: View {
             text = text + Text(Image(systemName: "exclamationmark")).foregroundColor(.orange) + Text(" ")
         }
         if notification.previewIsMarkedNotEncrypted {
-            text = text + Text(Image(systemName: "lock.open")).foregroundColor(.orange)
-                + Text(" " + String(localized: "Not encrypted") + " · ").foregroundColor(.orange)
+            text = text + Text(Image(systemName: "lock.open")).foregroundColor(InboxColor.warning)
+                + Text(" " + String(localized: "Not encrypted") + " · ").foregroundColor(InboxColor.warning)
         }
         if notification.encryptionState == .locked {
             return text + Text(notification.formatMessage()).foregroundColor(.secondary)

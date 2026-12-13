@@ -112,7 +112,7 @@ struct TopicIconPickerView: View {
                 if let errorMessage {
                     Section {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundColor(.red)
+                            .foregroundColor(InboxColor.error)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("topic-icon-error")
                     }

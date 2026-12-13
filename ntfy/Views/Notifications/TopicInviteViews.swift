@@ -227,22 +227,56 @@ private struct InviteIcon: View {
     }
 }
 
-/// The invited topic: icon, name and address.
+/// The invited topic: icon, name and address, and in the Invitations list the topic that carried it.
+/// The address is how a person judges an invitation, so it wraps and is never cut.
 struct InviteSummary: View {
     let invite: TopicInvite
     var iconSize: CGFloat = 40
+    var sender: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static let spacing: CGFloat = 12
 
     var body: some View {
-        HStack(spacing: 12) {
+        let address = topicShortUrl(baseUrl: HostedServer.publicURL(invite.server), topic: invite.topic)
+        HStack(spacing: Self.spacing) {
             InviteIcon(invite: invite, size: iconSize)
             VStack(alignment: .leading, spacing: 2) {
-                Text(invite.displayName).font(.body.weight(.semibold)).lineLimit(2)
-                Text(topicShortUrl(baseUrl: HostedServer.publicURL(invite.server), topic: invite.topic))
-                    .font(.footnote).foregroundColor(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(invite.displayName).font(.body.weight(.semibold))
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                // Breaks anywhere, so a long address wraps without a hyphen that isn't part of it.
+                Text(breakableName(address))
+                    .font(.footnote).foregroundColor(.secondary)
+                    .accessibilityLabel(address)
+                if let sender {
+                    Text(String(localized: "From \(sender)")).font(.footnote).foregroundColor(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+/// Join and Dismiss side by side, or one under the other when their words don't fit on a line: German at
+/// the larger text sizes broke "Ablehnen" in two.
+private struct InviteButtons<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            ViewThatFits(in: .horizontal) { row; column }
+        } else if typeSize.isAccessibilitySize {
+            column
+        } else {
+            row
+        }
+    }
+
+    private var row: some View { HStack(spacing: 10, content: content) }
+    private var column: some View { VStack(alignment: .leading, spacing: 10, content: content) }
 }
 
 /// An invitation in its carrying topic, the Inbox and the message page: what it is, then Join and
@@ -275,7 +309,7 @@ struct TopicInviteCard: View {
     private func controls(_ status: TopicInviteStatus) -> some View {
         switch status {
         case .pending:
-            HStack(spacing: 10) {
+            InviteButtons {
                 joinButton(String(localized: "Join"))
                 Button(String(localized: "Dismiss")) { center.dismiss(notification, invite) }
                     .answerButtonStyle(.secondary, expands: false)
@@ -290,7 +324,7 @@ struct TopicInviteCard: View {
         case .joined:
             HStack(spacing: 12) {
                 Label(String(localized: "Joined"), systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundColor(.green)
+                    .font(.subheadline.weight(.semibold)).foregroundColor(InboxColor.ink)
                 Spacer(minLength: 0)
                 Button(String(localized: "Open")) { center.join(notification, invite, publishes: false, opensTopic: true) }
                     .answerButtonStyle(.secondary, expands: false)
@@ -405,33 +439,35 @@ struct TopicInvitationRow: View {
     let held: HeldInvite
     @ObservedObject private var center = TopicInviteCenter.shared
     @State private var hovering = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private static let iconSize: CGFloat = 36
 
     var body: some View {
         let status = center.status(of: held.notification, held.invite)
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                InviteSummary(invite: held.invite, iconSize: 36)
-                if let sender = held.notification.subscription?.shortDisplayName() {
-                    Text(String(localized: "From \(sender)")).font(.caption).foregroundColor(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            InviteSummary(invite: held.invite, iconSize: Self.iconSize,
+                          sender: held.notification.subscription?.shortDisplayName())
+            Group {
+                if status == .joining {
+                    ProgressView()
+                } else {
+                    InviteButtons {
+                        Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
+                            .answerButtonStyle(.primary, expands: false)
+                            .inviteButtonHover()
+                            .accessibilityIdentifier("invitation-row-join")
+                        Button(String(localized: "Dismiss")) { center.dismiss(held.notification, held.invite) }
+                            .answerButtonStyle(.secondary, expands: false)
+                            .inviteButtonHover()
+                            .accessibilityIdentifier("invitation-row-dismiss")
+                    }
                 }
             }
-            Spacer(minLength: 8)
-            if status == .joining {
-                ProgressView()
-            } else {
-                Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
-                    .answerButtonStyle(.primary, expands: false)
-                    .inviteButtonHover()
-                    .accessibilityIdentifier("invitation-row-join")
-                Button { center.dismiss(held.notification, held.invite) } label: {
-                    Image(systemName: "xmark").font(.footnote.weight(.semibold))
-                }
-                .answerButtonStyle(.secondary, expands: false)
-                .inviteButtonHover()
-                .accessibilityLabel(String(localized: "Dismiss"))
-                .accessibilityIdentifier("invitation-row-dismiss")
-            }
+            // Under the name, except at accessibility sizes, where the buttons need the whole width.
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : Self.iconSize + InviteSummary.spacing)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
         .background(hovering ? Color.primary.opacity(0.04) : Color.clear)
         .onHover { hovering = $0 }

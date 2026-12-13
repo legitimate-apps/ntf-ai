@@ -11585,6 +11585,7 @@ final class AnswerButtonTests: XCTestCase {
             "AnswerFill": ("047857", "047857"),
             "AnswerTintLabel": ("06704F", "6EE7B7"),
             "DestructiveInk": ("C4161C", "FF8178"),
+            "WarningInk": ("9A4B00", "FFB454"),
             "AnswerDisabledLabel": ("5C5C61", "AEAEB2"),
         ]
         for (name, value) in expected {
@@ -11612,6 +11613,14 @@ final class AnswerButtonTests: XCTestCase {
         for surface in ["000000", "1C1C1E", "2C2C2E"] {
             XCTAssertGreaterThanOrEqual(contrast(hex("AnswerTintLabel", .dark).hex, over("AnswerTint", .dark, on: surface)), 4.5, "tint \(surface)")
             XCTAssertGreaterThanOrEqual(contrast(hex("DestructiveInk", .dark).hex, over("DestructiveTint", .dark, on: surface)), 4.5, "red \(surface)")
+        }
+    }
+
+    /// Warning and error words ("Not encrypted", a refused sign-in) sit on plain surfaces and grey cards.
+    func testWarningAndErrorWordsAreReadableOnEverySurface() {
+        for name in ["WarningInk", "DestructiveInk"] {
+            for surface in ["FFFFFF", "F2F2F7"] { XCTAssertGreaterThanOrEqual(contrast(hex(name, .light).hex, surface), 4.5, "\(name) \(surface)") }
+            for surface in ["000000", "1C1C1E", "2C2C2E"] { XCTAssertGreaterThanOrEqual(contrast(hex(name, .dark).hex, surface), 4.5, "\(name) \(surface)") }
         }
     }
 

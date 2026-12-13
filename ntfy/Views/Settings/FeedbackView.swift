@@ -186,7 +186,7 @@ struct FeedbackSheet: View {
             Section(footer: Group {
                 if phase == .failed {
                     Text(String(localized: "Couldn't send. Try again in a moment."))
-                        .foregroundColor(.red)
+                        .foregroundColor(InboxColor.error)
                 }
             }) {
                 Button(action: { includeLogs.toggle() }) {

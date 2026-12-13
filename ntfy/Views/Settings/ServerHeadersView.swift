@@ -20,7 +20,7 @@ struct ServerHeadersView: View {
         credentialStore: CredentialStoring = KeychainCredentialStore.shared
     ) {
         self.credentialStore = credentialStore
-        _baseUrl = State(initialValue: normalizeBaseUrl(defaultBaseUrl))
+        _baseUrl = State(initialValue: HostedServer.publicURL(normalizeBaseUrl(defaultBaseUrl)))
     }
 
     var body: some View {
@@ -99,7 +99,7 @@ struct ServerHeadersView: View {
             return
         }
         saveBlockedBaseUrls.remove(normalized)
-        baseUrl = normalized
+        baseUrl = HostedServer.publicURL(normalized)
         headers = storedHeaders
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
             .map { HeaderDraft(name: $0.key, value: $0.value) }

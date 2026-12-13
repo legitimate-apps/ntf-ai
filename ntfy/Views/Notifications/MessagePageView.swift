@@ -46,7 +46,7 @@ struct MessagePageView: View {
                 messageBody
                 if notification.encryptionState == .unencrypted {
                     Label(String(localized: "Not encrypted"), systemImage: "lock.open")
-                        .font(.footnote).foregroundColor(.orange)
+                        .font(.footnote).foregroundColor(InboxColor.warning)
                 }
                 MessageAttachmentBlock(notification: notification, maxHeight: 520, onCopy: copied)
                 if hasAnswerArea && answersInline {

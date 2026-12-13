@@ -15,6 +15,10 @@ enum InboxColor {
     /// answer, which wears the emerald accent (design review 2026-11-15: two greens measured 1.05:1 in dark).
     static let agentGot = Color(uiColor: agentGotUIColor)
     static let agentGotUIColor = UIColor.systemBlue
+    /// Warning and error words. The system's orange and red are too pale to read as text (about 2.2:1 and
+    /// 3.5:1 on white); they stay for symbols.
+    static let warning = Color("WarningInk")
+    static let error = Color("DestructiveInk")
 }
 
 // MARK: - Text
@@ -1877,7 +1881,7 @@ struct MessageCard: View {
         }
         if notification.encryptionState == .unencrypted {
             Label(String(localized: "Not encrypted"), systemImage: "lock.open")
-                .font(.footnote).foregroundColor(.orange)
+                .font(.footnote).foregroundColor(InboxColor.warning)
         }
         TagLine(tags: notification.nonEmojiTags())
         MessageAttachmentBlock(notification: notification, maxHeight: 300, onCopy: onCopy)
@@ -1946,7 +1950,7 @@ struct MessageCard: View {
             }
             if notification.encryptionState == .unencrypted {
                 Label(String(localized: "Not encrypted"), systemImage: "lock.open")
-                    .font(.caption).foregroundColor(.orange)
+                    .font(.caption).foregroundColor(InboxColor.warning)
             }
             TagLine(tags: notification.nonEmojiTags())
         }

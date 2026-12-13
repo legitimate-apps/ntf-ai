@@ -312,7 +312,7 @@ struct NotificationRowView: View {
             case .unencrypted:
                 Label(String(localized: "Not encrypted"), systemImage: "lock.open")
                     .font(.caption)
-                    .foregroundColor(.orange)
+                    .foregroundColor(InboxColor.warning)
                     .lineLimit(1)
                     .accessibilityLabel(String(localized: "Not encrypted: this topic has a password, but this message was sent without it"))
             }

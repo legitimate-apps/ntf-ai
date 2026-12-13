@@ -4,6 +4,13 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.41.0
+
+- Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
+- Join and Dismiss go one under the other when large text leaves no room for both words on a line.
+- "Not encrypted", "Joined" and error messages use darker text in light mode and are easier to read in both modes.
+- Allowed topics and Server headers show ntf-ai.app instead of its older address.
+
 ## 1.40.0
 
 - notif accounts: free, with no email. Tap the account button at the top of the Inbox or Topics to make one, then sign in on your other devices and your topics are there too.

@@ -81,7 +81,7 @@ struct ComposeSheetView: View {
                 if !model.error.isEmpty {
                     Section {
                         Label(model.error, systemImage: "exclamationmark.triangle")
-                            .foregroundColor(.red).accessibilityIdentifier("compose-error")
+                            .foregroundColor(InboxColor.error).accessibilityIdentifier("compose-error")
                     }
                 }
                 if model.busy {

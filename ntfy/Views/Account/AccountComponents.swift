@@ -285,7 +285,7 @@ struct AccountErrorBanner: View {
             Image(systemName: "exclamationmark.circle.fill")
         }
         .font(.subheadline)
-        .foregroundColor(Color(uiColor: .systemRed))
+        .foregroundColor(InboxColor.error)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .systemRed).opacity(0.1)))

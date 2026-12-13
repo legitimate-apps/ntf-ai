@@ -134,7 +134,7 @@ struct TopicEncryptionView: View {
                         if !trimmedDraft.isEmpty && !draftIsGenerated {
                             Text(TopicPasswordStrength(trimmedDraft).hint)
                                 .font(.footnote)
-                                .foregroundColor(TopicPasswordStrength(trimmedDraft) == .weak ? .orange : .secondary)
+                                .foregroundColor(TopicPasswordStrength(trimmedDraft) == .weak ? InboxColor.warning : .secondary)
                         }
                         Button(String(localized: "Save password")) { save() }
                             .disabled(trimmedDraft.isEmpty)
@@ -247,7 +247,7 @@ struct TopicEncryptionHelpView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(String(localized: "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain `curl -d` messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."))
+                Text(String(localized: "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."))
                 Text(verbatim: topicUrl)
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
