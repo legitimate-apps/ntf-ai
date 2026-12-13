@@ -318,9 +318,35 @@ final class AccountSession: ObservableObject {
         // already lowercases them). Sign-in sends what was typed, for accounts made elsewhere.
         let username = username.lowercased()
         let secret = try await serverPassword(password, username: username, capabilities: loadCapabilities())
-        try await run { try await makeClient(nil).signUp(username: username, password: secret) }
-        return try await signIn(username: username, password: password)
+        let earlier = unfinishedSignUp.flatMap { $0.username == username && $0.secret == secret ? $0 : nil }
+        if earlier?.created != true {
+            unfinishedSignUp = (username, secret, false)
+            do {
+                try await run { try await makeClient(nil).signUp(username: username, password: secret) }
+            } catch AccountError.userExists where earlier != nil {
+                // Most likely ours, from the try whose answer got lost. Only the right password opens it.
+            } catch {
+                if AccountError.isDefiniteRefusal(error) { unfinishedSignUp = nil }
+                throw error
+            }
+        }
+        unfinishedSignUp = (username, secret, true)
+        do {
+            let code = try await signIn(username: username, password: password)
+            unfinishedSignUp = nil
+            return code
+        } catch AccountError.wrongPassword {
+            unfinishedSignUp = nil
+            lastError = .userExists
+            throw AccountError.userExists
+        }
     }
+
+    /// A sign-up that hasn't got as far as signing in: the connection dropped on the way. The server
+    /// may hold the account (`created`: it does), so the same name and password again finish it.
+    private var unfinishedSignUp: (username: String, secret: String, created: Bool)?
+    /// A password change whose answer got lost, with the wrap it left in the vault.
+    private var unfinishedPasswordChange: (secret: String, wrap: VaultCrypto.PasswordWrap?)?
 
     /// Mints a labeled token, stores it as this server's login and opens (or creates) the vault.
     /// Returns a recovery code only when this sign-in created one.
@@ -862,17 +888,21 @@ final class AccountSession: ObservableObject {
             }
         }
         guard let masterKey, vaultState == .ready else {
-            try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
+            try await sendPasswordChange(client, current: currentSecret, new: newSecret, wrap: nil)
             await registerPendingRecoverySecret(client: client, authSecret: newSecret)
             return nil
         }
         let accountVault = vault(client, masterKey)
         let iterations = iterations
         let wrap = try await CryptoWork.run { try VaultCrypto.passwordWrap(masterKey, password: new, iterations: iterations) }
-        try await run { try await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap] + VaultCrypto.passwordWraps($0)) } }
+        // The same new password again: its earlier wrap makes room for this one.
+        let spare = unfinishedPasswordChange.flatMap { $0.secret == newSecret ? $0.wrap : nil }
+        try await run { try await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: [wrap] + VaultCrypto.passwordWraps($0).filter { $0 != spare }) } }
         do {
-            try await run { try await client.changePassword(current: currentSecret, new: newSecret) }
+            try await sendPasswordChange(client, current: currentSecret, new: newSecret, wrap: wrap)
         } catch {
+            // No answer: the server may have the new password, so the vault keeps opening with both.
+            guard AccountError.isDefiniteRefusal(error) else { throw error }
             try? await accountVault.updateBlob { try VaultCrypto.replacingPasswordWraps($0, with: VaultCrypto.passwordWraps($0).filter { $0 != wrap }) }
             throw error
         }
@@ -880,6 +910,24 @@ final class AccountSession: ObservableObject {
         await registerPendingRecoverySecret(client: client, authSecret: newSecret)
         guard recoveryCodeNeedsReset else { return nil }
         return await issueFreshRecoveryCode(client: client, authSecret: newSecret)
+    }
+
+    /// An answer can get lost after the server changed the password. The same change again then finds
+    /// the old one wrong, so ask whether the new one already is the password.
+    private func sendPasswordChange(_ client: AccountClient, current: String, new: String, wrap: VaultCrypto.PasswordWrap?) async throws {
+        let repeated = unfinishedPasswordChange?.secret == new
+        do {
+            do {
+                try await run { try await client.changePassword(current: current, new: new) }
+            } catch AccountError.wrongPassword where repeated {
+                try await run { try await client.changePassword(current: new, new: new) }
+                lastError = nil
+            }
+            unfinishedPasswordChange = nil
+        } catch {
+            unfinishedPasswordChange = AccountError.isDefiniteRefusal(error) ? nil : (new, wrap)
+            throw error
+        }
     }
 
     // MARK: Vault

@@ -47,6 +47,8 @@ private final class FakeAccountServer {
     var hold: ((URLRequest) -> Void)?
     /// Called after a request is handled and before its answer is delivered, outside the lock.
     var holdAnswer: ((URLRequest) -> Void)?
+    /// The next request to this path is carried out, then its answer is lost: the app sees a 503.
+    var loseAnswerTo: String?
     var recoverRateLimited = false
     /// Set vaultPutFailures to this once a recovery secret is accepted.
     var vaultPutFailuresAfterRecoveryPut = 0
@@ -212,7 +214,11 @@ private final class FakeAccountProtocol: URLProtocol {
             let server = FakeAccountServer.current
             server.hold?(request)
             FakeAccountProtocol.lock.lock()
-            let (status, headers, data) = server.handle(request, body: body)
+            var (status, headers, data) = server.handle(request, body: body)
+            if let path = server.loseAnswerTo, path == request.url?.path {
+                server.loseAnswerTo = nil
+                (status, headers, data) = (503, [:], Data())
+            }
             FakeAccountProtocol.lock.unlock()
             server.holdAnswer?(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
@@ -500,6 +506,75 @@ final class AccountsCoreTests: XCTestCase {
         let ipad = device()
         try await ipad.session.signIn(username: "alex", password: "new")
         XCTAssertEqual(ipad.session.vaultState, .ready)
+    }
+
+    /// The server made the account and the connection dropped before sign-up finished. Trying again
+    /// has to finish it, not say the name is taken: nobody else has the name or the password.
+    @MainActor
+    func testSigningUpAgainAfterALostAnswerFinishesTheAccount() async throws {
+        for path in ["/v1/account", "/v1/account/token"] {
+            let name = path.hasSuffix("token") ? "maya" : "alex"
+            let phone = device()
+            server.loseAnswerTo = path
+            do {
+                _ = try await phone.session.signUp(username: name, password: "generated")
+                XCTFail("the first try fails: \(path)")
+            } catch {
+                XCTAssertFalse(AccountError.isDefiniteRefusal(error), path)
+            }
+            XCTAssertNotNil(server.passwords[name], path)
+            let code = try await phone.session.signUp(username: name, password: "generated")
+            XCTAssertNotNil(code, path)
+            XCTAssertEqual(phone.session.username, name)
+            XCTAssertNil(phone.session.lastError)
+        }
+        XCTAssertEqual(server.requests.filter { $0.method == "POST" && $0.path == "/v1/account" }.count, 3,
+                       "an account known to exist isn't asked for again: that would use up another sign-up")
+    }
+
+    /// A name somebody else has stays taken, also when an earlier try ended without an answer.
+    @MainActor
+    func testSigningUpAgainNeverClaimsSomebodyElsesName() async throws {
+        server.passwords["alex"] = "somebody else's"
+        let phone = device()
+        server.loseAnswerTo = "/v1/account"
+        for _ in 0..<3 {
+            do {
+                _ = try await phone.session.signUp(username: "alex", password: "mine")
+                XCTFail("the name is taken")
+            } catch {
+                if AccountError.isDefiniteRefusal(error) { XCTAssertEqual(error as? AccountError, .userExists) }
+            }
+        }
+        XCTAssertEqual(phone.session.lastError, .userExists)
+        XCTAssertNil(phone.session.username)
+    }
+
+    /// The server changed the password and its answer got lost: the vault must still open with the
+    /// new password, and trying again must succeed instead of calling the old password wrong.
+    @MainActor
+    func testPasswordChangeSurvivesALostAnswer() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "old")
+        server.loseAnswerTo = "/v1/account/password"
+        do {
+            _ = try await phone.session.changePassword(current: "old", new: "new")
+            XCTFail("the first try fails")
+        } catch {
+            XCTAssertFalse(AccountError.isDefiniteRefusal(error))
+        }
+        let ipad = device()
+        try await ipad.session.signIn(username: "alex", password: "new")
+        XCTAssertEqual(ipad.session.vaultState, .ready)
+
+        _ = try await phone.session.changePassword(current: "old", new: "new")
+        XCTAssertEqual(try VaultCrypto.passwordWraps(XCTUnwrap(server.vault["alex"]?.data)).count, 1)
+        do {
+            _ = try await phone.session.changePassword(current: "old", new: "third")
+            XCTFail("the old password is wrong now")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .wrongPassword)
+        }
     }
 
     @MainActor
