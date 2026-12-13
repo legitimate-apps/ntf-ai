@@ -352,7 +352,7 @@ struct FirstRunTopic: Equatable {
             DispatchQueue.main.async {
                 switch result {
                 case .Success: completion(nil)
-                case .Unauthorized: completion(String(localized: "Your default server asks for a login. Add a topic there first."))
+                case .Unauthorized: completion(String(localized: "\(shortUrl(url: baseUrl)) asks you to sign in. Open Settings > Servers."))
                 case .Error(let message): completion(message)
                 }
             }

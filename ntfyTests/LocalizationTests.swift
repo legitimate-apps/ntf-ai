@@ -458,15 +458,15 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testLocalNetworkPermissionAndSubscribeHintResolveInEveryBundledLanguage() throws {
-        let key = "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again."
+        let key = "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then try again."
         let hint: [String: String] = [
-            "de": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und tippe dann erneut auf „Abonnieren“.",
-            "en": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.",
-            "es": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y luego toca Suscribirse de nuevo.",
-            "fr": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis touchez à nouveau S’abonner.",
-            "it": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi tocca di nuovo Iscriviti.",
-            "nl": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en tik dan opnieuw op Abonneren.",
-            "pl": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie ponownie stuknij Subskrybuj."
+            "de": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und versuche es erneut.",
+            "en": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then try again.",
+            "es": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y vuelve a intentarlo.",
+            "fr": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis réessayez.",
+            "it": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi riprova.",
+            "nl": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en probeer het opnieuw.",
+            "pl": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie spróbuj ponownie."
         ]
         let permission: [String: String] = [
             "de": "notif verbindet sich nur mit ntfy-Servern",

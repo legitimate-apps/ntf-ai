@@ -247,7 +247,7 @@ final class AccountTopicsTests: XCTestCase {
         XCTAssertTrue(text.contains("Home alerts"), text)
         XCTAssertTrue(text.contains("home-alerts"), text)
         XCTAssertTrue(text.contains("backups"), text)
-        XCTAssertTrue(text.localizedCaseInsensitiveContains("Topics saved in account"), text)
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("Saved topics"), text)
     }
 
     @MainActor

@@ -207,20 +207,10 @@ struct NotificationListView: View {
             }
         }
         .sheet(isPresented: $showUserEditor) {
-            UserEditorView(selectedUser: store.getUser(baseUrl: subscription.baseUrl ?? ""),
-                defaultBaseUrl: subscription.baseUrl ?? "",
-                onSave: { baseUrl, _, credential in
-                    guard let credential, store.saveUser(baseUrl: baseUrl, credential: credential) else { return false }
-                    showUserEditor = false
-                    NtfyShBridge.shared.sync(reason: "login changed")
-                    Task { _ = await pollOnce() }
-                    return true
-                }, onDelete: { user in
-                    let deleted = store.delete(user: user)
-                    NtfyShBridge.shared.sync(reason: "login changed")
-                    if deleted { showUserEditor = false }
-                    return deleted
-                }, onCancel: { showUserEditor = false })
+            ServerSignInSheet(baseUrl: subscription.baseUrl ?? "", isShowing: $showUserEditor) {
+                Task { _ = await pollOnce() }
+            }
+            .environmentObject(store)
         }
         .sheet(isPresented: $showDetails) { TopicDetailsView(subscription: subscription) }
         .sheet(isPresented: $showQuietOptions) { QuietTopicView(subscription: subscription) }

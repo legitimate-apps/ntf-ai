@@ -49,6 +49,7 @@ class Store: ObservableObject {
         return model
     }()
     static let prefKeyDefaultBaseUrl = "defaultBaseUrl"
+    static let prefKeyAddedServers = "addedServers"
     static let prefKeyAttachmentAutoDownloadMaxSize = "attachmentAutoDownloadMaxSize"
     static let prefKeyCriticalAlertsEnabled = "criticalAlertsEnabled"
     static let prefKeyTopicSortOrder = "topicSortOrder"
@@ -2539,6 +2540,11 @@ class Store: ObservableObject {
         return migrated
     }
     
+    /// Every address a login is saved under.
+    func loginBaseUrls() -> [String] {
+        context.performAndWait { ((try? context.fetch(User.fetchRequest())) ?? []).compactMap(\.baseUrl) }
+    }
+
     func getUser(baseUrl: String) -> User? {
         context.performAndWait { try? fetchUser(baseUrl: baseUrl) }
     }
@@ -2672,6 +2678,45 @@ class Store: ObservableObject {
             return Config.appBaseUrl
         }
         return normalizeBaseUrl(baseUrl!)
+    }
+
+    /// Servers added by hand in Settings. One with a topic or a login is listed without this.
+    func addServer(baseUrl: String) {
+        updateAddedServers { servers in
+            let server = normalizeBaseUrl(baseUrl)
+            if !servers.contains(server) { servers.append(server) }
+        }
+    }
+
+    func removeAddedServers(where matches: (String) -> Bool) {
+        updateAddedServers { $0.removeAll(where: matches) }
+    }
+
+    func getAddedServers() -> [String] {
+        Self.decodeServers(preferenceValue(key: Store.prefKeyAddedServers))
+    }
+
+    static func decodeServers(_ value: String?) -> [String] {
+        value.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? []
+    }
+
+    private func updateAddedServers(_ change: (inout [String]) -> Void) {
+        context.performAndWait {
+            let existing = getPreference(key: Store.prefKeyAddedServers)
+            let before = Self.decodeServers(existing?.value)
+            var servers = before
+            change(&servers)
+            guard servers != before, let data = try? JSONEncoder().encode(servers) else { return }
+            do {
+                let pref = existing ?? Preference(context: context)
+                pref.key = Store.prefKeyAddedServers
+                pref.value = String(decoding: data, as: UTF8.self)
+                try context.save()
+            } catch let error {
+                Log.w(Store.tag, "Cannot store preference", error)
+                rollbackAndRefresh()
+            }
+        }
     }
 
     func getAttachmentAutoDownloadMaxSize() -> Int64 {

@@ -14,18 +14,18 @@ struct SettingsView: View {
     @AppStorage(AgentReminder.settingKey, store: AgentAck.defaults) private var agentReminders = true
     @AppStorage(LockScreenButtons.key, store: LockScreenButtons.defaults) private var buttonsWithoutUnlocking = false
     @AppStorage(Config.ntfyShBridgeKey, store: NtfyShBridge.defaults) private var ntfyShBridge = true
-    @State private var userDialog: UserDialog?
     
     var body: some View {
         NavigationView {
             Form {
+                Section {
+                    ServersSettingsRow()
+                }
                 Section(
                     header: Text(String(localized: "General")),
-                    // Only the toggle needs explaining; Default server's value says what it is.
                     footer: Text(String(localized: "Topics with matching names always show their addresses."))
                 ) {
                     Toggle(String(localized: "Open web links in app"), isOn: $openWebLinksInApp)
-                    DefaultServerView()
                     TopicSortOrderView()
                     Toggle(String(localized: "Show server addresses"), isOn: $showServerAddresses)
                         .accessibilityHint(String(localized: "Topics with matching names always show their addresses."))
@@ -69,21 +69,6 @@ struct SettingsView: View {
                 NotificationStatusView()
                 RetentionSettingsView(store: store)
                 UrgentAlertsSettingView()
-                Section(
-                    header: Text(String(localized: "Users")),
-                    footer: Text(String(localized: "Add or edit a password or access token for read-protected topics. All topics for a server use the same login."))
-                ) {
-                    UserTableView(dialog: $userDialog)
-                }
-                Section(
-                    header: Text(String(localized: "Server headers")),
-                    footer: Text(String(localized: "Add credentials required by Cloudflare Access or another reverse proxy. Values are stored in the Keychain."))
-                ) {
-                    NavigationLink(String(localized: "Custom HTTP headers")) {
-                        ServerHeadersView(defaultBaseUrl: store.getDefaultBaseUrl())
-                    }
-                }
-                DirectWatchServersSection()
                 #if DEBUG
                 Section(header: Text(verbatim: "Developer")) {
                     NavigationLink(destination: AccountDevView()) { Text(verbatim: "Account (developer)") }
@@ -96,27 +81,6 @@ struct SettingsView: View {
             }
             .navigationTitle(String(localized: "Settings"))
             .readableColumnStack()
-        }
-        .sheet(item: $userDialog) { dialog in
-            UserEditorView(
-                selectedUser: dialog.user,
-                onSave: { baseUrl, username, credential in
-                    guard let credential else { return false }
-                    let saved = store.saveUser(baseUrl: baseUrl, credential: credential)
-                    NtfyShBridge.shared.sync(reason: "login changed")
-                    if saved { userDialog = nil }
-                    return saved
-                },
-                onDelete: { user in
-                    let deleted = store.delete(user: user)
-                    NtfyShBridge.shared.sync(reason: "login changed")
-                    if deleted { userDialog = nil }
-                    return deleted
-                },
-                onCancel: {
-                    userDialog = nil
-                }
-            )
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .brandSwitchStyle()

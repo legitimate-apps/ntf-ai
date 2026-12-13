@@ -1061,19 +1061,17 @@ final class NtfyShBridgeTests: XCTestCase {
     /// Red before the bridge: the ntfy.sh hint said there were no instant banners at all.
     func testNtfyShHintTellsTheTruthInBothStates() throws {
         let on = try XCTUnwrap(Config.ntfyShDeliveryHint(baseUrl: "https://ntfy.sh", bridgeOn: true))
-        XCTAssertEqual(on, String(localized: "Topics on ntfy.sh get instant banners: \("ntf-ai.app") watches them for this device and keeps no message text. You can turn this off in Settings. See \("https://ntf-ai.app/docs/migrate")."))
+        XCTAssertEqual(on, String(localized: "For instant banners, \("ntf-ai.app") watches your ntfy.sh topics. It keeps no message text."))
         let off = try XCTUnwrap(Config.ntfyShDeliveryHint(baseUrl: "https://ntfy.sh", bridgeOn: false))
         XCTAssertEqual(off, String(localized: "Instant banners for ntfy.sh and other servers is off in Settings, so messages on ntfy.sh appear only when you open the app or refresh. See \("https://ntf-ai.app/docs/migrate")."))
         XCTAssertNil(Config.ntfyShDeliveryHint(baseUrl: "https://home.example", bridgeOn: true))
     }
 
-    /// Red before the bridge: the self-hosted hint told people to point upstream at ntfy-me.com and
-    /// warned that it breaks the official app. Red before #100: it named the server ntfy-me.com, not ntf-ai.app.
-    func testSelfHostedHintOffersTheUsualNtfyShUpstream() {
-        let on = Config.selfHostedDeliveryHint(bridgeOn: true)
-        XCTAssertEqual(on, String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \("https://ntf-ai.app"). With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
-        let off = Config.selfHostedDeliveryHint(bridgeOn: false)
-        XCTAssertEqual(off, String(localized: "For instant banners from your own server, set upstream-base-url to \("https://ntf-ai.app"). https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting")."))
+    /// Add server's line is ntfy.sh, which keeps the official ntfy app working too, while this app watches it.
+    func testAddServerNamesTheUsualNtfyShUpstream() {
+        guard Config.ntfyShBridgeEnabled else { return }
+        XCTAssertEqual(ServerSetupView.line, NtfyShBridgeCopy.offerFixSetting)
+        XCTAssertTrue(ServerSetupView.line.contains("https://ntfy.sh"), ServerSetupView.line)
     }
 
     func testPermissionPrimingAsksAsUsualForNtfyShWhileTheBridgeIsOn() {
@@ -1083,10 +1081,8 @@ final class NtfyShBridgeTests: XCTestCase {
     }
 
     static let newKeys = [
-        "Topics on ntfy.sh get instant banners: %@ watches them for this device and keeps no message text. You can turn this off in Settings. See %@.",
+        "For instant banners, %@ watches your ntfy.sh topics. It keeps no message text.",
         "Instant banners for ntfy.sh and other servers is off in Settings, so messages on ntfy.sh appear only when you open the app or refresh. See %@.",
-        "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to %@. With no upstream, messages arrive when you refresh. See %@.",
-        "For instant banners from your own server, set upstream-base-url to %@. https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See %@.",
         "Instant banners for ntfy.sh and other servers",
         "notif sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.", "Privacy details",
         "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed.",
@@ -3733,15 +3729,9 @@ extension NtfyShBridgeTests {
         XCTAssertFalse(hint.contains("ntfy-me.com"), hint)
         XCTAssertNotNil(Config.ntfyShDeliveryHint(baseUrl: "https://www.ntfy.sh", bridgeOn: true))
         XCTAssertFalse(NtfyShBridgeCopy.settingFooter.contains("ntfy-me.com"))
-        // A footer asked about the alias spelling is the built-in server's footer.
-        XCTAssertEqual(Config.subscriptionServerShortFooter(baseUrl: "https://ntf-ai.app", useAnother: false),
-                       Config.subscriptionServerShortFooter(baseUrl: "https://ntfy-me.com", useAnother: false))
-        XCTAssertNotNil(Config.subscriptionServerShortFooter(baseUrl: "https://ntf-ai.app", useAnother: false))
         // The setting a self-hosted server copies names ntf-ai.app, as /docs/self-hosting does (ntfy-me.com still works).
         // Red before #100: this line and the Wake-up check's "Server setup" note said https://ntfy-me.com.
         XCTAssertEqual(Config.upstreamConfigLine, "upstream-base-url: https://ntf-ai.app")
-        XCTAssertFalse(Config.selfHostedDeliveryHint(bridgeOn: true).contains("ntfy-me.com"))
-        XCTAssertFalse(Config.selfHostedDeliveryHint(bridgeOn: false).contains("ntfy-me.com"))
     }
 
     // MARK: Payload
@@ -4221,26 +4211,6 @@ extension NtfyShBridgeTests {
         XCTAssertTrue(bridge.refuseDirectServers(sent: sent, accepted: accepted))
         XCTAssertEqual(DirectWatch.refused(defaults), [Self.home3])
         XCTAssertEqual(DirectWatch.servers(defaults), [other])
-    }
-
-    /// F2. Settings listed every self-hosted server with an on-switch, working ones too.
-    func testSettingsListsAServerOnlyWhileItIsOnOrOffered() {
-        typealias G = NtfyShBridge.Report.Group
-        let missed = [NtfyShBridge.Report.Held(topic: "t", hold: .checkMissed)]
-        let groups = [G(server: "https://works.example", watching: 2, held: []),
-                      G(server: "https://quiet.example", watching: 0, held: missed),
-                      G(server: "https://on.example", watching: 1, held: []),
-                      G(server: "http://192.168.1.4", watching: 0, held: missed),
-                      G(server: "https://ntfy.sh", watching: 0, held: missed)]
-        let urls = groups.map(\.server) + ["https://ntf-ai.app"]
-        let list = { (enabled: Bool) in
-            DirectWatchServersSection.servers(urls, groups: groups, enabled: enabled, optedIn: { $0 == "https://on.example" },
-                                              appBaseUrl: "https://ntfy-me.com")
-        }
-        XCTAssertEqual(list(true), ["https://on.example", "https://quiet.example"])
-        XCTAssertEqual(list(false), ["https://on.example"], "no offer while the bridge is off; the off switch stays reachable")
-        XCTAssertEqual(DirectWatchServersSection.servers(["https://works.example"], groups: [groups[0]], enabled: true,
-                                                         optedIn: { _ in false }, appBaseUrl: "https://ntfy-me.com"), [])
     }
 
     /// F4. A watched direct topic whose 200 passed 36 hours went out removed, then came back

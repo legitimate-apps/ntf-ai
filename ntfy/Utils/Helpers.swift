@@ -74,7 +74,7 @@ enum LocalNetworkHint {
 
     static func message(for error: Error, baseUrl: String) -> String? {
         guard (error as? URLError)?.code == .notConnectedToInternet, isLocalHost(baseUrl) else { return nil }
-        return String(localized: "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.")
+        return String(localized: "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then try again.")
     }
 }
 

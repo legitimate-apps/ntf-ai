@@ -2631,7 +2631,7 @@ final class ntfyTests: XCTestCase {
                 continue
             }
             XCTAssertTrue(message.contains("403"))
-            XCTAssertTrue(message.contains("Custom HTTP headers"))
+            XCTAssertTrue(message.contains("Settings > Servers > Custom headers"))
             XCTAssertFalse(message.contains("Invalid login"))
         }
     }
@@ -6504,84 +6504,43 @@ final class ntfyTests: XCTestCase {
 /// so every command the app shows must carry the full URL.
 final class NewcomerSetupTests: XCTestCase {
 
-    // The bridge is on by default, so these are its "on" sentences (NtfyShBridgeTests covers "off").
-    private var ntfyShHint: String {
-        String(localized: "Topics on ntfy.sh get instant banners: \("ntf-ai.app") watches them for this device and keeps no message text. You can turn this off in Settings. See \("https://ntf-ai.app/docs/migrate").")
-    }
-    private var ownServerHint: String {
-        String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \("https://ntf-ai.app"). With no upstream, messages arrive when you refresh. See \("https://ntf-ai.app/docs/self-hosting").")
-    }
-    private var builtInFooter: String {
-        String(localized: "New topics use \(Config.appServerDescription). Any ntfy server works: turn on \"Use another server\" or change the default in Settings. Your scripts must send to \("ntf-ai.app"); the same topic name on ntfy.sh is a different topic.")
-    }
-
-    // Assert complete localized messages rather than English fragments whose word order varies.
-    func testNtfyShVariantsExplainForegroundDeliveryAndMigration() {
-        let hint = ntfyShHint
-        let expectedDefault = String(localized: "When subscribing to new topics, this server will be used as a default. Leave it empty to use \(Config.appServerDescription). \(hint)")
+    /// The bridge is on by default, so this is its "on" line (NtfyShBridgeTests covers "off").
+    func testOnlyNtfyShHasANoteUnderTheServerRow() {
+        let note = String(localized: "For instant banners, \("ntf-ai.app") watches your ntfy.sh topics. It keeps no message text.")
         for url in ["https://ntfy.sh", "http://ntfy.sh", "https://ntfy.sh/", "http://ntfy.sh///",
                     "HTTPS://NTFY.SH/", "http://Ntfy.Sh", "  https://NTFY.SH/\n"] {
-            let normalized = normalizeBaseUrl(url)
-            XCTAssertEqual(Config.ntfyShDeliveryHint(baseUrl: normalized), hint, url)
-            XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: normalized, useAnother: true), hint, url)
-            XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: normalized, useAnother: false), hint, url)
-            XCTAssertEqual(Config.defaultServerFooter(baseUrl: url), expectedDefault, url)
+            XCTAssertEqual(Config.ntfyShDeliveryHint(baseUrl: normalizeBaseUrl(url)), note, url)
         }
-    }
-
-    func testSelfHostedFootersExplainTheOfficialAppTradeoff() {
-        let hint = ownServerHint
-        let expectedDefault = String(localized: "When subscribing to new topics, this server will be used as a default. Leave it empty to use \(Config.appServerDescription). \(hint)")
-        for url in ["https://ntfy-me.com", "http://ntfy.home.lan:8080", "https://ntfy.sh.example.com",
-                    "https://example.com/ntfy.sh"] {
+        for url in ["https://ntfy-me.com", "http://ntfy.home.lan:8080", "https://ntfy.sh.example.com", "https://example.com/ntfy.sh"] {
             XCTAssertNil(Config.ntfyShDeliveryHint(baseUrl: url), url)
-            XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: url, useAnother: true), hint, url)
-            XCTAssertEqual(Config.defaultServerFooter(baseUrl: url), expectedDefault, url)
-        }
-        XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: "https://ntfy-me.com", useAnother: false), builtInFooter)
-        XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: "http://ntfy.home.lan:8080", useAnother: false),
-                       String(localized: "New topics use your default server, \("ntfy.home.lan:8080")."))
-        XCTAssertEqual(Config.defaultServerFooter(baseUrl: ""), expectedDefault)
-    }
-
-    func testBuiltInServerWarnsScriptsMustMoveAndTopicNamesAreSeparate() {
-        XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: "https://ntfy-me.com", useAnother: false), builtInFooter)
-        for (url, useAnother, expected) in [("https://ntfy-me.com", true, ownServerHint),
-                                           ("https://ntfy.sh", false, ntfyShHint),
-                                           ("https://ntfy.home.io", false, String(localized: "New topics use your default server, \("ntfy.home.io")."))] {
-            XCTAssertEqual(Config.subscriptionServerFooter(baseUrl: url, useAnother: useAnother), expected, url)
         }
     }
 
     /// Exercise the actual UIKit renderer: link attributes alone are inert if editing/selection is wrong.
-    func testBothFootersRenderInteractiveDocumentationLinksAndClearStaleLinks() {
-        for (url, documentation) in [("https://ntfy.sh", "https://ntf-ai.app/docs/migrate"),
-                                      ("https://ntfy.home.io", "https://ntf-ai.app/docs/self-hosting")] {
-            for copy in [Config.subscriptionServerFooter(baseUrl: url, useAnother: true),
-                         Config.defaultServerFooter(baseUrl: url)] {
-                let footer = ServerFooterText(text: copy)
-                let view = footer.makeTextView()
-                view.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
-                view.layoutIfNeeded()
-                XCTAssertEqual(view.attributedText.string, copy)
-                XCTAssertFalse(view.isEditable)
-                XCTAssertTrue(view.isSelectable)
-                XCTAssertTrue(view.isUserInteractionEnabled)
-                XCTAssertFalse(view.isScrollEnabled)
-                let range = (copy as NSString).range(of: documentation)
-                XCTAssertNotEqual(range.location, NSNotFound, copy)
-                guard range.location != NSNotFound else { continue }
-                var linkRange = NSRange()
-                XCTAssertEqual(view.attributedText.attribute(.link, at: range.location,
-                    effectiveRange: &linkRange) as? URL, URL(string: documentation))
-                XCTAssertEqual(linkRange, range, "The sentence's trailing period must not be part of the URL")
-                XCTAssertGreaterThan(view.intrinsicContentSize.height, 1, "Footer must expand to show its text")
-                ServerFooterText(text: "New topics use your default server, ntfy.home.io.").updateText(view)
-                view.attributedText.enumerateAttribute(.link,
-                    in: NSRange(location: 0, length: view.attributedText.length)) { link, _, _ in
-                    XCTAssertNil(link, "Changing servers must remove the previous documentation link")
-                }
-            }
+    func testTheFooterRendersAnInteractiveDocumentationLinkAndClearsAStaleOne() throws {
+        let documentation = "https://ntf-ai.app/docs/migrate"
+        let copy = try XCTUnwrap(Config.ntfyShDeliveryHint(baseUrl: "https://ntfy.sh", bridgeOn: false))
+        let footer = ServerFooterText(text: copy)
+        let view = footer.makeTextView()
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.attributedText.string, copy)
+        XCTAssertFalse(view.isEditable)
+        XCTAssertTrue(view.isSelectable)
+        XCTAssertTrue(view.isUserInteractionEnabled)
+        XCTAssertFalse(view.isScrollEnabled)
+        let range = (copy as NSString).range(of: documentation)
+        XCTAssertNotEqual(range.location, NSNotFound, copy)
+        guard range.location != NSNotFound else { return }
+        var linkRange = NSRange()
+        XCTAssertEqual(view.attributedText.attribute(.link, at: range.location,
+            effectiveRange: &linkRange) as? URL, URL(string: documentation))
+        XCTAssertEqual(linkRange, range, "The sentence's trailing period must not be part of the URL")
+        XCTAssertGreaterThan(view.intrinsicContentSize.height, 1, "Footer must expand to show its text")
+        ServerFooterText(text: "New topics use your default server, ntfy.home.io.").updateText(view)
+        view.attributedText.enumerateAttribute(.link,
+            in: NSRange(location: 0, length: view.attributedText.length)) { link, _, _ in
+            XCTAssertNil(link, "Changing servers must remove the previous documentation link")
         }
     }
 
@@ -10383,24 +10342,23 @@ final class TopicSignInNoticeTests: XCTestCase {
 /// They require no new production API, so the same tests run on the unchanged base revision.
 @MainActor
 final class AuthPapercutsEditorTests: XCTestCase {
-    private func withEditor(_ url: String, existing: Bool = false, editing: Bool = false,
-                            check: (UIWindow, () -> String?) throws -> Void) throws {
+    private func withEditor(editing: Bool = false, check: (UIWindow, @escaping () -> ServerCredential?) throws -> Void) throws {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
-        if existing || editing { XCTAssertTrue(store.saveUser(baseUrl: "https://editor.invalid/ntfy", username: "old", password: "old-secret")) }
+        if editing { XCTAssertTrue(store.saveUser(baseUrl: "https://editor.invalid/ntfy", username: "old", password: "old-secret")) }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: \.isKeyWindow)
         let window = UIWindow(windowScene: scene)
         window.frame = UIScreen.main.bounds
-        var savedURL: String?
-        let root = UserEditorView(selectedUser: editing ? store.getUser(baseUrl: "https://editor.invalid/ntfy") : nil, defaultBaseUrl: url,
-            onSave: { base, _, _ in savedURL = base; return true }, onDelete: { _ in true }, onCancel: {})
+        var saved: ServerCredential?
+        let root = UserEditorView(selectedUser: editing ? store.getUser(baseUrl: "https://editor.invalid/ntfy") : nil, baseUrl: "https://editor.invalid/ntfy",
+            onSave: { saved = $0; return true }, onDelete: { _ in true }, onCancel: {})
             .environmentObject(store).environment(\.managedObjectContext, store.context)
             .environment(\.colorScheme, .light).environment(\.sizeCategory, .large)
         window.rootViewController = UIHostingController(rootView: root)
         window.makeKeyAndVisible()
         defer { window.isHidden = true; previous?.makeKey() }
         settle(window)
-        try check(window, { savedURL })
+        try check(window, { saved })
     }
 
     private func settle(_ window: UIWindow) {
@@ -10444,7 +10402,7 @@ final class AuthPapercutsEditorTests: XCTestCase {
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         let attachment = XCTAttachment(image: image)
-        attachment.name = "Add user validation"
+        attachment.name = "Sign in validation"
         attachment.lifetime = .keepAlways
         add(attachment)
         let request = VNRecognizeTextRequest()
@@ -10454,14 +10412,14 @@ final class AuthPapercutsEditorTests: XCTestCase {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
 
-    // Owner review: a blank Add user form is quiet, but Save still requires valid input.
+    // Owner review: a blank sign-in form is quiet, but Save still requires valid input.
     // Exercise the mounted form as it becomes partial and is cleared again.
-    func testUntouchedNewUserIsQuietAndPartialInputExplainsFirstMissingItem() throws {
-        try withEditor("") { window, _ in
+    func testUntouchedSignInIsQuietAndPartialInputExplainsWhatIsMissing() throws {
+        try withEditor { window, _ in
             let fields = descendants(window).compactMap { $0 as? UITextField }
             let username = try XCTUnwrap(fields.first { $0.textContentType == .username })
             let password = try XCTUnwrap(fields.first { $0.isSecureTextEntry })
-            let url = try XCTUnwrap(fields.first { $0 !== username && $0 !== password })
+            XCTAssertEqual(fields.count, 2, "the server is already known, so its address isn't asked for")
             @MainActor func enter(_ field: UITextField, _ text: String) {
                 field.text = text
                 field.sendActions(for: .editingChanged)
@@ -10477,24 +10435,18 @@ final class AuthPapercutsEditorTests: XCTestCase {
                 }
             }
             try assertReason(nil)
-            enter(username, "new-user")
-            try assertReason("Enter a valid server URL")
-            enter(username, "")
             enter(password, "test-secret")
-            try assertReason("Enter a valid server URL")
-            enter(password, "")
-            enter(url, "https://editor.invalid")
             try assertReason("Enter a username.")
+            enter(password, "")
             enter(username, "new-user")
             try assertReason("Enter a password.")
-            enter(url, "")
             enter(username, "")
             try assertReason(nil)
         }
     }
 
     func testEditingExistingLoginKeepsBlankSecretAndValidationBehavior() throws {
-        try withEditor("", editing: true) { window, _ in
+        try withEditor(editing: true) { window, _ in
             XCTAssertTrue(try saveItem(window).isEnabled, "Blank secret preserves the existing login")
             let visible = try renderedText(window)
             XCTAssertFalse(visible.contains("Enter a username."))
@@ -10510,44 +10462,17 @@ final class AuthPapercutsEditorTests: XCTestCase {
         }
     }
 
-    func testPastedWhitespaceAndUppercaseSchemeEnableSaveAndSaveNormalizedURL() throws {
-        for input in ["https://editor.invalid/ntfy", " https://editor.invalid/ntfy ", "\nhttps://editor.invalid/ntfy\n", "HTTPS://editor.invalid/ntfy", " HtTpS://editor.invalid/ntfy/\n"] {
-            try withEditor(input) { window, saved in
-                try enterCredentials(window)
-                let save = try saveItem(window)
-                XCTAssertTrue(save.isEnabled, "Valid pasted URL should enable Save: \(input.debugDescription)")
-                _ = try renderedText(window)
-                if save.isEnabled {
-                    let action = try XCTUnwrap(save.action, "Save must expose its native target/action")
-                    UIApplication.shared.sendAction(action, to: save.target, from: save, for: nil)
-                    settle(window)
-                    XCTAssertEqual(saved(), "https://editor.invalid/ntfy", "Save must receive the same normalized URL used for validation")
-                }
-            }
-        }
-    }
-
-    func testDisabledSaveExplainsInvalidURLAndMissingCredentials() throws {
-        for invalid in ["ftp://editor.invalid", "https://bad host.invalid"] {
-            try withEditor(invalid) { window, _ in
-                try enterCredentials(window)
-                XCTAssertFalse(try saveItem(window).isEnabled, "Malformed server URLs must not be saved: \(invalid)")
-                XCTAssertTrue(try renderedText(window).contains("Enter a valid server URL starting with http:// or https://."))
-            }
-        }
-        try withEditor("https://editor.invalid") { window, _ in
-            XCTAssertFalse(try saveItem(window).isEnabled)
-            XCTAssertTrue(try renderedText(window).contains("Enter a username."))
-        }
-    }
-
-    func testDuplicateServerExplainsEditingExistingLogin() throws {
-        for input in ["https://editor.invalid/ntfy", " HTTPS://editor.invalid/ntfy/\n"] {
-            try withEditor(input, existing: true) { window, _ in
-                try enterCredentials(window)
-                XCTAssertFalse(try saveItem(window).isEnabled)
-                XCTAssertTrue(try renderedText(window).contains("This server already has a login. Go back and edit its existing login."))
-            }
+    /// A server that can't be reached doesn't stop anyone saving a login: only its own refusal does.
+    func testSaveHandsOverTheLoginWhenTheServerCannotBeAsked() throws {
+        try withEditor { window, saved in
+            try enterCredentials(window)
+            let save = try saveItem(window)
+            XCTAssertTrue(save.isEnabled)
+            let action = try XCTUnwrap(save.action, "Save must expose its native target/action")
+            UIApplication.shared.sendAction(action, to: save.target, from: save, for: nil)
+            let done = expectation(for: NSPredicate { _, _ in saved() != nil }, evaluatedWith: nil)
+            wait(for: [done], timeout: 10)
+            XCTAssertEqual(saved(), .basic(username: "new-user", password: "test-secret"))
         }
     }
 }
@@ -11048,14 +10973,6 @@ final class DenseListTests: XCTestCase {
         XCTAssertEqual(wide, [CGRect(x: 0, y: 0, width: 300, height: 30)], "One over-wide button is clamped, not overflowing")
     }
 
-    func testBuiltInServerGetsTheShortFooterAndOthersKeepTheirHints() {
-        let builtIn = normalizeBaseUrl(Config.appBaseUrl)
-        XCTAssertEqual(Config.subscriptionServerShortFooter(baseUrl: builtIn, useAnother: false),
-                       String(localized: "New topics use \(shortUrl(url: builtIn)), a free public server. Any ntfy server works: turn on \"Use another server\"."))
-        XCTAssertNil(Config.subscriptionServerShortFooter(baseUrl: builtIn, useAnother: true))
-        XCTAssertNil(Config.subscriptionServerShortFooter(baseUrl: "https://ntfy.sh", useAnother: false))
-        XCTAssertNil(Config.subscriptionServerShortFooter(baseUrl: "https://ntfy.home.lan", useAnother: false))
-    }
 }
 
 /// Finding 3 and 4 of the 1.26 pass: rows cap at one title line and six body lines, a tap expands a
@@ -12332,16 +12249,11 @@ final class MacKeyboardTests: XCTestCase {
     }
 
     /// Return in Add topic's topic field never subscribes: the server choice sits below it, and a
-    /// private topic name subscribed on the public server is leaked. It moves on, or puts the keyboard
-    /// away; only the server field's Return and Cmd-Return on Subscribe subscribe.
+    /// private topic name subscribed on the public server is leaked. It puts the keyboard away; Cmd-Return subscribes.
     func testReturnInAddTopicSubscribesOnlyAfterTheServerChoice() throws {
-        XCTAssertEqual(SubscriptionAddReturn.topicField(useAnother: false), .done)
-        XCTAssertEqual(SubscriptionAddReturn.topicField(useAnother: true), .nextField)
         let text = try source("ntfy/Views/Subscriptions/SubscriptionAddView.swift")
-        XCTAssertTrue(text.contains(".submitLabel(SubscriptionAddReturn.topicField(useAnother: useAnother).label)"))
-        XCTAssertTrue(text.contains("var label: SubmitLabel { self == .nextField ? .next : .done }"), "the key says what Return does")
-        XCTAssertEqual(count(".onSubmit(submitFromKeyboard)", in: text), 1, "only the server field subscribes on Return")
-        XCTAssertTrue(text.contains(".focused($serverFieldFocused)\n                            .submitLabel(.join)\n                            .onSubmit(submitFromKeyboard)"))
+        XCTAssertTrue(text.contains(".submitLabel(.done)"), "the key says what Return does")
+        XCTAssertEqual(count(".onSubmit", in: text), 0, "no field subscribes on Return")
         XCTAssertTrue(text.contains("guard !loading, isAddViewValid() else { return }"), "only a valid form subscribes")
         XCTAssertTrue(text.contains(".background(Button(String(localized: \"Subscribe\"), action: submitFromKeyboard)\n                            .keyboardShortcut(.return, modifiers: .command)"))
     }

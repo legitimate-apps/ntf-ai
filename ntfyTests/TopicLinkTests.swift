@@ -322,7 +322,7 @@ final class HostedServerAliasTests: XCTestCase {
     func testTypedAliasCanonicalizesOnlyTheHostedRoot() {
         for input in [publicBase, " HTTPS://NTF-AI.APP:443/// ", "http://ntf-ai.app", "http://ntf-ai.app:80/"] {
             XCTAssertEqual(normalizeBaseUrl(input), internalBase, input)
-            XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: input, defaultBaseUrl: internalBase), internalBase)
+            XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(chosen: input, defaultBaseUrl: "https://default.example"), internalBase)
         }
         for input in ["https://ntf-ai.app:8443", "https://ntf-ai.app/prefix", "https://ntf-ai.app.evil.test", "https://user@ntf-ai.app", "https://ntf-ai.app?q=x"] {
             XCTAssertNotEqual(normalizeBaseUrl(input), internalBase, input)

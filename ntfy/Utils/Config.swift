@@ -7,12 +7,6 @@ enum Config {
         string(for: "AppBaseURL")
     }
     
-    /// Who runs the built-in server, for copy that names it. Shipped builds pin `AppBaseURL` to
-    /// ntfy-me.com (scripts/verify-app-base-url.sh gates the archive), which this app's publisher runs.
-    static var appServerDescription: String {
-        String(localized: "\(shortUrl(url: normalizeBaseUrl(appBaseUrl))), a free public server run by the publisher of this app (not affiliated with ntfy.sh or the ntfy project)")
-    }
-
     // MARK: - Build identity
     //
     // Set in Configuration/*.xcconfig and carried in both the app's and the extension's Info.plist,
@@ -51,44 +45,9 @@ enum Config {
     static func ntfyShDeliveryHint(baseUrl: String, bridgeOn: Bool = ntfyShBridgeEnabled) -> String? {
         guard let host = URL(string: normalizeBaseUrl(baseUrl))?.host?.lowercased(), host == "ntfy.sh" || host == "www.ntfy.sh" else { return nil }
         if bridgeOn {
-            return String(localized: "Topics on ntfy.sh get instant banners: \(shortUrl(url: normalizeBaseUrl(appBaseUrl))) watches them for this device and keeps no message text. You can turn this off in Settings. See \(migrateUrl).")
+            return String(localized: "For instant banners, \(shortUrl(url: normalizeBaseUrl(appBaseUrl))) watches your ntfy.sh topics. It keeps no message text.")
         }
         return String(localized: "Instant banners for ntfy.sh and other servers is off in Settings, so messages on ntfy.sh appear only when you open the app or refresh. See \(migrateUrl).")
-    }
-
-    static func subscriptionServerFooter(baseUrl: String, useAnother: Bool) -> String {
-        if let hint = ntfyShDeliveryHint(baseUrl: baseUrl) { return hint }
-        if useAnother {
-            return selfHostedDeliveryHint
-        }
-        if normalizeBaseUrl(baseUrl) == normalizeBaseUrl(appBaseUrl) {
-            return String(localized: "New topics use \(appServerDescription). Any ntfy server works: turn on \"Use another server\" or change the default in Settings. Your scripts must send to \(shortUrl(url: normalizeBaseUrl(appBaseUrl))); the same topic name on ntfy.sh is a different topic.")
-        }
-        return String(localized: "New topics use your default server, \(shortUrl(url: baseUrl)).")
-    }
-
-    /// The two-sentence footer for the built-in server; the full `subscriptionServerFooter` text
-    /// (who runs it, and that ntfy.sh is a different server) sits behind "About this server".
-    /// Nil wherever the full footer carries a delivery hint the user needs to see.
-    static func subscriptionServerShortFooter(baseUrl: String, useAnother: Bool) -> String? {
-        guard !useAnother, ntfyShDeliveryHint(baseUrl: baseUrl) == nil, normalizeBaseUrl(baseUrl) == normalizeBaseUrl(appBaseUrl) else { return nil }
-        return String(localized: "New topics use \(shortUrl(url: normalizeBaseUrl(appBaseUrl))), a free public server. Any ntfy server works: turn on \"Use another server\".")
-    }
-
-    static func defaultServerFooter(baseUrl: String) -> String {
-        let deliveryHint = ntfyShDeliveryHint(baseUrl: baseUrl)
-            ?? selfHostedDeliveryHint
-        return String(localized: "When subscribing to new topics, this server will be used as a default. Leave it empty to use \(appServerDescription). \(deliveryHint)")
-    }
-
-    static var selfHostedDeliveryHint: String { selfHostedDeliveryHint(bridgeOn: ntfyShBridgeEnabled) }
-
-    static func selfHostedDeliveryHint(bridgeOn: Bool) -> String {
-        let appServer = HostedServer.publicURL(normalizeBaseUrl(appBaseUrl))  // copy names ntf-ai.app; requests still use appBaseUrl
-        if bridgeOn {
-            return String(localized: "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to \(appServer). With no upstream, messages arrive when you refresh. See \(selfHostingUrl).")
-        }
-        return String(localized: "For instant banners from your own server, set upstream-base-url to \(appServer). https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See \(selfHostingUrl).")
     }
 
     static var build: String {

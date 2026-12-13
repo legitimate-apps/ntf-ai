@@ -126,8 +126,7 @@ final class TopicInviteCenter: ObservableObject {
               asksWhenRefused: Bool = true) {
         let key = invite.memoryKey
         guard !joining.contains(key) else { return }
-        let baseUrl = SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: invite.server,
-                                                            defaultBaseUrl: store.getDefaultBaseUrl())
+        let baseUrl = SubscriptionAddServer.selectedBaseUrl(chosen: invite.server, defaultBaseUrl: store.getDefaultBaseUrl())
         let url = topicUrl(baseUrl: baseUrl, topic: invite.topic)
         if isSubscribed(invite) {
             if publishes { publish(.join, for: notification) }

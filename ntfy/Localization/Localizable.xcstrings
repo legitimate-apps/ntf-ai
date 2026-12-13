@@ -1,6 +1,1604 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ asks you to sign in. Open Settings > Servers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ asks you to sign in. Open Settings > Servers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verlangt eine Anmeldung. Öffne Einstellungen > Server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ pide iniciar sesión. Abre Ajustes > Servidores."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ richiede l’accesso. Apri Impostazioni > Server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wymaga logowania. Otwórz Ustawienia > Serwery."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vraagt om in te loggen. Open Instellingen > Servers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ demande une connexion. Ouvrez Réglages > Serveurs."
+          }
+        }
+      }
+    },
+    "%@ is added. For instant notifications, it needs this line in server.yml:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is added. For instant notifications, it needs this line in server.yml:"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist hinzugefügt. Für sofortige Mitteilungen braucht der Server diese Zeile in server.yml:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se ha añadido. Para recibir notificaciones al instante, necesita esta línea en server.yml:"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ è stato aggiunto. Per le notifiche istantanee serve questa riga in server.yml:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodano %@. Aby powiadomienia przychodziły od razu, dodaj na serwerze ten wiersz w server.yml:"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is toegevoegd. Voor directe meldingen heeft de server deze regel nodig in server.yml:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est ajouté. Pour des notifications instantanées, il lui faut cette ligne dans server.yml :"
+          }
+        }
+      }
+    },
+    "%@ is already in your servers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is already in your servers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist bereits in deiner Serverliste."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya está en tus servidores."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ è già tra i tuoi server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ jest już na liście serwerów."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ staat al bij je servers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est déjà dans vos serveurs."
+          }
+        }
+      }
+    },
+    "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them in Settings > Servers > Custom headers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it needs extra credentials, add them in Settings > Servers > Custom headers."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Zugriff wurde blockiert (HTTP 403), aber dies ist keine ntfy-Fehlerantwort. Ein Reverse-Proxy oder eine Sicherheitsprüfung könnte die Ursache sein. Prüfe die Konfiguration oder trage zusätzliche Zugangsdaten unter Einstellungen > Server > Eigene Header ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ha bloqueado el acceso (HTTP 403), pero esta no es una respuesta de error de ntfy. Puede deberse a un proxy inverso o a una comprobación de seguridad. Revisa su configuración o, si requiere credenciales adicionales, añádelas en Ajustes > Servidores > Cabeceras personalizadas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'accesso è stato bloccato (HTTP 403), ma questa non è una risposta di errore di ntfy. La causa potrebbe essere un proxy inverso o un controllo di sicurezza. Controlla la configurazione oppure, se servono credenziali aggiuntive, aggiungile in Impostazioni > Server > Intestazioni personalizzate."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp został zablokowany (HTTP 403), ale to nie jest odpowiedź błędu ntfy. Przyczyną może być odwrotny serwer proxy lub kontrola bezpieczeństwa. Sprawdź konfigurację lub, jeśli wymagane są dodatkowe dane logowania, dodaj je w Ustawienia > Serwery > Własne nagłówki."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De toegang is geblokkeerd (HTTP 403), maar dit is geen foutmelding van ntfy. Een reverseproxy of beveiligingscontrole kan de oorzaak zijn. Controleer de configuratie of voeg extra inloggegevens toe in Instellingen > Servers > Aangepaste headers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès a été bloqué (HTTP 403), mais cette réponse d’erreur ne vient pas de ntfy. Un proxy inverse ou un contrôle de sécurité peut en être la cause. Vérifiez sa configuration ou, si des identifiants supplémentaires sont requis, ajoutez-les dans Réglages > Serveurs > En-têtes personnalisés."
+          }
+        }
+      }
+    },
+    "Add server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add server"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir servidor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj serwer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server toevoegen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un serveur"
+          }
+        }
+      }
+    },
+    "Add without signing in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add without signing in"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Anmeldung hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir sin iniciar sesión"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi senza accedere"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj bez logowania"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toevoegen zonder in te loggen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter sans se connecter"
+          }
+        }
+      }
+    },
+    "All topics for %@ use this login.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All topics for %@ use this login."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Themen auf %@ nutzen diese Anmeldung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los tópicos de %@ usan este acceso."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti gli argomenti su %@ usano queste credenziali."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie tematy na %@ używają tych danych logowania."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle onderwerpen op %@ gebruiken deze inloggegevens."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les sujets de %@ utilisent ces identifiants."
+          }
+        }
+      }
+    },
+    "Copies the address": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies the address"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Adresse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia la dirección"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia l’indirizzo"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuje adres"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieert het adres"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie l’adresse"
+          }
+        }
+      }
+    },
+    "Copies the line": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies the line"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Zeile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia la línea"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia la riga"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuje wiersz"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieert de regel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie la ligne"
+          }
+        }
+      }
+    },
+    "Custom headers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom headers"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene Header"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cabeceras personalizadas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intestazioni personalizzate"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Własne nagłówki"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aangepaste headers"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En-têtes personnalisés"
+          }
+        }
+      }
+    },
+    "Enter a server address, like ntfy.example.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a server address, like ntfy.example.com."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine Serveradresse ein, zum Beispiel ntfy.example.com."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección de un servidor, como ntfy.example.com."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci l’indirizzo di un server, ad esempio ntfy.example.com."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz adres serwera, na przykład ntfy.example.com."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer een serveradres in, zoals ntfy.example.com."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse d’un serveur, par exemple ntfy.example.com."
+          }
+        }
+      }
+    },
+    "For instant banners, %@ watches your ntfy.sh topics. It keeps no message text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For instant banners, %@ watches your ntfy.sh topics. It keeps no message text."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für sofortige Banner beobachtet %@ deine Themen auf ntfy.sh. Nachrichtentext wird nicht gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para los avisos instantáneos, %@ vigila tus tópicos de ntfy.sh. No guarda el texto de los mensajes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per i banner istantanei, %@ osserva i tuoi argomenti su ntfy.sh. Non conserva il testo dei messaggi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby banery pojawiały się od razu, %@ obserwuje Twoje tematy na ntfy.sh. Nie przechowuje treści wiadomości."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voor directe meldingen houdt %@ je onderwerpen op ntfy.sh in de gaten. Berichttekst wordt niet bewaard."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour des bannières instantanées, %@ surveille vos sujets sur ntfy.sh. Aucun texte de message n’est conservé."
+          }
+        }
+      }
+    },
+    "This deletes your sign-in and custom headers from this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes your sign-in and custom headers from this device."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Anmeldung und eigene Header werden von diesem Gerät gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminan de este dispositivo tu acceso y las cabeceras personalizadas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina da questo dispositivo le tue credenziali e le intestazioni personalizzate."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa z tego urządzenia Twoje dane logowania i własne nagłówki."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiermee verwijder je je inloggegevens en aangepaste headers van dit apparaat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos identifiants et les en-têtes personnalisés sont supprimés de cet appareil."
+          }
+        }
+      }
+    },
+    "This deletes its topics and their messages, your sign-in and custom headers from this device. Nothing changes on the server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes its topics and their messages, your sign-in and custom headers from this device. Nothing changes on the server."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Themen des Servers mit ihren Nachrichten, deine Anmeldung und eigene Header werden von diesem Gerät gelöscht. Auf dem Server ändert sich nichts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminan de este dispositivo sus tópicos con los mensajes, tu acceso y las cabeceras personalizadas. En el servidor no cambia nada."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina da questo dispositivo i suoi argomenti con i messaggi, le tue credenziali e le intestazioni personalizzate. Sul server non cambia nulla."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuwa z tego urządzenia tematy serwera wraz z wiadomościami, Twoje dane logowania i własne nagłówki. Na serwerze nic się nie zmienia."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiermee verwijder je de onderwerpen met hun berichten, je inloggegevens en aangepaste headers van dit apparaat. Op de server verandert niets."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses sujets et leurs messages, vos identifiants et les en-têtes personnalisés sont supprimés de cet appareil. Rien ne change sur le serveur."
+          }
+        }
+      }
+    },
+    "New topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New topics"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Themen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tópicos nuevos"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovi argomenti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowe tematy"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwe onderwerpen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveaux sujets"
+          }
+        }
+      }
+    },
+    "Not signed in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not signed in"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht angemeldet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin iniciar sesión"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso non effettuato"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niezalogowano"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet ingelogd"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non connecté"
+          }
+        }
+      }
+    },
+    "Remove %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entfernen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar %@?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovere %@?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunąć %@?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verwijderen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer %@ ?"
+          }
+        }
+      }
+    },
+    "Remove server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove server"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar servidor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń serwer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server verwijderen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le serveur"
+          }
+        }
+      }
+    },
+    "Self-hosting guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Self-hosting guide"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anleitung für eigene Server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guía para servidores propios"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guida per server propri"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poradnik dla własnych serwerów"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handleiding voor eigen servers"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide d’auto-hébergement"
+          }
+        }
+      }
+    },
+    "Send messages to": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send messages to"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten senden an"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía mensajes a"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia messaggi a"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wysyłaj wiadomości na adres"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuur berichten naar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer des messages à"
+          }
+        }
+      }
+    },
+    "Sent with every request to %@, for Cloudflare Access or another proxy in front of it. They are stored in the Keychain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent with every request to %@, for Cloudflare Access or another proxy in front of it. They are stored in the Keychain."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werden mit jeder Anfrage an %@ gesendet, für Cloudflare Access oder einen anderen vorgeschalteten Proxy. Sie liegen im Schlüsselbund."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se envían con cada petición a %@, para Cloudflare Access u otro proxy que tenga delante. Se guardan en el llavero."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vengono inviate con ogni richiesta a %@, per Cloudflare Access o un altro proxy a monte. Sono salvate nel portachiavi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Są wysyłane z każdym żądaniem do %@, na potrzeby Cloudflare Access lub innego pośredniczącego proxy. Są przechowywane w pęku kluczy."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worden met elk verzoek naar %@ meegestuurd, voor Cloudflare Access of een andere proxy ervoor. Ze worden in de sleutelhanger bewaard."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyés avec chaque requête à %@, pour Cloudflare Access ou un autre proxy placé devant. Ils sont conservés dans le trousseau."
+          }
+        }
+      }
+    },
+    "Server added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server added"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server hinzugefügt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servidor añadido"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server aggiunto"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodano serwer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server toegevoegd"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveur ajouté"
+          }
+        }
+      }
+    },
+    "Server address": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server address"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveradresse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección del servidor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo del server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres serwera"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serveradres"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse du serveur"
+          }
+        }
+      }
+    },
+    "Sign out of this server?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out of this server?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von diesem Server abmelden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar sesión en este servidor?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uscire da questo server?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wylogować się z tego serwera?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitloggen bij deze server?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter de ce serveur ?"
+          }
+        }
+      }
+    },
+    "Signed in with an access token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in with an access token"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Zugriffstoken angemeldet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesión iniciada con un token de acceso"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso effettuato con un token"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zalogowano tokenem dostępu"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingelogd met een toegangstoken"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecté avec un jeton d’accès"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salta"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pomiń"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overslaan"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorer"
+          }
+        }
+      }
+    },
+    "This server asks you to sign in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server asks you to sign in"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server verlangt eine Anmeldung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este servidor pide iniciar sesión"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo server richiede l’accesso"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer wymaga logowania"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze server vraagt om in te loggen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur demande une connexion"
+          }
+        }
+      }
+    },
+    "To use another server, turn this on for that server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use another server, turn this on for that server."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um einen anderen Server zu verwenden, schalte das bei diesem Server ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usar otro servidor, activa esto en ese servidor."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per usare un altro server, attiva questa opzione su quel server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby używać innego serwera, włącz tę opcję na jego stronie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wil je een andere server gebruiken, zet dit dan bij die server aan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour utiliser un autre serveur, activez cette option sur sa page."
+          }
+        }
+      }
+    },
+    "Use for new topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use for new topics"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für neue Themen verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar para tópicos nuevos"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa per i nuovi argomenti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używaj dla nowych tematów"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruiken voor nieuwe onderwerpen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser pour les nouveaux sujets"
+          }
+        }
+      }
+    },
+    "Couldn't remove this server": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove this server"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server konnte nicht entfernt werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo eliminar este servidor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile rimuovere questo server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się usunąć tego serwera"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze server kon niet worden verwijderd"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de supprimer ce serveur"
+          }
+        }
+      }
+    },
+    "Couldn't sign out. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't sign out. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmelden hat nicht geklappt. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cerrar sesión. Inténtalo de nuevo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile uscire. Riprova."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się wylogować. Spróbuj ponownie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitloggen is niet gelukt. Probeer het opnieuw."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La déconnexion a échoué. Réessayez."
+          }
+        }
+      }
+    },
+    "Its sign-in couldn't be deleted from this device. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its sign-in couldn't be deleted from this device. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung konnte nicht von diesem Gerät gelöscht werden. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo eliminar su acceso de este dispositivo. Inténtalo de nuevo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile eliminare le credenziali da questo dispositivo. Riprova."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się usunąć danych logowania z tego urządzenia. Spróbuj ponownie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De inloggegevens konden niet van dit apparaat worden verwijderd. Probeer het opnieuw."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses identifiants n’ont pas pu être supprimés de cet appareil. Réessayez."
+          }
+        }
+      }
+    },
+    "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y vuelve a intentarlo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi riprova."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie spróbuj ponownie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en probeer het opnieuw."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis réessayez."
+          }
+        }
+      }
+    },
+    "The server didn't accept this access token.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server didn't accept this access token."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat dieses Zugriffstoken nicht akzeptiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no aceptó este token de acceso."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il server non ha accettato questo token di accesso."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwer nie zaakceptował tego tokenu dostępu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server accepteerde dit toegangstoken niet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur n’a pas accepté ce jeton d’accès."
+          }
+        }
+      }
+    },
     "Write a reply instead": {
       "comment": "Text button under a question's answer control: shows a text field in its place",
       "extractionState": "manual",
@@ -1597,53 +3195,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spróbuj ponownie za chwilę."
-          }
-        }
-      }
-    },
-    "Your default server asks for a login. Add a topic there first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your default server asks for a login. Add a topic there first."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Standardserver verlangt eine Anmeldung. Füge dort zuerst ein Thema hinzu."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu servidor predeterminado pide iniciar sesión. Añade primero un tópico ahí."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre serveur par défaut demande une connexion. Ajoutez-y d'abord un sujet."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo server predefinito richiede l'accesso. Aggiungi prima un argomento lì."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Je standaardserver vraagt om in te loggen. Voeg daar eerst een onderwerp toe."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Twój domyślny serwer wymaga logowania. Najpierw dodaj na nim temat."
           }
         }
       }
@@ -12036,53 +13587,6 @@
         }
       }
     },
-    "\n\nSend messages to:\n": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nSend messages to:\n"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nNachrichten senden an:\n"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nEnvía mensajes a:\n"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nInvia messaggi a:\n"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nWysyłaj wiadomości na adres:\n"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nStuur berichten naar:\n"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "\n\nEnvoyer des messages à :\n"
-          }
-        }
-      }
-    },
     "%@ can't connect to this server's address. New messages show when you open the app.": {
       "extractionState": "manual",
       "localizations": {
@@ -12314,53 +13818,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ łączy się z tym serwerem. Gdy zacznie nasłuchiwać, wiadomość do tych tematów będzie mogła wybudzić to urządzenie."
-          }
-        }
-      }
-    },
-    "%@, a free public server run by the publisher of this app (not affiliated with ntfy.sh or the ntfy project)": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, a free public server run by the publisher of this app (not affiliated with ntfy.sh or the ntfy project)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, ein kostenloser öffentlicher Server des App-Herausgebers (unabhängig von ntfy.sh und dem ntfy-Projekt)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, un servidor público gratuito del editor de esta app (sin afiliación con ntfy.sh ni con el proyecto ntfy)"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, un server pubblico gratuito gestito dall'editore di questa app (non affiliato a ntfy.sh o al progetto ntfy)"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, bezpłatny serwer publiczny prowadzony przez wydawcę tej aplikacji (niezwiązany z ntfy.sh ani projektem ntfy)"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, een gratis openbare server van de uitgever van deze app (niet verbonden aan ntfy.sh of het ntfy-project)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, un serveur public gratuit géré par l’éditeur de cette app (sans lien avec ntfy.sh ni le projet ntfy)"
           }
         }
       }
@@ -13625,53 +15082,6 @@
         }
       }
     },
-    "Add credentials required by Cloudflare Access or another reverse proxy. Values are stored in the Keychain.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add credentials required by Cloudflare Access or another reverse proxy. Values are stored in the Keychain."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Füge Zugangsdaten für Cloudflare Access oder einen anderen Reverse-Proxy hinzu. Die Werte werden im Schlüsselbund gespeichert."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade las credenciales de Cloudflare Access u otro proxy inverso. Los valores se guardan en el Llavero."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi le credenziali richieste da Cloudflare Access o da un altro proxy inverso. I valori sono conservati nel portachiavi."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj dane wymagane przez Cloudflare Access lub inne odwrotne proxy. Wartości są przechowywane w pęku kluczy."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voeg de inloggegevens voor Cloudflare Access of een andere reverse proxy toe. De waarden worden in de sleutelhanger bewaard."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajoutez les identifiants requis par Cloudflare Access ou un autre proxy inverse. Les valeurs sont conservées dans le trousseau."
-          }
-        }
-      }
-    },
     "Add header": {
       "extractionState": "manual",
       "localizations": {
@@ -13715,147 +15125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajouter un en-tête"
-          }
-        }
-      }
-    },
-    "Add or edit a password or access token for read-protected topics. All topics for a server use the same login.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add or edit a password or access token for read-protected topics. All topics for a server use the same login."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Füge ein Passwort oder Zugriffstoken für lesegeschützte Themen hinzu oder bearbeite es. Alle Themen eines Servers nutzen dieselbe Anmeldung."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade o edita una contraseña o un token de acceso para tópicos con lectura protegida. Todos los tópicos de un servidor usan el mismo acceso."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi o modifica una password o un token per gli argomenti protetti in lettura. Tutti gli argomenti di un server usano le stesse credenziali."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj lub zmień hasło albo token dostępu do tematów chronionych przed odczytem. Wszystkie tematy na serwerze używają tych samych danych logowania."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voeg een wachtwoord of toegangstoken voor afgeschermde onderwerpen toe of wijzig het. Alle onderwerpen op een server gebruiken dezelfde inloggegevens."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajoutez ou modifiez un mot de passe ou un jeton d’accès pour les sujets protégés en lecture. Tous les sujets d’un serveur utilisent les mêmes identifiants."
-          }
-        }
-      }
-    },
-    "Add user": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add user"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neues Konto"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir usuario"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aggiungi utente"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dodaj użytkownika"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebruiker toevoegen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter un utilisateur"
-          }
-        }
-      }
-    },
-    "Advanced": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Advanced"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erweitert"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avanzado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avancé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avanzate"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geavanceerd"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zaawansowane"
           }
         }
       }
@@ -16173,53 +17442,6 @@
         }
       }
     },
-    "Choose a password or access token. All topics for this server use the same login.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a password or access token. All topics for this server use the same login."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle Passwort oder Zugriffstoken. Alle Themen dieses Servers nutzen dieselbe Anmeldung."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige una contraseña o un token de acceso. Todos los tópicos de este servidor usan el mismo acceso."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scegli una password o un token di accesso. Tutti gli argomenti di questo server usano le stesse credenziali."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz hasło lub token dostępu. Wszystkie tematy na tym serwerze używają tych samych danych logowania."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies een wachtwoord of toegangstoken. Alle onderwerpen op deze server gebruiken dezelfde inloggegevens."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez un mot de passe ou un jeton d’accès. Tous les sujets de ce serveur utilisent les mêmes identifiants."
-          }
-        }
-      }
-    },
     "Choose file": {
       "extractionState": "manual",
       "localizations": {
@@ -16405,53 +17627,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Effacer toutes les notifications"
-          }
-        }
-      }
-    },
-    "Clear default server": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear default server"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standardserver zurücksetzen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Borrar servidor predeterminado"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rimuovi server predefinito"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyczyść serwer domyślny"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standaardserver wissen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer le serveur par défaut"
           }
         }
       }
@@ -17302,53 +18477,6 @@
         }
       }
     },
-    "Couldn't finish deleting this login. It is still listed. Try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't finish deleting this login. It is still listed. Try again."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Anmeldung konnte nicht vollständig gelöscht werden. Sie ist weiterhin aufgeführt. Versuche es erneut."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo eliminar este acceso por completo. Sigue en la lista. Inténtalo de nuevo."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossibile completare l'eliminazione di queste credenziali. Sono ancora elencate. Riprova."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie udało się usunąć tych danych logowania. Nadal są na liście. Spróbuj ponownie."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze inloggegevens konden niet volledig worden verwijderd en staan nog in de lijst. Probeer het opnieuw."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de terminer la suppression de ces identifiants. Ils restent dans la liste. Réessayez."
-          }
-        }
-      }
-    },
     "Couldn't refresh this topic": {
       "extractionState": "manual",
       "localizations": {
@@ -17631,53 +18759,6 @@
         }
       }
     },
-    "Custom HTTP headers": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom HTTP headers"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eigene HTTP-Header"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cabeceras HTTP personalizadas"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Intestazioni HTTP personalizzate"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Własne nagłówki HTTP"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aangepaste HTTP-headers"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En-têtes HTTP personnalisés"
-          }
-        }
-      }
-    },
     "Date": {
       "comment": "Label of a date answer picker",
       "extractionState": "manual",
@@ -17912,53 +18993,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priorité par défaut"
-          }
-        }
-      }
-    },
-    "Default server": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default server"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standardserver"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Servidor predeterminado"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server predefinito"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serwer domyślny"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standaardserver"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serveur par défaut"
           }
         }
       }
@@ -18312,53 +19346,6 @@
         }
       }
     },
-    "Delete login": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete login"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anmeldung löschen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminar acceso"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elimina credenziali"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuń dane logowania"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inloggegevens verwijderen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Supprimer les identifiants"
-          }
-        }
-      }
-    },
     "Delete notifications": {
       "extractionState": "manual",
       "localizations": {
@@ -18449,53 +19436,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supprimer les en-têtes enregistrés"
-          }
-        }
-      }
-    },
-    "Delete this login?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete this login?"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Anmeldung löschen?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar este acceso?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminare queste credenziali?"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usunąć te dane logowania?"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze inloggegevens verwijderen?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Supprimer ces identifiants ?"
           }
         }
       }
@@ -19300,53 +20240,6 @@
       },
       "comment": "Attachment progress, numeric percentage. %% produces a percent sign."
     },
-    "Edit user": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit user"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compte"
-          }
-        }
-      }
-    },
     "Enable Critical Alerts": {
       "extractionState": "manual",
       "localizations": {
@@ -19927,100 +20820,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chiffrement de bout en bout"
-          }
-        }
-      }
-    },
-    "Enter a valid HTTP or HTTPS server URL.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid HTTP or HTTPS server URL."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib eine gültige HTTP- oder HTTPS-Serveradresse ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce una URL de servidor HTTP o HTTPS válida."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci un URL HTTP o HTTPS valido per il server."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podaj poprawny adres URL serwera HTTP lub HTTPS."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voer een geldige HTTP- of HTTPS-server-URL in."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez une URL de serveur HTTP ou HTTPS valide."
-          }
-        }
-      }
-    },
-    "Enter the full server URL, including https://": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the full server URL, including https://"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib die vollständige Server-URL mit https:// ein."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce la URL completa del servidor, incluido https://"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci l'URL completo del server, incluso https://"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podaj pełny adres URL serwera, łącznie z https://"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voer de volledige server-URL in, inclusief https://"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez l’URL complète du serveur, avec https://"
           }
         }
       }
@@ -21110,100 +21909,6 @@
         }
       }
     },
-    "Headers": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headers"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Header"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cabeceras"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Intestazioni"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nagłówki"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headers"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En-têtes"
-          }
-        }
-      }
-    },
-    "Headers are scoped to this normalized server URL. They are never sent to another origin.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headers are scoped to this normalized server URL. They are never sent to another origin."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Header gelten für diese normalisierte Server-URL. Sie werden nie an einen anderen Ursprung gesendet."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las cabeceras solo se usan para esta URL de servidor normalizada. Nunca se envían a otro origen."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le intestazioni valgono solo per questo URL normalizzato del server. Non vengono mai inviate a un'origine diversa."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nagłówki dotyczą tylko tego znormalizowanego adresu URL serwera. Nie są wysyłane do innego źródła."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headers gelden alleen voor deze genormaliseerde server-URL. Ze worden nooit naar een andere oorsprong gestuurd."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ces en-têtes sont réservés à cette URL de serveur normalisée. Ils ne sont jamais envoyés à une autre origine."
-          }
-        }
-      }
-    },
     "Headers saved.": {
       "extractionState": "manual",
       "localizations": {
@@ -21957,53 +22662,6 @@
       },
       "comment": "Programming language picker for executable encryption examples (Node.js or Python)."
     },
-    "Let %@ watch this server": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Let %@ watch this server"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ diesen Server beobachten lassen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dejar que %@ vigile este servidor"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laisser %@ surveiller ce serveur"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lascia che %@ osservi questo server"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ deze server in de gaten laten houden"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pozwól %@ obserwować ten serwer"
-          }
-        }
-      }
-    },
     "Licenses": {
       "extractionState": "manual",
       "localizations": {
@@ -22094,53 +22752,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Charger les anciennes notifications"
-          }
-        }
-      }
-    },
-    "Load saved headers": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Load saved headers"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gespeicherte Header laden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cargar cabeceras guardadas"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carica intestazioni salvate"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wczytaj zapisane nagłówki"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewaarde headers laden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Charger les en-têtes enregistrés"
           }
         }
       }
@@ -23274,53 +23885,6 @@
         }
       }
     },
-    "Not available: this server is on your local network, so %@ can't reach it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not available: this server is on your local network, so %@ can't reach it."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht verfügbar: Dieser Server ist in deinem lokalen Netzwerk, daher kann %@ ihn nicht erreichen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No disponible: este servidor está en tu red local, así que %@ no puede conectar con él."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Indisponible : ce serveur est sur votre réseau local, donc %@ ne peut pas le joindre."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non disponibile: questo server è nella tua rete locale, quindi %@ non può raggiungerlo."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Niet beschikbaar: deze server staat in je lokale netwerk, dus %@ kan hem niet bereiken."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Niedostępne: ten serwer jest w Twojej sieci lokalnej, więc %@ nie może się z nim połączyć."
-          }
-        }
-      }
-    },
     "notif is built on these open-source projects.": {
       "extractionState": "manual",
       "localizations": {
@@ -23693,100 +24257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nouveau message sur %@. Ouvrez l’app pour le charger."
-          }
-        }
-      }
-    },
-    "New topics use %@. Any ntfy server works: turn on \"Use another server\" or change the default in Settings. Your scripts must send to %@; the same topic name on ntfy.sh is a different topic.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New topics use %@. Any ntfy server works: turn on \"Use another server\" or change the default in Settings. Your scripts must send to %@; the same topic name on ntfy.sh is a different topic."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Themen nutzen %@. Jeder ntfy-Server funktioniert: Aktiviere „Anderen Server verwenden“ oder ändere den Standard in den Einstellungen. Deine Skripte müssen an %@ senden. Derselbe Themenname auf ntfy.sh bezeichnet ein anderes Thema."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los nuevos tópicos usan %@. Puedes usar cualquier servidor ntfy: activa «Usar otro servidor» o cambia el predeterminado en Ajustes. Tus scripts deben enviar a %@; el mismo nombre en ntfy.sh es otro tópico distinto."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I nuovi argomenti usano %@. Funziona qualsiasi server ntfy: attiva 'Usa un altro server' o cambia quello predefinito in Impostazioni. I tuoi script devono inviare a %@; lo stesso nome su ntfy.sh indica un altro argomento."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nowe tematy używają %@. Działa dowolny serwer ntfy: włącz „Użyj innego serwera” lub zmień domyślny w Ustawieniach. Skrypty muszą wysyłać do %@. Ta sama nazwa tematu na ntfy.sh oznacza inny temat."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieuwe onderwerpen gebruiken %@. Elke ntfy-server werkt: zet 'Andere server gebruiken' aan of wijzig de standaardserver in Instellingen. Je scripts moeten naar %@ sturen; dezelfde onderwerpnaam op ntfy.sh is een ander onderwerp."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les nouveaux sujets utilisent %@. Tout serveur ntfy convient : activez « Utiliser un autre serveur » ou modifiez le serveur par défaut dans Réglages. Vos scripts doivent envoyer leurs messages à %@ ; le même nom de sujet sur ntfy.sh correspond à un autre sujet."
-          }
-        }
-      }
-    },
-    "New topics use your default server, %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New topics use your default server, %@."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Themen nutzen deinen Standardserver %@."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los nuevos tópicos usan tu servidor predeterminado, %@."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I nuovi argomenti usano il tuo server predefinito, %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nowe tematy używają serwera domyślnego: %@."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieuwe onderwerpen gebruiken je standaardserver, %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les nouveaux sujets utilisent votre serveur par défaut, %@."
           }
         }
       }
@@ -28544,100 +29014,6 @@
         }
       }
     },
-    "Server URL": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server URL"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL del servidor"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL del server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL serwera"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL du serveur"
-          }
-        }
-      }
-    },
-    "Server headers": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server headers"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-Header"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cabeceras del servidor"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Intestazioni server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nagłówki serwera"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Serverheaders"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En-têtes du serveur"
-          }
-        }
-      }
-    },
     "Server setup": {
       "extractionState": "manual",
       "localizations": {
@@ -28728,53 +29104,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serwery"
-          }
-        }
-      }
-    },
-    "Service URL, e.g. https://ntfy.home.io": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Service URL, e.g. https://ntfy.home.io"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL del servidor"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL del server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL serwera"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server-URL"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL du serveur"
           }
         }
       }
@@ -29386,53 +29715,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Échec de la connexion"
-          }
-        }
-      }
-    },
-    "Sign-in required": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign-in required"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anmeldung erforderlich"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inicio de sesión necesario"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accesso richiesto"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wymagane logowanie"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inloggen vereist"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connexion requise"
           }
         }
       }
@@ -34207,53 +34489,6 @@
         }
       }
     },
-    "Use another server": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use another server"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anderen Server verwenden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usar otro servidor"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa un altro server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Użyj innego serwera"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andere server gebruiken"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utiliser un autre serveur"
-          }
-        }
-      }
-    },
     "Username": {
       "extractionState": "manual",
       "localizations": {
@@ -34344,100 +34579,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom d’utilisateur et mot de passe"
-          }
-        }
-      }
-    },
-    "Users": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Users"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benutzer"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usuarios"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utenti"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Użytkownicy"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebruikers"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilisateurs"
-          }
-        }
-      }
-    },
-    "Values are credentials stored in the shared Keychain and are masked here. An explicitly configured Authorization or User-Agent overrides the app default.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Values are credentials stored in the shared Keychain and are masked here. An explicitly configured Authorization or User-Agent overrides the app default."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Werte sind Zugangsdaten im gemeinsamen Schlüsselbund und werden hier verdeckt. Ein ausdrücklich gesetzter Authorization- oder User-Agent-Header ersetzt den App-Standard."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los valores son credenciales guardadas en el Llavero compartido y se ocultan aquí. Authorization o User-Agent definidos explícitamente sustituyen los valores predeterminados de la app."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I valori sono credenziali conservate nel portachiavi condiviso e qui vengono nascosti. Authorization o User-Agent impostati esplicitamente sostituiscono i valori predefiniti dell'app."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wartości to dane logowania zapisane we współdzielonym pęku kluczy. Tutaj są zamaskowane. Jawnie ustawione Authorization lub User-Agent zastępują wartość domyślną aplikacji."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waarden zijn inloggegevens in de gedeelde sleutelhanger en worden hier afgeschermd. Een expliciet ingestelde Authorization of User-Agent vervangt de standaardwaarde van de app."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les valeurs sont des identifiants stockés dans le trousseau partagé et masqués ici. Un en-tête Authorization ou User-Agent explicitement configuré remplace celui de l’app."
           }
         }
       }
@@ -35167,53 +35308,6 @@
         }
       }
     },
-    "When subscribing to new topics, this server will be used as a default. Leave it empty to use %@. %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When subscribing to new topics, this server will be used as a default. Leave it empty to use %@. %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Server wird beim Abonnieren neuer Themen als Standard verwendet. Lass das Feld leer, um %@ zu nutzen. %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este servidor se usará como predeterminado al suscribirte a nuevos tópicos. Déjalo vacío para usar %@. %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questo server verrà usato come predefinito per i nuovi argomenti. Lascia vuoto per usare %@. %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten serwer będzie domyślny dla nowych subskrypcji tematów. Pozostaw puste, aby użyć %@. %@"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze server wordt standaard gebruikt voor nieuwe abonnementen. Laat dit leeg om %@ te gebruiken. %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce serveur sera utilisé par défaut pour les nouveaux abonnements. Laissez vide pour utiliser %@. %@"
-          }
-        }
-      }
-    },
     "With a password, messages are encrypted by whoever sends them, in transit and on the server: the server, Google and Apple see only ciphertext. Once they arrive they are stored readable on this device. The password stays on this device only and isn't backed up, so a restored or new device needs it entered again. Senders need the same password; see \"How to send encrypted messages\".": {
       "extractionState": "manual",
       "localizations": {
@@ -35400,53 +35494,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wycofane przez agenta · %@"
-          }
-        }
-      }
-    },
-    "Works while Instant banners for ntfy.sh and other servers is on in Settings.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Works while Instant banners for ntfy.sh and other servers is on in Settings."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Funktioniert, solange „Sofortige Banner für ntfy.sh und andere Server“ in den Einstellungen an ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Funciona mientras «Avisos instantáneos para ntfy.sh y otros servidores» esté activado en Ajustes."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fonctionne tant que « Bannières instantanées pour ntfy.sh et d’autres serveurs » est activé dans Réglages."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Funziona se «Banner istantanei per ntfy.sh e altri server» è attivo in Impostazioni."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werkt zolang 'Directe meldingen voor ntfy.sh en andere servers' aan staat in Instellingen."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Działa, gdy opcja „Natychmiastowe banery dla ntfy.sh i innych serwerów” jest włączona w Ustawieniach."
           }
         }
       }
@@ -35682,54 +35729,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vos sujets ont été déplacés vers ntf-ai.app"
-          }
-        }
-      }
-    },
-    "account.add.title": {
-      "extractionState": "manual",
-      "comment": "Short navigation title that fits between Cancel and Save at accessibility sizes.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add user"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konto"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compte"
           }
         }
       }
@@ -40254,53 +40253,6 @@
         }
       }
     },
-    "Blank uses %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blank uses %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leer lassen für %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si se deja vacío, se usa %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se vuoto, usa %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puste pole używa %@"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leeg laten voor %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si vide, utilise %@"
-          }
-        }
-      }
-    },
     "Show server addresses": {
       "extractionState": "manual",
       "localizations": {
@@ -42789,6 +42741,52 @@
         }
       }
     },
+    "Saved topics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved topics"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Themen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tópicos guardados"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Argomenti salvati"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisane tematy"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen onderwerpen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sujets enregistrés"
+          }
+        }
+      }
+    },
     "Topics saved in account": {
       "localizations": {
         "en": {
@@ -42927,52 +42925,6 @@
         }
       }
     },
-    "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it requires extra credentials, use Settings > Custom HTTP headers.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access was blocked (HTTP 403), but this is not an ntfy error response. A reverse proxy or security check may be responsible. Check its configuration or, if it requires extra credentials, use Settings > Custom HTTP headers."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Zugriff wurde blockiert (HTTP 403), aber dies ist keine ntfy-Fehlerantwort. Ein Reverse-Proxy oder eine Sicherheitsprüfung könnte die Ursache sein. Prüfe die Konfiguration oder verwende Einstellungen > Eigene HTTP-Header, falls zusätzliche Zugangsdaten erforderlich sind."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se ha bloqueado el acceso (HTTP 403), pero esta no es una respuesta de error de ntfy. Puede deberse a un proxy inverso o a una comprobación de seguridad. Revisa su configuración o, si requiere credenciales adicionales, usa Ajustes > Cabeceras HTTP personalizadas."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L'accesso è stato bloccato (HTTP 403), ma questa non è una risposta di errore di ntfy. La causa potrebbe essere un proxy inverso o un controllo di sicurezza. Controlla la configurazione oppure, se servono credenziali aggiuntive, usa Impostazioni > Intestazioni HTTP personalizzate."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dostęp został zablokowany (HTTP 403), ale to nie jest odpowiedź błędu ntfy. Przyczyną może być odwrotny serwer proxy lub kontrola bezpieczeństwa. Sprawdź konfigurację lub, jeśli wymagane są dodatkowe dane logowania, użyj opcji Ustawienia > Własne nagłówki HTTP."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De toegang is geblokkeerd (HTTP 403), maar dit is geen foutmelding van ntfy. Een reverseproxy of beveiligingscontrole kan de oorzaak zijn. Controleer de configuratie of gebruik Instellingen > Aangepaste HTTP-headers als extra inloggegevens nodig zijn."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’accès a été bloqué (HTTP 403), mais cette réponse d’erreur ne vient pas de ntfy. Un proxy inverse ou un contrôle de sécurité peut en être la cause. Vérifiez sa configuration ou, si des identifiants supplémentaires sont requis, utilisez Réglages > En-têtes HTTP personnalisés."
-          }
-        }
-      }
-    },
     "Enter a password.": {
       "localizations": {
         "en": {
@@ -43107,98 +43059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saisissez un jeton d’accès valide commençant par tk_."
-          }
-        }
-      }
-    },
-    "Enter a valid server URL starting with http:// or https://.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a valid server URL starting with http:// or https://."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib eine gültige Server-URL ein, die mit http:// oder https:// beginnt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce una URL de servidor válida que empiece por http:// o https://."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci un URL del server valido che inizi con http:// o https://."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wpisz prawidłowy adres URL serwera zaczynający się od http:// lub https://."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voer een geldige server-URL in die begint met http:// of https://."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez une URL de serveur valide commençant par http:// ou https://."
-          }
-        }
-      }
-    },
-    "This server already has a login. Go back and edit its existing login.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This server already has a login. Go back and edit its existing login."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diesen Server sind bereits Zugangsdaten gespeichert. Gehe zurück und bearbeite die vorhandenen Zugangsdaten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este servidor ya tiene unas credenciales guardadas. Vuelve atrás y edita las credenciales existentes de este servidor."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questo server ha già delle credenziali. Torna indietro e modifica le credenziali esistenti del server."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ten serwer ma już dane logowania. Wróć i edytuj istniejące dane logowania tego serwera."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze server heeft al inloggegevens. Ga terug en bewerk de bestaande inloggegevens voor deze server."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce serveur possède déjà des identifiants. Revenez en arrière et modifiez les identifiants existants de ce serveur."
           }
         }
       }
@@ -44745,100 +44605,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toute personne qui connaît le nom d’un sujet peut lire et envoyer ses messages. Choisissez un nom difficile à deviner, comme alerts‑k7m2, ou touchez Aléatoire."
-          }
-        }
-      }
-    },
-    "About this server": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About this server"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Über diesen Server"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acerca de este servidor"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Informazioni su questo server"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O tym serwerze"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Over deze server"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À propos de ce serveur"
-          }
-        }
-      }
-    },
-    "New topics use %@, a free public server. Any ntfy server works: turn on \"Use another server\".": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New topics use %@, a free public server. Any ntfy server works: turn on \"Use another server\"."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Themen nutzen %@, einen kostenlosen öffentlichen Server. Jeder ntfy-Server funktioniert: Aktiviere „Anderen Server verwenden“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los nuevos tópicos usan %@, un servidor público gratuito. Puedes usar cualquier servidor ntfy: activa «Usar otro servidor»."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I nuovi argomenti usano %@, un server pubblico gratuito. Funziona qualsiasi server ntfy: attiva 'Usa un altro server'."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nowe tematy używają %@, bezpłatnego serwera publicznego. Działa dowolny serwer ntfy: włącz „Użyj innego serwera”."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieuwe onderwerpen gebruiken %@, een gratis openbare server. Elke ntfy-server werkt: zet 'Andere server gebruiken' aan."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les nouveaux sujets utilisent %@, un serveur public gratuit. Tout serveur ntfy convient : activez « Utiliser un autre serveur »."
           }
         }
       }
@@ -50571,53 +50337,6 @@
         }
       }
     },
-    "Topics on ntfy.sh get instant banners: %@ watches them for this device and keeps no message text. You can turn this off in Settings. See %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Topics on ntfy.sh get instant banners: %@ watches them for this device and keeps no message text. You can turn this off in Settings. See %@."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Themen auf ntfy.sh bekommen sofortige Banner: %@ beobachtet sie für dieses Gerät und speichert keinen Nachrichtentext. Du kannst das in den Einstellungen ausschalten. Siehe %@."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los tópicos de ntfy.sh reciben avisos instantáneos: %@ los vigila para este dispositivo y no guarda el texto de los mensajes. Puedes desactivarlo en Ajustes. Consulta %@."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gli argomenti su ntfy.sh ricevono banner istantanei: %@ li osserva per questo dispositivo e non conserva il testo dei messaggi. Puoi disattivarlo in Impostazioni. Vedi %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tematy na ntfy.sh dostają natychmiastowe banery: %@ obserwuje je dla tego urządzenia i nie przechowuje treści wiadomości. Możesz to wyłączyć w Ustawieniach. Zobacz %@."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onderwerpen op ntfy.sh krijgen directe meldingen: %@ houdt ze in de gaten voor dit apparaat en bewaart geen berichttekst. Je kunt dit uitzetten in Instellingen. Zie %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les sujets sur ntfy.sh reçoivent des bannières instantanées : %@ les surveille pour cet appareil et ne conserve aucun texte de message. Vous pouvez désactiver cela dans Réglages. Voir %@."
-          }
-        }
-      }
-    },
     "Instant banners for ntfy.sh and other servers is off in Settings, so messages on ntfy.sh appear only when you open the app or refresh. See %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -50661,100 +50380,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "« Bannières instantanées pour ntfy.sh et d’autres serveurs » est désactivé dans Réglages : les messages sur ntfy.sh n’apparaissent qu’à l’ouverture de l’app ou à l’actualisation. Voir %@."
-          }
-        }
-      }
-    },
-    "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to %@. With no upstream, messages arrive when you refresh. See %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For instant banners from your own server, set upstream-base-url to https://ntfy.sh, the usual setting, which keeps the official ntfy app working too, or to %@. With no upstream, messages arrive when you refresh. See %@."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für sofortige Banner von deinem eigenen Server setze upstream-base-url auf https://ntfy.sh, die übliche Einstellung, mit der auch die offizielle ntfy-App weiter funktioniert, oder auf %@. Ohne Upstream kommen Nachrichten beim Aktualisieren an. Siehe %@."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para recibir avisos instantáneos desde tu servidor, pon upstream-base-url en https://ntfy.sh, el valor habitual, con el que la app oficial de ntfy también sigue funcionando, o en %@. Sin upstream, los mensajes llegan al actualizar. Consulta %@."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per i banner istantanei dal tuo server, imposta upstream-base-url su https://ntfy.sh, il valore abituale, che fa funzionare anche l'app ntfy ufficiale, oppure su %@. Senza upstream, i messaggi arrivano quando aggiorni. Vedi %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aby mieć natychmiastowe banery z własnego serwera, ustaw upstream-base-url na https://ntfy.sh (zwykłe ustawienie, przy którym działa też oficjalna aplikacja ntfy) albo na %@. Bez serwera nadrzędnego wiadomości docierają po odświeżeniu. Zobacz %@."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voor directe meldingen van je eigen server zet je upstream-base-url op https://ntfy.sh, de gebruikelijke instelling, waarmee de officiële ntfy-app ook blijft werken, of op %@. Zonder upstream komen berichten binnen wanneer je vernieuwt. Zie %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour des bannières instantanées depuis votre serveur, réglez upstream-base-url sur https://ntfy.sh, le réglage habituel, qui laisse aussi fonctionner l’app ntfy officielle, ou sur %@. Sans relais amont, les messages arrivent à l’actualisation. Voir %@."
-          }
-        }
-      }
-    },
-    "For instant banners from your own server, set upstream-base-url to %@. https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For instant banners from your own server, set upstream-base-url to %@. https://ntfy.sh, the usual setting, works only while Instant banners for ntfy.sh and other servers is on in Settings. With no upstream, messages arrive when you refresh. See %@."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für sofortige Banner von deinem eigenen Server setze upstream-base-url auf %@. https://ntfy.sh, die übliche Einstellung, funktioniert nur, solange „Sofortige Banner für ntfy.sh und andere Server“ in den Einstellungen an ist. Ohne Upstream kommen Nachrichten beim Aktualisieren an. Siehe %@."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para recibir avisos instantáneos desde tu servidor, pon upstream-base-url en %@. https://ntfy.sh, el valor habitual, solo funciona mientras «Avisos instantáneos para ntfy.sh y otros servidores» esté activado en Ajustes. Sin upstream, los mensajes llegan al actualizar. Consulta %@."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per i banner istantanei dal tuo server, imposta upstream-base-url su %@. https://ntfy.sh, il valore abituale, funziona solo se «Banner istantanei per ntfy.sh e altri server» è attivo in Impostazioni. Senza upstream, i messaggi arrivano quando aggiorni. Vedi %@."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aby mieć natychmiastowe banery z własnego serwera, ustaw upstream-base-url na %@. https://ntfy.sh, zwykłe ustawienie, działa tylko wtedy, gdy opcja „Natychmiastowe banery dla ntfy.sh i innych serwerów” jest włączona w Ustawieniach. Bez serwera nadrzędnego wiadomości docierają po odświeżeniu. Zobacz %@."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voor directe meldingen van je eigen server zet je upstream-base-url op %@. https://ntfy.sh, de gebruikelijke instelling, werkt alleen zolang 'Directe meldingen voor ntfy.sh en andere servers' aan staat in Instellingen. Zonder upstream komen berichten binnen wanneer je vernieuwt. Zie %@."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour des bannières instantanées depuis votre serveur, réglez upstream-base-url sur %@. https://ntfy.sh, le réglage habituel, ne fonctionne que si « Bannières instantanées pour ntfy.sh et d’autres serveurs » est activé dans Réglages. Sans relais amont, les messages arrivent à l’actualisation. Voir %@."
           }
         }
       }
@@ -51604,54 +51229,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Możesz to w każdej chwili wyłączyć w Ustawieniach."
-          }
-        }
-      }
-    },
-    "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again.": {
-      "comment": "Subscribe error for a server on the local network when iOS refused the connection because Local Network access isn't allowed yet.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif couldn't reach this server on your local network. Allow local network access when asked, or turn on Local Network in Settings > notif, then tap Subscribe again."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif konnte diesen Server in deinem lokalen Netzwerk nicht erreichen. Erlaube den Zugriff auf das lokale Netzwerk, wenn danach gefragt wird, oder aktiviere „Lokales Netzwerk“ unter Einstellungen > notif, und tippe dann erneut auf „Abonnieren“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif no pudo conectar con este servidor de tu red local. Permite el acceso a la red local cuando se te pida, o activa Red local en Ajustes > notif, y luego toca Suscribirse de nuevo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif n’a pas pu joindre ce serveur sur votre réseau local. Autorisez l’accès au réseau local lorsque cela vous est demandé, ou activez Réseau local dans Réglages > notif, puis touchez à nouveau S’abonner."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif non è riuscita a raggiungere questo server nella tua rete locale. Consenti l’accesso alla rete locale quando richiesto, oppure attiva Rete locale in Impostazioni > notif, poi tocca di nuovo Iscriviti."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif kon deze server in je lokale netwerk niet bereiken. Sta toegang tot het lokale netwerk toe als daarom wordt gevraagd, of zet Lokaal netwerk aan in Instellingen > notif, en tik dan opnieuw op Abonneren."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "notif nie może połączyć się z tym serwerem w Twojej sieci lokalnej. Zezwól na dostęp do sieci lokalnej, gdy pojawi się prośba, lub włącz Sieć lokalna w Ustawienia > notif, a następnie ponownie stuknij Subskrybuj."
           }
         }
       }

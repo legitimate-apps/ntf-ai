@@ -330,7 +330,7 @@ final class AccountSyncStream: NSObject, URLSessionDataDelegate {
     }
 }
 
-/// The one gate for user credentials typed into the app's other login screens (Settings > Users,
+/// The one gate for user credentials typed into the app's other login screens (a server's sign-in,
 /// a protected topic's login). On a server pinned to notif-auth-v1 the account password never goes
 /// out: it becomes the derived auth secret before it is checked, stored or sent.
 enum AccountCredentialGate {

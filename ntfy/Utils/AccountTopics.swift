@@ -24,6 +24,16 @@ private struct AccountTopicsResponse: Decodable {
     let username: String
     let role: String?
     let subscriptions: [AccountTopic?]?
+
+    /// False for the answer a server gives a visitor who isn't signed in.
+    var isNamed: Bool { !username.isEmpty && username != "*" && role != "anonymous" }
+
+    func topics(on baseURL: String) -> [AccountTopic] {
+        var seen = Set<String>()
+        return (subscriptions ?? []).compactMap { $0 }.filter {
+            normalizeBaseUrl($0.baseURL) == normalizeBaseUrl(baseURL) && isValidTopicName($0.topic) && seen.insert($0.id).inserted
+        }
+    }
 }
 
 enum AccountTopicsError: Error {
@@ -41,6 +51,16 @@ extension ApiService {
                        completion: @escaping ([AccountTopic]) -> Void) {
         accountTopicsResult(baseURL: baseURL, user: user, session: session) { result in
             completion((try? result.get()) ?? [])
+        }
+    }
+
+    /// What a server says about a password or token typed for it. ntfy's own refusal is the only "no": a proxy that
+    /// asks for a login in front of a server without accounts, an older server and a lost connection can't answer.
+    func checkLogin(baseURL: String, user: ServerCredential, session: URLSession? = nil,
+                    completion: @escaping (ServerLoginCheck) -> Void) {
+        guard let url = URL(string: normalizeBaseUrl(baseURL) + "/v1/account") else { return completion(.unknown) }
+        runOneShot(newRequest(url: url, baseUrl: baseURL, user: user), timeout: 10, baseUrl: baseURL, session: session) { data, response, _ in
+            completion(ServerLoginCheck(status: (response as? HTTPURLResponse)?.statusCode, body: data, baseURL: baseURL))
         }
     }
 
@@ -65,15 +85,33 @@ extension ApiService {
                 completion(.failure(AccountTopicsError.decodeFailed))
                 return
             }
-            guard !account.username.isEmpty, account.username != "*", account.role != "anonymous" else {
+            guard account.isNamed else {
                 completion(.failure(AccountTopicsError.anonymous))
                 return
             }
-            var seen = Set<String>()
-            completion(.success((account.subscriptions ?? []).compactMap { $0 }.filter {
-                normalizeBaseUrl($0.baseURL) == normalizeBaseUrl(baseURL)
-                    && isValidTopicName($0.topic) && seen.insert($0.id).inserted
-            }))
+            completion(.success(account.topics(on: baseURL)))
+        }
+    }
+}
+
+enum ServerLoginCheck: Equatable {
+    /// The topics saved in the account on this server.
+    case accepted([AccountTopic])
+    case refused
+    case unknown
+
+    init(status: Int?, body: Data?, baseURL: String) {
+        struct Refusal: Decodable { let code: Int; let http: Int; let error: String }
+        self = .unknown
+        switch status {
+        case 200:
+            if let body, let account = try? JSONDecoder().decode(AccountTopicsResponse.self, from: body), account.isNamed {
+                self = .accepted(account.topics(on: baseURL))
+            }
+        case 401, 403:
+            if let body, let refusal = try? JSONDecoder().decode(Refusal.self, from: body),
+               refusal.http == status, refusal.code / 100 == status { self = .refused }
+        default: break
         }
     }
 }
@@ -229,7 +267,7 @@ struct AccountTopicsView: View {
             Button(String(localized: "Refresh")) { Task { await model.load() } }
                 .disabled(model.loading || model.busy)
         }
-        .navigationTitle(String(localized: "Topics saved in account"))
+        .navigationTitle(String(localized: "Saved topics"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {

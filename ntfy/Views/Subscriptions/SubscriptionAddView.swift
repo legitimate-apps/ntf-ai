@@ -15,9 +15,10 @@ struct SubscriptionAddView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @StateObject private var session = SubscriptionAddSession()
     @State private var topic: String = ""
-    @State private var useAnother: Bool = false
-    @State private var baseUrl: String = ""
-    @FocusState private var serverFieldFocused: Bool
+    /// The server picked, linked or pasted; nil for the default.
+    @State private var server: String?
+    @State private var addingServer = false
+    @State private var copiedAddress: String?
     
     @State private var showLogin: Bool = false
     @State private var showAccountTopics = false
@@ -34,7 +35,6 @@ struct SubscriptionAddView: View {
     @State private var showScanner = false
     /// The topic address read from a QR code, filling the sheet the same way a Universal Link does.
     @State private var scannedLink: TopicLink?
-    @State private var showServerDetails = false
     /// Step 2 (DECISION change 10): the topic just added, shown as "Connect an AI or app".
     @State private var connecting: ConnectStep?
 
@@ -52,8 +52,7 @@ struct SubscriptionAddView: View {
         self.checkNotificationStatus = checkNotificationStatus
         _isShowing = isShowing
         _topic = State(initialValue: topicLink?.topic ?? (newAgentTopic ? TopicNameGenerator.random() : ""))
-        _useAnother = State(initialValue: topicLink != nil)
-        _baseUrl = State(initialValue: topicLink.map { HostedServer.publicURL($0.server) } ?? "")
+        _server = State(initialValue: topicLink?.server)
     }
 
     private var subscriptionManager: SubscriptionManager {
@@ -97,34 +96,24 @@ struct SubscriptionAddView: View {
         .onChange(of: isShowing) { if $0 { session.reopen() } else { session.dismissed() } }
         .onChange(of: showLogin) { if !$0, loginTarget != nil { session.cancelCheck(); loading = false; loginTarget = nil } }
         .onDisappear { session.dismissed() }
-        .alert(isPresented: $showServerDetails) {
-            Alert(title: Text(shortUrl(url: normalizeBaseUrl(Config.appBaseUrl))),
-                  message: Text(Config.subscriptionServerFooter(baseUrl: selectedBaseUrl, useAnother: false)),
-                  dismissButton: .default(Text("OK")))
-        }
     }
     
     private var topicField: some View {
         TextField(String(localized: "Topic name"), text: $topic)
             .disableAutocapitalization()
             .disableAutocorrection(true)
-            .submitLabel(SubscriptionAddReturn.topicField(useAnother: useAnother).label)
-            .onSubmit {
-                if SubscriptionAddReturn.topicField(useAnother: useAnother) == .nextField { serverFieldFocused = true }
-            }
+            // Return never subscribes: the server is chosen below, and on a public server the topic name is the
+            // password. Cmd-Return does, as the Subscribe button.
+            .submitLabel(.done)
             .onChange(of: topic) { text in
                 // Senders share the whole address; it was refused as an invalid topic name.
                 guard let link = SubscriptionAddServer.pastedAddress(text) else { return }
-                let server = HostedServer.publicURL(link.server)
-                let defaultServer = store.getDefaultBaseUrl()
                 topic = link.topic
-                useAnother = SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: server, defaultBaseUrl: defaultServer)
-                    != SubscriptionAddServer.selectedBaseUrl(useAnother: false, input: "", defaultBaseUrl: defaultServer)
-                baseUrl = useAnother ? server : ""
+                server = link.server
             }
     }
 
-    /// Return in the server field, the form's last, and Cmd-Return subscribe as the Subscribe button does.
+    /// Cmd-Return subscribes as the Subscribe button does.
     private func submitFromKeyboard() {
         guard !loading, isAddViewValid() else { return }
         subscribeOrShowLoginAction()
@@ -167,33 +156,29 @@ struct SubscriptionAddView: View {
                         }
                     }
                 }
-                Section(footer: VStack(alignment: .leading, spacing: 4) {
-                    ServerFooterText(text: serverFooterText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    // The short footer leaves who runs the server, and how it relates to ntfy.sh,
-                    // one tap away instead of six lines under every new topic.
-                    if showsShortServerFooter {
-                        Button {
-                            showServerDetails = true
-                        } label: {
-                            Label(String(localized: "About this server"), systemImage: "info.circle")
-                                .font(.footnote)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("subscription-server-about")
-                    }
+                Section(footer: serverNote.map {
+                    ServerFooterText(text: $0).fixedSize(horizontal: false, vertical: true)
                 }) {
-                    Toggle(String(localized: "Use another server"), isOn: $useAnother)
-                    if useAnother {
-                        TextField(SubscriptionAddServer.placeholder(defaultBaseUrl: store.getDefaultBaseUrl()), text: $baseUrl)
-                            .accessibilityLabel(String(localized: "Server URL"))
-                            .accessibilityIdentifier("subscription-server-url")
-                            .accessibilityHint(SubscriptionAddServer.placeholder(defaultBaseUrl: store.getDefaultBaseUrl()))
-                            .disableAutocapitalization()
-                            .disableAutocorrection(true)
-                            .focused($serverFieldFocused)
-                            .submitLabel(.join)
-                            .onSubmit(submitFromKeyboard)
+                    serverRow
+                }
+                if let address = sendAddress {
+                    Section {
+                        Button {
+                            UIPasteboard.general.string = address
+                            copiedAddress = address
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(String(localized: "Send messages to")).font(.subheadline).foregroundColor(.secondary)
+                                    Text(shortUrl(url: address)).foregroundColor(.primary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                                Image(systemName: copiedAddress == address ? "checkmark" : AppSymbol.copyText).accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityHint(String(localized: "Copies the address"))
+                        .accessibilityIdentifier("subscription-send-address")
                     }
                 }
                 if let user = store.getTransportCredential(baseUrl: selectedBaseUrl) {
@@ -228,6 +213,11 @@ struct SubscriptionAddView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showScanner) {
             TopicQRScannerView(isShowing: $showScanner, onCode: handleScannedCode)
+        }
+        .sheet(isPresented: $addingServer) {
+            AddServerView(store: store, picksSaved: true, isShowing: $addingServer) { server = $0 }
+                .environmentObject(store)
+                .environmentObject(delegate)
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -291,15 +281,15 @@ struct SubscriptionAddView: View {
         if !isValidTopicName(sanitizedTopic) {
             return String(localized: "Topic names can only use letters, numbers, dashes and underscores, up to 64 characters.")
         }
-        if useAnother, selectedBaseUrl.range(of: "^https?://.+", options: .regularExpression) == nil {
-            return String(localized: "Enter the full server URL, including https://")
-        }
         if store.getSubscription(baseUrl: selectedBaseUrl, topic: sanitizedTopic) != nil {
             return String(localized: "You're already subscribed to \(topicShortUrl(baseUrl: selectedBaseUrl, topic: sanitizedTopic)).")
         }
-        // Show where messages go before they subscribe, so the URL isn't a surprise afterwards.
-        return defaultText + String(localized: "\n\nSend messages to:\n")
-            + PublishCommand.publishUrl(baseUrl: selectedBaseUrl, topic: sanitizedTopic)
+        return defaultText
+    }
+
+    /// Where messages go, shown before subscribing so the address isn't a surprise afterwards.
+    private var sendAddress: String? {
+        isAddViewValid() ? PublishCommand.publishUrl(baseUrl: selectedBaseUrl, topic: sanitizedTopic) : nil
     }
     
     private func isAddViewValid() -> Bool {
@@ -418,7 +408,7 @@ struct SubscriptionAddView: View {
         // elsewhere and already have their senders; their menu still offers Connect an agent. Two people
         // subscribing to an existing ntfy.sh topic read the step as unfinished setup (persona review, 2026-12-07).
         let onDefaultServer = effectiveBaseUrl
-            == SubscriptionAddServer.selectedBaseUrl(useAnother: false, input: "", defaultBaseUrl: store.getDefaultBaseUrl())
+            == SubscriptionAddServer.selectedBaseUrl(chosen: nil, defaultBaseUrl: store.getDefaultBaseUrl())
         let typedHere = topicURLs == nil && topicLink == nil && scannedLink == nil && onDefaultServer
         let step = typedHere ? ConnectStep(baseUrl: effectiveBaseUrl, topic: effectiveTopic, url: url) : nil
         // Pop the account picker before replacing the root with the permission primer.
@@ -504,27 +494,36 @@ struct SubscriptionAddView: View {
         .navigationBarBackButtonHidden(true)
     }
     
-    private var usesLinkFooter: Bool {
-        if let server = (scannedLink ?? topicLink)?.server, selectedBaseUrl == server { return true }
-        return false
+    /// Where the topic lives. The whole row opens the saved servers.
+    private var serverRow: some View {
+        let options = SubscriptionAddServer.options(saved: ServerList.entries(store: store), chosen: server)
+        let selected = ServerList.key(selectedBaseUrl)
+        return Menu {
+            Picker(String(localized: "Server"), selection: Binding(
+                get: { selected },
+                set: { id in server = options.first { $0.id == id }?.baseUrl }
+            )) {
+                ForEach(options) { Text($0.label).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+            Button { addingServer = true } label: {
+                Label(String(localized: "Add server"), systemImage: AppSymbol.add)
+            }
+        } label: {
+            ValueRow(String(localized: "Server"), value: options.first { $0.id == selected }?.label ?? shortUrl(url: selectedBaseUrl)) {
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundColor(.secondary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("subscription-server")
     }
 
-    private var serverFooterUsesAnother: Bool {
-        useAnother && !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var showsShortServerFooter: Bool {
-        !usesLinkFooter && Config.subscriptionServerShortFooter(baseUrl: selectedBaseUrl, useAnother: serverFooterUsesAnother) != nil
-    }
-
-    private var serverFooterText: String {
+    /// One line, only where the server choice has something to say.
+    private var serverNote: String? {
         if let server = (scannedLink ?? topicLink)?.server, selectedBaseUrl == server {
             return String(localized: "This link uses \(shortUrl(url: server)). Review the topic above, then tap Subscribe to add it.")
         }
-        if let short = Config.subscriptionServerShortFooter(baseUrl: selectedBaseUrl, useAnother: serverFooterUsesAnother) {
-            return short
-        }
-        return Config.subscriptionServerFooter(baseUrl: selectedBaseUrl, useAnother: useAnother && !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        return Config.ntfyShDeliveryHint(baseUrl: selectedBaseUrl)
     }
 
     /// Routes a scanned code exactly as a Universal Link: a topic already subscribed opens, a new one
@@ -536,8 +535,7 @@ struct SubscriptionAddView: View {
         case .add(let link):
             scannedLink = link
             topic = link.topic
-            useAnother = true
-            baseUrl = HostedServer.publicURL(link.server)
+            server = link.server
             addError = nil
         case .open(let url):
             resetAndHide(openingTopicUrl: url)
@@ -546,7 +544,7 @@ struct SubscriptionAddView: View {
     }
 
     private var selectedBaseUrl: String {
-        return SubscriptionAddServer.selectedBaseUrl(useAnother: useAnother, input: baseUrl, defaultBaseUrl: store.getDefaultBaseUrl())
+        return SubscriptionAddServer.selectedBaseUrl(chosen: server, defaultBaseUrl: store.getDefaultBaseUrl())
     }
     
     private func resetAndHide(openingTopicUrl url: String? = nil) {
@@ -567,9 +565,8 @@ struct SubscriptionAddView: View {
             addError = nil
             loginError = nil
             loading = false
-            baseUrl = ""
+            server = nil
             topic = ""
-            useAnother = false
             primingTopicUrl = nil
             primingBaseUrl = nil
             primingTopicCount = 1
@@ -643,29 +640,29 @@ struct SubscriptionAddView_Previews: PreviewProvider {
     }
 }
 
-/// What Return does in Add topic's topic field. It never subscribes: the server choice sits below
-/// it, and on a public server the topic name is the password, so a habitual Return before reaching
-/// "Use another server" would subscribe a private name on the public server. With the toggle on,
-/// Return moves to the server field, whose Return subscribes; with it off, it puts the keyboard away.
-/// Cmd-Return on Subscribe works from either field.
-enum SubscriptionAddReturn: Equatable {
-    case nextField, done
-
-    static func topicField(useAnother: Bool) -> SubscriptionAddReturn { useAnother ? .nextField : .done }
-
-    var label: SubmitLabel { self == .nextField ? .next : .done }
-}
-
 // Resolves the same address for validation, authentication and subscription creation.
 enum SubscriptionAddServer {
-    static func selectedBaseUrl(useAnother: Bool, input: String, defaultBaseUrl: String) -> String {
-        let alternate = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func selectedBaseUrl(chosen: String?, defaultBaseUrl: String) -> String {
         // Any spelling of ntfy.sh is stored as https://ntfy.sh, the address its wake-ups are named under.
-        return NtfyShAddress.ingress(normalizeBaseUrl(useAnother && !alternate.isEmpty ? alternate : defaultBaseUrl))
+        return NtfyShAddress.ingress(normalizeBaseUrl(chosen ?? defaultBaseUrl))
     }
 
-    static func placeholder(defaultBaseUrl: String) -> String {
-        String(localized: "Blank uses \(HostedServer.publicURL(normalizeBaseUrl(defaultBaseUrl)))")
+    struct Option: Identifiable, Equatable {
+        let id: String
+        let baseUrl: String
+        let label: String
+    }
+
+    /// What the Server row offers: the saved servers, ntfy.sh, and a server a link or pasted address brought.
+    static func options(saved: [ServerEntry], chosen: String?) -> [Option] {
+        var options = saved.map { Option(id: $0.id, baseUrl: $0.baseUrl, label: $0.label) }
+        for address in [NtfyShAddress.canonical, chosen].compactMap({ $0 }) {
+            let id = ServerList.key(address)
+            if !options.contains(where: { $0.id == id }) {
+                options.append(Option(id: id, baseUrl: address, label: shortUrl(url: id)))
+            }
+        }
+        return options
     }
 
     /// A whole topic address typed or pasted into the topic field (`ntfy.sh/alerts`,

@@ -43,37 +43,20 @@ final class SubscriptionAddServerTests: XCTestCase {
         XCTAssertEqual(store.getSubscriptions()?.count, 0, "Opening the add sheet must never silently subscribe")
     }
 
-    func testBlankAlternateUsesSettingsDefaultForBothToggleStates() {
+    func testNoChoiceUsesTheDefaultAndDetectsAnExistingTopic() {
         let store = Store(inMemory: true)
+        let app = normalizeBaseUrl(Config.appBaseUrl)
+        let existing = store.saveSubscription(baseUrl: app, topic: "already-subscribed")
+        let unset = SubscriptionAddServer.selectedBaseUrl(chosen: nil, defaultBaseUrl: store.getDefaultBaseUrl())
+        XCTAssertEqual(unset, app)
+        XCTAssertEqual(store.getSubscription(baseUrl: unset, topic: "already-subscribed"), existing)
         store.saveDefaultBaseUrl(baseUrl: "https://configured.example/prefix/")
-        for useAnother in [false, true] {
-            for input in ["", "   ", "\n\t"] {
-                XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: useAnother, input: input, defaultBaseUrl: store.getDefaultBaseUrl()), "https://configured.example/prefix")
-            }
-        }
+        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(chosen: nil, defaultBaseUrl: store.getDefaultBaseUrl()), "https://configured.example/prefix")
     }
 
-    func testUnsetSettingsUsesAppDefaultAndDetectsExistingTopic() {
-        let store = Store(inMemory: true)
-        let expected = normalizeBaseUrl(Config.appBaseUrl)
-        let existing = store.saveSubscription(baseUrl: expected, topic: "already-subscribed")
-        let selected = SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: "", defaultBaseUrl: store.getDefaultBaseUrl())
-        XCTAssertEqual(selected, expected)
-        XCTAssertEqual(store.getSubscription(baseUrl: selected, topic: "already-subscribed"), existing)
-    }
-
-    func testNonblankAlternateAndDisabledToggleKeepTheirMeaning() {
-        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: "  https://other.example/prefix/  ", defaultBaseUrl: "https://default.example"), "https://other.example/prefix")
-        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: false, input: "https://other.example", defaultBaseUrl: "https://default.example/"), "https://default.example")
-        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: "invalid server", defaultBaseUrl: "https://default.example"), "invalid server")
-        for invalid in ["/", " /// "] {
-            XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(useAnother: true, input: invalid, defaultBaseUrl: "https://default.example"), "")
-        }
-    }
-
-    func testPlaceholderNamesTheActualConfiguredFallback() {
-        XCTAssertEqual(SubscriptionAddServer.placeholder(defaultBaseUrl: "https://configured.example/prefix/"), "Blank uses https://configured.example/prefix")
-        XCTAssertEqual(SubscriptionAddServer.placeholder(defaultBaseUrl: Config.appBaseUrl), "Blank uses https://ntf-ai.app")
+    func testAChosenServerWinsOverTheDefault() {
+        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(chosen: "https://other.example/prefix/", defaultBaseUrl: "https://default.example"), "https://other.example/prefix")
+        XCTAssertEqual(SubscriptionAddServer.selectedBaseUrl(chosen: "http://www.ntfy.sh", defaultBaseUrl: "https://default.example"), "https://ntfy.sh")
     }
 
     @MainActor
@@ -165,7 +148,7 @@ final class SubscriptionAddServerTests: XCTestCase {
     }
 
     @MainActor
-    func testInFlightAuthUsesSubmittedServerAndTopicEvenIfEditedWhileOpen() throws {
+    func testInFlightAuthUsesSubmittedServerAndTopicEvenIfTheyChangeWhileOpen() throws {
         let server = try DeferredAuthServer()
         defer { server.stop() }
         let ready = expectation(description: "auth server ready")
@@ -176,9 +159,9 @@ final class SubscriptionAddServerTests: XCTestCase {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
         let delegate = AppDelegate()
         let box = AddSheetBox()
-        let link = try XCTUnwrap(TopicLink(scanned: "\(submittedBase)/submitted-topic"))
+        store.saveDefaultBaseUrl(baseUrl: submittedBase)
         let window = try hostWindow(
-            SubscriptionAddView(isShowing: Binding(get: { box.isShowing }, set: { box.isShowing = $0 }), topicLink: link)
+            SubscriptionAddView(isShowing: Binding(get: { box.isShowing }, set: { box.isShowing = $0 }))
                 .environmentObject(store).environmentObject(delegate)
                 .environment(\.sizeCategory, .large).environment(\.colorScheme, .light)
         )
@@ -188,21 +171,17 @@ final class SubscriptionAddServerTests: XCTestCase {
         server.onAuthRequest = { path in
             if path == "/submitted-topic/auth" { authStarted.fulfill() }
         }
+        let topicField = try XCTUnwrap(descendants(window).compactMap { $0 as? UITextField }.first)
+        topicField.text = "submitted-topic"
+        topicField.sendActions(for: .editingChanged)
+        settle(window, seconds: 0.3)
         try tapBarButton(in: window, title: "Subscribe")
         wait(for: [authStarted], timeout: 5)
 
-        // Mutate both fields while the auth check is still in flight and the sheet stays open.
-        let fields: [UITextField] = descendants(window).compactMap { $0 as? UITextField }
-        let matchingTopic: UITextField? = fields.first { $0.text == "submitted-topic" }
-        let topicField = try XCTUnwrap(matchingTopic)
-        let matchingServer: UITextField? = fields.first { field in
-            field.accessibilityIdentifier == "subscription-server-url" || field.text == submittedBase
-        }
-        let serverField = try XCTUnwrap(matchingServer)
+        // Change both while the auth check is still in flight and the sheet stays open.
         topicField.text = "edited-later"
         topicField.sendActions(for: .editingChanged)
-        serverField.text = "https://edited-server.invalid"
-        serverField.sendActions(for: .editingChanged)
+        store.saveDefaultBaseUrl(baseUrl: "https://edited-server.invalid")
         settle(window, seconds: 0.3)
 
         server.releaseAuth(status: 200)

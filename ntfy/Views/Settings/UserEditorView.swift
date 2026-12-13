@@ -16,27 +16,28 @@ func passwordForUserEdit(enteredPassword: String, storedPassword: String?, isNew
     return enteredPassword
 }
 
+/// The password or access token for one server. Its page or a topic on it opens this; a new server is typed in Add server.
 struct UserEditorView: View {
     @EnvironmentObject private var store: Store
     
     let selectedUser: User?
-    let onSave: (String, String, ServerCredential?) -> Bool
+    let baseUrl: String
+    let onSave: (ServerCredential) -> Bool
     let onDelete: (User) -> Bool
     let onCancel: () -> Void
     
-    @State private var baseUrl: String
     @State private var login: ServerLoginInput
     @State private var originalMethod: ServerLoginMethod = .password
     @State private var didLoad = false
     @State private var editor = LoginEditorState()
     @State private var gateError: String?
-    /// The derived secret for a notif server takes a moment (PBKDF2, off the main thread).
-    @State private var deriving = false
+    /// The derived secret for a notif server (PBKDF2, off the main thread) and the server's answer take a moment.
+    @State private var checking: Task<Void, Never>?
     
     init(
         selectedUser: User?,
-        defaultBaseUrl: String = "",
-        onSave: @escaping (String, String, ServerCredential?) -> Bool,
+        baseUrl: String,
+        onSave: @escaping (ServerCredential) -> Bool,
         onDelete: @escaping (User) -> Bool,
         onCancel: @escaping () -> Void
     ) {
@@ -44,7 +45,7 @@ struct UserEditorView: View {
         self.onSave = onSave
         self.onDelete = onDelete
         self.onCancel = onCancel
-        _baseUrl = State(initialValue: selectedUser?.baseUrl ?? defaultBaseUrl)
+        self.baseUrl = selectedUser?.baseUrl ?? baseUrl
         _login = State(initialValue: ServerLoginInput(username: selectedUser?.username ?? ""))
     }
     
@@ -53,18 +54,13 @@ struct UserEditorView: View {
             Form {
                 Section(
                     footer: isNewUser
-                    ? Text(String(localized: "Choose a password or access token. All topics for this server use the same login."))
+                    ? Text(String(localized: "All topics for \(shortUrl(url: baseUrl)) use this login."))
                     : Text(String(localized: "All topics for \(shortUrl(url: baseUrl)) use this login. Leave the secret blank to keep it unchanged. Enter a new secret when changing the sign-in method."))
                 ) {
-                    if isNewUser {
-                        TextField(String(localized: "Service URL, e.g. https://ntfy.home.io"), text: $baseUrl)
-                            .disableAutocapitalization()
-                            .disableAutocorrection(true)
-                    }
                     ServerLoginFields(input: $login)
                 }
                 if (!login.username.isEmpty || !login.secret.isEmpty || !isNewUser),
-                   let notice = UrlSecurityNotice.message(for: normalizedBaseUrl, isAccessToken: login.method == .token) {
+                   let notice = UrlSecurityNotice.message(for: baseUrl, isAccessToken: login.method == .token) {
                     Text(notice).font(.footnote).foregroundColor(.secondary)
                 }
                 if let message = validationMessage, !isBlankNewUser {
@@ -72,7 +68,7 @@ struct UserEditorView: View {
                         .accessibilityIdentifier("user-validation-error")
                 }
                 if let gateError {
-                    Text(gateError).font(.footnote).foregroundColor(.secondary)
+                    InlineNotice(symbol: "exclamationmark.triangle.fill", tint: .red, text: gateError)
                         .accessibilityIdentifier("login-gate-error")
                 }
                 if editor.saveFailed {
@@ -103,7 +99,8 @@ struct UserEditorView: View {
                     login.username = credential.isAccessToken ? "" : credential.username
                 }
             }
-            .navigationTitle(isNewUser ? String(localized: "account.add.title", defaultValue: "Add user") : String(localized: "Edit user"))
+            .onDisappear { checking?.cancel() }
+            .navigationTitle(String(localized: "Sign in"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -111,13 +108,13 @@ struct UserEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: saveAction) {
-                        if deriving {
+                        if checking != nil {
                             ProgressView().accessibilityLabel(String(localized: "In progress"))
                         } else {
                             Text(String(localized: "Save"))
                         }
                     }
-                    .disabled(validationMessage != nil || deriving)
+                    .disabled(validationMessage != nil || checking != nil)
                 }
             }
         }
@@ -128,7 +125,6 @@ struct UserEditorView: View {
     }
     
     private func saveAction() {
-        let baseUrl = normalizedBaseUrl
         let enteredSecret = passwordForUserEdit(
             enteredPassword: login.secret, storedPassword: nil, isNewUser: isNewUser
         )
@@ -143,18 +139,15 @@ struct UserEditorView: View {
             let replacement = stored.map { current in
                 current.isAccessToken ? current : .basic(username: login.username, password: current.password)
             }
-            _ = editor.save { onSave(baseUrl, login.method == .token ? "" : login.username, replacement) }
+            _ = editor.save { replacement.map(onSave) ?? false }
             return
         }
-        let credential = login.credential, username = login.method == .token ? "" : login.username
-        deriving = true
-        Task { @MainActor in
-            defer { deriving = false }
-            do {
-                let gated = try await AccountCredentialGate.prepareOffMain(credential, baseURL: baseUrl)
-                _ = editor.save { onSave(baseUrl, username, gated) }
-            } catch {
-                gateError = AccountCredentialGate.message(for: error)
+        checking = Task { @MainActor in
+            defer { checking = nil }
+            switch await login.checked(on: baseUrl) {
+            case .failure(let refusal): gateError = refusal.message
+            case .success(let signedIn) where !Task.isCancelled: _ = editor.save { onSave(signedIn.credential) }
+            case .success: break
             }
         }
     }
@@ -165,42 +158,10 @@ struct UserEditorView: View {
     }
     
     private var isBlankNewUser: Bool {
-        isNewUser && baseUrl.isEmpty && login.username.isEmpty && login.secret.isEmpty
-    }
-
-    private var normalizedBaseUrl: String {
-        if let existing = selectedUser?.baseUrl, !existing.isEmpty {
-            return existing
-        }
-        var url = normalizeBaseUrl(baseUrl)
-        if var parts = URLComponents(string: url),
-           let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
-           let host = parts.host?.lowercased(), !host.isEmpty {
-            parts.scheme = scheme
-            parts.host = host
-            if parts.port == (scheme == "https" ? 443 : 80) {
-                parts.port = nil
-            }
-            if let canonical = parts.string {
-                url = normalizeBaseUrl(canonical)
-            }
-        } else if let scheme = url.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) {
-            url.replaceSubrange(scheme, with: url[scheme].lowercased())
-        }
-        return url
+        isNewUser && login.username.isEmpty && login.secret.isEmpty
     }
 
     private var validationMessage: String? {
-        if isNewUser {
-            guard let url = URLComponents(string: normalizedBaseUrl),
-                  ["http", "https"].contains(url.scheme ?? ""),
-                  let host = url.host, !host.isEmpty, url.url != nil else {
-                return String(localized: "Enter a valid server URL starting with http:// or https://.")
-            }
-            if store.getUser(baseUrl: normalizedBaseUrl) != nil {
-                return String(localized: "This server already has a login. Go back and edit its existing login.")
-            }
-        }
         guard login.canSave(isEditing: !isNewUser, originalMethod: originalMethod) else {
             if login.method == .token {
                 return String(localized: "Enter a valid access token starting with tk_.")
@@ -211,13 +172,43 @@ struct UserEditorView: View {
     }
 }
 
+extension ServerLoginInput {
+    struct Refusal: Error, Equatable { let message: String }
+    struct SignedIn: Equatable {
+        let credential: ServerCredential
+        /// Topics saved in the account on the server, if it has accounts.
+        let topics: [AccountTopic]
+    }
+
+    /// The credential to save for a server, or what to tell the person. A server that can't say whether the login is
+    /// right (it is offline, has no accounts, or sits behind a proxy with its own password) is not a refusal.
+    @MainActor func checked(on baseUrl: String, session: URLSession? = nil) async -> Result<SignedIn, Refusal> {
+        let prepared: ServerCredential
+        do {
+            prepared = try await AccountCredentialGate.prepareOffMain(credential, baseURL: baseUrl)
+        } catch {
+            return .failure(Refusal(message: AccountCredentialGate.message(for: error)))
+        }
+        let answer = await withCheckedContinuation { continuation in
+            ApiService.shared.checkLogin(baseURL: baseUrl, user: prepared, session: session) { continuation.resume(returning: $0) }
+        }
+        switch answer {
+        case .accepted(let topics): return .success(SignedIn(credential: prepared, topics: topics))
+        case .unknown: return .success(SignedIn(credential: prepared, topics: []))
+        case .refused:
+            return .failure(Refusal(message: method == .token
+                ? String(localized: "The server didn't accept this access token.")
+                : String(localized: "The username or password is wrong.")))
+        }
+    }
+}
 
 /// Shared copy for account editing and credential errors.
 enum HardeningCopy {
     static let saveLoginFailed = String(localized: "Couldn't save this login securely. Try again.")
-    static let deleteLoginFailed = String(localized: "Couldn't finish deleting this login. It is still listed. Try again.")
-    static let deleteLogin = String(localized: "Delete login")
-    static let deleteTitle = String(localized: "Delete this login?")
+    static let deleteLoginFailed = String(localized: "Couldn't sign out. Try again.")
+    static let deleteLogin = String(localized: "Sign out")
+    static let deleteTitle = String(localized: "Sign out of this server?")
     static let deleteMessage = String(localized: "Topics on this server may need you to sign in again.")
     static let cancel = String(localized: "Cancel")
     static let close = String(localized: "Close")
