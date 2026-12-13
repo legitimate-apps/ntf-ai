@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Network
 import SwiftUI
 
 /// Add server, one question at a time: the address, then only what that server asks for.
@@ -17,8 +18,8 @@ final class AddServerModel: ObservableObject {
     }
 
     @Published var address = "" {
-        // Another address is another server: what the last one answered no longer applies.
-        didSet { if address != oldValue { cancel(); step = .address; error = nil } }
+        // Another address is another server: what the last one answered no longer applies, and its login isn't for this one.
+        didSet { if address != oldValue { cancel(); step = .address; login = ServerLoginInput(); error = nil } }
     }
     @Published var login = ServerLoginInput()
     @Published private(set) var step = Step.address
@@ -54,9 +55,18 @@ final class AddServerModel: ObservableObject {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = AccountServerID.validated(typed) else { return [] }
         guard !typed.contains("://"), let host = URLComponents(string: first)?.host,
-              LocalNetworkHint.isLocalHost(first) || host == "localhost" || host.hasPrefix("127."),
+              LocalNetworkHint.isLocalHost(first) || host == "localhost" || IPv4Address(host)?.isLoopback == true,
               let plain = AccountServerID.validated("http://" + typed) else { return [first] }
         return [first, plain]
+    }
+
+    /// Whether a failed https request leaves room for a server that only speaks http: nothing secure answered there.
+    /// A refused certificate or any reply means a secure server did, and plain http would go around it.
+    static func mayOnlySpeakHttp(_ failure: URLError.Code?) -> Bool {
+        switch failure {
+        case .secureConnectionFailed, .cannotConnectToHost, .networkConnectionLost, .timedOut: return true
+        default: return false
+        }
     }
 
     func cancel() {
@@ -91,12 +101,14 @@ final class AddServerModel: ObservableObject {
             return
         }
         work = Task {
-            var failure: String?
+            var message: String?
             for server in candidates {
                 // Any name nobody uses: the answer is about the server, not about a topic.
-                let answer = await withCheckedContinuation { continuation in
-                    ApiService.shared.checkAuth(baseUrl: server, topic: TopicNameGenerator.random(), user: nil, session: session) {
-                        continuation.resume(returning: $0)
+                let (answer, failure) = await withCheckedContinuation { continuation in
+                    var failure: URLError.Code?
+                    ApiService.shared.checkAuth(baseUrl: server, topic: TopicNameGenerator.random(), user: nil, session: session,
+                                                onNetworkError: { failure = ($0 as? URLError)?.code }) {
+                        continuation.resume(returning: ($0, failure))
                     }
                 }
                 guard !Task.isCancelled else { return }
@@ -109,11 +121,12 @@ final class AddServerModel: ObservableObject {
                     work = nil
                     step = .signIn(server)
                     return
-                case .Error(let message): failure = message
+                case .Error(let text): message = text
                 }
+                guard Self.mayOnlySpeakHttp(failure) else { break }
             }
             work = nil
-            error = failure
+            error = message
         }
     }
 
@@ -209,7 +222,7 @@ struct AddServerView: View {
             }
             if case .signIn(let server) = model.step {
                 Section {
-                    ServerLoginFields(input: $model.login)
+                    ServerLoginFields(input: $model.login, startsFocused: true, submit: model.proceed)
                 } header: {
                     Text(String(localized: "This server asks you to sign in"))
                 } footer: {

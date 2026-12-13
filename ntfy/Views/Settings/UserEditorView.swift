@@ -57,7 +57,7 @@ struct UserEditorView: View {
                     ? Text(String(localized: "All topics for \(shortUrl(url: baseUrl)) use this login."))
                     : Text(String(localized: "All topics for \(shortUrl(url: baseUrl)) use this login. Leave the secret blank to keep it unchanged. Enter a new secret when changing the sign-in method."))
                 ) {
-                    ServerLoginFields(input: $login)
+                    ServerLoginFields(input: $login, submit: saveAction)
                 }
                 if (!login.username.isEmpty || !login.secret.isEmpty || !isNewUser),
                    let notice = UrlSecurityNotice.message(for: baseUrl, isAccessToken: login.method == .token) {
@@ -125,6 +125,8 @@ struct UserEditorView: View {
     }
     
     private func saveAction() {
+        // Return on the last field gets here too.
+        guard validationMessage == nil, checking == nil else { return }
         let enteredSecret = passwordForUserEdit(
             enteredPassword: login.secret, storedPassword: nil, isNewUser: isNewUser
         )
@@ -277,6 +279,12 @@ struct ServerLoginInput {
 /// enter Password AutoFill's username/password fields.
 struct ServerLoginFields: View {
     @Binding var input: ServerLoginInput
+    /// The form only just asked for the login: start in its first field.
+    var startsFocused = false
+    /// Return on the last field.
+    let submit: () -> Void
+    private enum Field { case username, secret }
+    @FocusState private var focused: Field?
 
     var body: some View {
         ForEach(ServerLoginMethod.allCases, id: \.self) { method in
@@ -304,16 +312,27 @@ struct ServerLoginFields: View {
                 .disableAutocorrection(true)
                 .accessibilityLabel(String(localized: "Username"))
                 .accessibilityIdentifier("server-username")
+                .focused($focused, equals: .username)
+                // A small iPhone's keyboard covers Password.
+                .submitLabel(.next)
+                .onSubmit { focused = .secret }
+                .onAppear { if startsFocused { focused = .username } }
             SecureField(String(localized: "Password"), text: $input.secret)
                 .textContentType(.password)
                 .accessibilityLabel(String(localized: "Password"))
                 .accessibilityIdentifier("server-password")
+                .focused($focused, equals: .secret)
+                .submitLabel(.go)
+                .onSubmit(submit)
         } else {
             SecureField(String(localized: "Access token, tk_…"), text: $input.secret)
                 .disableAutocapitalization()
                 .disableAutocorrection(true)
                 .accessibilityLabel(String(localized: "Access token"))
                 .accessibilityIdentifier("server-access-token")
+                .focused($focused, equals: .secret)
+                .submitLabel(.go)
+                .onSubmit(submit)
             Text(String(localized: "Paste an access token created in your server's account settings. It is stored securely in the Keychain."))
                 .font(.footnote).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

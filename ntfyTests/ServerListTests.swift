@@ -134,7 +134,7 @@ final class AddServerModelTests: XCTestCase {
     private let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
     private var added: [String] = []
 
-    override func tearDown() async throws { FakeServer.reply = { _ in nil } }
+    override func tearDown() async throws { FakeServer.reply = { _ in nil }; FakeServer.failure = .cannotConnectToHost }
 
     private func model(picksSaved: Bool = false, reply: @escaping (URLRequest) -> (Int, String)?) -> AddServerModel {
         FakeServer.reply = reply
@@ -203,8 +203,14 @@ final class AddServerModelTests: XCTestCase {
     func testAnotherAddressStartsOver() async {
         let model = model { _ in (403, #"{"code":40301,"http":403,"error":"forbidden"}"#) }
         await proceed(model, "home.example")
+        model.login.username = "phil"
+        model.login.secret = "for home.example"
         model.address = "other.example"
         XCTAssertEqual(model.step, .address, "a login typed now would go to the first server")
+        await proceed(model)
+        XCTAssertEqual(model.step, .signIn("https://other.example"))
+        XCTAssertEqual(model.login.secret, "", "one server's password is never offered to another")
+        XCTAssertFalse(model.canContinue)
     }
 
     func testAServerAtHomeIsFoundOnPlainHttp() async {
@@ -212,10 +218,32 @@ final class AddServerModelTests: XCTestCase {
         XCTAssertEqual(AddServerModel.candidates("localhost:8080"), ["https://localhost:8080", "http://localhost:8080"])
         XCTAssertEqual(AddServerModel.candidates("ntfy.example.com"), ["https://ntfy.example.com"], "never plain http on the internet")
         XCTAssertEqual(AddServerModel.candidates("https://192.168.1.4"), ["https://192.168.1.4"], "a typed scheme is kept")
+        XCTAssertEqual(AddServerModel.candidates("127.0.0.1:8080"), ["https://127.0.0.1:8080", "http://127.0.0.1:8080"])
+        XCTAssertEqual(AddServerModel.candidates("127.example.com"), ["https://127.example.com"], "a name, not this device")
         XCTAssertEqual(AddServerModel.candidates("my server"), [])
         let model = model { $0.url?.scheme == "http" ? (200, #"{"success":true}"#) : nil }
         await proceed(model, "192.168.1.4:8080")
         XCTAssertEqual(added, ["http://192.168.1.4:8080"])
+    }
+
+    /// What URLSession reports for a server that only speaks http is secureConnectionFailed (measured 2026-12-13);
+    /// a certificate it refuses means a secure server is there.
+    func testPlainHttpIsTriedOnlyWhenNoSecureServerAnswers() async {
+        for (code, reached) in [(URLError.Code.secureConnectionFailed, true), (.cannotConnectToHost, true), (.timedOut, true),
+                                (.serverCertificateUntrusted, false), (.serverCertificateHasBadDate, false),
+                                (.serverCertificateHasUnknownRoot, false), (.clientCertificateRequired, false)] {
+            added = []
+            FakeServer.failure = code
+            let model = model { $0.url?.scheme == "http" ? (200, #"{"success":true}"#) : nil }
+            await proceed(model, "nas-\(code.rawValue * -1).local")
+            XCTAssertEqual(added.isEmpty, !reached, "\(code)")
+            XCTAssertEqual(model.error == nil, reached, "\(code)")
+        }
+        added = []
+        let answered = model { $0.url?.scheme == "http" ? (200, #"{"success":true}"#) : (502, "<html>") }
+        await proceed(answered, "proxy.local")
+        XCTAssertEqual(added, [], "a secure server answered, so its answer stands")
+        XCTAssertNotNil(answered.error)
     }
 
     func testAnUnreachableOrMistypedAddressSaysSoAndSavesNothing() async {
@@ -264,11 +292,12 @@ final class AddServerModelTests: XCTestCase {
     private final class FakeServer: URLProtocol {
         /// Status and body, or nil for a server that can't be reached. Runs off the main thread.
         nonisolated(unsafe) static var reply: (URLRequest) -> (Int, String)? = { _ in nil }
+        nonisolated(unsafe) static var failure = URLError.Code.cannotConnectToHost
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func startLoading() {
             guard let url = request.url, let (status, body) = Self.reply(request) else {
-                client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+                client?.urlProtocol(self, didFailWithError: URLError(Self.failure))
                 return
             }
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!,

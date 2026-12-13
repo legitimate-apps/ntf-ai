@@ -408,7 +408,9 @@ class ApiService {
         }
     }
 
-    func checkAuth(baseUrl: String, topic: String, user: ServerCredential?, session: URLSession? = nil, completionHandler: @escaping(AuthResult) -> Void) {
+    /// `onNetworkError` hears, before the handler, why no answer came.
+    func checkAuth(baseUrl: String, topic: String, user: ServerCredential?, session: URLSession? = nil,
+                   onNetworkError: ((Error) -> Void)? = nil, completionHandler: @escaping(AuthResult) -> Void) {
         // Every exit from this method must call completionHandler: "Add subscription" clears its
         // loading spinner only from the handler, so dropping it hangs the sheet with no error.
         // A base URL can reach here unparseable — isAddViewValid() only checks `^https?://.+`,
@@ -423,6 +425,7 @@ class ApiService {
         runOneShot(request, timeout: 10, baseUrl: baseUrl, session: session) { (data, response, error) in
             if let error = error {
                 Log.e(self.tag, "Error checking auth: \(error)")
+                onNetworkError?(error)
                 completionHandler(.Error(LocalNetworkHint.message(for: error, baseUrl: baseUrl) ?? error.localizedDescription))
             } else if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
                 if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {

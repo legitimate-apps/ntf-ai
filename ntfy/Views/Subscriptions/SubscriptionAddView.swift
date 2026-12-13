@@ -95,6 +95,8 @@ struct SubscriptionAddView: View {
         .onAppear { if isShowing { session.reopen() } }
         .onChange(of: isShowing) { if $0 { session.reopen() } else { session.dismissed() } }
         .onChange(of: showLogin) { if !$0, loginTarget != nil { session.cancelCheck(); loading = false; loginTarget = nil } }
+        // A login typed for one server is never offered to another.
+        .onChange(of: selectedBaseUrl) { _ in login = ServerLoginInput() }
         .onDisappear { session.dismissed() }
     }
     
@@ -242,7 +244,7 @@ struct SubscriptionAddView: View {
                 Section(
                     footer: Text(String(localized: "Sign in with a password or access token to read this topic. The login is stored securely and used for other topics on this server."))
                 ) {
-                    ServerLoginFields(input: $login)
+                    ServerLoginFields(input: $login) { if isLoginViewValid() { subscribeWithUserAction() } }
                 }
                 if loading {
                     Section { ProgressView().frame(maxWidth: .infinity) }
