@@ -113,6 +113,22 @@ final class AccountFlowTests: XCTestCase {
         XCTAssertTrue(AccountFormRules.newPasswordReady("long enough", confirm: "long enough"))
     }
 
+    /// A password that can still come right is never called wrong while it's being typed.
+    func testPasswordNotesWaitUntilTheMistakeIsReal() {
+        let short = String(localized: "Use at least 8 characters."), differs = String(localized: "The passwords don't match.")
+        func note(_ password: String, _ confirm: String, _ typing: AccountFormRules.PasswordField?) -> AccountFormRules.PasswordNote? {
+            AccountFormRules.passwordNote(password, confirm: confirm, typing: typing)
+        }
+        XCTAssertNil(note("", "", .password))
+        XCTAssertEqual(note("short", "", .password), .hint(short))
+        XCTAssertEqual(note("short", "", .confirm), .error(short))
+        XCTAssertNil(note("long enough", "long", .confirm))
+        XCTAssertEqual(note("long enough", "lomg", .confirm), .error(differs))
+        XCTAssertEqual(note("long enough", "long", nil), .error(differs))
+        XCTAssertNil(note("long enough", "long", .password))
+        XCTAssertNil(note("long enough", "long enough", nil))
+    }
+
     /// Another device's sign-in token is listed under Other devices, not as an agent key. Servers that send no
     /// scope are told apart by notif's device label.
     func testDeviceSignInsAreNotAgentKeys() {

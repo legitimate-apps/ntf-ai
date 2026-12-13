@@ -148,7 +148,7 @@ struct MainView: View {
                     .badge(delegate.unreadCount)
                     .accessibilityLabel(String(localized: "Inbox"))
                     .accessibilityValue(inboxBadgeAccessibilityValue)
-                Tab(String(localized: "Topics"), systemImage: "tray.full", value: MainTab.topics) { topics }
+                Tab(String(localized: "Topics"), systemImage: "number", value: MainTab.topics) { topics }
                 Tab(String(localized: "Settings"), systemImage: "gearshape", value: MainTab.settings) { SettingsView() }
                 Tab(value: MainTab.search, role: .search) { SearchView(focusRequested: $searchFocusRequested) }
             }
@@ -162,7 +162,7 @@ struct MainView: View {
                     .badge(delegate.unreadCount)
                     .tag(MainTab.inbox)
                 topics
-                    .tabItem { Label(String(localized: "Topics"), systemImage: "tray.full") }
+                    .tabItem { Label(String(localized: "Topics"), systemImage: "number") }
                     .tag(MainTab.topics)
                 SettingsView()
                     .tabItem { Label(String(localized: "Settings"), systemImage: "gearshape") }

@@ -55,10 +55,10 @@ enum SecretPasteboard {
     }
 }
 
-/// Topic menu → "End-to-end encryption": set, show, copy, change or remove a topic's password.
+/// Topic settings → End-to-end encryption: set, show, copy, change or remove a topic's password.
 struct TopicEncryptionView: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.presentationMode) private var presentationMode
+    @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var subscription: Subscription
 
     @State private var currentPassword: String?
@@ -73,107 +73,142 @@ struct TopicEncryptionView: View {
     @State private var status: String?
     @State private var didLoad = false
 
-    private var topicUrlString: String { subscription.urlString() }
     private var trimmedDraft: String { TopicEncryption.normalizedPassword(draft) }
     private var draftIsGenerated: Bool { generatedPassword != nil && draft == generatedPassword }
+    /// The account's vault puts a private topic's password back at every refresh, so this page can't change it.
+    private var keptInAccount: Bool { subscription.isPrivateInAccount && !subscription.keepsKeyOnThisDevice }
+    private var typing: Bool { isEditing || (currentPassword == nil && !(keptInAccount && passwordUnreadable)) }
 
     var body: some View {
-        NavigationView {
-            Form {
-                Section(
-                    header: Text(String(localized: "End-to-end encryption")),
-                    footer: Text(String(localized: "With a password, messages are encrypted by whoever sends them, in transit and on the server: the server, Google and Apple see only ciphertext. Once they arrive they are stored readable on this device. The password stays on this device only and isn't backed up, so a restored or new device needs it entered again. Senders need the same password; see \"How to send encrypted messages\"."))
-                ) {
-                    if let currentPassword, !isEditing {
-                        Label(String(localized: "On for this topic"), systemImage: "lock.fill")
-                        HStack {
-                            Text(revealPassword ? currentPassword : String(repeating: "•", count: 12))
-                                .font(.system(.body, design: .monospaced))
-                                .textSelection(.enabled)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                                .accessibilityLabel(revealPassword ? currentPassword : String(localized: "Password hidden"))
-                            Spacer()
-                            Button(revealPassword ? String(localized: "Hide") : String(localized: "Show")) { revealPassword.toggle() }
-                                .buttonStyle(.borderless)
-                        }
-                        Button(String(localized: "Copy password")) {
-                            SecretPasteboard.copy(currentPassword)
-                            status = String(localized: "Password copied. It stays on this device and clears in 2 minutes.")
-                        }
-                        Button(String(localized: "Change password")) {
-                            draft = ""
-                            generatedPassword = nil
-                            isEditing = true
-                        }
-                        Button(String(localized: "Remove password"), role: .destructive) { confirmRemove = true }
-                            .modifier(RemovePasswordConfirmation(isPresented: $confirmRemove, remove: removePassword))
-                    } else {
-                        if passwordUnreadable && !isEditing {
-                            Label(String(localized: "On, but the password can't be read right now"), systemImage: "lock.trianglebadge.exclamationmark")
-                            Text(String(localized: "Encrypted messages stay locked and plain ones are marked \"Not encrypted\". If this persists after unlocking your device, set the password again or remove it."))
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
-                            Button(String(localized: "Remove password"), role: .destructive) { confirmRemove = true }
-                                .modifier(RemovePasswordConfirmation(isPresented: $confirmRemove, remove: removePassword))
-                        } else if currentPassword == nil {
-                            Label(String(localized: "Off for this topic"), systemImage: "lock.open")
-                        }
-                        TextField(String(localized: "Password"), text: $draft)
-                            .font(.system(.body, design: .monospaced))
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                        Button(String(localized: "Generate strong password")) {
-                            let generated = TopicEncryption.generatePassword()
-                            generatedPassword = generated
-                            draft = generated
-                        }
-                        Text(String(localized: "Spaces at the start and end are removed."))
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                        if !trimmedDraft.isEmpty && !draftIsGenerated {
-                            Text(TopicPasswordStrength(trimmedDraft).hint)
-                                .font(.footnote)
-                                .foregroundColor(TopicPasswordStrength(trimmedDraft) == .weak ? InboxColor.warning : .secondary)
-                        }
-                        Button(String(localized: "Save password")) { save() }
-                            .disabled(trimmedDraft.isEmpty)
-                        if isEditing {
-                            Button(String(localized: "Cancel")) {
-                                isEditing = false
-                                draft = ""
-                            }
-                        }
+        Form {
+            Section {
+                if let currentPassword, !isEditing {
+                    on(currentPassword)
+                } else {
+                    if passwordUnreadable && !isEditing { unreadable }
+                    if typing { passwordField }
+                }
+                if let status {
+                    Text(status).font(.footnote).foregroundColor(.secondary)
+                }
+            } footer: {
+                Text(keptInAccount
+                     ? String(localized: "This topic is private. Its password is kept in your notif account, so your other devices have it too.")
+                     : String(localized: "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up."))
+            }
+            Section {
+                if let currentPassword, !isEditing {
+                    NavigationLink(String(localized: "Set up the sender")) {
+                        TopicEncryptionHelpView(subscription: subscription, password: currentPassword)
                     }
-                    if let status {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
+                    .accessibilityIdentifier("encryption-sender")
+                }
+                LinkRow(title: String(localized: "How encryption works"), detail: "",
+                        url: Config.supportUrl + "#end-to-end-encrypted-topics")
+            }
+        }
+        .navigationTitle(String(localized: "Encryption"))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isEditing)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                if isEditing {
+                    Button(String(localized: "Cancel")) {
+                        isEditing = false
+                        draft = ""
                     }
                 }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                if typing {
+                    Button(action: save) { ConfirmLabel(title: String(localized: "Save")) }
+                        .disabled(trimmedDraft.isEmpty)
+                        .accessibilityIdentifier("encryption-save")
+                }
+            }
+        }
+        .onAppear {
+            guard !didLoad else { return }
+            didLoad = true
+            switch store.encryptionPasswordState(for: subscription) {
+            case .off: currentPassword = nil
+            case .on(let password): currentPassword = password
+            case .unreadable: passwordUnreadable = true
+            }
+        }
+    }
 
-                Section {
-                    NavigationLink(destination: TopicEncryptionHelpView(topicUrl: topicUrlString, password: currentPassword)) {
-                        Text(String(localized: "How to send encrypted messages"))
-                    }
-                }
+    @ViewBuilder private func on(_ password: String) -> some View {
+        Label(String(localized: "On for this topic"), systemImage: "lock.fill")
+        HStack {
+            Text(revealPassword ? password : String(repeating: "•", count: 12))
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityLabel(revealPassword ? password : String(localized: "Password hidden"))
+            Spacer()
+            Button(revealPassword ? String(localized: "Hide") : String(localized: "Show")) { revealPassword.toggle() }
+                .buttonStyle(.borderless)
+        }
+        Button(String(localized: "Copy password")) {
+            SecretPasteboard.copy(password)
+            status = String(localized: "Password copied. It stays on this device and clears in 2 minutes.")
+        }
+        if !keptInAccount {
+            Button(String(localized: "Change password")) {
+                draft = ""
+                generatedPassword = nil
+                status = nil
+                isEditing = true
             }
-            .navigationTitle(String(localized: "Encryption"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: SheetCloseButton.placement) {
-                    SheetCloseButton { presentationMode.wrappedValue.dismiss() }
-                }
-            }
-            .onAppear {
-                guard !didLoad else { return }
-                didLoad = true
-                switch store.encryptionPasswordState(for: subscription) {
-                case .off: currentPassword = nil
-                case .on(let password): currentPassword = password
-                case .unreadable: passwordUnreadable = true
-                }
-            }
+            removeButton
+        }
+    }
+
+    @ViewBuilder private var unreadable: some View {
+        Label(String(localized: "On, but the password can't be read right now"), systemImage: "lock.trianglebadge.exclamationmark")
+        if !keptInAccount {
+            Text(String(localized: "Encrypted messages stay locked and plain ones are marked \"Not encrypted\". If this persists after unlocking your device, set the password again or remove it."))
+                .font(.footnote)
+                .foregroundColor(.secondary)
+            removeButton
+        }
+    }
+
+    private var removeButton: some View {
+        Button(String(localized: "Remove password"), role: .destructive) { confirmRemove = true }
+            .modifier(RemovePasswordConfirmation(isPresented: $confirmRemove, remove: removePassword))
+    }
+
+    @ViewBuilder private var passwordField: some View {
+        let field = TextField(String(localized: "Password"), text: $draft)
+            .font(.system(.body, design: .monospaced))
+            .textInputAutocapitalization(.never)
+            .disableAutocorrection(true)
+            .accessibilityIdentifier("encryption-password")
+        let generate = Button(String(localized: "Generate")) {
+            let generated = TopicEncryption.generatePassword()
+            generatedPassword = generated
+            draft = generated
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("encryption-generate")
+        if sizeCategory.isAccessibilityCategory {
+            field
+            generate
+        } else {
+            HStack { field; generate }
+        }
+        if !trimmedDraft.isEmpty, !draftIsGenerated, TopicPasswordStrength(trimmedDraft) != .strong {
+            Text(TopicPasswordStrength(trimmedDraft).hint)
+                .font(.footnote)
+                .foregroundColor(TopicPasswordStrength(trimmedDraft) == .weak ? InboxColor.warning : .secondary)
+        }
+        if !trimmedDraft.isEmpty, trimmedDraft != draft {
+            Text(String(localized: "Spaces at the start and end are removed."))
+                .font(.footnote)
+                .foregroundColor(.secondary)
         }
     }
 
@@ -205,7 +240,19 @@ struct TopicEncryptionView: View {
     }
 }
 
-/// Sender snippets for this topic. The password is left out unless the user explicitly inserts it.
+extension Subscription {
+    /// A topic that belongs to the notif account signed in on this device.
+    var isPrivateInAccount: Bool {
+        guard let baseUrl, let topic else { return false }
+        return AccountRecords.shared.record(baseURL: baseUrl)?.privateTopics?.contains(topic) == true
+    }
+
+    /// The account's server has no vault, so a private topic's key never leaves this device.
+    @MainActor var keepsKeyOnThisDevice: Bool {
+        AccountCenter.shared.sessions[normalizeBaseUrl(baseUrl ?? "")]?.vaultState == .unsupported
+    }
+}
+
 /// "Remove password?" as a confirmation dialog anchored to the Remove password button that opened it,
 /// like the app's other destructive confirmations.
 private struct RemovePasswordConfirmation: ViewModifier {
@@ -222,49 +269,55 @@ private struct RemovePasswordConfirmation: ViewModifier {
     }
 }
 
+/// What to run on the sending side for this topic. The password is left out unless the user explicitly inserts it.
 struct TopicEncryptionHelpView: View {
-    let topicUrl: String
-    let password: String?
+    @EnvironmentObject private var store: Store
+    @ObservedObject var subscription: Subscription
+    let password: String
 
+    /// `ntf` first: it needs no packages and reads answers too.
     private enum Language: String, CaseIterable, Identifiable {
+        case ntf
         case node = "Node.js"
         case python = "Python"
         var id: String { rawValue }
     }
 
-    @State private var language: Language = .node
+    @State private var language: Language = .ntf
     @State private var includePassword = false
     @State private var copied = false
 
+    private var needsToken: Bool { store.getBasicUser(baseUrl: subscription.baseUrl ?? "") != nil }
+
     private var snippet: String {
         let pw = includePassword ? password : nil
+        let url = subscription.urlString()
         switch language {
-        case .node: return TopicEncryptionSnippets.node(topicUrl: topicUrl, password: pw)
-        case .python: return TopicEncryptionSnippets.python(topicUrl: topicUrl, password: pw)
+        case .ntf:
+            return TopicEncryptionSnippets.ntf(server: HostedServer.publicURL(subscription.baseUrl ?? ""),
+                                               topic: subscription.topicName(), password: pw, needsToken: needsToken)
+        case .node: return TopicEncryptionSnippets.node(topicUrl: url, password: pw, needsToken: needsToken)
+        case .python: return TopicEncryptionSnippets.python(topicUrl: url, password: pw, needsToken: needsToken)
         }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(String(localized: "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."))
-                Text(verbatim: topicUrl)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textSelection(.enabled)
+                Text(String(localized: "The sender encrypts each message with this topic's password. Messages sent without it still arrive, marked \"Not encrypted\"."))
+                if needsToken {
+                    Text(subscription.isPrivateInAccount
+                         ? String(localized: "A private topic also needs an agent key. Make one on your account page.")
+                         : String(localized: "This server also needs an access token."))
+                }
 
                 Picker(String(localized: "Language"), selection: $language) {
                     ForEach(Language.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
-                if password != nil {
-                    Toggle(String(localized: "Put the password in the snippet"), isOn: $includePassword)
-                        .brandSwitchStyle()
-                } else {
-                    Text(String(localized: "Set a password first. The snippet reads it from NTFY_TOPIC_PASSWORD."))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
+                Toggle(String(localized: "Put the password in the snippet"), isOn: $includePassword)
+                    .brandSwitchStyle()
 
                 Text(verbatim: snippet)
                     .font(.system(.caption2, design: .monospaced))
@@ -273,17 +326,7 @@ struct TopicEncryptionHelpView: View {
                     .padding(10)
                     .background(Color.gray.opacity(0.12))
                     .cornerRadius(8)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(String(localized: "Good to know")).font(.headline)
-                    Text(String(localized: "• Only the message, title, tags, priority, click link, icon and action buttons are encrypted. Attachments aren't supported: one sent with an encrypted message is dropped, since nothing proves it came from the sender."))
-                    Text(String(localized: "• The server still sees the topic name, when messages are sent and roughly how long they are."))
-                    Text(String(localized: "• Keep message and title under about 2.9 KB; the snippets refuse anything larger."))
-                    Text(String(localized: "• \"Send test notification\" in the topic menu sends an encrypted message when a password is set."))
-                    Text(String(localized: "• The format is the one from ntfy's end-to-end encryption draft (JWE with AES-256-GCM, key from PBKDF2-SHA256 over the password and the topic URL)."))
-                }
-                .font(.footnote)
-                .foregroundColor(.secondary)
+                    .accessibilityIdentifier("encryption-snippet")
             }
             .padding()
         }
@@ -306,7 +349,7 @@ struct TopicEncryptionHelpView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         })
-        .navigationTitle(String(localized: "Send encrypted"))
+        .navigationTitle(String(localized: "Set up the sender"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

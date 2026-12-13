@@ -3,18 +3,8 @@
 import SwiftUI
 import UserNotifications
 
-struct QuietTopicButton: View {
-    @Binding var showingOptions: Bool
-    var body: some View {
-        Button { showingOptions = true } label: {
-            Label(String(localized: "Alert if quiet"), systemImage: AppSymbol.alertIfQuiet)
-        }
-    }
-}
-
 struct QuietTopicView: View {
     @ObservedObject var subscription: Subscription
-    @Environment(\.presentationMode) private var presentationMode
     @State private var selected: TimeInterval = 0
     @State private var saving = false
     @State private var failed = false
@@ -23,34 +13,28 @@ struct QuietTopicView: View {
     private var identity: String { subscription.objectID.uriRepresentation().absoluteString }
 
     var body: some View {
-        NavigationView {
-            Form {
-                Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline."))) {
-                    choice(0, title: String(localized: "Off"))
-                    ForEach(QuietTopicAlerts.intervals, id: \.self) { interval in
-                        choice(interval, title: QuietTopicAlerts.intervalTitle(interval))
-                    }
-                }
-                if notificationsDenied {
-                    Section { Text(String(localized: "Allow notifications in Settings to receive quiet alerts.")) }
+        Form {
+            Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline."))) {
+                choice(0, title: String(localized: "Off"))
+                ForEach(QuietTopicAlerts.intervals, id: \.self) { interval in
+                    choice(interval, title: QuietTopicAlerts.intervalTitle(interval))
                 }
             }
-            .navigationTitle(String(localized: "Alert if quiet"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: SheetCloseButton.placement) {
-                SheetCloseButton { presentationMode.wrappedValue.dismiss() }
-            } }
-            .onAppear {
-                selected = alerts.interval(for: identity)
-                UNUserNotificationCenter.current().getNotificationSettings { settings in
-                    DispatchQueue.main.async { notificationsDenied = settings.authorizationStatus == .denied }
-                }
+            if notificationsDenied {
+                Section { Text(String(localized: "Allow notifications in Settings to receive quiet alerts.")) }
             }
-            .alert(String(localized: "Couldn't schedule quiet alert"), isPresented: $failed) {
-                Button(String(localized: "OK"), role: .cancel) {}
-            } message: { Text(String(localized: "Try selecting the interval again.")) }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+        .navigationTitle(String(localized: "Alert if quiet"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            selected = alerts.interval(for: identity)
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                DispatchQueue.main.async { notificationsDenied = settings.authorizationStatus == .denied }
+            }
+        }
+        .alert(String(localized: "Couldn't schedule quiet alert"), isPresented: $failed) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: { Text(String(localized: "Try selecting the interval again.")) }
     }
 
     private func choice(_ interval: TimeInterval, title: String) -> some View {

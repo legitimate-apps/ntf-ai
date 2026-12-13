@@ -43,7 +43,7 @@ struct SubscriptionListView: View {
             if let openedSubscription {
                 NotificationListView(subscription: openedSubscription, openMessageSequence: openMessageSequence)
             } else {
-                PanePlaceholder(symbol: "tray.full", text: String(localized: "No topic selected"))
+                PanePlaceholder(symbol: "number", text: String(localized: "No topic selected"))
             }
         }
         // On the tab, not on the list: the first topic turns one column into two, and Add topic's second step is
@@ -132,6 +132,9 @@ struct SubscriptionListView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) { AccountToolbarButton() }
             ToolbarItem(placement: .navigationBarTrailing) {
+                if subscriptionsModel.subscriptions.isEmpty { ScanTopicButton() }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     self.showingAddDialog = true
                 } label: {
@@ -171,7 +174,6 @@ struct SubscriptionListView: View {
 
 struct SubscriptionItemNavView: View {
     @EnvironmentObject private var store: Store
-    @ObservedObject private var topicLayoutStore = TopicLayoutStore.shared
     @ObservedObject var subscription: Subscription
     let summary: Store.SubscriptionSummary?
     var showServerAddress: Bool = false
@@ -182,9 +184,7 @@ struct SubscriptionItemNavView: View {
     @State private var unsubscribeAlert = false
     @State private var showMuteOptions = false
     @State private var shareRequest: ShareRequest?
-    @State private var showQuietOptions = false
-    @State private var showSoundOptions = false
-    @State private var showIconPicker = false
+    @State private var showSettings = false
     
     private var subscriptionManager: SubscriptionManager {
         return SubscriptionManager(store: store)
@@ -252,18 +252,7 @@ struct SubscriptionItemNavView: View {
                     }
                     Section {
                         TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
-                        QuietTopicButton(showingOptions: $showQuietOptions)
-                        TopicSoundButton(showingOptions: $showSoundOptions)
-                        TopicIconButton(showingOptions: $showIconPicker)
-                        Toggle(isOn: Binding(
-                            get: {
-                                _ = topicLayoutStore.revision
-                                return topicLayoutStore.isCompact(for: subscription)
-                            },
-                            set: { topicLayoutStore.setCompact($0, for: subscription) }
-                        )) {
-                            Label(String(localized: "Compact layout"), systemImage: "list.bullet.rectangle")
-                        }
+                        TopicSettingsButton { showSettings = true }
                     }
                     Section {
                         Button(role: .destructive) {
@@ -329,12 +318,8 @@ struct SubscriptionItemNavView: View {
         }
         .modifier(PaneRowTap(open: open))
         .accessibilityElement(children: .combine)
-        .sheet(isPresented: $showQuietOptions) { QuietTopicView(subscription: subscription) }
-        .sheet(isPresented: $showSoundOptions) { TopicSoundView(subscription: subscription) }
-        .sheet(isPresented: $showIconPicker) { TopicIconPickerView(subscription: subscription) }
-        .sheet(isPresented: $showMuteOptions) {
-            TopicMuteView(subscription: subscription)
-        }
+        .sheet(isPresented: $showSettings) { TopicSettingsView(subscription: subscription).asSheet().environmentObject(store) }
+        .sheet(isPresented: $showMuteOptions) { TopicMuteView(subscription: subscription).asSheet() }
         .confirmationDialog(String(localized: "Unsubscribe from \(subscription.shortDisplayName())?"),
                             isPresented: $unsubscribeAlert, titleVisibility: .visible) {
             Button(String(localized: "Unsubscribe"), role: .destructive) {
@@ -378,7 +363,7 @@ struct SubscriptionItemRowView: View {
         let lastTime = summary.map { $0.lastTime } ?? subscription.lastNotification().map { $0.time }
         let lastDateTime = lastTime.map { Notification.topicListTime(for: Date(timeIntervalSince1970: TimeInterval($0))) }
         HStack(alignment: .top, spacing: 12) {
-            TopicAvatar(name: subscription.shortDisplayName(),
+            TopicAvatar(name: subscription.shortDisplayName(), address: subscription.urlString(),
                         subscriptionIdentity: subscription.iconIdentity,
                         iconUrl: lastNotification?.iconUrl(),
                         surface: .topicRow)

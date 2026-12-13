@@ -90,8 +90,8 @@ struct AccountPageView: View {
             .navigationTitle(String(localized: "Account"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Done")) { flow.route = nil }
+                ToolbarItem(placement: SheetCloseButton.placement) {
+                    SheetCloseButton { flow.route = nil }
                         .accessibilityIdentifier("account-page-done")
                 }
             }

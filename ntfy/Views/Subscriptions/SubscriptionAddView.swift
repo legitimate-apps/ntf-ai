@@ -18,7 +18,6 @@ struct SubscriptionAddView: View {
     /// The server picked, linked or pasted; nil for the default.
     @State private var server: String?
     @State private var addingServer = false
-    @State private var copiedAddress: String?
     
     @State private var showLogin: Bool = false
     @State private var showAccountTopics = false
@@ -165,22 +164,8 @@ struct SubscriptionAddView: View {
                 }
                 if let address = sendAddress {
                     Section {
-                        Button {
-                            UIPasteboard.general.string = address
-                            copiedAddress = address
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(localized: "Send messages to")).font(.subheadline).foregroundColor(.secondary)
-                                    Text(shortUrl(url: address)).foregroundColor(.primary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                Spacer()
-                                Image(systemName: copiedAddress == address ? "checkmark" : AppSymbol.copyText).accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityHint(String(localized: "Copies the address"))
-                        .accessibilityIdentifier("subscription-send-address")
+                        SendAddressRow(address: address)
+                            .accessibilityIdentifier("subscription-send-address")
                     }
                 }
                 if let user = store.getTransportCredential(baseUrl: selectedBaseUrl) {
@@ -230,7 +215,7 @@ struct SubscriptionAddView: View {
             // The label stays while subscribing, so the capsule keeps its width; the form shows progress.
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: subscribeOrShowLoginAction) {
-                    Text(String(localized: "Subscribe"))
+                    ConfirmLabel(title: String(localized: "Subscribe"))
                 }
                 .accessibilityValue(loading ? String(localized: "In progress") : "")
                 .disabled(loading || !isAddViewValid())
@@ -262,7 +247,7 @@ struct SubscriptionAddView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: subscribeWithUserAction) {
-                    Text(String(localized: "Subscribe"))
+                    ConfirmLabel(title: String(localized: "Subscribe"))
                 }
                 .accessibilityValue(loading ? String(localized: "In progress") : "")
                 .disabled(loading || !isLoginViewValid())

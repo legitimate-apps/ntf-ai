@@ -228,11 +228,8 @@ struct ChangePasswordView: View {
             } content: {
                 VStack(alignment: .leading, spacing: 16) {
                     AccountField(label: String(localized: "Current password"), text: $current, kind: .password, identifier: "password-current")
-                    AccountField(label: String(localized: "New password"), text: $new, kind: .newPassword, identifier: "password-new")
-                    AccountField(label: String(localized: "Confirm new password"), text: $confirm, kind: .newPassword, identifier: "password-confirm")
-                    if let problem = AccountFormRules.passwordProblem(new, confirm: confirm) {
-                        Text(problem).font(.footnote).foregroundColor(.secondary)
-                    }
+                    NewPasswordFields(label: String(localized: "New password"), confirmLabel: String(localized: "Confirm new password"),
+                                      password: $new, confirm: $confirm, identifier: "password", passwordIdentifier: "password-new")
                     if let error { AccountErrorBanner(message: error) }
                 }
             } buttons: {

@@ -20,7 +20,8 @@ class NotificationsObservable: NSObject, ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var searchSubscription: AnyCancellable?
     private let searchInput = PassthroughSubject<String, Never>()
-    private var query = ""
+    /// What `notifications` was searched for.
+    private(set) var query = ""
     private var capacity = pageSize
     private var publishedOrder: [(NSManagedObjectID, Int64)] = []
     /// A topic changed in this context and isn't on disk yet. Activity's fetch reads the mute from the
@@ -111,6 +112,8 @@ class NotificationsObservable: NSObject, ObservableObject {
     func scheduleSearch(_ text: String) { searchInput.send(text) }
 
     func search(_ text: String) {
+        // The keyboard adds a space after a word it completes, and the message may end there.
+        let text = text.trimmingCharacters(in: .whitespaces)
         guard query != text else { return }
         query = text
         refetch()

@@ -148,7 +148,7 @@ struct FeedbackSheet: View {
                     } else if phase == .sent || phase == .queued {
                         Button(String(localized: "Done"), action: onClose)
                     } else {
-                        Button(String(localized: "Send"), action: submit)
+                        Button(action: submit) { ConfirmLabel(title: String(localized: "Send")) }
                             .disabled(!canSend)
                             .accessibilityIdentifier("feedback-send")
                     }

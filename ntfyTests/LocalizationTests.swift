@@ -99,7 +99,7 @@ final class LocalizationTests: XCTestCase {
             "Device registration",
             "The encryption password is unavailable. Unlock your device or set the topic password again. Nothing was sent.",
             "This topic is end-to-end encrypted, but its password can't be read right now, so the test message would go out unencrypted. Try again after unlocking your device, or set the password again.",
-            "With a password, messages are encrypted by whoever sends them, in transit and on the server: the server, Google and Apple see only ciphertext. Once they arrive they are stored readable on this device. The password stays on this device only and isn't backed up, so a restored or new device needs it entered again. Senders need the same password; see \"How to send encrypted messages\".",
+            "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up.",
             "Your server's upstream-base-url must be https://ntfy.sh, with instant banners on in Settings, or %@. Its configured base-url must exactly match the server address used for this subscription, including scheme, port, path and spelling. The relay keeps only recent acceptance times (up to 2 minutes); it does not report device delivery.",
             "%@ received a wake-up for this topic at %@, and FCM accepted it. This does not prove your device received it or that this test caused the wake-up.",
             "The server sign-in is unavailable. Unlock your device or sign in again in Settings. Nothing was sent.",
@@ -113,7 +113,6 @@ final class LocalizationTests: XCTestCase {
             "Your device provides reports after some crashes, hangs or resource issues. They may arrive later and do not cover every incident.",
             "Date shown is the end of the reporting period. The JSON file contains call stacks and technical metadata. You can attach it to a bug report.",
             "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps.",
-            "Allowed messages use their usual topic sound and urgency. Notification and Focus settings still apply.",
             "Messages can arrive late or only when you open the app. Turn it on in the Settings app under General → Background App Refresh.",
             "Background updates are paused to save battery, so messages can arrive late. Turn it off in the Settings app under Battery.",
             "Shows the system notification permission prompt",
@@ -489,7 +488,6 @@ final class LocalizationTests: XCTestCase {
 
     func testVersion140ReleaseNotesResolveInEveryBundledLanguage() throws {
         let release = try XCTUnwrap(ReleaseNotes.shipped.first { $0.version == "1.40.0" })
-        XCTAssertEqual(ReleaseNotes.shipped.first?.version, "1.40.0", "the newest release leads")
         XCTAssertEqual(release.bullets.count, 3)
         let expected: [String: [String]] = [
             "en": ["Create a free notif account, no email needed. Sign in on your other devices and your topics are there too.", "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time.", "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox."],

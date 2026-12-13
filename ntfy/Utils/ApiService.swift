@@ -391,7 +391,7 @@ class ApiService {
             case .textTooLarge: return String(localized: "Messages must be smaller than 4 KB of text. Shorten this message or attach the text as a file to avoid truncated text or an automatic attachment.")
             case .invalidPublishOptions: return String(localized: "Check the click and attachment URLs. Use http or https, and choose either a URL or a file.")
             case .encryptedAttachment: return String(localized: "Attachments cannot be sent to encrypted topics. Remove the attachment and try again.")
-            case .attachmentTooLarge: return String(localized: "This file exceeds the server's available upload size, or is empty. Choose a smaller file or check the upload limits again.")
+            case .attachmentTooLarge: return String(localized: "This file is empty or larger than the server allows. Choose a smaller one.")
             case .attachmentUnreadable: return String(localized: "The file could not be opened. Choose it again.")
             case .publishWait(let seconds): return String(localized: "The server is pausing publishes. Try again in \(seconds) seconds.")
             case .publishNeedsChange: return String(localized: "The server requires a change before another publish. Check your server quota, account or attachment, then try again.")

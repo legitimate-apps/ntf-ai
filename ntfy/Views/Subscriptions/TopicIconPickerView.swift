@@ -58,26 +58,11 @@ enum TopicIconFetcher {
     }
 }
 
-struct TopicIconButton: View {
-    @Binding var showingOptions: Bool
-
-    var body: some View {
-        Button {
-            showingOptions = true
-        } label: {
-            Label(String(localized: "Topic icon"), systemImage: AppSymbol.topicIcon)
-        }
-        .accessibilityIdentifier("topic-icon-action")
-    }
-}
-
-/// Picker sheet for setting, changing, or removing a topic's custom icon (Photos, Files, pasted
+/// Picker for setting, changing, or removing a topic's custom icon (Photos, Files, pasted
 /// image URL, emoji, or drag-and-drop on iPad and Mac). Saves immediately on selection.
 struct TopicIconPickerView: View {
     @ObservedObject var subscription: Subscription
     @ObservedObject private var iconStore = TopicIconStore.shared
-    @Environment(\.dismiss) private var dismiss
-
     @State private var showPhotos = false
     @State private var showFiles = false
     @State private var urlInput = ""
@@ -106,56 +91,48 @@ struct TopicIconPickerView: View {
     }
 
     var body: some View {
-        NavigationView {
-            Form {
-                previewSection
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundColor(InboxColor.error)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("topic-icon-error")
-                    }
-                }
-                imageSourceSection
-                urlSection
-                emojiSection
-            }
-            .navigationTitle(String(localized: "Topic icon"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: SheetCloseButton.placement) {
-                    SheetCloseButton { dismiss() }
+        Form {
+            previewSection
+            if let errorMessage {
+                Section {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .foregroundColor(InboxColor.error)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("topic-icon-error")
                 }
             }
-            .onDrop(of: [.image, .fileURL], isTargeted: $isDropTargeted) { providers in
-                handleDrop(providers: providers)
-            }
-            .sheet(isPresented: $showPhotos) {
-                TopicIconPhotoPicker(
-                    cancel: { showPhotos = false },
-                    completion: { result in
-                        showPhotos = false
-                        handleImportedDataResult(result)
-                    }
-                )
-            }
-            .fileImporter(
-                isPresented: $showFiles,
-                allowedContentTypes: [.png, .jpeg, .gif, .webP, .heic, .image]
-            ) { result in
-                handleFileImporterResult(result)
-            }
-            .onAppear {
-                if let emoji = currentEmoji, emojiInput.isEmpty {
-                    emojiInput = emoji
+            imageSourceSection
+            urlSection
+            emojiSection
+        }
+        .navigationTitle(String(localized: "Topic icon"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onDrop(of: [.image, .fileURL], isTargeted: $isDropTargeted) { providers in
+            handleDrop(providers: providers)
+        }
+        .sheet(isPresented: $showPhotos) {
+            TopicIconPhotoPicker(
+                cancel: { showPhotos = false },
+                completion: { result in
+                    showPhotos = false
+                    handleImportedDataResult(result)
                 }
-            }
-            .onDisappear {
-                activeTask?.cancel()
+            )
+        }
+        .fileImporter(
+            isPresented: $showFiles,
+            allowedContentTypes: [.png, .jpeg, .gif, .webP, .heic, .image]
+        ) { result in
+            handleFileImporterResult(result)
+        }
+        .onAppear {
+            if let emoji = currentEmoji, emojiInput.isEmpty {
+                emojiInput = emoji
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+        .onDisappear {
+            activeTask?.cancel()
+        }
     }
 
     private var previewSection: some View {
@@ -163,6 +140,7 @@ struct TopicIconPickerView: View {
             VStack(spacing: 12) {
                 TopicAvatar(
                     name: subscription.shortDisplayName(),
+                    address: subscription.urlString(),
                     subscriptionIdentity: subscription.iconIdentity,
                     iconUrl: nil,
                     size: 80,

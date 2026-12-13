@@ -34,7 +34,11 @@ struct InboxView: View {
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) { AccountToolbarButton() }
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        if canMarkAllRead { InboxToolbarMarkAllReadButton(action: markAllRead) }
+                        if canMarkAllRead {
+                            InboxToolbarMarkAllReadButton(action: markAllRead)
+                        } else if subscriptions.subscriptions.isEmpty {
+                            ScanTopicButton()
+                        }
                     }
                 }
                 .modifier(ClearWaitingConfirm())
@@ -436,15 +440,13 @@ struct ClearWaitingMenu: ViewModifier {
     }
 }
 
-/// The menu's body: what clearing does, then the one destructive item, which asks before it clears.
+/// The menu's one destructive item. The question it opens says what clearing does.
 /// No icon: the app tint would color it green beside the red title.
 struct ClearWaitingMenuItems: View {
     @Environment(\.askClearWaiting) private var ask
 
     var body: some View {
-        Section(header: Text(String(localized: "They leave Waiting on you on all your devices, and the agent is told. The messages stay in Activity."))) {
-            Button(String(localized: "Clear all"), role: .destructive) { ask?.ask() }
-        }
+        Button(String(localized: "Clear all"), role: .destructive) { ask?.ask() }
     }
 }
 

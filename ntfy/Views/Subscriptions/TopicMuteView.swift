@@ -20,31 +20,24 @@ struct TopicMuteView: View {
     @State private var saveFailed = false
 
     var body: some View {
-        NavigationView {
-            List {
-                Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))) {
-                    if TopicMute.isMuted(until: subscription.mutedUntil) {
-                        TopicMuteStatus(subscription: subscription)
-                        Button(String(localized: "Unmute")) { save(nil) }
-                            .foregroundColor(.primary)
-                    }
-                    ForEach(TopicMuteDuration.allCases) { duration in
-                        Button(duration.title) { save(duration.deadline()) }
-                            .foregroundColor(.primary)
-                    }
+        List {
+            Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))) {
+                if TopicMute.isMuted(until: subscription.mutedUntil) {
+                    TopicMuteStatus(subscription: subscription)
+                    Button(String(localized: "Unmute")) { save(nil) }
+                        .foregroundColor(.primary)
+                }
+                ForEach(TopicMuteDuration.allCases) { duration in
+                    Button(duration.title) { save(duration.deadline()) }
+                        .foregroundColor(.primary)
                 }
             }
-            .listStyle(InsetGroupedListStyle())
-            .navigationTitle(String(localized: "topic.mute.title", defaultValue: "Mute topic"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: SheetCloseButton.placement) {
-                    SheetCloseButton { presentationMode.wrappedValue.dismiss() }
-                }
-            }
-            .alert(isPresented: $saveFailed) {
-                Alert(title: Text(String(localized: "Couldn't save mute setting")), message: Text(String(localized: "Please try again.")), dismissButton: .default(Text("OK")))
-            }
+        }
+        .listStyle(InsetGroupedListStyle())
+        .navigationTitle(String(localized: "topic.mute.title", defaultValue: "Mute topic"))
+        .navigationBarTitleDisplayMode(.inline)
+        .alert(isPresented: $saveFailed) {
+            Alert(title: Text(String(localized: "Couldn't save mute setting")), message: Text(String(localized: "Please try again.")), dismissButton: .default(Text("OK")))
         }
     }
 

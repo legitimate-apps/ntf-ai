@@ -2900,7 +2900,8 @@ enum NtfyShBridgeCopy {
             text = String(localized: "\(serverName) is connecting to this server. Once it is listening, a message to these topics can wake this device.")
         }
         guard selfHosted, hold.isAboutBridgeList || hold == .removalPending else { return text }
-        return text + " " + directUpstreamNote
+        // A limit's text ends in a time, not a full stop.
+        return text + (text.hasSuffix(".") ? " " : ". ") + directUpstreamNote
     }
 
     static func directReason(_ hold: DirectWatch.Hold) -> String {

@@ -53,18 +53,8 @@ private enum TopicSoundFailure: String, Identifiable {
     }
 }
 
-struct TopicSoundButton: View {
-    @Binding var showingOptions: Bool
-    var body: some View {
-        Button { showingOptions = true } label: {
-            Label(String(localized: "Notification sound"), systemImage: AppSymbol.sound)
-        }
-    }
-}
-
 struct TopicSoundView: View {
     @ObservedObject var subscription: Subscription
-    @Environment(\.presentationMode) private var presentationMode
     @StateObject private var preview = TopicSoundPreview()
     @State private var selected: String?
     @State private var imports: [TopicSound] = []
@@ -77,66 +67,61 @@ struct TopicSoundView: View {
     private var identity: String { subscription.objectID.uriRepresentation().absoluteString }
 
     var body: some View {
-        NavigationView {
-            List {
-                Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Tap a sound to select and preview it. Muted topics stay quiet. Critical alerts use the system critical sound."))) {
-                    soundRow(nil, title: String(localized: "Default"))
-                    ForEach(TopicSound.builtins) { sound in soundRow(sound.id, title: sound.title) }
-                }
-                Section(header: Text(String(localized: "Imported sounds")), footer: Text(String(localized: "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps."))) {
-                    ForEach(imports) { sound in soundRow(sound.id, title: sound.title) }
-                        .onDelete(perform: remove)
-                        .deleteDisabled(busy)
-                    Button { importing = true } label: {
-                        Label(String(localized: "Import sound from Files"), systemImage: "square.and.arrow.down")
-                            .foregroundColor(.primary)
-                    }
-                    .accessibilityIdentifier("sound-import")
-                    .disabled(busy)
-                    if busy { ProgressView() }
-                }
+        List {
+            Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Tap a sound to select and preview it. Muted topics stay quiet. Critical alerts use the system critical sound."))) {
+                soundRow(nil, title: String(localized: "Default"))
+                ForEach(TopicSound.builtins) { sound in soundRow(sound.id, title: sound.title) }
             }
-            .listStyle(InsetGroupedListStyle())
-            .navigationTitle(String(localized: "Notification sound"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: SheetCloseButton.placement) {
-                    SheetCloseButton { presentationMode.wrappedValue.dismiss() }
+            Section(header: Text(String(localized: "Imported sounds")), footer: Text(String(localized: "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps."))) {
+                ForEach(imports) { sound in soundRow(sound.id, title: sound.title) }
+                    .onDelete(perform: remove)
+                    .deleteDisabled(busy)
+                Button { importing = true } label: {
+                    Label(String(localized: "Import sound from Files"), systemImage: "square.and.arrow.down")
+                        .foregroundColor(.primary)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    if !imports.isEmpty { EditButton().disabled(busy).accessibilityIdentifier("sound-edit") }
-                }
+                .accessibilityIdentifier("sound-import")
+                .disabled(busy)
+                if busy { ProgressView() }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-                switch result {
-                case .success(let source):
-                    busy = true
-                    importTask = Task {
-                        do {
-                            let sound = try await Task.detached { try TopicSoundImporter.importFile(source, library: library) }.value
-                            guard !Task.isCancelled else { busy = false; return }
-                            imports = library.imports
-                            select(sound.id)
-                        } catch { failure = .importing }
-                        busy = false
-                    }
-                case .failure: failure = .importing
-                }
-            }
-            .alert(item: $failure) { error in
-                Alert(title: Text(error.title), message: Text(error.message),
-                      dismissButton: .default(Text("OK")))
-            }
-            .task {
-                selected = library.resolvedChoice(for: identity)
-                busy = true
-                do { try await Task.detached { try TopicSoundImporter.installBuiltins(library: library) }.value }
-                catch { failure = .preparation }
-                imports = library.imports
-                busy = false
-            }
-            .onDisappear { importTask?.cancel(); preview.stop() }
         }
+        .listStyle(InsetGroupedListStyle())
+        .navigationTitle(String(localized: "Notification sound"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if !imports.isEmpty { EditButton().disabled(busy).accessibilityIdentifier("sound-edit") }
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
+            switch result {
+            case .success(let source):
+                busy = true
+                importTask = Task {
+                    do {
+                        let sound = try await Task.detached { try TopicSoundImporter.importFile(source, library: library) }.value
+                        guard !Task.isCancelled else { busy = false; return }
+                        imports = library.imports
+                        select(sound.id)
+                    } catch { failure = .importing }
+                    busy = false
+                }
+            case .failure: failure = .importing
+            }
+        }
+        .alert(item: $failure) { error in
+            Alert(title: Text(error.title), message: Text(error.message),
+                  dismissButton: .default(Text("OK")))
+        }
+        .task {
+            selected = library.resolvedChoice(for: identity)
+            busy = true
+            do { try await Task.detached { try TopicSoundImporter.installBuiltins(library: library) }.value }
+            catch { failure = .preparation }
+            imports = library.imports
+            busy = false
+        }
+        .onDisappear { importTask?.cancel(); preview.stop() }
         .environment(\.editMode, $editMode)
     }
 

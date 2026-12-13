@@ -13,6 +13,7 @@ struct ComposeSheetView: View {
     @State private var showFiles = false
     @State private var showPhotos = false
     @State private var confirmDiscard = false
+    @State private var showOptions = false
     @Environment(\.answerHaptics) private var haptics
 
     init(subscription: Subscription, model: ComposeModel? = nil) {
@@ -59,24 +60,8 @@ struct ComposeSheetView: View {
                         attachmentRow
                     }
                 }
-                Section(header: Text(String(localized: "Options"))) {
-                    Toggle(String(localized: "Markdown"), isOn: $model.markdown)
-                    TextField(String(localized: "Tags, separated by commas"), text: $model.tags)
-                        .autocapitalization(.none).disableAutocorrection(true)
-                    Picker(String(localized: "Priority"), selection: $model.priority) {
-                        Text(String(localized: "Minimum")).tag(1)
-                        Text(String(localized: "Low")).tag(2)
-                        Text(String(localized: "Default")).tag(3)
-                        Text(String(localized: "High")).tag(4)
-                        Text(String(localized: "Maximum")).tag(5)
-                    }
-                    urlField(String(localized: "Click URL (optional)"), text: $model.clickURL).accessibilityIdentifier("compose-click")
-                    TextField(String(localized: "Delay, for example 30m or 3h"), text: $model.delay)
-                        .autocapitalization(.none).disableAutocorrection(true)
-                    Text(String(localized: "Delayed messages appear when the server delivers them.")).font(.caption).foregroundColor(.secondary)
-                    if !encrypted && model.fileURL == nil {
-                        urlField(String(localized: "Attachment URL (optional)"), text: $model.attachmentURL)
-                    }
+                Section {
+                    DisclosureGroup(String(localized: "Options"), isExpanded: $showOptions) { options }
                 }
                 if !model.error.isEmpty {
                     Section {
@@ -113,11 +98,7 @@ struct ComposeSheetView: View {
                         }
                     } label: {
                         // The colour sits on the Text: glassProminent ignores a foregroundStyle on the button.
-                        if let label = ComposeSendLook.label(enabled: model.canSend) {
-                            Text(String(localized: "Send")).foregroundColor(label)
-                        } else {
-                            Text(String(localized: "Send"))
-                        }
+                        Text(String(localized: "Send")).foregroundColor(ComposeSendLook.label(enabled: model.canSend))
                     }
                         .modifier(ComposeSendLook())
                         .disabled(!model.canSend).accessibilityIdentifier("compose-send")
@@ -134,9 +115,10 @@ struct ComposeSheetView: View {
         .brandSwitchStyle()
         .interactiveDismissDisabled(model.busy || model.dirty)
         .onChange(of: model.error) { error in
-            if !error.isEmpty { haptics.play(.failure) }
+            guard !error.isEmpty else { return }
+            haptics.play(.failure)
+            UIAccessibility.post(notification: .announcement, argument: error)
         }
-        .onAppear(perform: loadLimits)
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item]) { model.selectFile($0) }
         .sheet(isPresented: $showPhotos) {
             ComposePhotoPicker(limit: model.attachmentLimit ?? 0, cancel: { showPhotos = false }) { result in
@@ -146,6 +128,26 @@ struct ComposeSheetView: View {
                 case .failure(let failure): model.error = failure.userMessage
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var options: some View {
+        Toggle(String(localized: "Markdown"), isOn: $model.markdown)
+        TextField(String(localized: "Tags, separated by commas"), text: $model.tags)
+            .autocapitalization(.none).disableAutocorrection(true)
+        Picker(String(localized: "Priority"), selection: $model.priority) {
+            Text(String(localized: "Minimum")).tag(1)
+            Text(String(localized: "Low")).tag(2)
+            Text(String(localized: "Default")).tag(3)
+            Text(String(localized: "High")).tag(4)
+            Text(String(localized: "Maximum")).tag(5)
+        }
+        urlField(String(localized: "Click URL (optional)"), text: $model.clickURL).accessibilityIdentifier("compose-click")
+        TextField(String(localized: "Delay, for example 30m or 3h"), text: $model.delay)
+            .autocapitalization(.none).disableAutocorrection(true)
+        if !encrypted && model.fileURL == nil {
+            urlField(String(localized: "Attachment URL (optional)"), text: $model.attachmentURL)
         }
     }
 
@@ -194,57 +196,40 @@ struct ComposeSheetView: View {
             }
         } else {
             HStack(spacing: 4) {
-                Button { showPhotos = true } label: {
+                Button { attach { showPhotos = true } } label: {
                     Image(systemName: "photo").frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(String(localized: "Choose photo"))
                 .accessibilityIdentifier("compose-photo")
-                .disabled(!canAttachFile)
-                Button { showFiles = true } label: {
+                .disabled(!model.attachmentURL.isEmpty)
+                Button { attach { showFiles = true } } label: {
                     Image(systemName: "paperclip").frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(String(localized: "Choose file"))
                 .accessibilityIdentifier("compose-file")
-                .disabled(!canAttachFile)
+                .disabled(!model.attachmentURL.isEmpty)
                 Spacer(minLength: 0)
-                if model.attachmentLimit == nil {
-                    Button(String(localized: "Check upload limits")) { loadLimits() }
-                        .buttonStyle(.borderless)
-                        .font(.subheadline)
-                        .disabled(model.loadingLimits)
-                }
+                if model.loadingLimits { ProgressView() }
             }
             .font(.title3)
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 16))
         }
     }
 
-    private var canAttachFile: Bool {
-        guard let limit = model.attachmentLimit else { return false }
-        return limit > 0 && model.attachmentURL.isEmpty
-    }
-
     @ViewBuilder
     private var attachmentFooter: some View {
-        if encrypted {
-            Text(String(localized: "Attachments are unavailable for encrypted topics. Your message, title, tags and click URL stay encrypted."))
-        } else if let limit = model.attachmentLimit {
-            Text(String(localized: "Available upload size: \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file))"))
-        } else {
-            Text(String(localized: "Upload limits are unavailable. You can still attach a URL."))
-        }
+        if encrypted { Text(String(localized: "Encrypted topics can't have attachments.")) }
     }
 
     private func urlField(_ label: String, text: Binding<String>) -> some View {
         TextField(label, text: text).keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true)
             .accessibilityLabel(label)
     }
-    private func loadLimits() {
-        guard !encrypted else { return }
+    private func attach(_ pick: @escaping () -> Void) {
         let baseURL = subscription.baseUrl ?? ""
-        model.loadLimits(baseURL: baseURL, user: store.getTransportCredential(baseUrl: baseURL))
+        model.prepareAttachment(baseURL: baseURL, user: store.getTransportCredential(baseUrl: baseURL), ready: pick)
     }
     private func close() {
         model.close()
@@ -311,8 +296,8 @@ private struct ComposeTitle: ViewModifier {
 /// label, the same green as every other Send; earlier, the answer fill as the text colour.
 struct ComposeSendLook: ViewModifier {
     /// The label on the Forest glass. Set, never left to the system: iOS 26 picks black for this green
-    /// in dark mode (3.74:1, DESIGN-REVIEW F1). Disabled keeps the system's dimmed look.
-    static func label(enabled: Bool) -> Color? { enabled ? AnswerColor.label : nil }
+    /// in dark mode (3.74:1, DESIGN-REVIEW F1), and its disabled grey barely reads.
+    static func label(enabled: Bool) -> Color { enabled ? AnswerColor.label : AnswerColor.disabledLabel }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {

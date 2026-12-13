@@ -23,52 +23,79 @@ struct QuietHoursView: View {
         let first = Calendar.current.firstWeekday
         return (0..<7).map { (first - 1 + $0) % 7 + 1 }
     }
+
     var body: some View {
         Form {
-            Section(footer: Text(String(localized: "Messages stay in history and Notification Center without sound, banners or waking the screen. Topic mute always takes precedence."))) {
-                Toggle(String(localized: "Enable quiet hours"), isOn: $schedule.enabled)
+            Section(footer: Text(String(localized: "Messages still arrive, without sound or banners."))) {
+                Toggle(String(localized: "Enable quiet hours"), isOn: $schedule.enabled.animation())
             }
-            Section(footer: Text(String(localized: "Uses your current time zone. Days select when quiet hours start. Matching start and end times silence the whole selected day."))) {
-                DatePicker(String(localized: "Start time"), selection: time(\QuietHours.start), displayedComponents: .hourAndMinute)
-                DatePicker(String(localized: "End time"), selection: time(\QuietHours.end), displayedComponents: .hourAndMinute)
-                ForEach(weekdays, id: \.self) { day in
-                    Toggle(Calendar.current.weekdaySymbols[day - 1], isOn: Binding(
-                        get: { schedule.days.contains(day) },
-                        set: { selected in
-                            schedule.days.removeAll { $0 == day }
-                            if selected { schedule.days.append(day) }
-                        }))
-                }
-            }
-            Section(footer: Text(String(localized: "Allowed messages use their usual topic sound and urgency. Notification and Focus settings still apply."))) {
-                Toggle(String(localized: "Allow priority 5"), isOn: $schedule.allowUrgent)
-                NavigationLink(String(localized: "Allowed topics")) {
-                    List {
-                        ForEach(store.getSubscriptions() ?? [], id: \.objectID) { subscription in
-                            let identity = topicUrl(baseUrl: normalizeBaseUrl(subscription.baseUrl!), topic: subscription.topic!)
-                            Toggle(isOn: Binding(get: { schedule.exceptions.contains(identity) }, set: { allowed in
-                                schedule.exceptions.removeAll { $0 == identity }
-                                if allowed { schedule.exceptions.append(identity) }
-                            })) {
-                                VStack(alignment: .leading) {
-                                    Text(subscription.shortDisplayName())
-                                    Text(shortUrl(url: HostedServer.publicURL(identity))).font(.caption).foregroundColor(.secondary)
-                                }.fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                    .navigationTitle(String(localized: "Allowed topics"))
-                    .navigationBarTitleDisplayMode(.inline)
-                }
+            if schedule.enabled {
+                times
+                exceptions
             }
         }
         .navigationTitle(String(localized: "Quiet hours"))
         .navigationBarTitleDisplayMode(.inline)
+        // Left open here while a topic was allowed in its own settings: saving the old copy would undo that.
+        .onAppear { schedule = QuietHours.load() }
         .onChange(of: schedule) { value in
             value.save()
             QuietTopicAlerts.shared.refreshQuietHours()
         }
     }
+
+    private var times: some View {
+        Section {
+            DatePicker(String(localized: "Start time"), selection: time(\QuietHours.start), displayedComponents: .hourAndMinute)
+            DatePicker(String(localized: "End time"), selection: time(\QuietHours.end), displayedComponents: .hourAndMinute)
+            VStack(alignment: .leading, spacing: 6) {
+                // A night belongs to the day it starts on: Monday 22:00 to Tuesday 7:00 is Monday.
+                Text(String(localized: "Starts on"))
+                HStack(spacing: 4) {
+                    ForEach(weekdays, id: \.self) { day in
+                        DayButton(day: day, isOn: schedule.days.contains(day)) {
+                            if schedule.days.contains(day) {
+                                schedule.days.removeAll { $0 == day }
+                            } else {
+                                schedule.days.append(day)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        } footer: {
+            if schedule.days.isEmpty {
+                Text(String(localized: "Pick at least one day, or quiet hours never start."))
+            } else if schedule.start == schedule.end {
+                Text(String(localized: "The same start and end time means the whole day."))
+            }
+        }
+    }
+
+    private var exceptions: some View {
+        Section {
+            Toggle(String(localized: "Allow priority 5"), isOn: $schedule.allowUrgent)
+            NavigationLink(String(localized: "Allowed topics")) { allowedTopics }
+        }
+    }
+
+    private var allowedTopics: some View {
+        List {
+            ForEach(store.getSubscriptions() ?? [], id: \.objectID) { subscription in
+                let identity = topicUrl(baseUrl: normalizeBaseUrl(subscription.baseUrl!), topic: subscription.topic!)
+                Toggle(isOn: Binding(get: { schedule.allows(subscription) }, set: { schedule.setAllowed($0, subscription) })) {
+                    VStack(alignment: .leading) {
+                        Text(subscription.shortDisplayName())
+                        Text(shortUrl(url: HostedServer.publicURL(identity))).font(.caption).foregroundColor(.secondary)
+                    }.fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .navigationTitle(String(localized: "Allowed topics"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
     private func time(_ key: WritableKeyPath<QuietHours, Int>) -> Binding<Date> {
         Binding(get: {
             let minutes = schedule[keyPath: key]
@@ -77,5 +104,33 @@ struct QuietHoursView: View {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
             schedule[keyPath: key] = parts.hour! * 60 + parts.minute!
         })
+    }
+}
+
+/// One weekday as a round letter, on or off. Seven fit across the smallest iPhone.
+private struct DayButton: View {
+    let day: Int
+    let isOn: Bool
+    let toggle: () -> Void
+
+    private var name: String { Calendar.current.weekdaySymbols[day - 1] }
+
+    var body: some View {
+        Button(action: toggle) {
+            Text(Calendar.current.veryShortStandaloneWeekdaySymbols[day - 1])
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundColor(isOn ? AnswerColor.label : Color(.label))
+                .frame(maxWidth: 40, minHeight: 40, maxHeight: 40)
+                .background(Circle().fill(isOn ? AnswerColor.fill : Color(.tertiarySystemFill)))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(name) }
+        .accessibilityIdentifier("quiet-day-\(day)")
     }
 }

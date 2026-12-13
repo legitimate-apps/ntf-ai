@@ -6,17 +6,47 @@ import StoreKit
 import UserNotifications
 
 struct ReleaseNotes: Identifiable, Equatable {
+    /// One thing that changed. From 1.40 each has a symbol and a short title; older ones are a line of text.
+    struct Note: Hashable {
+        var symbol = ""
+        var title = ""
+        let text: String
+    }
+
     let version: String
-    let bullets: [String]
+    let notes: [Note]
     var id: String { version }
+    var bullets: [String] { notes.map(\.text) }
+
+    init(version: String, notes: [Note]) {
+        self.version = version
+        self.notes = notes
+    }
+
+    init(version: String, bullets: [String]) {
+        self.init(version: version, notes: bullets.map { Note(text: $0) })
+    }
 
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
-        ReleaseNotes(version: "1.40.0", bullets: [
-            String(localized: "Create a free notif account, no email needed. Sign in on your other devices and your topics are there too."),
-            String(localized: "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time."),
-            String(localized: "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox.")
+        ReleaseNotes(version: "1.41.0", notes: [
+            Note(symbol: "bubble.left.and.bubble.right", title: String(localized: "Answer right under the question"),
+                 text: String(localized: "Choices, dates, numbers and forms sit under the question, with one Send.")),
+            Note(symbol: "sidebar.left", title: String(localized: "Two panes on iPad and Mac"),
+                 text: String(localized: "Your messages stay on the left while you read one on the right.")),
+            Note(symbol: "server.rack", title: String(localized: "A page for your servers"),
+                 text: String(localized: "Add a server by its address in Settings. Each one shows its sign-in and its topics.")),
+            Note(symbol: "slider.horizontal.3", title: String(localized: "Topic settings"),
+                 text: String(localized: "Name, icon, sound, mute and encryption are on one page, in the topic's menu."))
+        ]),
+        ReleaseNotes(version: "1.40.0", notes: [
+            Note(symbol: "person.crop.circle", title: String(localized: "Free accounts"),
+                 text: String(localized: "Create a free notif account, no email needed. Sign in on your other devices and your topics are there too.")),
+            Note(symbol: "lock", title: String(localized: "Private topics"),
+                 text: String(localized: "Private topics are only for you and the agents you give a key. Messages notif sends there are encrypted, and you can revoke a key any time.")),
+            Note(symbol: "envelope.open", title: String(localized: "Invitations"),
+                 text: String(localized: "An agent can invite you to a new topic. Join or dismiss it from the notification or the Inbox."))
         ]),
         ReleaseNotes(version: "1.39.0", bullets: [
             String(localized: "An agent's question now shows on the Lock Screen, and a pinch on Apple Watch can no longer approve one by accident."),
@@ -266,21 +296,19 @@ struct WhatsNewView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 28) {
                     ForEach(entries) { entry in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(entry.version)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(.secondary)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(entry.bullets, id: \.self) { bullet in
-                                Text(bullet).fixedSize(horizontal: false, vertical: true)
-                            }
+                        VStack(alignment: .leading, spacing: 22) {
+                            ForEach(entry.notes, id: \.self) { NoteRow(note: $0) }
                         }
+                        Text(String(localized: "Version \(entry.version)"))
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+                .frame(maxWidth: 520, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(24)
             }
             // Pinned below the notes, so Continue never scrolls out of reach.
             .modifier(BottomBar {
@@ -295,6 +323,35 @@ struct WhatsNewView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+private struct NoteRow: View {
+    @Environment(\.sizeCategory) private var sizeCategory
+    @ScaledMetric(relativeTo: .title2) private var column: CGFloat = 36
+    let note: ReleaseNotes.Note
+
+    var body: some View {
+        if note.title.isEmpty {
+            Text(note.text).fixedSize(horizontal: false, vertical: true)
+        } else if sizeCategory.isAccessibilityCategory {
+            VStack(alignment: .leading, spacing: 8) { symbol; words }
+        } else {
+            HStack(alignment: .top, spacing: 16) { symbol.frame(width: column); words }
+        }
+    }
+
+    private var symbol: some View {
+        Image(systemName: note.symbol).font(.title).foregroundColor(.accentColor).accessibilityHidden(true)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(note.title).font(.headline)
+            Text(note.text).foregroundColor(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
     }
 }
 

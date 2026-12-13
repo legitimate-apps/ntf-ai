@@ -197,7 +197,7 @@ struct NotificationRowView: View {
                     expansionToggle(cue)
                 }
                 if notification.encryptionState == .locked {
-                    Text(String(localized: "Set this topic's password (topic menu → End-to-end encryption) to read it."))
+                    Text(String(localized: "Set this topic's password in Topic settings to read it."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

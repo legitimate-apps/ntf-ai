@@ -4,6 +4,32 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+/// Beside the account button while there are no topics: someone with a code on another screen scans it at once. The
+/// topic then opens, or waits in Add topic, exactly as from a link.
+struct ScanTopicButton: View {
+    @EnvironmentObject private var store: Store
+    @State private var scanning = false
+    @State private var route: TopicLinkRoute?
+
+    var body: some View {
+        Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
+            .accessibilityLabel(String(localized: "Scan QR code"))
+            .accessibilityIdentifier("toolbar-scan")
+            .hoverEffect(.automatic)
+            .sheet(isPresented: $scanning, onDismiss: {
+                // The next screen can't come up while this one is still going down.
+                if let route { TopicInviteCenter.shared.route = route }
+                route = nil
+            }) {
+                TopicQRScannerView(isShowing: $scanning) { code in
+                    route = TopicLinkRoute.resolve(scanned: code,
+                                                   subscriptionURLs: (store.getSubscriptions() ?? []).map { $0.urlString() })
+                    return route != nil
+                }
+            }
+    }
+}
+
 /// What the Inbox and Topics show before the first topic: a notification as it looks on a Lock Screen, then the three
 /// ways in. People arrive with ntfy topics, with an agent or app to connect, or with neither, so no way in outranks
 /// another, and the third one needs nothing but this device.

@@ -10,6 +10,7 @@ struct SearchView: View {
     @StateObject private var results = NotificationsObservable(scope: .search)
     @State private var query = ""
     @State private var opened: OpenedMessage?
+    @State private var recent = RecentSearches.load()
     /// Set by Cmd-F: the search field takes focus, so typing searches (iOS 18 and later).
     @Binding var focusRequested: Bool
 
@@ -25,9 +26,7 @@ struct SearchView: View {
             PaneStack(two: true, showing: opened?.paneID) {
                 list
                     .navigationTitle(String(localized: "Search"))
-                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
-                    .modifier(SearchFieldFocusRequest(requested: $focusRequested))
-                    .onChange(of: query) { results.scheduleSearch($0) }
+                    .modifier(field)
             } detail: {
                 MessagePane(opened: opened)
             }
@@ -47,9 +46,7 @@ struct SearchView: View {
                             MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
                         }
                     }
-                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
-                    .modifier(SearchFieldFocusRequest(requested: $focusRequested))
-                    .onChange(of: query) { results.scheduleSearch($0) }
+                    .modifier(field)
             }
         } else {
             NavigationView {
@@ -57,14 +54,23 @@ struct SearchView: View {
                     .navigationTitle(String(localized: "Search"))
                     .readableColumnStack()
                     .modifier(MessagePageLink(opened: $opened))
-                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
-                    .onChange(of: query) { results.scheduleSearch($0) }
+                    .modifier(field)
             }
             .navigationViewStyle(StackNavigationViewStyle())
         }
     }
 
+    private var field: SearchField {
+        SearchField(query: $query, focusRequested: $focusRequested, changed: results.scheduleSearch, submitted: remember)
+    }
+
+    private func remember() {
+        recent = RecentSearches.adding(query, to: recent)
+        RecentSearches.save(recent)
+    }
+
     private func open(_ notification: Notification, focusReply: Bool) {
+        remember()
         // Opening the open message again keeps its page, with whatever is typed on it.
         if !focusReply, opened?.notification == notification {
             opened?.chosen = true
@@ -85,12 +91,53 @@ struct SearchView: View {
         store.delete(notification: opened.notification)
     }
 
-    @ViewBuilder private var list: some View {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
+    /// Nothing typed yet: the last few searches, or what this page does.
+    @ViewBuilder private var start: some View {
+        if recent.isEmpty {
             InboxEmptyState(symbol: "magnifyingglass",
-                            title: NotificationHistoryStrings.search,
-                            message: String(localized: "Find a message from any topic by its title or text."))
+                            title: String(localized: "Find a message"),
+                            message: String(localized: "From any topic, by its title or text."))
+        } else {
+            List {
+                HStack {
+                    DayHeader(title: String(localized: "Recent searches"))
+                    Spacer()
+                    Button(String(localized: "Clear")) {
+                        recent = []
+                        RecentSearches.save(recent)
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(InboxColor.ink)
+                    .buttonStyle(.borderless)
+                    .textButtonHover()
+                    .accessibilityIdentifier("recent-clear")
+                }
+                .listRowSeparator(.hidden)
+                ForEach(recent, id: \.self) { words in
+                    Button {
+                        query = words
+                        results.search(words)
+                    } label: {
+                        Label {
+                            Text(words).foregroundColor(.primary).lineLimit(2)
+                        } icon: {
+                            Image(systemName: "clock").foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("recent-search")
+                }
+            }
+            .listStyle(.plain)
+            .modifier(ReadableCardWidth())
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        // Until the first results are in, the start page stays: "No matches" used to flash after one letter.
+        if query.trimmingCharacters(in: .whitespaces).isEmpty || results.query.isEmpty {
+            start
         } else if results.notifications.isEmpty {
             InboxEmptyState(symbol: "magnifyingglass",
                             title: NotificationHistoryStrings.noMatches,
@@ -115,7 +162,66 @@ struct SearchView: View {
             }
             .listStyle(.plain)
             .modifier(ReadableCardWidth())
+            .environment(\.searchedWords, results.query)
         }
+    }
+}
+
+/// The last searches that led somewhere: a message opened from the results, or Search pressed. On this device only.
+enum RecentSearches {
+    private static let key = "recentSearches"
+    static let limit = 5
+
+    static func load(from defaults: UserDefaults = .standard) -> [String] { defaults.stringArray(forKey: key) ?? [] }
+    static func save(_ list: [String], to defaults: UserDefaults = .standard) { defaults.set(list, forKey: key) }
+
+    /// Newest first; the same words again, in any case, move to the top.
+    static func adding(_ words: String, to list: [String]) -> [String] {
+        let words = words.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return list }
+        return Array(([words] + list.filter { $0.caseInsensitiveCompare(words) != .orderedSame }).prefix(limit))
+    }
+}
+
+private struct SearchedWordsKey: EnvironmentKey { static let defaultValue = "" }
+
+extension EnvironmentValues {
+    /// The words being searched for, marked in the titles and texts of the results.
+    var searchedWords: String {
+        get { self[SearchedWordsKey.self] }
+        set { self[SearchedWordsKey.self] = newValue }
+    }
+}
+
+extension AttributedString {
+    /// Every place the words appear, marked. Compares as the search does: any case, with or without accents.
+    func marking(_ words: String) -> AttributedString {
+        guard !words.isEmpty else { return self }
+        var marked = self
+        var from = marked.startIndex
+        while from < marked.endIndex,
+              let found = marked[from...].range(of: words, options: [.caseInsensitive, .diacriticInsensitive]),
+              found.lowerBound < found.upperBound {
+            marked[found].backgroundColor = Color("SearchMark")
+            from = found.upperBound
+        }
+        return marked
+    }
+}
+
+/// The search field, always visible, with what typing and pressing Search do.
+private struct SearchField: ViewModifier {
+    @Binding var query: String
+    @Binding var focusRequested: Bool
+    let changed: (String) -> Void
+    let submitted: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
+            .modifier(SearchFieldFocusRequest(requested: $focusRequested))
+            .onChange(of: query, perform: changed)
+            .onSubmit(of: .search, submitted)
     }
 }
 

@@ -53,11 +53,13 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
                         CircleIconButton(symbol: "chevron.left", label: String(localized: "Back"), action: onBack)
                             .accessibilityIdentifier("account-back")
                     }
-                    Spacer(minLength: 0)
+                    // Beside Back it keeps the right, so the two don't read as a pair.
+                    if onBack != nil { Spacer(minLength: 0) }
                     if let onClose {
                         CircleIconButton(symbol: "xmark", label: String(localized: "Close"), action: onClose)
                             .accessibilityIdentifier("account-close")
                     }
+                    if onBack == nil { Spacer(minLength: 0) }
                 }
                 .padding(.horizontal, -7)
                 .frame(height: 44)
@@ -168,6 +170,7 @@ struct AccountField: View {
     var kind: Kind = .plain
     var prompt: String?
     var identifier: String
+    var onFocus: (Bool) -> Void = { _ in }
     @FocusState private var focused: Bool
     @Environment(\.accountScrollTo) private var scrollTo
 
@@ -184,7 +187,10 @@ struct AccountField: View {
                 .accessibilityIdentifier(identifier)
         }
         .id(identifier)
-        .onChange(of: focused) { if $0 { scrollTo?.action(identifier) } }
+        .onChange(of: focused) {
+            if $0 { scrollTo?.action(identifier) }
+            onFocus($0)
+        }
     }
 
     @ViewBuilder private var field: some View {
@@ -209,6 +215,49 @@ struct AccountField: View {
         case .plain:
             TextField(prompt ?? "", text: $text)
         }
+    }
+}
+
+/// A new password, typed twice, with what's wrong with it underneath (`AccountFormRules.passwordNote`).
+struct NewPasswordFields: View {
+    let label: String
+    let confirmLabel: String
+    @Binding var password: String
+    @Binding var confirm: String
+    /// The form's prefix: its fields are "<prefix>-password" and "<prefix>-confirm".
+    let identifier: String
+    var passwordIdentifier: String?
+    @State private var typing: AccountFormRules.PasswordField?
+
+    private var note: AccountFormRules.PasswordNote? {
+        AccountFormRules.passwordNote(password, confirm: confirm, typing: typing)
+    }
+
+    var body: some View {
+        AccountField(label: label, text: $password, kind: .newPassword,
+                     identifier: passwordIdentifier ?? "\(identifier)-password", onFocus: { focus(.password, $0) })
+        AccountField(label: confirmLabel, text: $confirm, kind: .newPassword,
+                     identifier: "\(identifier)-confirm", onFocus: { focus(.confirm, $0) })
+        Group {
+            switch note {
+            case .hint(let text):
+                Text(text).foregroundColor(.secondary)
+            case .error(let text):
+                Label(text, systemImage: "exclamationmark.circle.fill").foregroundColor(InboxColor.error)
+                    .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+                    .id(text) // Another mistake is announced too.
+            case nil:
+                EmptyView()
+            }
+        }
+        .font(.footnote)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("\(identifier)-note")
+    }
+
+    /// One field can gain the focus before the other reports losing it.
+    private func focus(_ field: AccountFormRules.PasswordField, _ focused: Bool) {
+        if focused { typing = field } else if typing == field { typing = nil }
     }
 }
 

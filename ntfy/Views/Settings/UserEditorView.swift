@@ -111,7 +111,7 @@ struct UserEditorView: View {
                         if checking != nil {
                             ProgressView().accessibilityLabel(String(localized: "In progress"))
                         } else {
-                            Text(String(localized: "Save"))
+                            ConfirmLabel(title: String(localized: "Save"))
                         }
                     }
                     .disabled(validationMessage != nil || checking != nil)

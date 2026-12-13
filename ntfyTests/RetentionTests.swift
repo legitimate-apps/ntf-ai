@@ -278,6 +278,8 @@ final class RetentionTests: XCTestCase {
         XCTAssertEqual(model.notifications.count, 100)
         model.search("sample 0:")
         XCTAssertEqual(model.notifications.map(\.time), [1_790_000_000], "search must run in the store, including unloaded pages")
+        model.search(" live push ")
+        XCTAssertEqual(model.notifications.map(\.id), ["incremental-push"], "the space a keyboard adds must not hide the message")
         model.search("")
         model.loadOlder()
         model.loadOlder()

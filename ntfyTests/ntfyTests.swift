@@ -6178,6 +6178,53 @@ final class ntfyTests: XCTestCase {
         let node = TopicEncryptionSnippets.node(topicUrl: url, password: tricky)
         XCTAssertTrue(node.contains(#""he said \"hi\" \\ ✓""#), "a password must be a properly escaped literal")
         XCTAssertFalse(node.contains(TopicEncryptionSnippets.passwordPlaceholder))
+        XCTAssertFalse(node.contains("Authorization"), "no sign-in line where the server needs none")
+        for snippet in [TopicEncryptionSnippets.node(topicUrl: url, needsToken: true),
+                        TopicEncryptionSnippets.python(topicUrl: url, needsToken: true)] {
+            XCTAssertTrue(snippet.contains("Bearer") && snippet.contains("NTFY_TOKEN"), "a private server refuses a sender with no token")
+        }
+        let command = TopicEncryptionSnippets.ntf(server: "ntf-ai.app", topic: "my-topic", password: "it's $HOME `x`", needsToken: true)
+        XCTAssertTrue(command.contains(#"NTF_TOPIC_PASSWORD='it'\''s $HOME `x`'"#), "the shell must take the password as it is")
+        XCTAssertTrue(command.contains("NTF_TOKEN="))
+    }
+
+    /// The topic page and the Quiet hours page edit the same list, so either one can undo the other.
+    func testAllowingATopicDuringQuietHoursIsTheSameListOnBothPages() {
+        let store = Store(inMemory: true)
+        let topic = store.saveSubscription(baseUrl: "https://quiet.invalid", topic: "alarm")
+        let other = store.saveSubscription(baseUrl: "https://quiet.invalid", topic: "other")
+        var schedule = QuietHours()
+        schedule.setAllowed(true, topic)
+        schedule.setAllowed(true, topic)
+        XCTAssertEqual(schedule.exceptions.count, 1)
+        XCTAssertTrue(schedule.allows(topic))
+        XCTAssertFalse(schedule.allows(other))
+        schedule.setAllowed(false, topic)
+        XCTAssertFalse(schedule.allows(topic))
+    }
+
+    func testTheMuteRowSaysOffOnOrUntilWhen() {
+        let now = Date()
+        XCTAssertEqual(TopicMute.value(until: nil, now: now), "Off")
+        XCTAssertEqual(TopicMute.value(until: now.addingTimeInterval(-60), now: now), "Off", "a mute that ran out is off")
+        XCTAssertEqual(TopicMute.value(until: .distantFuture, now: now), "On")
+        XCTAssertTrue(TopicMute.value(until: now.addingTimeInterval(60), now: now).hasPrefix("Until "))
+    }
+
+    func testRecentSearchesKeepTheNewestFiveOnce() {
+        var recent = [String]()
+        for words in ["deploy", "backup", "disk", "door", "Deploy ", "  ", "camera", "nas"] { recent = RecentSearches.adding(words, to: recent) }
+        XCTAssertEqual(recent, ["nas", "camera", "Deploy", "door", "disk"])
+    }
+
+    func testSearchedWordsAreMarkedWhereverTheStoreFindsThem() {
+        func marked(_ text: String, _ words: String) -> [String] {
+            let text = AttributedString(text).marking(words)
+            return text.runs.filter { $0.backgroundColor != nil }.map { String(text[$0.range].characters) }
+        }
+        XCTAssertEqual(marked("Café open, cafe closed", "CAFE"), ["Café", "cafe"])
+        XCTAssertEqual(marked("Backup finished", "disk"), [])
+        XCTAssertEqual(marked("Backup finished", ""), [])
     }
 
     func testPasswordStrengthHintFlagsShortPasswordsAndPassesGeneratedOnes() {
@@ -11410,10 +11457,10 @@ final class ThemeColorTests: XCTestCase {
     /// Monogram circles are a light tint with a dark letter of the same colour (operator, 2026-11-17).
     /// The tint is translucent, so the letter is measured against the tint over each row background.
     func testMonogramLettersReadOnTheirOwnTint() {
-        func over(_ name: String, _ style: UIUserInterfaceStyle, on surface: String) -> String {
-            let c = UIColor(named: name)!.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        func over(_ color: UIColor, _ style: UIUserInterfaceStyle, on surface: String) -> String {
+            let c = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            XCTAssertTrue(c.getRed(&r, green: &g, blue: &b, alpha: &a), name)
+            XCTAssertTrue(c.getRed(&r, green: &g, blue: &b, alpha: &a))
             let bg = Int(surface, radix: 16)!
             let mixed = zip([r, g, b], [bg >> 16 & 0xFF, bg >> 8 & 0xFF, bg & 0xFF]).map { fg, back in
                 Int((Double(fg) * 255 * Double(a) + Double(back) * (1 - Double(a))).rounded())
@@ -11424,11 +11471,21 @@ final class ThemeColorTests: XCTestCase {
         for (fill, letter) in [(MonogramColor.agentFill, MonogramColor.agentLetter), (MonogramColor.topicFill, MonogramColor.topicLetter)] {
             for (style, backgrounds) in surfaces {
                 for surface in backgrounds {
-                    let tint = over(fill, style, on: surface)
+                    let tint = over(UIColor(named: fill)!, style, on: surface)
                     XCTAssertGreaterThanOrEqual(contrast(hex(letter, style), tint), 4.5, "\(letter) on \(fill) over \(surface)")
                 }
             }
         }
+        for (index, topic) in MonogramColor.topics.enumerated() {
+            for (style, backgrounds) in surfaces {
+                for surface in backgrounds {
+                    XCTAssertGreaterThanOrEqual(contrast(hex(topic.letter, style), over(topic.fill, style, on: surface)), 4.5,
+                                                "topic colour \(index) over \(surface)")
+                }
+            }
+        }
+        XCTAssertEqual(MonogramColor.topic("https://ntfy-me.com/deploys").letter, MonogramColor.topics[6].letter,
+                       "a topic keeps its colour on every device and launch")
         // The agent's circle is the secondary answer button's tint, so the two greens are one family.
         XCTAssertEqual(MonogramColor.agentFill, "AnswerTint")
         XCTAssertEqual(MonogramColor.agentLetter, "AnswerTintLabel")
@@ -11530,6 +11587,15 @@ final class AnswerButtonTests: XCTestCase {
         for surface in ["000000", "1C1C1E", "2C2C2E"] {
             XCTAssertGreaterThanOrEqual(contrast(hex("AnswerTintLabel", .dark).hex, over("AnswerTint", .dark, on: surface)), 4.5, "tint \(surface)")
             XCTAssertGreaterThanOrEqual(contrast(hex("DestructiveInk", .dark).hex, over("DestructiveTint", .dark, on: surface)), 4.5, "red \(surface)")
+        }
+    }
+
+    /// A searched word is marked behind whatever colour the text already has, a link's green included.
+    func testMarkedSearchWordsStayReadable() {
+        for (style, primary) in [(UIUserInterfaceStyle.light, "000000"), (.dark, "FFFFFF")] {
+            for ink in [primary, hex("AnswerTintLabel", style).hex] {
+                XCTAssertGreaterThanOrEqual(contrast(ink, hex("SearchMark", style).hex), 4.5, ink)
+            }
         }
     }
 
@@ -11736,7 +11802,7 @@ final class AnswerButtonReviewTests: XCTestCase {
     /// F1: compose Send's label is set to white on the Forest glass, not left to iOS (black in dark).
     func testComposeSendLabelIsWhite() {
         XCTAssertEqual(ComposeSendLook.label(enabled: true), Color.white)
-        XCTAssertNil(ComposeSendLook.label(enabled: false))
+        XCTAssertEqual(ComposeSendLook.label(enabled: false), AnswerColor.disabledLabel)
     }
 
     /// F2: once an answer shows its check, the reply row stays in the layout (invisible) so the

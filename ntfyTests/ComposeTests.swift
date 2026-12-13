@@ -106,6 +106,14 @@ final class ComposeTests: XCTestCase {
         XCTAssertNil(PublishOptions.attachmentLimit(from: Data("{}".utf8)))
     }
 
+    func testTheServersAnswerDecidesWhetherAFileCanGo() {
+        typealias Answer = ComposeModel.AttachmentAnswer
+        XCTAssertNil(Answer(reached: true, limit: 90).problem)
+        XCTAssertEqual(Answer(reached: true, limit: nil), .refused)
+        XCTAssertEqual(Answer(reached: false, limit: nil), .unreachable)
+        XCTAssertEqual(Set([Answer.limit(0), .refused, .unreachable].map(\.problem)).count, 3, "each reason is its own sentence")
+    }
+
     func testActivePublishBudgetPreventsAnyNetworkRequestAndDoesNotBlockReads() {
         let cooldown = ServerCooldown(defaults: nil)
         cooldown.limit(server: base, retryAfter: "72000", condition: "time", kind: .publish)

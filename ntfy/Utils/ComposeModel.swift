@@ -35,7 +35,37 @@ final class ComposeModel: ObservableObject {
     var canSend: Bool { !busy && (!message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || options.hasAttachment) }
     var dirty: Bool { !message.isEmpty || !title.isEmpty || !tags.isEmpty || !clickURL.isEmpty || options.hasAttachment || !delay.isEmpty || markdown || priority != 3 }
 
-    func loadLimits(baseURL: String, user: ServerCredential?) {
+    /// What the server said about attachments.
+    enum AttachmentAnswer: Equatable {
+        case limit(Int64), refused, unreachable
+
+        init(reached: Bool, limit: Int64?) {
+            self = !reached ? .unreachable : limit.map { .limit($0) } ?? .refused
+        }
+
+        /// Why a file can't be attached; nil when it can.
+        var problem: String? {
+            switch self {
+            case .limit(let size) where size > 0: return nil
+            case .limit: return String(localized: "Your storage on this server is full, so you can't attach a file right now.")
+            case .refused: return String(localized: "This server doesn't accept attachments.")
+            case .unreachable: return String(localized: "Can't reach the server to attach a file. Try again.")
+            }
+        }
+    }
+
+    /// Runs `ready` once the server's size limit is known and a file can go; otherwise says why not. It asks when
+    /// someone first reaches for a photo or file, so opening the sheet makes no request.
+    func prepareAttachment(baseURL: String, user: ServerCredential?, ready: @escaping () -> Void) {
+        guard !loadingLimits else { return }
+        error = ""
+        if let attachmentLimit, attachmentLimit > 0 { return ready() }
+        loadLimits(baseURL: baseURL, user: user) { answer in
+            if let problem = answer.problem { self.error = problem } else { ready() }
+        }
+    }
+
+    func loadLimits(baseURL: String, user: ServerCredential?, completion: ((AttachmentAnswer) -> Void)? = nil) {
         guard let url = URL(string: normalizeBaseUrl(baseURL) + "/v1/account") else { return }
         let generation = UUID()
         limitGeneration = generation
@@ -47,12 +77,9 @@ final class ComposeModel: ObservableObject {
             DispatchQueue.main.async {
                 guard self.limitGeneration == generation, !self.closed else { return }
                 self.loadingLimits = false
-                guard networkError == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                      let data, let limit = PublishOptions.attachmentLimit(from: data) else {
-                    self.attachmentLimit = nil
-                    return
-                }
-                self.attachmentLimit = limit
+                let reached = networkError == nil && (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } == true
+                self.attachmentLimit = reached ? data.flatMap(PublishOptions.attachmentLimit) : nil
+                completion?(AttachmentAnswer(reached: reached, limit: self.attachmentLimit))
             }
         }
     }

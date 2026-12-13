@@ -1,6 +1,1698 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Find a message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a message"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachricht finden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca un mensaje"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trova un messaggio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znajdź wiadomość"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek een bericht"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trouver un message"
+          }
+        }
+      }
+    },
+    "From any topic, by its title or text.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From any topic, by its title or text."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus jedem Thema, über Titel oder Text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De cualquier tópico, por su título o su texto."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In qualsiasi argomento, dal titolo o dal testo."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z dowolnego tematu, po tytule lub treści."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uit elk onderwerp, op titel of tekst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans tous vos sujets, par titre ou par texte."
+          }
+        }
+      }
+    },
+    "Recent searches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent searches"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Suchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búsquedas recientes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricerche recenti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatnie wyszukiwania"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recente zoekopdrachten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherches récentes"
+          }
+        }
+      }
+    },
+    "Icon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbol"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ícono"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icona"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ikona"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictogram"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icône"
+          }
+        }
+      }
+    },
+    "Topic settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topic settings"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themeneinstellungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes del tópico"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni argomento"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawienia tematu"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderwerpinstellingen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages du sujet"
+          }
+        }
+      }
+    },
+    "Allow during quiet hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow during quiet hours"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während der Ruhezeiten erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir durante el horario de silencio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti negli orari silenziosi"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zezwalaj w godzinach ciszy"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toestaan tijdens stille uren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser pendant les heures calmes"
+          }
+        }
+      }
+    },
+    "Until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fino a %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tot %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jusqu’à %@"
+          }
+        }
+      }
+    },
+    "Delete all messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all messages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Nachrichten löschen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar todos los mensajes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina tutti i messaggi"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń wszystkie wiadomości"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle berichten verwijderen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer tous les messages"
+          }
+        }
+      }
+    },
+    "Generate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erzeugen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generar"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genera"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generuj"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genereer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Générer"
+          }
+        }
+      }
+    },
+    "Set up the sender": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the sender"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absender einrichten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura el emisor"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura il mittente"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skonfiguruj nadawcę"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afzender instellen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurer l’expéditeur"
+          }
+        }
+      }
+    },
+    "How encryption works": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How encryption works"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So funktioniert die Verschlüsselung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo funciona el cifrado"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Come funziona la crittografia"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak działa szyfrowanie"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoe versleuteling werkt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment fonctionne le chiffrement"
+          }
+        }
+      }
+    },
+    "This topic is private. Its password is kept in your notif account, so your other devices have it too.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This topic is private. Its password is kept in your notif account, so your other devices have it too."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Thema ist privat. Sein Passwort liegt in deinem notif-Konto, deshalb haben es auch deine anderen Geräte."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este tópico es privado. Su contraseña se guarda en tu cuenta de notif, así que tus otros dispositivos también la tienen."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo argomento è privato. La sua password è nel tuo account notif, quindi l’hanno anche gli altri tuoi dispositivi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten temat jest prywatny. Jego hasło jest na Twoim koncie notif, więc mają je też Twoje inne urządzenia."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit onderwerp is privé. Het wachtwoord staat in je notif-account, dus je andere apparaten hebben het ook."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce sujet est privé. Son mot de passe est dans votre compte notif : vos autres appareils l’ont donc aussi."
+          }
+        }
+      }
+    },
+    "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten werden vor dem Senden verschlüsselt, sodass der Server, Google und Apple sie nicht lesen können. Absender brauchen dasselbe Passwort. Es liegt nur auf diesem Gerät und wird nicht gesichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes se cifran antes de enviarse, así que el servidor, Google y Apple no pueden leerlos. Quien los envía necesita la misma contraseña. Solo está en este dispositivo y no se incluye en las copias de seguridad."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi vengono cifrati prima dell’invio, quindi il server, Google e Apple non possono leggerli. Chi li invia ha bisogno della stessa password. Si trova solo su questo dispositivo e non viene inclusa nei backup."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości są szyfrowane przed wysłaniem, więc serwer, Google i Apple nie mogą ich odczytać. Nadawcy potrzebują tego samego hasła. Jest ono tylko na tym urządzeniu i nie trafia do kopii zapasowych."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten worden versleuteld voordat ze worden verstuurd, dus de server, Google en Apple kunnen ze niet lezen. Afzenders hebben hetzelfde wachtwoord nodig. Het staat alleen op dit apparaat en zit niet in de back-up."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages sont chiffrés avant l’envoi : le serveur, Google et Apple ne peuvent pas les lire. Les expéditeurs ont besoin du même mot de passe. Il n’est que sur cet appareil et n’est pas sauvegardé."
+          }
+        }
+      }
+    },
+    "The sender encrypts each message with this topic's password. Messages sent without it still arrive, marked \"Not encrypted\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sender encrypts each message with this topic's password. Messages sent without it still arrive, marked \"Not encrypted\"."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Absender verschlüsselt jede Nachricht mit dem Passwort dieses Themas. Ohne Passwort gesendete Nachrichten kommen trotzdem an und sind als „Nicht verschlüsselt“ markiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El emisor cifra cada mensaje con la contraseña de este tópico. Los que se envían sin ella también llegan, marcados como «Sin cifrar»."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il mittente cifra ogni messaggio con la password di questo argomento. Quelli inviati senza arrivano comunque, contrassegnati come «Non cifrato»."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadawca szyfruje każdą wiadomość hasłem tego tematu. Wiadomości wysłane bez hasła też przychodzą, z oznaczeniem „Niezaszyfrowane”."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De afzender versleutelt elk bericht met het wachtwoord van dit onderwerp. Berichten zonder wachtwoord komen ook aan, met de markering ‘Niet versleuteld’."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’expéditeur chiffre chaque message avec le mot de passe de ce sujet. Ceux envoyés sans lui arrivent quand même, marqués « Non chiffré »."
+          }
+        }
+      }
+    },
+    "A private topic also needs an agent key. Make one on your account page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A private topic also needs an agent key. Make one on your account page."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein privates Thema braucht außerdem einen Agent-Schlüssel. Erstelle ihn auf deiner Kontoseite."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un tópico privado también necesita una clave de agente. Créala en la página de tu cuenta."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un argomento privato richiede anche una chiave agente. Creala nella pagina del tuo account."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prywatny temat wymaga też klucza agenta. Utwórz go na stronie swojego konta."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een privé-onderwerp heeft ook een agentsleutel nodig. Maak er een op je accountpagina."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un sujet privé demande aussi une clé d’agent. Créez-en une sur la page de votre compte."
+          }
+        }
+      }
+    },
+    "This server also needs an access token.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server also needs an access token."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server braucht außerdem ein Zugriffstoken."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este servidor también necesita un token de acceso."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo server richiede anche un token di accesso."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer wymaga też tokenu dostępu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze server heeft ook een toegangstoken nodig."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur demande aussi un jeton d’accès."
+          }
+        }
+      }
+    },
+    "These commands send unencrypted messages. For encrypted ones, open Topic settings > End-to-end encryption.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These commands send unencrypted messages. For encrypted ones, open Topic settings > End-to-end encryption."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Befehle senden unverschlüsselte Nachrichten. Für verschlüsselte öffne Themeneinstellungen > Ende-zu-Ende-Verschlüsselung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estos comandos envían mensajes sin cifrar. Para cifrarlos, abre Ajustes del tópico > Cifrado de extremo a extremo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questi comandi inviano messaggi in chiaro. Per quelli cifrati, apri Impostazioni argomento > Crittografia end-to-end."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te polecenia wysyłają niezaszyfrowane wiadomości. Aby wysyłać zaszyfrowane, otwórz Ustawienia tematu > Szyfrowanie end-to-end."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze opdrachten sturen onversleutelde berichten. Open Onderwerpinstellingen > End-to-endversleuteling voor versleutelde berichten."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces commandes envoient des messages en clair. Pour les chiffrer, ouvrez Réglages du sujet > Chiffrement de bout en bout."
+          }
+        }
+      }
+    },
+    "Set this topic's password in Topic settings to read it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set this topic's password in Topic settings to read it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setze das Passwort dieses Themas in den Themeneinstellungen, um die Nachricht zu lesen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura la contraseña de este tópico en Ajustes del tópico para leerlo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imposta la password di questo argomento in Impostazioni argomento per leggerlo."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustaw hasło tego tematu w ustawieniach tematu, aby ją odczytać."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stel het wachtwoord van dit onderwerp in bij Onderwerpinstellingen om dit te lezen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Définissez le mot de passe de ce sujet dans Réglages du sujet pour le lire."
+          }
+        }
+      }
+    },
+    "Free accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free accounts"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlose Konten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuentas gratis"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account gratuiti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darmowe konta"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis accounts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comptes gratuits"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versione %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wersja %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versie %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        }
+      }
+    },
+    "Answer right under the question": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer right under the question"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort direkt unter der Frage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La respuesta, justo debajo de la pregunta"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La risposta subito sotto la domanda"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpowiedź tuż pod pytaniem"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwoord direct onder de vraag"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La réponse juste sous la question"
+          }
+        }
+      }
+    },
+    "Choices, dates, numbers and forms sit under the question, with one Send.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choices, dates, numbers and forms sit under the question, with one Send."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl, Datum, Zahl und Formular stehen unter der Frage, mit einem einzigen Senden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las opciones, fechas, números y formularios están debajo de la pregunta, con un solo botón Enviar."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scelte, date, numeri e moduli stanno sotto la domanda, con un solo Invia."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybory, daty, liczby i formularze są pod pytaniem, z jednym przyciskiem Wyślij."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keuzes, datums, getallen en formulieren staan onder de vraag, met één knop Verstuur."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choix, dates, nombres et formulaires sont sous la question, avec un seul bouton Envoyer."
+          }
+        }
+      }
+    },
+    "Two panes on iPad and Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two panes on iPad and Mac"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Bereiche auf iPad und Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos paneles en iPad y Mac"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due riquadri su iPad e Mac"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dwa panele na iPadzie i Macu"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twee deelvensters op iPad en Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deux volets sur iPad et Mac"
+          }
+        }
+      }
+    },
+    "Your messages stay on the left while you read one on the right.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your messages stay on the left while you read one on the right."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Nachrichten bleiben links, während du rechts eine liest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus mensajes siguen a la izquierda mientras lees uno a la derecha."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi restano a sinistra mentre ne leggi uno a destra."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości zostają po lewej, gdy czytasz jedną z nich po prawej."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je berichten blijven links staan terwijl je er rechts een leest."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos messages restent à gauche pendant que vous en lisez un à droite."
+          }
+        }
+      }
+    },
+    "A page for your servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A page for your servers"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Seite für deine Server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una página para tus servidores"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una pagina per i tuoi server"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona na Twoje serwery"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een pagina voor je servers"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une page pour vos serveurs"
+          }
+        }
+      }
+    },
+    "Add a server by its address in Settings. Each one shows its sign-in and its topics.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a server by its address in Settings. Each one shows its sign-in and its topics."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge in den Einstellungen einen Server über seine Adresse hinzu. Jeder zeigt seine Anmeldung und seine Themen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade un servidor por su dirección en Ajustes. Cada uno muestra su acceso y sus tópicos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un server dal suo indirizzo nelle Impostazioni. Ognuno mostra l’accesso e i suoi argomenti."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj serwer w Ustawieniach, podając jego adres. Przy każdym widać logowanie i tematy."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg in Instellingen een server toe met zijn adres. Bij elke server zie je de inlog en de onderwerpen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez un serveur par son adresse dans Réglages. Chacun affiche sa connexion et ses sujets."
+          }
+        }
+      }
+    },
+    "Name, icon, sound, mute and encryption are on one page, in the topic's menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, icon, sound, mute and encryption are on one page, in the topic's menu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, Symbol, Ton, Stummschaltung und Verschlüsselung sind auf einer Seite, im Menü des Themas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre, ícono, sonido, silencio y cifrado están en una sola página, en el menú del tópico."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome, icona, suono, silenziamento e crittografia sono in un’unica pagina, nel menu dell’argomento."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa, ikona, dźwięk, wyciszenie i szyfrowanie są na jednej stronie, w menu tematu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam, pictogram, geluid, dempen en versleuteling staan op één pagina, in het menu van het onderwerp."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom, icône, son, sourdine et chiffrement sont sur une seule page, dans le menu du sujet."
+          }
+        }
+      }
+    },
+    "Messages still arrive, without sound or banners.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages still arrive, without sound or banners."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten kommen weiter an, ohne Ton und ohne Banner."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes siguen llegando, sin sonido ni avisos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi continuano ad arrivare, senza suono né banner."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości nadal przychodzą, bez dźwięku i banerów."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten komen nog steeds binnen, zonder geluid of banners."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages arrivent toujours, sans son ni bannière."
+          }
+        }
+      }
+    },
+    "Starts on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts on"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beginnt am"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza el"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inizia il"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaczyna się w"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begint op"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commence le"
+          }
+        }
+      }
+    },
+    "Pick at least one day, or quiet hours never start.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick at least one day, or quiet hours never start."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle mindestens einen Tag, sonst beginnen die Ruhezeiten nie."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige al menos un día; si no, el horario de silencio nunca empieza."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli almeno un giorno, altrimenti gli orari silenziosi non iniziano mai."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz co najmniej jeden dzień, inaczej godziny ciszy nigdy się nie zaczną."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies minstens één dag, anders beginnen de stille uren nooit."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez au moins un jour, sinon les heures calmes ne commencent jamais."
+          }
+        }
+      }
+    },
+    "The same start and end time means the whole day.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same start and end time means the whole day."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleiche Start- und Endzeit bedeutet den ganzen Tag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La misma hora de inicio y fin significa todo el día."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La stessa ora di inizio e fine vale per tutto il giorno."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta sama godzina rozpoczęcia i zakończenia oznacza cały dzień."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dezelfde begin- en eindtijd betekent de hele dag."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La même heure de début et de fin signifie toute la journée."
+          }
+        }
+      }
+    },
+    "Your storage on this server is full, so you can't attach a file right now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your storage on this server is full, so you can't attach a file right now."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Speicher auf diesem Server ist voll. Du kannst gerade keine Datei anhängen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu almacenamiento en este servidor está lleno, así que ahora no puedes adjuntar un archivo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo spazio su questo server è pieno, quindi ora non puoi allegare un file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje miejsce na tym serwerze jest pełne, więc nie możesz teraz załączyć pliku."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je opslag op deze server is vol, dus je kunt nu geen bestand toevoegen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre espace sur ce serveur est plein : vous ne pouvez pas joindre de fichier pour le moment."
+          }
+        }
+      }
+    },
+    "This server doesn't accept attachments.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server doesn't accept attachments."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server nimmt keine Anhänge an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este servidor no acepta archivos adjuntos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo server non accetta allegati."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer nie przyjmuje załączników."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze server accepteert geen bijlagen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur n’accepte pas les pièces jointes."
+          }
+        }
+      }
+    },
+    "Can't reach the server to attach a file. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach the server to attach a file. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist nicht erreichbar, deshalb lässt sich keine Datei anhängen. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede conectar con el servidor para adjuntar un archivo. Inténtalo de nuevo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile raggiungere il server per allegare un file. Riprova."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można połączyć się z serwerem, aby załączyć plik. Spróbuj ponownie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kan de server niet bereiken om een bestand toe te voegen. Probeer het opnieuw."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de joindre le serveur pour ajouter un fichier. Réessayez."
+          }
+        }
+      }
+    },
+    "This file is empty or larger than the server allows. Choose a smaller one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is empty or larger than the server allows. Choose a smaller one."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei ist leer oder größer, als der Server erlaubt. Wähle eine kleinere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo está vacío o supera el tamaño que permite el servidor. Elige uno más pequeño."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo file è vuoto o più grande di quanto consente il server. Scegline uno più piccolo."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten plik jest pusty lub większy, niż pozwala serwer. Wybierz mniejszy."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit bestand is leeg of groter dan de server toestaat. Kies een kleiner bestand."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier est vide ou dépasse la taille autorisée par le serveur. Choisissez-en un plus petit."
+          }
+        }
+      }
+    },
+    "Encrypted topics can't have attachments.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted topics can't have attachments."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Themen können keine Anhänge haben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los tópicos cifrados no admiten archivos adjuntos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli argomenti cifrati non possono avere allegati."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaszyfrowane tematy nie mogą mieć załączników."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versleutelde onderwerpen kunnen geen bijlagen hebben."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sujets chiffrés ne peuvent pas avoir de pièces jointes."
+          }
+        }
+      }
+    },
     "Previous message": {
       "extractionState": "manual",
       "localizations": {
@@ -16922,53 +18614,6 @@
         }
       }
     },
-    "Attachments are unavailable for encrypted topics. Your message, title, tags and click URL stay encrypted.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attachments are unavailable for encrypted topics. Your message, title, tags and click URL stay encrypted."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anhänge sind für verschlüsselte Themen nicht verfügbar. Nachricht, Titel, Tags und die URL beim Antippen bleiben verschlüsselt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los adjuntos no están disponibles para tópicos cifrados. El mensaje, título, etiquetas y URL al tocar permanecen cifrados."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gli allegati non sono disponibili per gli argomenti cifrati. Messaggio, titolo, etichette e URL al tocco restano cifrati."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Załączniki są niedostępne w zaszyfrowanych tematach. Wiadomość, tytuł, tagi i URL po stuknięciu pozostają zaszyfrowane."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bijlagen zijn niet beschikbaar voor versleutelde onderwerpen. Bericht, titel, tags en tik-URL blijven versleuteld."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les pièces jointes sont indisponibles pour les sujets chiffrés. Message, titre, étiquettes et URL au toucher restent chiffrés."
-          }
-        }
-      }
-    },
     "Attachments cannot be sent to encrypted topics. Remove the attachment and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -18053,53 +19698,6 @@
         }
       }
     },
-    "Clear all notifications": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear all notifications"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Benachrichtigungen löschen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Borrar todas las notificaciones"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancella tutte le notifiche"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyczyść wszystkie powiadomienia"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle meldingen wissen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer toutes les notifications"
-          }
-        }
-      }
-    },
     "Clearer server hints: topics on ntfy.sh explain that they get no instant banners in this app, adding a topic reminds you where your scripts must send, and the self-hosting and migration guides are one tap away.": {
       "extractionState": "manual",
       "localizations": {
@@ -18613,53 +20211,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copier le mot de passe"
-          }
-        }
-      }
-    },
-    "Copy publish URL": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy publish URL"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sende-URL kopieren"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiar URL de publicación"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copia URL di pubblicazione"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopiuj adres wysyłania"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publicatie-URL kopiëren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copier l’URL de publication"
           }
         }
       }
@@ -19513,53 +21064,6 @@
         }
       }
     },
-    "Delayed messages appear when the server delivers them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delayed messages appear when the server delivers them."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verzögerte Nachrichten erscheinen, sobald der Server sie zustellt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los mensajes retrasados aparecen cuando el servidor los entrega."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I messaggi ritardati appaiono quando il server li consegna."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opóźnione wiadomości pojawią się po dostarczeniu przez serwer."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertraagde berichten verschijnen wanneer de server ze bezorgt."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les messages différés apparaissent lorsque le serveur les transmet."
-          }
-        }
-      }
-    },
     "Delete": {
       "extractionState": "manual",
       "localizations": {
@@ -20144,53 +21648,6 @@
         }
       }
     },
-    "Display name": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Display name"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anzeigename"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombre visible"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nome visualizzato"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nazwa wyświetlana"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weergavenaam"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nom affiché"
-          }
-        }
-      }
-    },
     "Done": {
       "extractionState": "manual",
       "localizations": {
@@ -20752,53 +22209,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activer les alertes critiques"
-          }
-        }
-      }
-    },
-    "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encrypt on the sending side with the topic's password, then publish the result as the message body. The app decrypts it when it arrives. Plain curl -d messages still arrive, marked \"Not encrypted\", because anyone who knows the topic name can send them."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verschlüssle beim Sender mit dem Passwort des Themas und sende das Ergebnis als Nachrichteninhalt. Die App entschlüsselt es beim Empfang. Einfache Nachrichten mit curl -d kommen weiterhin an und werden als „Nicht verschlüsselt“ markiert, da jeder mit Kenntnis des Themennamens senden kann."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifra en el origen con la contraseña del tópico y publica el resultado como cuerpo del mensaje. La app lo descifra al llegar. Los mensajes de curl -d sin cifrar siguen llegando, marcados como «Sin cifrar», ya que cualquiera que conozca el nombre del tópico puede enviarlos."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cifra dal lato del mittente con la password dell'argomento, poi pubblica il risultato come corpo del messaggio. L'app lo decifra all'arrivo. I normali messaggi curl -d arrivano comunque, contrassegnati 'Non cifrato', perché chiunque conosca il nome dell'argomento può inviarli."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zaszyfruj wiadomość po stronie nadawcy hasłem tematu, a wynik wyślij jako treść. Aplikacja odszyfruje go po odebraniu. Zwykłe wiadomości curl -d nadal docierają, z oznaczeniem „Niezaszyfrowane”, bo może je wysłać każdy, kto zna nazwę tematu."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versleutel aan de verzendkant met het wachtwoord van het onderwerp en publiceer het resultaat als berichttekst. De app ontsleutelt het bij ontvangst. Gewone curl -d-berichten komen ook aan, met het label 'Niet versleuteld', want iedereen die de onderwerpnaam kent, kan ze sturen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chiffrez le message à l’envoi avec le mot de passe du sujet, puis publiez le résultat comme corps du message. L’app le déchiffre à la réception. Les messages curl -d en clair arrivent aussi, avec la mention « Non chiffré », car toute personne qui connaît le nom du sujet peut en envoyer."
           }
         }
       }
@@ -21766,53 +23176,6 @@
         }
       }
     },
-    "Generate strong password": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Generate strong password"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starkes Passwort erzeugen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Generar contraseña segura"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Genera password sicura"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wygeneruj silne hasło"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sterk wachtwoord genereren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Générer un mot de passe fort"
-          }
-        }
-      }
-    },
     "Get help or report a bug": {
       "extractionState": "manual",
       "localizations": {
@@ -21998,53 +23361,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "PolyForm Shield License 1.0.0"
-          }
-        }
-      }
-    },
-    "Good to know": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Good to know"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gut zu wissen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conviene saber"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Da sapere"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warto wiedzieć"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Goed om te weten"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bon à savoir"
           }
         }
       }
@@ -22515,53 +23831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priorité élevée"
-          }
-        }
-      }
-    },
-    "How to send encrypted messages": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How to send encrypted messages"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verschlüsselte Nachrichten senden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cómo enviar mensajes cifrados"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Come inviare messaggi cifrati"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jak wysyłać zaszyfrowane wiadomości"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versleutelde berichten sturen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer des messages chiffrés"
           }
         }
       }
@@ -25812,53 +27081,6 @@
         }
       }
     },
-    "Off for this topic": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off for this topic"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für dieses Thema aus"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desactivado para este tópico"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disattiva per questo argomento"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyłączone dla tego tematu"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uit voor dit onderwerp"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désactivé pour ce sujet"
-          }
-        }
-      }
-    },
     "On": {
       "extractionState": "manual",
       "localizations": {
@@ -26843,53 +28065,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Épingler"
-          }
-        }
-      }
-    },
-    "Pin topic": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pin topic"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thema anheften"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fijar tópico"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fissa argomento"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Przypnij temat"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onderwerp vastmaken"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Épingler le sujet"
           }
         }
       }
@@ -28258,53 +29433,6 @@
         }
       }
     },
-    "Rename": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rename"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Umbenennen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renombrar"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rinomina"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmień nazwę"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hernoemen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renommer"
-          }
-        }
-      }
-    },
     "Replace %@ with the value of %@ from Settings.": {
       "extractionState": "manual",
       "localizations": {
@@ -28490,53 +29618,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enregistrer"
-          }
-        }
-      }
-    },
-    "Save password": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save password"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passwort speichern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar contraseña"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salva password"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapisz hasło"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wachtwoord bewaren"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistrer le mot de passe"
           }
         }
       }
@@ -29059,53 +30140,6 @@
         }
       }
     },
-    "Send encrypted": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send encrypted"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verschlüsselt senden"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enviar cifrado"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invia cifrato"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyślij zaszyfrowane"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versleuteld sturen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envoyer chiffré"
-          }
-        }
-      }
-    },
     "Send one test message": {
       "extractionState": "manual",
       "localizations": {
@@ -29436,100 +30470,6 @@
         }
       }
     },
-    "Set a password first. The snippet reads it from NTFY_TOPIC_PASSWORD.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set a password first. The snippet reads it from NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Setze zuerst ein Passwort. Der Code liest es aus NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configura primero una contraseña. El código la lee de NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imposta prima una password. L'esempio la legge da NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Najpierw ustaw hasło. Przykład odczytuje je ze zmiennej NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stel eerst een wachtwoord in. Het voorbeeld leest dit uit NTFY_TOPIC_PASSWORD."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Définissez d’abord un mot de passe. L’exemple de code le lit dans NTFY_TOPIC_PASSWORD."
-          }
-        }
-      }
-    },
-    "Set this topic's password (topic menu → End-to-end encryption) to read it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set this topic's password (topic menu → End-to-end encryption) to read it."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Setze das Passwort dieses Themas unter „Themenaktionen → Ende-zu-Ende-Verschlüsselung“, um die Nachricht zu lesen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configura la contraseña de este tópico (menú del tópico → Cifrado de extremo a extremo) para leerlo."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imposta la password dell'argomento (menu argomento → Crittografia end-to-end) per leggerlo."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ustaw hasło tego tematu (menu tematu → Szyfrowanie end-to-end), aby ją odczytać."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stel het wachtwoord van dit onderwerp in (onderwerpmenu → End-to-endversleuteling) om dit te lezen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Définissez le mot de passe du sujet (menu du sujet → Chiffrement de bout en bout) pour le lire."
-          }
-        }
-      }
-    },
     "Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -29761,53 +30701,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afficher"
-          }
-        }
-      }
-    },
-    "Show QR code": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show QR code"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QR-Code anzeigen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostrar código QR"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostra codice QR"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pokaż kod QR"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QR-code tonen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Afficher le code QR"
           }
         }
       }
@@ -32416,53 +33309,6 @@
         }
       }
     },
-    "These commands send unencrypted messages. For encrypted ones, open End-to-end encryption in the ••• menu.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These commands send unencrypted messages. For encrypted ones, open End-to-end encryption in the ••• menu."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Befehle senden unverschlüsselte Nachrichten. Für verschlüsselte öffne „Ende-zu-Ende-Verschlüsselung“ im •••-Menü."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estos comandos envían mensajes sin cifrar. Para cifrarlos, abre Cifrado de extremo a extremo en el menú •••."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Questi comandi inviano messaggi in chiaro. Per quelli cifrati, apri Crittografia end-to-end nel menu •••."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te polecenia wysyłają niezaszyfrowane wiadomości. Aby wysłać zaszyfrowane, otwórz „Szyfrowanie end-to-end” w menu •••."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze opdrachten sturen onversleutelde berichten. Open End-to-endversleuteling in het •••-menu voor versleutelde berichten."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ces commandes envoient des messages en clair. Pour les chiffrer, ouvrez Chiffrement de bout en bout dans le menu •••."
-          }
-        }
-      }
-    },
     "This app, published by Legitimate LLC": {
       "comment": "Licenses: the app's own entry",
       "extractionState": "manual",
@@ -32554,53 +33400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pas de caméra. Saisissez le sujet et le serveur."
-          }
-        }
-      }
-    },
-    "This file exceeds the server's available upload size, or is empty. Choose a smaller file or check the upload limits again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This file exceeds the server's available upload size, or is empty. Choose a smaller file or check the upload limits again."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Datei überschreitet die verfügbare Upload-Größe des Servers oder ist leer. Wähle eine kleinere Datei oder prüfe die Upload-Limits erneut."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El archivo supera el tamaño de carga disponible del servidor o está vacío. Elige uno más pequeño o vuelve a consultar los límites."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il file supera la dimensione caricabile sul server oppure è vuoto. Scegli un file più piccolo o verifica di nuovo i limiti."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plik przekracza dostępny rozmiar wysyłania serwera lub jest pusty. Wybierz mniejszy plik albo sprawdź limity ponownie."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dit bestand is groter dan de beschikbare uploadgrootte van de server of is leeg. Kies een kleiner bestand of controleer de limieten opnieuw."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce fichier dépasse la taille d’envoi disponible sur le serveur ou est vide. Choisissez un fichier plus petit ou vérifiez à nouveau les limites."
           }
         }
       }
@@ -34439,53 +35238,6 @@
         }
       }
     },
-    "Unpin topic": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin topic"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thema loslösen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desfijar tópico"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non fissare argomento"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odepnij temat"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onderwerp losmaken"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désépingler le sujet"
-          }
-        }
-      }
-    },
     "Unread": {
       "extractionState": "manual",
       "localizations": {
@@ -34719,53 +35471,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zaktualizuj notif, aby odpowiedzieć tutaj"
-          }
-        }
-      }
-    },
-    "Upload limits are unavailable. You can still attach a URL.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload limits are unavailable. You can still attach a URL."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upload-Limits sind nicht verfügbar. Du kannst weiterhin eine URL anhängen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pueden consultar los límites de carga. Aún puedes adjuntar una URL."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I limiti di caricamento non sono disponibili. Puoi comunque allegare un URL."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limity wysyłania są niedostępne. Nadal możesz dołączyć URL."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uploadlimieten zijn niet beschikbaar. Je kunt wel een URL bijvoegen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les limites d’envoi sont indisponibles. Vous pouvez joindre une URL."
           }
         }
       }
@@ -35632,53 +36337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce serveur sera utilisé par défaut pour les nouveaux abonnements."
-          }
-        }
-      }
-    },
-    "With a password, messages are encrypted by whoever sends them, in transit and on the server: the server, Google and Apple see only ciphertext. Once they arrive they are stored readable on this device. The password stays on this device only and isn't backed up, so a restored or new device needs it entered again. Senders need the same password; see \"How to send encrypted messages\".": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With a password, messages are encrypted by whoever sends them, in transit and on the server: the server, Google and Apple see only ciphertext. Once they arrive they are stored readable on this device. The password stays on this device only and isn't backed up, so a restored or new device needs it entered again. Senders need the same password; see \"How to send encrypted messages\"."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit einem Passwort verschlüsselt der Sender die Nachrichten. Bei der Übertragung und auf dem Server sehen der Server, Google und Apple nur verschlüsselte Daten. Empfangene Nachrichten werden auf diesem Gerät lesbar gespeichert. Das Passwort bleibt nur auf diesem Gerät und wird nicht gesichert. Auf einem neuen oder wiederhergestellten Gerät musst du es erneut eingeben. Sender benötigen dasselbe Passwort. Siehe „Verschlüsselte Nachrichten senden“."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Con una contraseña, quien envía cifra los mensajes, que permanecen cifrados en tránsito y en el servidor: el servidor, Google y Apple solo ven datos cifrados. Al llegar, se guardan legibles en este dispositivo. La contraseña solo permanece aquí y no se incluye en copias de seguridad: debes introducirla de nuevo al restaurar o cambiar de dispositivo. Quien envía necesita la misma contraseña; consulta «Cómo enviar mensajes cifrados»."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Con una password, i messaggi vengono cifrati dal mittente, durante il transito e sul server: il server, Google e Apple vedono solo testo cifrato. All'arrivo vengono conservati in forma leggibile su questo dispositivo. La password resta solo qui e non viene salvata nei backup: va reinserita su un dispositivo nuovo o ripristinato. I mittenti devono usare la stessa password; vedi 'Come inviare messaggi cifrati'."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gdy ustawisz hasło, nadawca szyfruje wiadomości przed wysłaniem, więc podczas przesyłania i na serwerze są zaszyfrowane. Serwer, Google i Apple widzą tylko szyfrogram. Po odebraniu są zapisywane na tym urządzeniu w czytelnej postaci. Hasło pozostaje tylko na tym urządzeniu i nie jest archiwizowane, więc na przywróconym lub nowym urządzeniu trzeba je podać ponownie. Nadawcy potrzebują tego samego hasła. Zobacz „Jak wysyłać zaszyfrowane wiadomości”."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Met een wachtwoord versleutelt de afzender berichten, zodat ze onderweg en op de server versleuteld zijn: de server, Google en Apple zien alleen versleutelde tekst. Na ontvangst worden ze leesbaar op dit apparaat bewaard. Het wachtwoord blijft alleen op dit apparaat en wordt niet geback-upt. Voer het dus opnieuw in op een nieuw of hersteld apparaat. Afzenders hebben hetzelfde wachtwoord nodig; zie 'Versleutelde berichten sturen'."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avec un mot de passe, l’expéditeur chiffre les messages, qui restent chiffrés pendant le transfert et sur le serveur : le serveur, Google et Apple ne voient que le texte chiffré. À l’arrivée, ils sont conservés en clair sur cet appareil. Le mot de passe reste uniquement sur cet appareil et n’est pas sauvegardé : vous devrez le saisir à nouveau sur un appareil restauré ou neuf. Les expéditeurs ont besoin du même mot de passe ; voir « Envoyer des messages chiffrés »."
           }
         }
       }
@@ -36832,241 +37490,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Licence zlib"
-          }
-        }
-      }
-    },
-    "• \"Send test notification\" in the topic menu sends an encrypted message when a password is set.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• \"Send test notification\" in the topic menu sends an encrypted message when a password is set."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• „Testnachricht senden“ im Themenmenü sendet bei gesetztem Passwort eine verschlüsselte Nachricht."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• «Enviar notificación de prueba» en el menú del tópico envía un mensaje cifrado si hay una contraseña configurada."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 'Invia notifica di prova' nel menu dell'argomento invia un messaggio cifrato quando è impostata una password."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Opcja „Wyślij powiadomienie testowe” w menu tematu wysyła zaszyfrowaną wiadomość, gdy ustawiono hasło."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• 'Testmelding sturen' in het onderwerpmenu stuurt een versleuteld bericht als er een wachtwoord is ingesteld."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• « Envoyer une notification de test » dans le menu du sujet envoie un message chiffré si un mot de passe est défini."
-          }
-        }
-      }
-    },
-    "• Keep message and title under about 2.9 KB; the snippets refuse anything larger.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Keep message and title under about 2.9 KB; the snippets refuse anything larger."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Halte Nachricht und Titel unter etwa 2,9 KB. Die Beispiele lehnen größere Inhalte ab."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Mantén el mensaje y el título por debajo de unos 2,9 KB; los ejemplos rechazan valores mayores."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Mantieni messaggio e titolo insieme sotto circa 2,9 KB; gli esempi rifiutano contenuti più grandi."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Treść i tytuł powinny mieć razem mniej niż około 2,9 KB. Przykłady odrzucają większe dane."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Houd bericht en titel samen onder circa 2,9 KB; de voorbeelden weigeren grotere berichten."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Le message et le titre doivent rester sous environ 2,9 Ko ; les exemples de code refusent les contenus plus volumineux."
-          }
-        }
-      }
-    },
-    "• Only the message, title, tags, priority, click link, icon and action buttons are encrypted. Attachments aren't supported: one sent with an encrypted message is dropped, since nothing proves it came from the sender.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Only the message, title, tags, priority, click link, icon and action buttons are encrypted. Attachments aren't supported: one sent with an encrypted message is dropped, since nothing proves it came from the sender."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Verschlüsselt werden nur Nachricht, Titel, Tags, Priorität, Klick-Link, Symbol und Aktionsschaltflächen. Anhänge werden nicht unterstützt. Sie werden bei verschlüsselten Nachrichten verworfen, da ihre Herkunft nicht belegt ist."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Solo se cifran el mensaje, el título, las etiquetas, la prioridad, el enlace al tocar, el icono y los botones de acción. No se admiten adjuntos: los enviados con un mensaje cifrado se descartan, ya que nada demuestra que procedan del remitente."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Sono cifrati solo messaggio, titolo, etichette, priorità, link al tocco, icona e pulsanti di azione. Gli allegati non sono supportati: un allegato a un messaggio cifrato viene scartato perché non si può provare che provenga dal mittente."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Szyfrowane są tylko treść, tytuł, tagi, priorytet, link kliknięcia, ikona i przyciski działań. Załączniki nie są obsługiwane. Załącznik wysłany z zaszyfrowaną wiadomością jest pomijany, bo nic nie potwierdza jego pochodzenia od nadawcy."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Alleen bericht, titel, tags, prioriteit, aankliklink, pictogram en actieknoppen worden versleuteld. Bijlagen worden niet ondersteund: een bijlage bij een versleuteld bericht vervalt, omdat de afzender niet kan worden bewezen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Seuls le message, le titre, les étiquettes, la priorité, le lien, l’icône et les boutons d’action sont chiffrés. Les pièces jointes ne sont pas prises en charge : toute pièce jointe à un message chiffré est ignorée, car rien ne prouve qu’elle vient de l’expéditeur."
-          }
-        }
-      }
-    },
-    "• The format is the one from ntfy's end-to-end encryption draft (JWE with AES-256-GCM, key from PBKDF2-SHA256 over the password and the topic URL).": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• The format is the one from ntfy's end-to-end encryption draft (JWE with AES-256-GCM, key from PBKDF2-SHA256 over the password and the topic URL)."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Das Format entspricht dem ntfy-Entwurf zur Ende-zu-Ende-Verschlüsselung: JWE mit AES-256-GCM, Schlüsselableitung durch PBKDF2-SHA256 aus Passwort und Themen-URL."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• El formato sigue el borrador de cifrado de extremo a extremo de ntfy (JWE con AES-256-GCM, clave de PBKDF2-SHA256 a partir de la contraseña y la URL del tópico)."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Il formato segue la bozza di crittografia end-to-end di ntfy (JWE con AES-256-GCM, chiave da PBKDF2-SHA256 su password e URL dell'argomento)."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Format pochodzi z projektu szyfrowania end-to-end ntfy (JWE z AES-256-GCM, klucz z PBKDF2-SHA256 na podstawie hasła i adresu URL tematu)."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Het formaat komt uit ntfy's ontwerp voor end-to-endversleuteling (JWE met AES-256-GCM, sleutel via PBKDF2-SHA256 op basis van het wachtwoord en de onderwerp-URL)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Le format suit le projet de chiffrement de bout en bout de ntfy (JWE avec AES-256-GCM, clé dérivée par PBKDF2-SHA256 du mot de passe et de l’URL du sujet)."
-          }
-        }
-      }
-    },
-    "• The server still sees the topic name, when messages are sent and roughly how long they are.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• The server still sees the topic name, when messages are sent and roughly how long they are."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Der Server sieht weiterhin den Themennamen, Sendezeiten und die ungefähre Nachrichtenlänge."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• El servidor sigue viendo el nombre del tópico, cuándo se envían los mensajes y su longitud aproximada."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Il server vede comunque il nome dell'argomento, quando i messaggi vengono inviati e quanto sono lunghi all'incirca."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Serwer nadal widzi nazwę tematu, czas wysyłania wiadomości i ich przybliżoną długość."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• De server ziet nog steeds de onderwerpnaam, wanneer berichten worden verstuurd en ongeveer hoe lang ze zijn."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "• Le serveur voit toujours le nom du sujet, l’heure d’envoi des messages et leur longueur approximative."
           }
         }
       }
@@ -40957,147 +41380,6 @@
         }
       }
     },
-    "Messages stay in history and Notification Center without sound, banners or waking the screen. Topic mute always takes precedence.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Messages stay in history and Notification Center without sound, banners or waking the screen. Topic mute always takes precedence."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nachrichten bleiben im Verlauf und in der Mitteilungszentrale, ohne Ton, Banner oder Aktivierung des Bildschirms. Stummgeschaltete Themen bleiben immer stumm."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los mensajes se conservan en el historial y en el Centro de notificaciones sin sonido, banners ni encender la pantalla. Silenciar un tópico siempre tiene prioridad."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I messaggi restano nella cronologia e nel Centro Notifiche senza suoni, banner o attivazione dello schermo. Il silenziamento di un argomento ha sempre la precedenza."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wiadomości pozostają w historii i centrum powiadomień bez dźwięku, banerów ani wybudzania ekranu. Wyciszenie tematu ma zawsze pierwszeństwo."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Berichten blijven in de geschiedenis en het berichtencentrum zonder geluid, stroken of het scherm te activeren. Een gedempt onderwerp blijft altijd stil."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les messages restent dans l’historique et le centre de notifications sans son, bannière ni allumage de l’écran. Un sujet en sourdine reste toujours silencieux."
-          }
-        }
-      }
-    },
-    "Uses your current time zone. Days select when quiet hours start. Matching start and end times silence the whole selected day.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your current time zone. Days select when quiet hours start. Matching start and end times silence the whole selected day."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gilt die aktuelle Zeitzone. Die Tage bestimmen den Beginn der Ruhezeit. Gleiche Start- und Endzeiten schalten den gesamten ausgewählten Tag stumm."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa tu zona horaria actual. Los días indican cuándo comienza el silencio. Si el inicio y el fin coinciden, se silencia todo el día seleccionado."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa il fuso orario attuale. I giorni indicano quando inizia il periodo silenzioso. Se inizio e fine coincidono, viene silenziato l’intero giorno selezionato."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Używa bieżącej strefy czasowej. Dni określają początek godzin ciszy. Takie same godziny rozpoczęcia i zakończenia wyciszają cały wybrany dzień."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gebruikt je huidige tijdzone. De dagen bepalen wanneer de stille uren beginnen. Dezelfde begin- en eindtijd dempt de hele geselecteerde dag."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilise votre fuseau horaire actuel. Les jours indiquent le début des heures calmes. Des heures de début et de fin identiques rendent toute la journée sélectionnée silencieuse."
-          }
-        }
-      }
-    },
-    "Allowed messages use their usual topic sound and urgency. Notification and Focus settings still apply.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allowed messages use their usual topic sound and urgency. Notification and Focus settings still apply."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zugelassene Nachrichten verwenden den gewohnten Thementon und die übliche Dringlichkeit. Die Mitteilungs- und Fokuseinstellungen gelten weiterhin."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los mensajes permitidos usan el sonido y la urgencia habituales del tópico. Se siguen aplicando los ajustes de notificaciones y concentración."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I messaggi consentiti usano il suono e l’urgenza abituali dell’argomento. Restano valide le impostazioni delle notifiche e di Full immersion."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dozwolone wiadomości używają zwykłego dźwięku i pilności tematu. Ustawienia powiadomień i trybu skupienia nadal obowiązują."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toegestane berichten gebruiken het normale geluid en de urgentie van het onderwerp. De instellingen voor meldingen en Focus blijven van toepassing."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les messages autorisés utilisent le son et l’urgence habituels du sujet. Les réglages de notifications et de concentration s’appliquent toujours."
-          }
-        }
-      }
-    },
     "Open web links in app": {
       "localizations": {
         "de": {
@@ -42648,100 +42930,6 @@
         }
       }
     },
-    "Topic details": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Topic details"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Themendetails"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detalles del tópico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Détails du sujet"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dettagli dell’argomento"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onderwerpdetails"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Szczegóły tematu"
-          }
-        }
-      }
-    },
-    "Topic URL": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Topic URL"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Themen-URL"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL del tópico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL du sujet"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL dell’argomento"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onderwerp-URL"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres URL tematu"
-          }
-        }
-      }
-    },
     "Subscribed": {
       "extractionState": "manual",
       "localizations": {
@@ -42785,148 +42973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Data subskrypcji"
-          }
-        }
-      }
-    },
-    "The subscription date was not recorded for this topic.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The subscription date was not recorded for this topic."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Abonnementdatum wurde für dieses Thema nicht erfasst."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se registró la fecha de suscripción a este tópico."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La date d’abonnement à ce sujet n’a pas été enregistrée."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La data di iscrizione a questo argomento non è stata registrata."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De abonnementsdatum is niet vastgelegd voor dit onderwerp."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data subskrypcji tego tematu nie została zapisana."
-          }
-        }
-      }
-    },
-    "About this topic": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About this topic"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Über dieses Thema"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acerca de este tópico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "À propos de ce sujet"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Informazioni su questo argomento"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Over dit onderwerp"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Informacje o tym temacie"
-          }
-        }
-      }
-    },
-    "Subscription date unknown": {
-      "extractionState": "manual",
-      "comment": "Unknown date in Topic details. The value refers to the subscription date.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unknown"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekannt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconocida"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inconnue"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sconosciuta"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onbekend"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nieznana"
           }
         }
       }
@@ -45691,53 +45737,6 @@
         }
       }
     },
-    "Set a custom name for this topic. Leave empty to use the topic name.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set a custom name for this topic. Leave empty to use the topic name."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lege einen eigenen Namen für dieses Thema fest. Lass das Feld leer, um den Themennamen zu verwenden."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Define un nombre para este tópico. Déjalo vacío para usar el nombre del tópico."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imposta un nome personalizzato per questo argomento. Lascia vuoto per usare il nome dell'argomento."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ustaw własną nazwę tego tematu. Pozostaw puste, aby użyć nazwy tematu."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies een eigen naam voor dit onderwerp. Laat dit leeg om de onderwerpnaam te gebruiken."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez un nom personnalisé pour ce sujet. Laissez vide pour utiliser le nom du sujet."
-          }
-        }
-      }
-    },
     "Check whether %@ receives forwarded wake-ups for this topic. This cannot prove delivery to your device.": {
       "extractionState": "manual",
       "localizations": {
@@ -47128,53 +47127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce que vos agents envoient s’affiche ici, du plus récent au plus ancien."
-          }
-        }
-      }
-    },
-    "Find a message from any topic by its title or text.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find a message from any topic by its title or text."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finde eine Nachricht aus jedem Thema über ihren Titel oder Text."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busca un mensaje de cualquier tópico por su título o texto."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trova un messaggio di qualsiasi argomento dal titolo o dal testo."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Znajdź wiadomość z dowolnego tematu po tytule lub treści."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoek een bericht uit elk onderwerp op titel of tekst."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trouvez un message de n’importe quel sujet par son titre ou son texte."
           }
         }
       }

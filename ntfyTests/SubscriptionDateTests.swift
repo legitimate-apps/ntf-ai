@@ -197,27 +197,3 @@ extension SubscriptionDateTests {
         wait(for: [drained], timeout: 5)
     }
 }
-
-extension SubscriptionDateTests {
-    func testDetailsStringsResolveInAllSevenLanguages() throws {
-        let labels = ["en": "Topic details", "de": "Themendetails", "es": "Detalles del tópico",
-                      "fr": "Détails du sujet", "it": "Dettagli dell’argomento", "nl": "Onderwerpdetails", "pl": "Szczegóły tematu"]
-        let unknownDates = ["en": "Unknown", "de": "Unbekannt", "es": "Desconocida", "fr": "Inconnue",
-                            "it": "Sconosciuta", "nl": "Onbekend", "pl": "Nieznana"]
-        for (language, expected) in labels {
-            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
-            let bundle = try XCTUnwrap(Bundle(path: path))
-            XCTAssertEqual(bundle.localizedString(forKey: "Topic details", value: nil, table: nil), expected)
-            XCTAssertEqual(bundle.localizedString(forKey: "Subscription date unknown", value: nil, table: nil), unknownDates[language])
-            for key in ["About this topic", "Topic URL", "Subscribed", "The subscription date was not recorded for this topic."] {
-                let value = bundle.localizedString(forKey: key, value: "MISSING", table: nil)
-                XCTAssertNotEqual(value, "MISSING", "\(language): \(key)")
-                if language != "en" { XCTAssertNotEqual(value, key, "\(language): \(key)") }
-                XCTAssertFalse(value.contains("\u{2014}"))
-            }
-            if language == "es" {
-                XCTAssertEqual(bundle.localizedString(forKey: "Topic URL", value: nil, table: nil), "URL del tópico")
-            }
-        }
-    }
-}

@@ -26,6 +26,17 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Settings fits one screen: each row shows its current value and opens its own page. A line at the top appears only when something stops notifications, with the button that fixes it.
 - Notification status and Diagnostic reports are in Settings > Help and feedback.
 - Use buttons without unlocking asks you to confirm before it turns on.
+- Quiet hours reads at a glance: start and end time, one row of days, and the messages and topics allowed through.
+- Write a message opens with the message field and the photo and file buttons; tags, priority, links and delay are under Options. notif asks the server for its size limit only when you attach something, and says so if the server takes no files.
+- A new password says what's wrong with it in red, and only once it's really wrong.
+- Save, Send, Continue and Subscribe stay readable before you've filled in what they need.
+- Topic settings: one page for a topic's name, icon, mute, sound, quiet alert, pin, layout, sending address and encryption. The topic's menu and the menu on its row in Topics are shorter and open it.
+- "Clear all notifications" in a topic's menu is now "Delete all messages", which is what it does.
+- The encryption page shows whether a topic is encrypted, sets a password in one step, and has the commands an `ntf`, Node or Python sender needs, with a token line where the server asks for one.
+- Search remembers your last five searches and marks the words it found.
+- With no topics yet, a Scan QR code button sits at the top of the Inbox and Topics.
+- Each topic's letters have a colour of their own, the same on all your devices.
+- The Topics tab has a # icon, so it no longer looks like the Inbox tab. What's new gives each change its own title.
 
 ## 1.40.0
 

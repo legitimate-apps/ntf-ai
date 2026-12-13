@@ -9,8 +9,19 @@ import Foundation
 enum TopicEncryptionSnippets {
     static let passwordPlaceholder = "YOUR_TOPIC_PASSWORD"
 
+    /// The `ntf` command from ntf-ai.app, which needs no packages. The shell's own names for the secrets.
+    static func ntf(server: String, topic: String, password: String? = nil, needsToken: Bool = false) -> String {
+        """
+        # Install ntf once (Python 3, no other packages):
+        pipx install ntf-ai
+
+        export NTF_TOPIC_PASSWORD=\(shellString(password ?? passwordPlaceholder))
+        \(needsToken ? "export NTF_TOKEN='YOUR_TOKEN'\n" : "")ntf send --server \(shellString(server)) --topic \(shellString(topic)) 'Backup finished'
+        """
+    }
+
     /// Node 18+, built-in modules only.
-    static func node(topicUrl: String, password: String? = nil) -> String {
+    static func node(topicUrl: String, password: String? = nil, needsToken: Bool = false) -> String {
         """
         // Send an end-to-end encrypted message. Node 18+, no dependencies.
         // Usage: node send.js "Backup finished" "Optional title"
@@ -30,14 +41,14 @@ enum TopicEncryptionSnippets {
         const body = [header, "", b64url(iv), b64url(ct), b64url(cipher.getAuthTag())].join(".");
         if (body.length > 4096) throw new Error(`Encrypted message is ${body.length} bytes; the limit is 4096`);
 
-        fetch(topicUrl, { method: "POST", body, headers: { "X-Encoding": "jwe" } })
+        fetch(topicUrl, { method: "POST", body, headers: { "X-Encoding": "jwe"\(needsToken ? ", Authorization: `Bearer ${process.env.NTFY_TOKEN}`" : "") } })
           .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); console.log("Sent"); })
           .catch((e) => { console.error(e.message); process.exit(1); });
         """
     }
 
     /// Python 3 with the `cryptography` package (pip install cryptography).
-    static func python(topicUrl: String, password: String? = nil) -> String {
+    static func python(topicUrl: String, password: String? = nil, needsToken: Bool = false) -> String {
         """
         # Send an end-to-end encrypted message. Needs: pip install cryptography
         # Usage: python3 send.py "Backup finished" "Optional title"
@@ -63,10 +74,15 @@ enum TopicEncryptionSnippets {
         if len(body) > 4096:
             sys.exit(f"Encrypted message is {len(body)} bytes; the limit is 4096")
 
-        req = urllib.request.Request(topic_url, data=body.encode(), headers={"X-Encoding": "jwe"}, method="POST")
+        req = urllib.request.Request(topic_url, data=body.encode(), headers={"X-Encoding": "jwe"\(needsToken ? ", \"Authorization\": \"Bearer \" + os.environ[\"NTFY_TOKEN\"]" : "")}, method="POST")
         urllib.request.urlopen(req).read()
         print("Sent")
         """
+    }
+
+    /// Literal in any POSIX shell, whatever the password or address holds.
+    private static func shellString(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// JSON string literals are valid JavaScript and Python string literals for any input, including

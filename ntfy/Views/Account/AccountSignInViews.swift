@@ -34,12 +34,20 @@ enum AccountFormRules {
 
     static func username(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    static func passwordProblem(_ password: String, confirm: String) -> String? {
+    enum PasswordField { case password, confirm }
+
+    /// What to say under a new password typed twice. `typing` is the field being typed in. A password that can still
+    /// come right gets a hint or nothing; one that can't, or was left that way, gets an error.
+    enum PasswordNote: Equatable { case hint(String), error(String) }
+
+    static func passwordNote(_ password: String, confirm: String, typing: PasswordField?) -> PasswordNote? {
         if !password.isEmpty, password.count < minimumPassword {
-            return String(localized: "Use at least 8 characters.")
+            let text = String(localized: "Use at least 8 characters.")
+            return typing == .password ? .hint(text) : .error(text)
         }
-        if !confirm.isEmpty, password != confirm { return String(localized: "The passwords don't match.") }
-        return nil
+        if confirm.isEmpty || confirm == password || typing == .password { return nil }
+        if typing == .confirm, password.hasPrefix(confirm) { return nil }
+        return .error(String(localized: "The passwords don't match."))
     }
 
     static func newPasswordReady(_ password: String, confirm: String) -> Bool {
@@ -166,11 +174,8 @@ struct SignUpView: View {
         } content: {
             VStack(alignment: .leading, spacing: 16) {
                 AccountField(label: String(localized: "Username"), text: $username, kind: .username, identifier: "signup-username")
-                AccountField(label: String(localized: "Password"), text: $password, kind: .newPassword, identifier: "signup-password")
-                AccountField(label: String(localized: "Confirm password"), text: $confirm, kind: .newPassword, identifier: "signup-confirm")
-                if let problem = AccountFormRules.passwordProblem(password, confirm: confirm) {
-                    Text(problem).font(.footnote).foregroundColor(.secondary)
-                }
+                NewPasswordFields(label: String(localized: "Password"), confirmLabel: String(localized: "Confirm password"),
+                                  password: $password, confirm: $confirm, identifier: "signup")
                 if let error { AccountErrorBanner(message: error) }
             }
         } buttons: {
@@ -435,11 +440,8 @@ struct SignInView: View {
                 AccountField(label: String(localized: "Username"), text: $username, kind: .username, identifier: "recover-username")
                 AccountField(label: String(localized: "Recovery code"), text: $recoveryCode, kind: .code,
                              identifier: "recover-code")
-                AccountField(label: String(localized: "New password"), text: $newPassword, kind: .newPassword, identifier: "recover-password")
-                AccountField(label: String(localized: "Confirm new password"), text: $confirm, kind: .newPassword, identifier: "recover-confirm")
-                if let problem = AccountFormRules.passwordProblem(newPassword, confirm: confirm) {
-                    Text(problem).font(.footnote).foregroundColor(.secondary)
-                }
+                NewPasswordFields(label: String(localized: "New password"), confirmLabel: String(localized: "Confirm new password"),
+                                  password: $newPassword, confirm: $confirm, identifier: "recover")
                 if let error { AccountErrorBanner(message: error) }
             }
         } buttons: {

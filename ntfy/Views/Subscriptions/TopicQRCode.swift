@@ -43,7 +43,6 @@ enum TopicQRCode {
 struct TopicQRCodeView: View {
     let baseUrl: String
     let topic: String
-    @Binding var isShowing: Bool
     /// The topic's own share (invitation, link, copy commands); the QR image is added to it.
     var topicShare: ShareRequest? = nil
     @State private var shareRequest: ShareRequest?
@@ -55,62 +54,57 @@ struct TopicQRCodeView: View {
     }
 
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if let payload, let image = TopicQRCode.image(for: payload) {
-                        Image(uiImage: image)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: 300)
-                            .padding(12)
-                            // Always dark on light: scanners misread an inverted code in dark mode.
-                            .background(Color.white)
-                            .cornerRadius(12)
-                            .accessibilityLabel(String(localized: "QR code for \(shortUrl(url: payload))"))
-                        Text(payload)
-                            .font(.callout.monospaced())
-                            .multilineTextAlignment(.center)
-                            .textSelection(.enabled)
-                        Label {
-                            Text(String(localized: "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust."))
-                                .fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: "exclamationmark.shield")
-                        }
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    } else {
-                        Label(String(localized: "A safe topic address could not be created. Check the server and topic settings."),
-                              systemImage: "exclamationmark.triangle")
+        ScrollView {
+            VStack(spacing: 20) {
+                if let payload, let image = TopicQRCode.image(for: payload) {
+                    Image(uiImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 300)
+                        .padding(12)
+                        // Always dark on light: scanners misread an inverted code in dark mode.
+                        .background(Color.white)
+                        .cornerRadius(12)
+                        .accessibilityLabel(String(localized: "QR code for \(shortUrl(url: payload))"))
+                    Text(payload)
+                        .font(.callout.monospaced())
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                    Label {
+                        Text(String(localized: "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust."))
                             .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.shield")
                     }
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                } else {
+                    Label(String(localized: "A safe topic address could not be created. Check the server and topic settings."),
+                          systemImage: "exclamationmark.triangle")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(24)
             }
-            .navigationTitle(String(localized: "QR code"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: SheetCloseButton.placement) {
-                    SheetCloseButton { isShowing = false }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if var request = topicShare, let image = shareItems.first {
-                            request.items.insert(image, at: 0)
-                            shareRequest = request
-                        } else {
-                            shareRequest = ShareRequest(items: shareItems)
-                        }
-                    } label: {
-                        Image(systemName: AppSymbol.share)
+            .frame(maxWidth: .infinity)
+            .padding(24)
+        }
+        .navigationTitle(String(localized: "QR code"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if var request = topicShare, let image = shareItems.first {
+                        request.items.insert(image, at: 0)
+                        shareRequest = request
+                    } else {
+                        shareRequest = ShareRequest(items: shareItems)
                     }
-                    .accessibilityLabel(String(localized: "Share"))
-                    .disabled(shareItems.isEmpty)
-                    .shareSheet($shareRequest)
+                } label: {
+                    Image(systemName: AppSymbol.share)
                 }
+                .accessibilityLabel(String(localized: "Share"))
+                .disabled(shareItems.isEmpty)
+                .shareSheet($shareRequest)
             }
         }
     }

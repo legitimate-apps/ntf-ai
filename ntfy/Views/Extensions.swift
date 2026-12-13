@@ -731,6 +731,34 @@ struct SheetCloseButton: View {
     }
 }
 
+/// The words on a sheet's confirm button. Disabled they stay readable: on iOS 26 and the Mac the
+/// system's own grey nearly disappears into the button.
+struct ConfirmLabel: View {
+    let title: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View { Text(title).foregroundColor(isEnabled ? nil : AnswerColor.disabledLabel) }
+}
+
+extension View {
+    /// A page that Topic settings pushes, opened as a sheet of its own: with the close button.
+    func asSheet() -> some View { SheetPage(content: self) }
+}
+
+private struct SheetPage<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let content: Content
+
+    var body: some View {
+        NavigationView {
+            content.toolbar {
+                ToolbarItem(placement: SheetCloseButton.placement) { SheetCloseButton { dismiss() } }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
 /// The in-content primary button (empty states, What's new, permission): the answer button's
 /// primary look, so every solid button in the app presses and reads the same way.
 struct BrandProminentButton: ViewModifier {

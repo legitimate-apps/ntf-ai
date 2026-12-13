@@ -250,9 +250,9 @@ struct AddServerView: View {
                     if model.busy {
                         ProgressView().accessibilityLabel(String(localized: "In progress"))
                     } else if case .signIn = model.step {
-                        Text(String(localized: "Sign in"))
+                        ConfirmLabel(title: String(localized: "Sign in"))
                     } else {
-                        Text(String(localized: "Continue"))
+                        ConfirmLabel(title: String(localized: "Continue"))
                     }
                 }
                 .disabled(!model.canContinue)
