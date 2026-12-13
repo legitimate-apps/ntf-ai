@@ -352,7 +352,7 @@ final class NavigationPilotUITests: XCTestCase {
     /// login, unreachable, connecting), then a server's Advanced switch. NTFY_131_LANG picks a language.
     func testCaptureDirectWatch131() {
         let lang = ProcessInfo.processInfo.environment["NTFY_131_LANG"] ?? "en"
-        app.launchArguments = ["-AppleLanguages", "(\(lang))", "-ntfyDebugLastSeenVersion", "1.30.0",
+        app.launchArguments = ["-AppleLanguages", "(\(lang))", "-ntfyDebugLastSeenVersion", "99.0",
                                "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -379,8 +379,12 @@ final class NavigationPilotUITests: XCTestCase {
         let server = app.descendants(matching: .any)["server-nas.example.org"].firstMatch
         scrollUntilHittable(server, max: 4)
         server.tap()
-        XCTAssertTrue(app.switches["server-direct-watch"].waitForExistence(timeout: 5))
-        captureAX("d131-\(lang)-advanced")
+        let off = app.buttons["direct-watch-off-nas.example.org"]
+        XCTAssertTrue(off.waitForExistence(timeout: 5))
+        captureAX("d131-\(lang)-server")
+        off.tap()
+        XCTAssertTrue(off.waitForNonExistence(timeout: 5), "turning it off takes the button away")
+        captureAX("d131-\(lang)-server-off")
     }
     func testCaptureSavedUserRow() {
         app.launch()
