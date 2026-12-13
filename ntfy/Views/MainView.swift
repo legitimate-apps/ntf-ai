@@ -83,7 +83,7 @@ struct MainView: View {
                 )
             }
             .background(SearchShortcut(tab: $tab, focusRequested: $searchFocusRequested))
-            .modifier(FirstRunSheet())
+            .modifier(FirstRunSheet(store: store, delegate: delegate))
             .task(id: scenePhase) {
                 if scenePhase == .background { ReviewPrompt.shared.noteLeftFront() }
                 guard scenePhase == .active else { return }

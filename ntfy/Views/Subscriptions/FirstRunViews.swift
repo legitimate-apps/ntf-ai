@@ -229,11 +229,17 @@ final class FirstRunCenter: ObservableObject {
 }
 
 struct FirstRunSheet: ViewModifier {
+    /// Handed on below: on a Mac, a sheet attached above the tabs opens without the app's environment
+    /// objects, and reading one there ends the app.
+    let store: Store
+    let delegate: AppDelegate
     @ObservedObject private var center = FirstRunCenter.shared
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(get: { center.choice != nil }, set: { if !$0 { center.choice = nil } })) {
             FirstRunFlow(start: center.choice ?? .topics) { center.choice = nil }
+                .environmentObject(store)
+                .environmentObject(delegate)
         }
     }
 }
