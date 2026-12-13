@@ -12,7 +12,8 @@ final class NavigationPilotUITests: XCTestCase {
     let newTopic = "zz-nav-118-new"
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.25.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
+        // Later than any release, so What's New opens only in the tests that ask for it.
+        app.launchArguments = ["-ntfyDebugLastSeenVersion", "99.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launchEnvironment["DYLD_INSERT_LIBRARIES"] = setting("NTFYTestHarness")
     }
     func test00ResolveLaunchAlert() {
@@ -407,7 +408,8 @@ final class NavigationPilotUITests: XCTestCase {
         app.staticTexts["aaa-nav-000"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars.staticTexts["aaa-nav-000"].waitForExistence(timeout: 5))
         captureAX("topic-and-attachments")
-        app.cells.firstMatch.press(forDuration: 1.0)
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Accessibility fixture")).firstMatch.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Copy message"].waitForExistence(timeout: 4))
         captureAX("message-menu")
         app.tapCoordinateOutsideMenu()
         if app.buttons["Open image"].exists { app.buttons["Open image"].tap() }
@@ -725,7 +727,7 @@ final class GermanLocalizationUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.24.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
+        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "99.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
     }
     func capture(_ name: String) {
         let tree = XCTAttachment(string: app.debugDescription)
@@ -777,7 +779,7 @@ final class GermanLocalizationUITests: XCTestCase {
         XCTAssertTrue(app.images["Hohe Priorität"].exists)
         XCTAssertTrue(app.buttons["Bild öffnen"].firstMatch.exists)
         capture("topic")
-        app.cells.firstMatch.press(forDuration: 1)
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Accessibility fixture")).firstMatch.press(forDuration: 1)
         XCTAssertTrue(app.buttons["Nachricht kopieren"].waitForExistence(timeout: 4))
         capture("message-menu")
         app.tapCoordinateOutsideMenu()
