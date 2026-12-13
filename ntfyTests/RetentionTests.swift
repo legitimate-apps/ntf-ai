@@ -1274,6 +1274,13 @@ final class BackgroundMaintenanceTests: XCTestCase {
         try store.context.save()
     }
 
+    /// The pass reports its result inside its section and ends its task just after, so "reported" isn't "ended" yet.
+    private func expectTaskEnded(_ spy: TaskSpy, _ message: String = "the task is ended once", line: UInt = #line) {
+        waitUntil { spy.ended > 0 }
+        drainMain() // a second end would be on its way to main too
+        XCTAssertEqual(spy.ended, 1, message, line: line)
+    }
+
     /// A task ended off the main thread ends on the main queue.
     private func drainMain() {
         let drained = expectation(description: "main queue drained")
@@ -1301,9 +1308,8 @@ final class BackgroundMaintenanceTests: XCTestCase {
 
         spy.granted = true
         XCTAssertEqual(try prune(store, now: now).get(), 3, "with time, retention still deletes what it should")
-        drainMain()
+        expectTaskEnded(spy, "the granted task is ended once the pass is done")
         XCTAssertEqual(spy.begun, ["Retention", "Retention"])
-        XCTAssertEqual(spy.ended, 1, "the granted task is ended once the pass is done")
     }
 
     /// Red before: an expired pass went on deleting chunk after chunk with no time left.
@@ -1321,8 +1327,7 @@ final class BackgroundMaintenanceTests: XCTestCase {
         XCTAssertEqual(error as? StoreMaintenanceError, .outOfBackgroundTime)
         XCTAssertEqual(chunks, 1, "no chunk starts after the expiry")
         XCTAssertEqual(try store.context.count(for: ntfy.Notification.fetchRequest()), 250, "the chunk in hand commits; the rest waits")
-        drainMain()
-        XCTAssertEqual(spy.ended, 1)
+        expectTaskEnded(spy)
 
         store.retentionCandidatesFetched = nil
         XCTAssertEqual(try prune(store, now: now).get(), 250, "the next pass deletes the rest")
@@ -1383,8 +1388,7 @@ final class BackgroundMaintenanceTests: XCTestCase {
         XCTAssertEqual(files.filter { FileManager.default.fileExists(atPath: $0.path) }.count, 2, "no file after the expiry")
         XCTAssertEqual(try store.context.count(for: NSFetchRequest<NSManagedObject>(entityName: "PendingAttachmentDeletion")), 2,
                        "the removed one is committed; the rest wait")
-        drainMain()
-        XCTAssertEqual(spy.ended, 1)
+        expectTaskEnded(spy)
     }
 
     /// R3b-2/3. A history read before the expiry is merged on main after the handler returns, and

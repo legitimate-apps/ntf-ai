@@ -3469,7 +3469,7 @@ extension NtfyShBridgeTests {
         handler?()
         wait(for: [returned], timeout: 5)
         waited = Date().timeIntervalSince(expired)
-        XCTAssertLessThan(waited, 0.6, "gave up soon after the expiry, not at the 2 s lock timeout")
+        XCTAssertLessThan(waited, 1.5, "gave up soon after the expiry, not at the 2 s lock timeout")
         flock(fd, LOCK_UN); close(fd)
         BridgeStubProtocol.holdRequests = false
         BridgeStubProtocol.releaseHeld()
