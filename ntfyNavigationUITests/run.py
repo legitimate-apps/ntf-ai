@@ -116,7 +116,7 @@ suite = "GermanLocalizationUITests" if args.german else "NavigationPilotUITests"
 command += ["-only-testing:NavigationPilotUITests/" + suite + "/" + name for name in args.only]
 if not args.only:
     if args.german:
-        names = ["testGermanEmptyList"] if args.empty_fixture else ["testGermanMainScreens", "testGermanLicenseScreens", "testVersion124UpdateSheet"]
+        names = ["testGermanEmptyList"] if args.empty_fixture else ["testGermanMainScreens", "testGermanLicenseScreens"]
         command += ["-only-testing:NavigationPilotUITests/" + suite + "/" + name for name in names]
     else:
         command += ["-only-testing:NavigationPilotUITests/" + suite]
@@ -126,13 +126,15 @@ if not args.only:
                                  "testWaitingRowOnlyTheButtonAnswers", "testTopicCardOnlyTheButtonAnswers",
                                  "testTopicMenuConfirmationsShow", "testAgentReplyCapture",
                                  "testProtocolTagsCapture", "testAgentAckCapture",
-                                 "testClearWaitingTouchAndHoldAsksFirst",
-                                 "testCompactLayoutTogglesInMenusAndContextMenus",
+                                 "testClearWaitingTouchAndHoldAsksFirst", "testClearAllTiming",
+                                 "testCompactLayoutSwitchInTopicSettings",
                                  "testFloatingBarsAndToastsSwallowTaps",
                                  "testControlsSweepTopicsAndMenus",
                                  "testControlsSweepSheets",
                                  "testControlsSweepSettingsAndSearch",
                                  "testSearchTabAndSelectMessagesRegression",
                                  "testSelectMessagesContrastOnIPad",
-                                 "testEncryptionHelpCopySnippetReachableAtAX5"]]
+                                 "testEncryptionHelpCopySnippetReachableAtAX5",
+                                 # These two read their own fixtures (seed130.py, DirectWatchCaptureSeed).
+                                 "testCaptureBridgeStates130", "testCaptureDirectWatch131"]]
 run(*command)

@@ -296,14 +296,16 @@ struct WhatsNewView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 36) {
                     ForEach(entries) { entry in
                         VStack(alignment: .leading, spacing: 22) {
+                            // Above its notes: below them it read as the next release's heading.
+                            Text(String(localized: "Version \(entry.version)"))
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                                .accessibilityAddTraits(.isHeader)
                             ForEach(entry.notes, id: \.self) { NoteRow(note: $0) }
                         }
-                        Text(String(localized: "Version \(entry.version)"))
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
                     }
                 }
                 .frame(maxWidth: 520, alignment: .leading)

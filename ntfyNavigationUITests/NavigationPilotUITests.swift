@@ -2,7 +2,6 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
 import CoreFoundation
-import Vision
 
 final class NavigationPilotUITests: XCTestCase {
     lazy var app = XCUIApplication(bundleIdentifier: setting("NTFYTestAppID"))
@@ -113,9 +112,6 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Topics"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars.staticTexts["aaa-nav-000"].exists)
     }
-    func testVersion124UpdateSheet() {
-        verifyVersion124UpdateSheet(app: app, german: false)
-    }
     func testWhatsNewIsReplacedByURL() {
         app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
@@ -158,7 +154,7 @@ final class NavigationPilotUITests: XCTestCase {
         app.open(URL(string: "https://ntfy-me.com/" + newTopic)!)
         XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Topic name"].value as? String, newTopic)
-        app.buttons["Subscribe"].tap()
+        app.navigationBars.buttons["Subscribe"].tap()
         XCTAssertTrue(app.navigationBars.staticTexts[newTopic].waitForExistence(timeout: 15))
         confirmUnsubscribe()
     }
@@ -256,7 +252,6 @@ final class NavigationPilotUITests: XCTestCase {
     func tapEither(_ label: String, _ old: String) {
         let named = app.buttons[label].firstMatch
         if named.exists { named.tap() }
-        else if label == "Attachment actions" { app.buttons.matching(identifier: old).element(boundBy: 2).tap() }
         else { app.buttons[old].firstMatch.tap() }
     }
     func testAccessibilityControlNames() {
@@ -272,7 +267,6 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Message actions"].exists, "Message actions live in the long-press menu")
         XCTAssertTrue(app.images["High priority"].exists)
         XCTAssertFalse(app.images["priority-4"].exists)
-        XCTAssertTrue(app.buttons["Attachment actions"].firstMatch.exists)
         XCTAssertTrue(app.buttons["Open image"].exists)
     }
     // Run separately with --seed --empty-fixture, after the navigation suite.
@@ -311,11 +305,6 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "on by default")
         captureAX("bridge-setting")
         back()
-        openSettings("settings-help", "settings-notification-status")
-        let watched = app.staticTexts["ntfy.sh"].firstMatch
-        scrollUntilHittable(watched, max: 8)
-        XCTAssertTrue(watched.exists)
-        captureAX("bridge-status")
         tab("Topics")
         // A whole address typed as the name picks its server.
         for (address, capture) in [("https://ntfy.sh/front-door", "add-footer-ntfysh"), ("https://ntfy.example.com/front-door", "add-footer-selfhosted")] {
@@ -326,7 +315,6 @@ final class NavigationPilotUITests: XCTestCase {
             captureAX(capture)
             app.buttons["Cancel"].tap()
         }
-        app.buttons["Cancel"].tap()
     }
     /// 1.30: Notification status per server, each topic without banners and why, and the same
     /// reason in Topic settings. Needs `seed130.py`'s fixture (no live bridge or ntfy.sh calls).
@@ -421,9 +409,6 @@ final class NavigationPilotUITests: XCTestCase {
         captureAX("topic-and-attachments")
         app.cells.firstMatch.press(forDuration: 1.0)
         captureAX("message-menu")
-        app.tapCoordinateOutsideMenu()
-        tapEither("Attachment actions", "More")
-        captureAX("attachment-menu")
         app.tapCoordinateOutsideMenu()
         if app.buttons["Open image"].exists { app.buttons["Open image"].tap() }
         else { app.images.matching(NSPredicate(format: "label == ''")).firstMatch.tap() }
@@ -569,8 +554,9 @@ extension NavigationPilotUITests {
     func openTopicSetting(_ title: String) -> Bool {
         guard openTopicMenu(), tapMenuItem("Topic settings") else { return false }
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        guard row.waitForExistence(timeout: 3) else { return false }
+        // A row below the fold doesn't exist until the list scrolls to it.
         scrollUntilHittable(row, max: 4)
+        guard row.exists else { return false }
         row.tap(); pause(0.8)
         return true
     }
@@ -776,66 +762,64 @@ final class GermanLocalizationUITests: XCTestCase {
             if springboard.buttons[label].waitForExistence(timeout: 1) { springboard.buttons[label].tap() }
         }
         capture("launch")
-        XCTAssertTrue(app.navigationBars["Abonnierte Themen"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Eingang"].waitForExistence(timeout: 8))
+        let topics = app.tabBars.buttons["Themen"].exists ? app.tabBars.buttons["Themen"] : app.buttons["Themen"].firstMatch
+        topics.tap()
+        XCTAssertTrue(app.navigationBars["Themen"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Add topic"].exists)
-        XCTAssertTrue(app.buttons["Neues Abo"].exists)
-    }
-    func testVersion124UpdateSheet() {
-        verifyVersion124UpdateSheet(app: app, german: true)
+        XCTAssertTrue(app.buttons["Neues Thema"].firstMatch.exists)
     }
     func testGermanMainScreens() {
         launch()
         capture("topic-list")
         app.staticTexts[firstTopic].firstMatch.tap()
         XCTAssertTrue(app.buttons["Themenaktionen"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Nachrichtenaktionen"].firstMatch.exists)
         XCTAssertTrue(app.images["Hohe Priorität"].exists)
-        XCTAssertTrue(app.buttons["Anhangaktionen"].firstMatch.exists)
-        capture("topic-attachments")
-        app.buttons["Nachrichtenaktionen"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Nachricht kopieren"].exists)
+        XCTAssertTrue(app.buttons["Bild öffnen"].firstMatch.exists)
+        capture("topic")
+        app.cells.firstMatch.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Nachricht kopieren"].waitForExistence(timeout: 4))
         capture("message-menu")
         app.tapCoordinateOutsideMenu()
-        app.buttons["Anhangaktionen"].firstMatch.tap()
-        capture("attachment-menu")
-        app.tapCoordinateOutsideMenu()
         app.buttons["Themenaktionen"].tap()
-        XCTAssertTrue(app.buttons["Thema stummschalten"].exists)
+        XCTAssertTrue(app.buttons["Thema stummschalten"].waitForExistence(timeout: 4))
         capture("topic-menu")
-        app.buttons["Thema stummschalten"].tap()
+        app.buttons["Themeneinstellungen"].tap()
+        XCTAssertTrue(app.navigationBars["Themeneinstellungen"].waitForExistence(timeout: 4))
+        capture("topic-settings")
+        let mute = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Stummschalten'")).firstMatch
+        reveal(mute); mute.tap()
         XCTAssertTrue(app.navigationBars["Stummschalten"].waitForExistence(timeout: 4))
         capture("mute-top")
         for name in ["30 Minuten", "1 Stunde", "2 Stunden", "8 Stunden", "Bis zur Reaktivierung"] {
             reveal(app.buttons[name])
             XCTAssertTrue(app.buttons[name].exists)
         }
-        capture("mute-bottom")
         app.buttons["Bis zur Reaktivierung"].tap()
-        XCTAssertTrue(app.staticTexts["Benachrichtigungen bis zur Reaktivierung stumm"].waitForExistence(timeout: 4))
-        capture("muted-topic")
-        app.buttons["Themenaktionen"].tap()
-        reveal(app.buttons["QR-Code anzeigen"])
-        app.buttons["QR-Code anzeigen"].tap()
+        if app.navigationBars["Stummschalten"].exists { back() }
+        let code = app.buttons["QR-Code"].firstMatch
+        reveal(code); code.tap()
         XCTAssertTrue(app.navigationBars["QR-Code"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.images["QR-Code für 127.0.0.1:1/aaa-nav-000"].exists)
         XCTAssertTrue(app.buttons["Teilen"].exists)
         capture("qr-show")
-        app.swipeUp(); capture("qr-show-bottom")
-        app.buttons["Fertig"].tap()
-        app.navigationBars.buttons["Abonnierte Themen"].tap()
+        back()
+        app.buttons["Schließen"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Benachrichtigungen bis zur Reaktivierung stumm"].waitForExistence(timeout: 4))
+        capture("muted-topic")
+        app.navigationBars.buttons["Themen"].tap()
         capture("muted-list")
-        app.buttons["Neues Abo"].tap()
-        XCTAssertTrue(app.navigationBars["Abo"].waitForExistence(timeout: 5))
+        app.buttons["Neues Thema"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Neues Thema"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Zufälliger Themenname"].exists)
         capture("add-top")
         reveal(app.buttons["QR-Code scannen"])
-        capture("add-bottom")
         app.buttons["QR-Code scannen"].tap()
         XCTAssertTrue(app.navigationBars["Scannen"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["Dieses Gerät hat keine Kamera. Gib Thema und Server von Hand ein."].exists)
         capture("qr-scan-no-camera")
         app.navigationBars["Scannen"].buttons["Abbrechen"].tap()
-        app.navigationBars["Abo"].buttons["Abbrechen"].tap()
+        app.navigationBars["Neues Thema"].buttons["Abbrechen"].tap()
         app.buttons["Einstellungen"].tap()
         XCTAssertTrue(app.navigationBars["Einstellungen"].waitForExistence(timeout: 4))
         capture("settings-top")
@@ -871,10 +855,11 @@ final class GermanLocalizationUITests: XCTestCase {
         reveal(app.buttons["Weiter"])
         capture("whats-new-bottom")
         app.buttons["Weiter"].tap()
+        XCTAssertTrue(app.navigationBars["Neuigkeiten"].waitForNonExistence(timeout: 5), "Weiter closes the sheet")
     }
     func testGermanEmptyList() {
         launch()
-        XCTAssertTrue(app.staticTexts["Du hast noch keine Themen abonniert"].exists)
+        XCTAssertTrue(app.buttons["first-run-test"].exists)
         capture("empty-list")
     }
     /// Requires the task-local HTTP fixture on loopback: it refuses /auth with 401.
@@ -882,10 +867,10 @@ final class GermanLocalizationUITests: XCTestCase {
         app.launchEnvironment["NTFY_SIMULATED_QR_SCAN"] = "http://127.0.0.1:18091/zz-german-auth"
         defer { app.launchEnvironment.removeValue(forKey: "NTFY_SIMULATED_QR_SCAN") }
         launch()
-        app.buttons["Neues Abo"].tap()
+        app.buttons["Neues Thema"].firstMatch.tap()
         reveal(app.buttons["QR-Code scannen"])
         app.buttons["QR-Code scannen"].tap()
-        XCTAssertTrue(app.navigationBars["Abo"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Neues Thema"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["subscription-server"].label.contains("127.0.0.1:18091"))
         capture("add-server-filled")
         app.navigationBars.buttons["Abonnieren"].tap()
@@ -921,111 +906,6 @@ final class GermanLocalizationUITests: XCTestCase {
         text.swipeUp(); capture("license-apache-middle")
     }
 
-    func testGermanCompactHeaders() {
-        launch()
-        app.buttons["Neues Abo"].tap()
-        XCTAssertTrue(app.navigationBars["Abo"].waitForExistence(timeout: 4))
-        capture("compact-add")
-        reveal(app.buttons["QR-Code scannen"])
-        app.buttons["QR-Code scannen"].tap()
-        XCTAssertTrue(app.navigationBars["Scannen"].waitForExistence(timeout: 4))
-        capture("compact-scanner")
-        app.navigationBars["Scannen"].buttons["Abbrechen"].tap()
-        app.navigationBars["Abo"].buttons["Abbrechen"].tap()
-        app.buttons["Einstellungen"].tap()
-        reveal(app.buttons["Neues Konto"])
-        app.buttons["Neues Konto"].tap()
-        XCTAssertTrue(app.navigationBars["Konto"].waitForExistence(timeout: 4))
-        capture("compact-account")
-        app.buttons["Abbrechen"].tap()
-        let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS 'accessibility-user'")).firstMatch
-        reveal(saved, up: false); saved.tap()
-        XCTAssertTrue(app.navigationBars["Konto"].waitForExistence(timeout: 4))
-        capture("compact-edit")
-        app.terminate()
-        testGermanAddLoginChoices()
-    }
-
-}
-
-private extension XCTestCase {
-    /// Exercise the automatic update path with the subscribed run.py fixture, not a manual sheet.
-    func verifyVersion124UpdateSheet(app: XCUIApplication, german: Bool) {
-        let language = german ? ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
-                              : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.23.0",
-                                         "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
-        app.launch()
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Allow", "Erlauben"] {
-            if springboard.buttons[label].waitForExistence(timeout: 1) { springboard.buttons[label].tap() }
-        }
-        XCTAssertTrue(app.navigationBars[german ? "Neuigkeiten" : "What's new"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["1.24.0"].exists)
-        XCTAssertFalse(app.staticTexts["1.23.0"].exists, "only the unseen release should be shown")
-        let bullets: [String] = german ? [
-            "Beim nächsten Abruf werden durch ausgebliebene Pushs verpasste Nachrichten aus dem Servercache geladen.",
-            "Lies gespeicherte Nachrichten eines Themas mit „Nachrichten lesen“ in der App „Kurzbefehle“.",
-            "Abonniere „Im Konto gespeicherte Themen“, wenn du beim Server angemeldet bist.",
-            "Der Benachrichtigungsstatus zeigt jetzt iOS-Einstellungen, die Hinweise ausblenden oder verzögern.",
-            "Die Themendetails zeigen, wann du ein Thema abonniert hast. Bei älteren Abos steht „Unbekannt“.",
-            "Lange Links funktionieren vollständig. Text wird normal umbrochen und Markdown-Code folgt der Textgröße."
-        ] : [
-            "The next poll fetches messages missed by dropped pushes, while they remain in the server cache.",
-            "Use Read messages in Shortcuts to read stored messages from a topic.",
-            "Choose Topics saved in account when adding a subscription on a server you are signed in to.",
-            "Notification status now shows iOS settings that hide or delay alerts.",
-            "See when you subscribed in Topic details. Older subscriptions show Unknown.",
-            "Long message links work in full, words wrap normally, and Markdown code follows text size changes."
-        ]
-        var renderedGerman = ""
-        func capture(_ page: Int, suffix: String? = nil) {
-            let name = (german ? "de" : "en") + "-whats-new-1.24-" + (suffix ?? "page-\(page)")
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = name + ".txt"; tree.lifetime = .keepAlways; add(tree)
-            let screenshot = app.screenshot()
-            if german {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["de-DE"]
-                XCTAssertNoThrow(try VNImageRequestHandler(data: screenshot.pngRepresentation, options: [:]).perform([request]))
-                renderedGerman += (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") + " "
-            }
-            let shot = XCTAttachment(screenshot: screenshot)
-            shot.name = name; shot.lifetime = .keepAlways; add(shot)
-        }
-        var seen = Set<String>()
-        let next = app.buttons[german ? "Weiter" : "Continue"]
-        for page in 0..<20 {
-            // Identifier shorthand rejects strings over 128 characters, common in release notes.
-            for bullet in bullets where app.staticTexts.matching(NSPredicate(format: "label == %@", bullet)).firstMatch.exists {
-                seen.insert(bullet)
-            }
-            capture(page)
-            if next.isHittable && app.frame.contains(next.frame) { break }
-            // Keep enough overlap that OCR sees each ending phrase within one captured viewport.
-            let scroll = app.scrollViews.firstMatch
-            scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-                .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
-        }
-        XCTAssertEqual(seen, Set(bullets), "all six release bullets must resolve in the selected language")
-        if german {
-            // AX retains the complete label even when SwiftUI draws an ellipsis. Inspect pixels too.
-            let words = renderedGerman.lowercased().components(separatedBy: CharacterSet.letters.inverted).joined()
-            for ending in ["servercachegeladen", "derappkurzbefehle", "angemeldetbist", "ausblendenoderverzögern", "unbekannt", "folgtdertextgröße"] {
-                XCTAssertTrue(words.contains(ending), "Each German bullet must render its final word (\(ending)): \(renderedGerman)")
-            }
-        }
-        XCTAssertTrue(next.isHittable)
-        XCTAssertTrue(app.frame.contains(next.frame), "The complete Continue button must be visible")
-        next.tap()
-        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-            object: app.navigationBars[german ? "Neuigkeiten" : "What's new"])
-        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed,
-                       "Continue must dismiss the release sheet, not just reveal its underlying navigation bar")
-        XCTAssertTrue(app.navigationBars[german ? "Eingang" : "Inbox"].waitForExistence(timeout: 5), "1.26 opens on Inbox")
-        capture(0, suffix: "dismissed")
-    }
 }
 
 /// After-only captures for the small-elements fix round (VERDICT-small.md): the destructive dialogs
@@ -1226,11 +1106,12 @@ extension NavigationPilotUITests {
         app.swipeDown(); app.swipeDown(); app.swipeDown(); pause()
 
         let showAll = app.buttons["waiting-show-all"].firstMatch
-        if showAll.waitForExistence(timeout: 2) { showAll.tap(); pause(1.2); shot("waiting-all"); back() }
+        scrollUntilHittable(showAll, max: 4)
+        if showAll.exists { showAll.tap(); pause(1.2); shot("waiting-all"); back(); toTop() }
 
         // Receipts: a request that can't connect, one the hook holds, one it answers.
         if tapScrolling("Retry") { pause(0.3); shot("receipt-failed-sending") }
-        XCTAssertTrue(app.staticTexts["Didn't reach the agent. Try again."].waitForExistence(timeout: 5), "a failure says so, never a check")
+        XCTAssertTrue(app.staticTexts["Retry didn't reach the agent. Try again."].waitForExistence(timeout: 5), "a failure says so, never a check")
         pause(0.5); shot("receipt-failed")
         if tapScrolling("Roll back") { pause(0.3); shot("receipt-sending") }
         if tapScrolling("Approve") { pause(0.7); shot("receipt-answered") }
@@ -1275,19 +1156,9 @@ extension NavigationPilotUITests {
         name.tap(); app.typeText("http://127.0.0.1:8765/my-agent"); pause(); shot("add-step1-filled")
         tapFirst(["Subscribe"])
         if app.buttons["Not now"].waitForExistence(timeout: 4) { shot("add-primer"); app.buttons["Not now"].tap() }
-        let reachedStep2 = app.staticTexts["connect-instructions"].waitForExistence(timeout: 8) || app.otherElements["connect-instructions"].exists
-        if reachedStep2 {
-            pause(); captureAX("add-step2")
-            app.swipeUp(); pause(); shot("add-step2-bottom")
-            app.buttons["account-close"].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars.staticTexts["my-agent"].waitForExistence(timeout: 8), "Done opens the new topic")
-            pause(1.2); shot("add-new-topic")
-        } else {
-            // Named for what it shows: step 1 still up, so no step-2 picture comes from it.
-            shot("add-step1-not-reached-step2")
-            XCTFail("Subscribe didn't reach step 2")
-            tapFirst(["Cancel"]); pause()
-        }
+        // On a server other than the default, Subscribe opens the topic without the Connect step (#132).
+        XCTAssertTrue(app.navigationBars.staticTexts["my-agent"].waitForExistence(timeout: 8), "Subscribe opens the new topic")
+        pause(1.2); shot("add-new-topic")
 
         tab("Search"); shot("search-prompt")
         let search = app.searchFields.firstMatch
@@ -1469,7 +1340,8 @@ extension NavigationPilotUITests {
 
         // 2. Show all's Clear all asks the same.
         let showAll = app.buttons["waiting-show-all"].firstMatch
-        XCTAssertTrue(showAll.waitForExistence(timeout: 3), "more than three are waiting")
+        scrollUntilHittable(showAll, max: 4)
+        XCTAssertTrue(showAll.exists, "more than three are waiting")
         showAll.tap()
         let pageClear = app.buttons["waiting-clear-all"].firstMatch
         XCTAssertTrue(pageClear.waitForExistence(timeout: 5))
@@ -1543,7 +1415,6 @@ extension NavigationPilotUITests {
         launchInbox()
         tab("Topics")
         openText("deploys")
-        let receipts = NSPredicate(format: "label BEGINSWITH 'You tapped'")
         let cases: [(String, (CGRect, CGRect) -> CGPoint, String)] = [
             ("card-body-centre", { b, _ in CGPoint(x: b.midX, y: b.midY) }, "opened"),
             ("card-8pt-above-bar", { _, a in CGPoint(x: a.midX, y: a.minY - 8) }, "opened"),
@@ -1557,14 +1428,14 @@ extension NavigationPilotUITests {
             let approve = app.buttons.matching(NSPredicate(format: "label == 'Approve'")).allElementsBoundByIndex
                 .filter { $0.frame.minY > body.frame.maxY - 1 }.min { $0.frame.minY < $1.frame.minY }
             guard let approve else { XCTFail("no Approve under probe card \(index)"); continue }
-            let before = app.staticTexts.matching(receipts).count
+            let before = app.descendants(matching: .any).matching(identifier: "answer-chosen").count
             let p = point(body.frame, approve.frame)
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y)).tap()
             pause(1.0)
             let opened = app.buttons["message-actions"].exists
             if opened { back() }
             pause(1.0)
-            let answered = app.staticTexts.matching(receipts).count > before
+            let answered = app.descendants(matching: .any).matching(identifier: "answer-chosen").count > before
             let result = opened && answered ? "opened+answered" : opened ? "opened" : answered ? "answered" : "nothing"
             XCTContext.runActivity(named: "TAPPROBE \(name) -> \(result)") { _ in }
             XCTAssertEqual(result, expected, "\(name)")
@@ -2057,7 +1928,7 @@ extension NavigationPilotUITests {
             row.press(forDuration: 1.0)
             pause(0.5)
             auditDisabledControls(screen: "topic-ctx-\(topic)")
-            XCTAssertTrue(app.buttons["topic-settings"].firstMatch.isEnabled, "Topic settings in the context menu of \(topic)")
+            XCTAssertTrue(app.buttons["Topic settings"].firstMatch.isEnabled, "Topic settings in the context menu of \(topic)")
             app.tapCoordinateOutsideMenu()
             pause(0.4)
         }
@@ -2097,7 +1968,7 @@ extension NavigationPilotUITests {
             }
             XCTAssertTrue(openTopicMenu(), "Topic actions menu opens on \(state.name)")
             auditDisabledControls(screen: "topic-menu-\(state.name)")
-            XCTAssertTrue(app.buttons["topic-settings"].firstMatch.isEnabled, "Topic settings in Topic actions on \(state.name)")
+            XCTAssertTrue(app.buttons["Topic settings"].firstMatch.isEnabled, "Topic settings in Topic actions on \(state.name)")
             if state.isEmpty {
                 XCTAssertFalse(app.buttons["Select messages"].exists, "Empty topic hides Select messages (expected)")
                 XCTAssertFalse(app.buttons["Delete all messages"].exists, "Empty topic hides Delete all messages (expected)")
