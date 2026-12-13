@@ -367,8 +367,30 @@ final class DiagnosticReportStore {
         self.now = now
     }
 
+    /// A crash deep in SwiftUI is written as JSON about 256 levels deep, and Apple's writer recurses for each one.
+    /// MetricKit hands reports over on threads with a 512 KB stack, which overflowed: the launch after such a crash
+    /// crashed too, and the report was lost.
+    private static func withDeepStack(_ work: @escaping () throws -> Void) throws {
+        var failure: Error?
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            do { try work() } catch { failure = error }
+            done.signal()
+        }
+        thread.name = "DiagnosticReports"
+        thread.qualityOfService = Thread.current.qualityOfService // The caller waits for it.
+        thread.stackSize = 8 * 1024 * 1024
+        thread.start()
+        done.wait()
+        if let failure { throw failure }
+    }
+
     /// The callback and debug fixtures both enter here, before the first disk write.
     func receive(_ payload: Data) throws {
+        try Self.withDeepStack { try self.store(payload) }
+    }
+
+    private func store(_ payload: Data) throws {
         guard payload.count <= 16 * Self.maximumReportBytes else { return }
         let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] ?? [:]
         lock.lock(); defer { lock.unlock() }
@@ -387,6 +409,11 @@ final class DiagnosticReportStore {
     #if compiler(>=6.4)
     @available(iOS 27.0, *)
     func receive(_ report: MetricKit.DiagnosticReport) throws {
+        try Self.withDeepStack { try self.store(report) }
+    }
+
+    @available(iOS 27.0, *)
+    private func store(_ report: MetricKit.DiagnosticReport) throws {
         guard let extracted = DiagnosticPrivacy.rawDiagnostic(from: report) else { return }
         let end = report.timeRange.end
         lock.lock(); defer { lock.unlock() }

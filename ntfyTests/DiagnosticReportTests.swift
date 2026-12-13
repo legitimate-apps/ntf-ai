@@ -520,6 +520,71 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertEqual(try store.reports().map(\.id), ids, "Oversize sanitized report must not be stored")
     }
 
+    /// A crash deep in SwiftUI arrives about as deep as the app keeps it, on a thread with a 512 KB stack. Writing
+    /// it there overflowed the stack: the launch after such a crash crashed too, and its report was lost.
+    func testADeepReportIsKeptFromABackgroundThread() throws {
+        var frame: [String: Any] = [:]
+        for level in (0..<200).reversed() {
+            var next: [String: Any] = ["binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743", "binaryName": "SwiftUICore",
+                                       "address": 7170766264 + level, "offsetIntoBinaryTextSegment": 165304 + level, "sampleCount": 1]
+            if !frame.isEmpty { next["subFrames"] = [frame] }
+            frame = next
+        }
+        var payload = try fixture(.crash)
+        let key = try XCTUnwrap(DiagnosticKind.crash.payloadKey)
+        var crash = try XCTUnwrap((payload[key] as? [[String: Any]])?.first)
+        crash["callStackTree"] = ["callStackPerThread": true, "callStacks": [["threadAttributed": true, "callStackRootFrames": [frame]]]]
+        payload[key] = [crash]
+        let data = try JSONSerialization.data(withJSONObject: payload)
+
+        let stored = expectation(description: "stored")
+        DispatchQueue(label: "test.reports", qos: .utility).async { [store = self.store!] in
+            do { try store.receive(data) } catch { XCTFail("receive threw \(error)") }
+            stored.fulfill()
+        }
+        wait(for: [stored], timeout: 10)
+
+        XCTAssertEqual(try storedDepth(), 128)
+    }
+
+    #if compiler(>=6.4)
+    /// The same crash the way iOS 27 hands it over: its own report type, read in a background task.
+    func testADeepMetricKit27ReportIsKeptFromABackgroundTask() async throws {
+        guard #available(iOS 27.0, *) else { throw XCTSkip("Requires iOS 27") }
+        var tree = metricKit27CallStackTreeJSON(includeHostileSubframe: false)
+        var thread = try XCTUnwrap((tree["callStackThreads"] as? [[String: Any]])?.first)
+        let root = try XCTUnwrap((thread["rootFrames"] as? [[String: Any]])?.first)
+        var frame = root
+        for _ in 1..<150 {
+            var next = root
+            next["subFrames"] = [frame]
+            frame = next
+        }
+        thread["rootFrames"] = [frame]
+        tree["callStackThreads"] = [thread]
+        let report = try decodeMetricKit27Report(resultKey: "crashDiagnostic", resultBody: [
+            "callStackTree": tree, "exceptionType": 10, "exceptionCode": 0, "signal": 10
+        ], end: clock.addingTimeInterval(-60))
+        let stream = AsyncStream<MetricKit.DiagnosticReport> { continuation in
+            continuation.yield(report)
+            continuation.finish()
+        }
+        await Task.detached(priority: .utility) { [store = self.store!] in
+            await DiagnosticSubscriber.consume(stream, into: store)
+        }.value
+        XCTAssertEqual(try storedDepth(), 128)
+    }
+    #endif
+
+    private func storedDepth() throws -> Int {
+        let report = try XCTUnwrap(store.reports().first)
+        let diagnostic = try XCTUnwrap(exported(report)["diagnostic"] as? [String: Any])
+        let stacks = try XCTUnwrap((diagnostic["callStackTree"] as? [String: Any])?["callStacks"] as? [[String: Any]])
+        var frames = try XCTUnwrap(stacks.first?["callStackRootFrames"] as? [[String: Any]]), depth = 0
+        while let first = frames.first { depth += 1; frames = first["subFrames"] as? [[String: Any]] ?? [] }
+        return depth
+    }
+
     func testDailyMetricsAndMalformedPayloadDoNotProduceReports() throws {
         try store.receive(Data(#"{"cpuMetrics":{"cumulativeCPUTime":"100 sec"}}"#.utf8))
         XCTAssertTrue(try store.reports().isEmpty)

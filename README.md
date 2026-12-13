@@ -112,7 +112,7 @@ Either way, the server's `base-url` must be exactly the address you subscribe wi
 
 ## End-to-end encrypted topics
 
-Give a topic a password (Topic settings → **End-to-end encryption**) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste `ntf`, Node.js and Python senders for the topic. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://ntf-ai.app/docs/support?ref=gh-readme#end-to-end-encrypted-topics).
+Give a topic a password (topic menu → **End-to-end encryption**, or topic menu → **Topic settings** → **End-to-end encryption** from 1.41) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste Node.js and Python senders for the topic, and `ntf` ones from 1.41. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://ntf-ai.app/docs/support?ref=gh-readme#end-to-end-encrypted-topics).
 
 ## Help and community
 
