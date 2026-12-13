@@ -108,6 +108,44 @@ class StatusTests(unittest.TestCase):
         self.assertEqual((out['devices'], out['delivered_at']), (2, ASKED + 2))
 
 
+class ApprovalReminderTests(unittest.TestCase):
+    def approve(self, server, timeout=3600, **kw):
+        event = dict(hook_event_name='PermissionRequest', cwd='/home/me/shop', session_id='S', tool_name='Bash',
+                     tool_input=dict(command='make'), transcript_path='/nonexistent/S.jsonl')
+        with patch.object(n, 'new_request_id', return_value='R'), patch.object(n, '_detached_withdraw'), \
+                patch.object(n, 'withdraw_question'), patch.object(n.signal, 'signal'):
+            return n.hook_permission(event, server, 't', timeout=timeout, trust_plain=True,
+                                     env={'HOME': tempfile.mkdtemp()}, clock=lambda: server.clock[0], **kw)
+
+    def test_an_unanswered_approval_pings_once_more_with_the_same_buttons(self):
+        server = Server()
+        self.assertIsNone(self.approve(server))
+        first, reminder = server.sent  # one reminder in the whole hour
+        self.assertFalse([t for t in first['tags'] if t.startswith('rem-')])
+        self.assertEqual(reminder['tags'], first['tags'] + ['rem-1'])
+        self.assertEqual({a['action'] for a in reminder['actions']}, {'http'})  # they work from the lock screen
+        for key in ('sequence_id', 'title', 'message', 'actions', 'priority'):
+            self.assertEqual(reminder.get(key), first.get(key), key)
+        events = [dict(m, id=f'Q{i}', event='message', time=ASKED + i) for i, m in enumerate(server.sent)]
+        self.assertEqual(n.fold_status(dict(id='R', topic='t', server=server.server, buttons=[]), events)
+                         ['reminders_sent'], 1)
+
+    def test_no_reminder_when_little_time_is_left_or_the_terminal_answered(self):
+        server = Server()
+        self.approve(server, timeout=n.HOOK_REMIND + 60)
+        self.assertEqual(len(server.sent), 1)
+        server, cancel = Server(), n.threading.Event()
+        stream = server.stream
+
+        def answered_at_ten_minutes(*a, **kw):
+            yield from stream(*a, **kw)
+            if server.clock[0] >= n.HOOK_REMIND:
+                cancel.set()
+        server.stream = answered_at_ten_minutes
+        self.approve(server, cancel=cancel)
+        self.assertEqual(len(server.sent), 1)
+
+
 class CommandTests(unittest.TestCase):
     def run_cli(self, args, events=()):
         made = []

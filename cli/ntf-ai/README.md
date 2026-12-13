@@ -142,7 +142,10 @@ How long the phone question stays open: up to an hour by default (`--timeout 360
 Code `timeout`; the question is withdrawn 20 s before it, and its buttons show Expired in notif 1.33 and later).
 The terminal dialog itself never times out, and people often come back to an agent that has been
 waiting for an hour or more, so the phone keeps the question open about as long; Claude Code's own default of 10
-minutes would close it while you are still away. Use `--timeout SECONDS` (60 to 86400) for another limit. If nobody answers on the phone, nothing is decided: no
+minutes would close it while you are still away. Use `--timeout SECONDS` (60 to 86400) for another limit. From ntf
+0.9.0, if nobody has answered after 10 minutes, on the phone or in the terminal, the phone pings once more, as long as
+the question stays open for at least 5 more minutes. notif 1.33 and later alert for it; Settings > Notifications >
+"Agent reminders" turns that off. If nobody answers on the phone, nothing is decided: no
 answer is never an approval and never a denial. When the phone question closes unanswered, the terminal dialog stays
 exactly as it was and waits for you there, as it would without ntf.
 

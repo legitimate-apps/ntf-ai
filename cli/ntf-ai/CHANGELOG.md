@@ -11,6 +11,9 @@ in README.md under "From ntf X.Y".
   answers and exit codes are unchanged.
 - New: `ntf send --confirm "message"` waits up to 30 seconds (`--timeout`) for the first device to confirm and exits 4
   if none does. The message id is printed as soon as it is sent.
+- New: an approval from `ntf hook` that nobody has answered after 10 minutes, on the phone or in the terminal, pings
+  the phone once more, as long as the question stays open for at least 5 more minutes. The buttons stay the same and
+  keep working from the lock screen. notif 1.33 and later alert for it unless "Agent reminders" is off.
 - Questions carry one more tag, `rcpt`. notif 1.42 hides it; older notif and other ntfy apps show it with the other tags.
   On an encrypted topic it is inside the ciphertext.
 - A confirmation is a message on `<topic>-answers`: `delivered:<request id>:<8 hex characters>`, tagged

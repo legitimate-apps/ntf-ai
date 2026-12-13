@@ -81,6 +81,7 @@ DEFAULT_ACK = "\u2713 Got it"
 # `ntf ask` stops waiting (EXIT_DISMISSED). The `agent` tag keeps ntf 0.5.x from reading it as a written reply.
 DISMISS_TAG = "dis"
 DISMISSED_BODY = "Dismissed in notif"
+REMINDER_PREFIX = "rem-"      # on a question without an ask-v2 schema: which reminder this copy is (notif 1.33)
 # From notif 1.42, a message tagged agent + RECEIPT_TAG asks each device to say that it arrived: once per device and
 # message, on <topic>-answers, body delivered:<the message's sequence_id>:<mark>, tags agent + DELIVERED_TAG + re-<it>,
 # priority 1. The mark tells devices apart for that one message only. It means delivered, not seen, and on a plain or
@@ -1574,6 +1575,8 @@ def fold_status(entry, events, now=None, retention_seconds=43200, authenticated_
                     question_seen = True
                     if out["asked_at"] is None:
                         out["asked_at"] = m.get("time")
+                    out["reminders_sent"] = max([out["reminders_sent"]] + [
+                        int(t[len(REMINDER_PREFIX):]) for t in tags if re.fullmatch(REMINDER_PREFIX + "[1-3]", t)])
                     for a in m.get("actions", []):
                         if "#ask-v2=" in a.get("url", ""):
                             try:
@@ -2248,8 +2251,10 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         priority=None, tags=None, attach=None, attach_url=None, markdown=False, poll_interval=None, cancel=None,
         on_tick=None, request_id=None, settle=True, ack=True, schema=None, strict=False, remind=None,
         escalate=False, agent_name=None, avatar=None, wait=True, clock=time.monotonic, wall_clock=time.time,
-        linked_only=False, accept=None, click=None, on_delivery=None):
-    """`on_delivery(devices, seconds)`: called when the first device confirms that the question arrived (notif 1.42),
+        linked_only=False, accept=None, click=None, on_delivery=None, plain_remind=False):
+    """`plain_remind`: reminders keep the plain http buttons, which work from the lock screen, and say which one they are
+    with the tag `rem-<n>` (notif 1.33) instead of in an ask-v2 schema.
+    `on_delivery(devices, seconds)`: called when the first device confirms that the question arrived (notif 1.42),
     or with 0 devices once DELIVERY_LATE seconds passed without one on a topic whose devices have confirmed before."""
     check_topic(topic)
     if getattr(client, "topic_password", None) and (attach or attach_url):
@@ -2267,7 +2272,7 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         schema = dict(validate_schema(schema, now=asked_at, publishing=True))
         if schema.get("kind") == "choice":
             buttons = [(o["l"], o["k"]) for o in schema["options"]]
-    elif remind or not allow_buttons or len(buttons) > 3:
+    elif remind and not plain_remind or not allow_buttons or len(buttons) > 3:
         schema = dict(v=2, kind="choice", options=[dict(k=a, l=l) for l, a in buttons])
     if schema and "exp" in schema:
         timeout = min(timeout, max(0, schema["exp"]-wall_clock()))
@@ -2368,12 +2373,14 @@ def ask(client, topic, question, title=None, buttons=None, accept_reply=True, ti
         if clock() >= late_at[0]:
             late_at[0] = math.inf
             on_delivery(0, DELIVERY_LATE)
-        if remaining > 0 and clock() >= remind_at():
+        if remaining > 0 and not (cancel and cancel.is_set()) and clock() >= remind_at():
             next_reminder = reminders_sent[0] + 1
-            rs = dict(schema, rem=next_reminder)
-            acts, _ = schema_actions(client.server, topic, request_id, rs, accept_reply, True, allow_buttons=allow_buttons,
-                                     key=key)
-            rkw = dict(kw, actions=acts)
+            if schema:
+                acts, _ = schema_actions(client.server, topic, request_id, dict(schema, rem=next_reminder), accept_reply,
+                                         True, allow_buttons=allow_buttons, key=key)
+                rkw = dict(kw, actions=acts)
+            else:
+                rkw = dict(kw, tags=kw["tags"] + [f"{REMINDER_PREFIX}{next_reminder}"])
             if escalate:
                 rkw["priority"] = 5 if priority == 5 else min(4, (priority or 3) + next_reminder)
             # Reuse a published attachment URL rather than uploading the file again.
@@ -3681,6 +3688,8 @@ HOOK_TIMEOUT = 3600         # seconds written as the hook's Claude Code `timeout
 CODEX_PHONE_TIMEOUT = 300   # Codex waits for the hook before it offers its own approval prompt.
 HOOK_MARGIN = 20            # the hook gives up this long before Claude Code would kill it, to withdraw the question
 HOOK_MIN_TIMEOUT = 60
+HOOK_REMIND = 600           # one more ping when nobody has answered by then, on the phone or in the terminal
+HOOK_REMIND_LEFT = 300      # ... as long as the question stays open at least this much longer
 HOOK_DETAIL_MAX = 1500      # UTF-8 bytes of tool detail; keeps an encrypted question well under 4096 bytes
 HOOK_NOTE_MAX = 500         # a typed reason passed back to Claude
 HOOK_POLL = 0.5             # seconds between transcript checks
@@ -4004,6 +4013,7 @@ def hook_permission(event, client, topic, timeout=HOOK_TIMEOUT, trust_plain=Fals
                   reject_answers=[deny_key], tags=tags, cancel=cancel, request_id=request_id, settle=False,
                   ack=True, linked_only=True, agent_name=sender, poll_interval=poll_interval,
                   clock=clock, wall_clock=wall_clock,
+                  remind=[HOOK_REMIND] if wait >= HOOK_REMIND + HOOK_REMIND_LEFT else None, plain_remind=True,
                   # A wrong key, an unauthenticated reply on an encrypted topic or a stray message doesn't decide, so
                   # it must not end the wait either: whoever sent it could otherwise take the question off the phone.
                   accept=accepts)
