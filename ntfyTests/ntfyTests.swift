@@ -12491,7 +12491,8 @@ extension AlertedTests {
         wait(for: [finished], timeout: 10)
         note.lock(); defer { note.unlock() }
         XCTAssertEqual(finishedAt.count, messages.count)
-        XCTAssertLessThan(finishedAt.map { $0.timeIntervalSince(expired) }.max() ?? 99, 0.5,
+        // The window is 0.1 s; unbounded, the last one takes about 6. Between them, with room for a busy CI machine.
+        XCTAssertLessThan(finishedAt.map { $0.timeIntervalSince(expired) }.max() ?? 99, 1.5,
                           "every queued delivery gave up within the expiry's window")
     }
 }
