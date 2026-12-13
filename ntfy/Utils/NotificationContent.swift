@@ -944,8 +944,9 @@ enum LockScreenButtons {
 /// The passive receipts the extension delivers in place of a push it would rather drop (dropping
 /// one needs Apple's filtering entitlement, which the app doesn't have): "Notification state
 /// synchronized" for a control, an already-shown version, the person's own dismissal or an ack with
-/// "Show agent confirmations" off, and "Your answer: …" or "Answered …" for an answer. They leave Notification Center when the app runs,
-/// and from 1.39 also at the start of every extension run, so they don't pile up between app opens.
+/// "Show agent confirmations" off, and "Your answer: …" or "Answered …" for an answer. They leave
+/// Notification Center when the app runs, and from 1.39 also at the start of every extension run, so
+/// they don't pile up between app opens.
 /// Here, not in AnswerLog.swift, because the extension compiles this file.
 extension AgentAck {
     /// What a receipt is titled: the app's name (notif from 1.39; "ntfy" before).
@@ -956,9 +957,10 @@ extension AgentAck {
     static let synchronizedReceipt = "synchronized"
 
     /// What the receipt for an answer says, or nil when the store has no words for it. iOS often
-    /// stops the extension before it can remove the receipt, so the person can read it. "Your answer: X" only for one that was encrypted with the
-    /// topic's key: on a plain topic anyone could have sent it, and it says "Answered X", as the
-    /// question does in the app. `answer` is the answer's message, tagged `re-<sequence>`.
+    /// stops the extension before it can remove the receipt, so the person can read it. "Your answer:
+    /// X" only for one that was encrypted with the topic's key: on a plain topic anyone could have
+    /// sent it, and it says "Answered X", as the question does in the app. `answer` is the answer's
+    /// message, tagged `re-<sequence>`.
     static func answerReceipt(baseUrl: String, answer: Message, log: AckLog = .shared) -> String? {
         guard let sequence = AnswerMessage.answeredSequence(tags: answer.tags),
               let seen = log.answer(forKey: AckLog.key(baseUrl: baseUrl, topic: answer.topic, sequence: sequence), version: nil),
