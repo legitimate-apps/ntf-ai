@@ -167,7 +167,7 @@ struct ServerHeadersView: View {
             alertMessage = String(localized: "The headers could not be saved to the Keychain.")
             return
         }
-        baseUrl = normalized
+        baseUrl = HostedServer.publicURL(normalized)
         saveBlockedBaseUrls.remove(normalized)
         alertMessage = String(localized: "Headers saved.")
     }
