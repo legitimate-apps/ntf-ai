@@ -255,6 +255,7 @@ struct AddServerView: View {
                         ConfirmLabel(title: String(localized: "Continue"))
                     }
                 }
+                .confirmLook()
                 .disabled(!model.canContinue)
                 .accessibilityIdentifier("add-server-continue")
             }
@@ -309,7 +310,9 @@ struct ServerSetupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(String(localized: "Done"), action: done).accessibilityIdentifier("add-server-done")
+                Button(action: done) { ConfirmLabel(title: String(localized: "Done")) }
+                    .confirmLook()
+                    .accessibilityIdentifier("add-server-done")
             }
         }
     }

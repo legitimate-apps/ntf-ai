@@ -472,15 +472,15 @@ struct SubscriptionItemRowView: View {
     private func preview(_ notification: Notification, waiting: Bool, unread: Bool, muted: Bool) -> Text {
         var text = Text("")
         if waiting {
-            text = text + Text(Image(systemName: "hand.raised.fill")).foregroundColor(InboxColor.ink) + Text(" ")
+            text = text + mark("hand.raised.fill", InboxColor.ink, String(localized: "Waiting on you")) + Text(" ")
         }
         if notification.priority == 5 {
-            text = text + Text(Image(systemName: "exclamationmark.2")).foregroundColor(.red) + Text(" ")
+            text = text + mark("exclamationmark.2", .red, String(localized: "Urgent")) + Text(" ")
         } else if notification.priority == 4 {
-            text = text + Text(Image(systemName: "exclamationmark")).foregroundColor(.orange) + Text(" ")
+            text = text + mark("exclamationmark", .orange, String(localized: "High priority")) + Text(" ")
         }
         if notification.previewIsMarkedNotEncrypted {
-            text = text + Text(Image(systemName: "lock.open")).foregroundColor(InboxColor.warning)
+            text = text + mark("lock.open", InboxColor.warning, "")
                 + Text(" " + String(localized: "Not encrypted") + " · ").foregroundColor(InboxColor.warning)
         }
         if notification.encryptionState == .locked {
@@ -492,6 +492,11 @@ struct SubscriptionItemRowView: View {
             .filter { !$0.isEmpty }.joined(separator: " ")
         let words = [display.title, plainBody.isEmpty ? nil : plainBody].compactMap { $0 }.joined(separator: " – ")
         return text + Text(words).foregroundColor(unread && !muted ? .primary : .secondary)
+    }
+
+    /// A symbol inside the preview. VoiceOver would otherwise read its drawing ("Block" for the hand).
+    private func mark(_ symbol: String, _ color: Color, _ spoken: String) -> Text {
+        Text(Image(systemName: symbol)).foregroundColor(color).accessibilityLabel(Text(spoken))
     }
 }
 

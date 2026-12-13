@@ -122,6 +122,7 @@ struct TopicEncryptionView: View {
             ToolbarItem(placement: .confirmationAction) {
                 if typing {
                     Button(action: save) { ConfirmLabel(title: String(localized: "Save")) }
+                        .confirmLook()
                         .disabled(trimmedDraft.isEmpty)
                         .accessibilityIdentifier("encryption-save")
                 }

@@ -11799,10 +11799,12 @@ final class AnswerButtonReviewTests: XCTestCase {
         XCTAssertEqual(AnswerSurface.of(role: .destructive, enabledLook: true), .destructiveTint)
     }
 
-    /// F1: compose Send's label is set to white on the Forest glass, not left to iOS (black in dark).
-    func testComposeSendLabelIsWhite() {
-        XCTAssertEqual(ComposeSendLook.label(enabled: true), Color.white)
-        XCTAssertEqual(ComposeSendLook.label(enabled: false), AnswerColor.disabledLabel)
+    /// F1: a confirm button's words are white on the Forest glass, not left to iOS (black in dark). Before
+    /// iOS 26 there is no glass behind them, and white left "Send" invisible on a white bar.
+    func testConfirmLabelIsWhiteOnlyOnTheFilledButton() {
+        XCTAssertEqual(ConfirmLabel.color(enabled: true, filled: true), Color.white)
+        XCTAssertEqual(ConfirmLabel.color(enabled: true, filled: false), AnswerColor.tintLabel)
+        XCTAssertEqual(ConfirmLabel.color(enabled: false, filled: true), AnswerColor.disabledLabel)
     }
 
     /// F2: once an answer shows its check, the reply row stays in the layout (invisible) so the

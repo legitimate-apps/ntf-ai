@@ -217,6 +217,7 @@ struct SubscriptionAddView: View {
                 Button(action: subscribeOrShowLoginAction) {
                     ConfirmLabel(title: String(localized: "Subscribe"))
                 }
+                .confirmLook()
                 .accessibilityValue(loading ? String(localized: "In progress") : "")
                 .disabled(loading || !isAddViewValid())
             }
@@ -249,6 +250,7 @@ struct SubscriptionAddView: View {
                 Button(action: subscribeWithUserAction) {
                     ConfirmLabel(title: String(localized: "Subscribe"))
                 }
+                .confirmLook()
                 .accessibilityValue(loading ? String(localized: "In progress") : "")
                 .disabled(loading || !isLoginViewValid())
             }

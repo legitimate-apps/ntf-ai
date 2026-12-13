@@ -146,9 +146,10 @@ struct FeedbackSheet: View {
                     if phase == .sending {
                         ProgressView().accessibilityLabel(String(localized: "Sending"))
                     } else if phase == .sent || phase == .queued {
-                        Button(String(localized: "Done"), action: onClose)
+                        Button(action: onClose) { ConfirmLabel(title: String(localized: "Done")) }.confirmLook()
                     } else {
                         Button(action: submit) { ConfirmLabel(title: String(localized: "Send")) }
+                            .confirmLook()
                             .disabled(!canSend)
                             .accessibilityIdentifier("feedback-send")
                     }

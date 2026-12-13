@@ -97,10 +97,9 @@ struct ComposeSheetView: View {
                             close()
                         }
                     } label: {
-                        // The colour sits on the Text: glassProminent ignores a foregroundStyle on the button.
-                        Text(String(localized: "Send")).foregroundColor(ComposeSendLook.label(enabled: model.canSend))
+                        ConfirmLabel(title: String(localized: "Send"))
                     }
-                        .modifier(ComposeSendLook())
+                        .confirmLook()
                         .disabled(!model.canSend).accessibilityIdentifier("compose-send")
                         // Cmd-Return sends, as in Mail; Return stays a new line in the message.
                         .keyboardShortcut(.return, modifiers: .command)
@@ -288,22 +287,6 @@ private struct ComposeTitle: ViewModifier {
                     .accessibilityElement(children: .combine)
                 }
             }
-        }
-    }
-}
-
-/// Compose's Send in the toolbar: on iOS 26 a prominent glass button in the answer fill with a white
-/// label, the same green as every other Send; earlier, the answer fill as the text colour.
-struct ComposeSendLook: ViewModifier {
-    /// The label on the Forest glass. Set, never left to the system: iOS 26 picks black for this green
-    /// in dark mode (3.74:1, DESIGN-REVIEW F1), and its disabled grey barely reads.
-    static func label(enabled: Bool) -> Color { enabled ? AnswerColor.label : AnswerColor.disabledLabel }
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent).tint(AnswerColor.fill)
-        } else {
-            content.tint(AnswerColor.fill)
         }
     }
 }

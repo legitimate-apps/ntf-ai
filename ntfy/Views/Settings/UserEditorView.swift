@@ -114,6 +114,7 @@ struct UserEditorView: View {
                             ConfirmLabel(title: String(localized: "Save"))
                         }
                     }
+                    .confirmLook()
                     .disabled(validationMessage != nil || checking != nil)
                 }
             }

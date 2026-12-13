@@ -246,10 +246,13 @@ struct NotificationListView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 if editMode == .active {
-                    Button(String(localized: "Done")) {
+                    Button {
                         editMode = .inactive
                         selection = Set<NSManagedObjectID>()
+                    } label: {
+                        ConfirmLabel(title: String(localized: "Done"))
                     }
+                    .confirmLook()
                     .accessibilityIdentifier("select-done")
                 }
             }

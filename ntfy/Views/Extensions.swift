@@ -731,16 +731,34 @@ struct SheetCloseButton: View {
     }
 }
 
-/// The words on a sheet's confirm button. Disabled they stay readable: on iOS 26 and the Mac the
-/// system's own grey nearly disappears into the button.
+/// The words on a sheet's confirm button (`confirmLook()`). Their colour is set here, on the Text, because
+/// the button ignores one set on itself, and because the system's own can't be read: dark green on green on
+/// a Mac, black on green in dark mode, and a grey that nearly disappears when the button is disabled.
 struct ConfirmLabel: View {
     let title: String
     @Environment(\.isEnabled) private var isEnabled
 
-    var body: some View { Text(title).foregroundColor(isEnabled ? nil : AnswerColor.disabledLabel) }
+    var body: some View { Text(title).foregroundColor(Self.color(enabled: isEnabled)) }
+
+    static func color(enabled: Bool, filled: Bool = isFilled) -> Color {
+        guard enabled else { return AnswerColor.disabledLabel }
+        return filled ? AnswerColor.label : AnswerColor.tintLabel
+    }
+
+    /// iOS 26 fills the button. Before that it is words on the bar, where white would disappear.
+    static var isFilled: Bool { if #available(iOS 26.0, *) { return true } else { return false } }
 }
 
 extension View {
+    /// A sheet's confirm button in the toolbar: the same green as every other Send.
+    @ViewBuilder func confirmLook() -> some View {
+        if #available(iOS 26.0, *) {
+            buttonStyle(.glassProminent).tint(AnswerColor.fill)
+        } else {
+            self
+        }
+    }
+
     /// A page that Topic settings pushes, opened as a sheet of its own: with the close button.
     func asSheet() -> some View { SheetPage(content: self) }
 }
