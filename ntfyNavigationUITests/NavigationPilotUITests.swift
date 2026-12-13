@@ -55,7 +55,7 @@ final class NavigationPilotUITests: XCTestCase {
         app.open(URL(string: "https://ntfy-me.com/" + newTopic)!)
         XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.textFields["Topic name"].value as? String, newTopic)
-        XCTAssertEqual(app.textFields["subscription-server-url"].value as? String, "https://ntf-ai.app")
+        XCTAssertTrue(app.buttons["subscription-server"].label.contains("ntf-ai.app"))
     }
     func testNotificationWarmOffscreen() {
         launchList()
@@ -283,16 +283,20 @@ final class NavigationPilotUITests: XCTestCase {
         captureAX("empty-topic-list")
         XCTAssertTrue(app.buttons["first-run-test"].exists)
     }
-    /// Settings, "Use buttons without unlocking": off by default, and one tap turns it on.
+    /// Notifications, "Use buttons without unlocking": off by default, and on only once the question is answered.
     func testCaptureLockScreenButtonsSetting() {
         launchList()
-        tab("Settings")
+        openSettings("settings-notifications")
         let toggle = app.switches["settings-buttons-without-unlocking"]
-        for _ in 0..<8 { if toggle.exists && toggle.isHittable { break }; app.swipeUp() }
+        scrollUntilHittable(toggle, max: 8)
         XCTAssertTrue(toggle.isHittable)
         XCTAssertEqual(toggle.value as? String, "0")
         captureAX("lockscreen-buttons-off")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.alerts.buttons["Allow"].tap()
         XCTAssertEqual(toggle.value as? String, "1")
         captureAX("lockscreen-buttons-on")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
@@ -301,36 +305,27 @@ final class NavigationPilotUITests: XCTestCase {
     /// add-topic footers for ntfy.sh and for a self-hosted server.
     func testCaptureNtfyShBridge() {
         launchList()
-        tab("Settings")
+        openSettings("settings-notifications")
         let toggle = app.switches["settings-ntfysh-bridge"]
-        for _ in 0..<8 { if toggle.exists && toggle.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(toggle.isHittable)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1", "on by default")
-        app.swipeUp(velocity: .slow)
-        if !toggle.isHittable { app.swipeDown(velocity: .slow) }
         captureAX("bridge-setting")
+        back()
+        openSettings("settings-help", "settings-notification-status")
         let watched = app.staticTexts["ntfy.sh"].firstMatch
-        for _ in 0..<8 { if watched.exists && watched.isHittable { break }; app.swipeUp() }
+        scrollUntilHittable(watched, max: 8)
         XCTAssertTrue(watched.exists)
         captureAX("bridge-status")
         tab("Topics")
-        tapEither("Add topic", "Add")
-        XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 5))
-        let other = app.switches["Use another server"].firstMatch
-        for _ in 0..<4 where !other.exists || !other.isHittable { app.collectionViews.firstMatch.swipeUp() }
-        other.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        let server = app.textFields["subscription-server-url"].firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 3))
-        server.tap()
-        app.typeText("https://ntfy.sh")
-        app.navigationBars["Add topic"].tap()
-        captureAX("add-footer-ntfysh")
-        server.tap()
-        server.press(forDuration: 1.0)
-        if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
-        app.typeText("https://ntfy.example.com")
-        app.navigationBars["Add topic"].tap()
-        captureAX("add-footer-selfhosted")
+        // A whole address typed as the name picks its server.
+        for (address, capture) in [("https://ntfy.sh/front-door", "add-footer-ntfysh"), ("https://ntfy.example.com/front-door", "add-footer-selfhosted")] {
+            tapEither("Add topic", "Add")
+            XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 5))
+            app.textFields["Topic name"].tap()
+            app.typeText(address)
+            captureAX(capture)
+            app.buttons["Cancel"].tap()
+        }
         app.buttons["Cancel"].tap()
     }
     /// 1.30: Notification status per server, each topic without banners and why, and the same
@@ -342,8 +337,7 @@ final class NavigationPilotUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if springboard.buttons["Allow"].waitForExistence(timeout: 1) { springboard.buttons["Allow"].tap() }
         openTopics()
-        tab("Settings")
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        openSettings("settings-help", "settings-notification-status")
         let first = app.staticTexts["ntfy.sh"].firstMatch
         for _ in 0..<10 { if first.exists && first.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(first.exists, "the ntfy.sh group row")
@@ -380,18 +374,21 @@ final class NavigationPilotUITests: XCTestCase {
         // Under heavy load the first tap can land before the tab bar answers (fix round 3 captures).
         if !app.navigationBars[settings].waitForExistence(timeout: 5) { tab(settings) }
         XCTAssertTrue(app.navigationBars[settings].waitForExistence(timeout: 10))
+        openSettings("settings-help", "settings-notification-status", tabName: settings)
         let anchor = app.descendants(matching: .any)["bridge-held-alerts"].firstMatch
         for _ in 0..<14 { if anchor.exists && anchor.isHittable { break }; app.swipeUp(velocity: .slow) }
-        // Half-screen steps from the first held topic down to the Servers section, one capture each.
-        let server = app.descendants(matching: .any)["settings-server-nas.example.org"].firstMatch
+        // Half-screen steps from the first held topic to the end of the page, one capture each.
         let window = app.windows.firstMatch
-        for step in 0..<16 {
+        for step in 0..<4 {
             captureAX("d131-\(lang)-step\(step)")
-            if server.exists && server.isHittable { break }
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
                 .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.33)))
             pause(0.6)
         }
+        back(); back()
+        openSettings("settings-servers", tabName: settings)
+        let server = app.descendants(matching: .any)["server-nas.example.org"].firstMatch
+        scrollUntilHittable(server, max: 4)
         server.tap()
         XCTAssertTrue(app.switches["server-direct-watch"].waitForExistence(timeout: 5))
         captureAX("d131-\(lang)-advanced")
@@ -399,10 +396,13 @@ final class NavigationPilotUITests: XCTestCase {
     func testCaptureSavedUserRow() {
         app.launch()
         openTopics()
-        app.buttons["Settings"].tap()
-        let user = app.buttons.matching(NSPredicate(format: "label CONTAINS 'accessibility-user'")).firstMatch
-        for _ in 0..<16 { if user.exists && user.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(user.isHittable)
+        openSettings("settings-servers")
+        let server = app.buttons.matching(NSPredicate(format: "label CONTAINS 'accessibility-user'")).firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        captureAX("servers")
+        server.tap()
+        let user = app.buttons["server-sign-in"].firstMatch
+        XCTAssertTrue(user.waitForExistence(timeout: 5))
         captureAX("saved-user-row")
         user.tap()
         captureAX("edit-user")
@@ -435,30 +435,24 @@ final class NavigationPilotUITests: XCTestCase {
         app.navigationBars.buttons["Topics"].tap()
         app.buttons["Settings"].tap()
         captureAX("settings-top")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Default server'")).firstMatch.tap()
-        captureAX("default-server")
-        let field = app.textFields.firstMatch
-        field.tap(); field.typeText("http://localhost:8080")
-        captureAX("default-server-clear")
-        // Default server is a pushed screen; going back discards the unsaved edit.
-        app.navigationBars.buttons["Settings"].tap()
-        for _ in 0..<16 { if app.buttons["Add user"].isHittable { break }; app.swipeUp() }
-        captureAX("settings-users")
-        app.buttons["Add user"].tap()
-        captureAX("user-editor")
-        XCTAssertTrue(app.buttons["Username and password"].isSelected)
+        openSettings("settings-servers", "servers-add")
+        captureAX("add-server")
+        app.buttons["Cancel"].tap()
+        // A server this device already knows: its page, its sign-in and its headers.
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'server-' AND NOT identifier CONTAINS 'ntf-ai.app'")).firstMatch.tap()
+        captureAX("server-page")
+        app.buttons["server-sign-in"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Username and password"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["server-username"].label, "Username")
         XCTAssertEqual(app.secureTextFields["server-password"].label, "Password")
         app.buttons["Access token"].tap()
         XCTAssertTrue(app.buttons["Access token"].isSelected)
         XCTAssertEqual(app.secureTextFields["server-access-token"].label, "Access token")
         XCTAssertFalse(app.textFields["server-username"].exists)
-        captureAX("user-editor-access-token")
+        captureAX("server-sign-in-token")
         app.buttons["Cancel"].tap()
-        for _ in 0..<16 { if app.buttons["Custom HTTP headers"].isHittable { break }; app.swipeUp() }
-        app.buttons["Custom HTTP headers"].tap()
+        app.buttons["Custom headers"].firstMatch.tap()
         captureAX("server-headers")
-        app.navigationBars.buttons["Settings"].tap()
         app.terminate()
         app.launchArguments = ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
         app.launch()
@@ -691,31 +685,24 @@ extension NavigationPilotUITests {
         let back2 = app.navigationBars.buttons["Topics"].firstMatch
         if back2.exists && back2.isHittable { back2.tap(); pause() }
 
-        // Settings: top, the Download attachments choice open, Default server, Users, About, a license.
+        // Settings: top, the Download attachments choice open, Servers and Add server, About and a license.
         guard tapFirst(["Settings"]) else { return }
         pause(); shot("settings-top")
+        openSettings("settings-storage"); shot("settings-storage")
         let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Download attachments'")).firstMatch
-        scrollUntilHittable(download, max: 4)
         if download.exists { download.tap(); pause(); shot("download-picker"); if !tapFirst(["Cancel"], timeout: 1) { app.tapCoordinateOutsideMenu() }; pause() }
-        let server = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Default server'")).firstMatch
-        scrollUntilHittable(server, max: 4)
-        if server.exists {
-            server.tap(); pause(); shot("default-server")
-            if !tapFirst(["Cancel"], timeout: 1) { app.navigationBars.buttons["Settings"].tap() }; pause()
-        }
-        let addUser = app.buttons["Add user"].firstMatch
-        scrollUntilHittable(addUser)
-        pause(0.5); shot("settings-users")
-        if addUser.exists && addUser.isHittable { addUser.tap(); pause(); shot("sheet-user-editor"); tapTopmost(["Cancel", "Close"]); pause() }
-        for _ in 0..<12 { app.swipeUp() }
-        pause(0.5); shot("settings-about")
+        back()
+        openSettings("settings-servers"); shot("servers")
+        openRow("servers-add"); shot("sheet-add-server"); tapTopmost(["Cancel", "Close"]); pause()
+        back()
+        openSettings("settings-about"); shot("settings-about")
         let licenses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Licenses'")).firstMatch
         if licenses.exists && licenses.isHittable {
             licenses.tap(); pause()
             app.cells.firstMatch.tap(); pause(); shot("licenses-detail")
-            app.navigationBars.buttons.firstMatch.tap(); pause()
-            app.navigationBars.buttons.firstMatch.tap(); pause()
+            back(); back()
         }
+        back()
 
         // What's new listing three versions, with Continue pinned.
         app.terminate()
@@ -747,6 +734,18 @@ final class GermanLocalizationUITests: XCTestCase {
         tree.name = "de-" + name + ".txt"; tree.lifetime = .keepAlways; add(tree)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "de-" + name; shot.lifetime = .keepAlways; add(shot)
+    }
+    /// Settings' rows by identifier, from the top; `back` returns there.
+    func openSettings(_ id: String) {
+        app.buttons["Einstellungen"].firstMatch.tap()
+        let row = app.descendants(matching: .any)[id].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), id)
+        reveal(row)
+        row.tap(); Thread.sleep(forTimeInterval: 0.7)
+    }
+    func back() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        Thread.sleep(forTimeInterval: 1)
     }
     func reveal(_ element: XCUIElement, up: Bool = true, attempts: Int = 40) {
         for _ in 0..<attempts {
@@ -828,32 +827,28 @@ final class GermanLocalizationUITests: XCTestCase {
         app.buttons["Einstellungen"].tap()
         XCTAssertTrue(app.navigationBars["Einstellungen"].waitForExistence(timeout: 4))
         capture("settings-top")
-        app.swipeUp(); capture("settings-status")
-        reveal(app.buttons["Neues Konto"])
-        capture("settings-users")
-        app.buttons["Neues Konto"].tap()
+        for (row, name) in [("settings-notifications", "settings-notifications"), ("settings-storage", "settings-storage"),
+                            ("settings-display", "settings-display"), ("settings-help", "settings-help"), ("settings-about", "settings-about")] {
+            openSettings(row); capture(name); back()
+        }
+        openSettings("settings-servers")
+        capture("servers")
+        let savedUser = app.buttons.matching(NSPredicate(format: "label CONTAINS 'accessibility-user'")).firstMatch
+        reveal(savedUser)
+        savedUser.tap()
+        reveal(app.buttons["server-sign-in"].firstMatch)
+        app.buttons["server-sign-in"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Benutzername und Passwort"].isSelected)
         XCTAssertEqual(app.textFields["server-username"].label, "Benutzername")
         XCTAssertEqual(app.secureTextFields["server-password"].label, "Passwort")
-        capture("account-password")
-        reveal(app.secureTextFields["server-password"])
-        capture("account-password-bottom")
-        reveal(app.buttons["Zugriffstoken"], up: false)
+        capture("server-sign-in")
         app.buttons["Zugriffstoken"].tap()
         XCTAssertTrue(app.buttons["Zugriffstoken"].isSelected)
         XCTAssertEqual(app.secureTextFields["server-access-token"].label, "Zugriffstoken")
-        capture("account-token")
-        reveal(app.secureTextFields["server-access-token"])
-        capture("account-token-bottom")
+        capture("server-sign-in-token")
         app.buttons["Abbrechen"].tap()
-        let savedUser = app.buttons.matching(NSPredicate(format: "label CONTAINS 'accessibility-user'")).firstMatch
-        reveal(savedUser, up: false)
-        savedUser.tap()
-        XCTAssertTrue(app.navigationBars["Konto"].waitForExistence(timeout: 4))
-        capture("account-editor")
-        app.buttons["Abbrechen"].tap()
-        reveal(app.buttons["Eigene HTTP-Header"])
-        app.buttons["Eigene HTTP-Header"].tap()
+        reveal(app.buttons["Eigene Header"])
+        app.buttons["Eigene Header"].tap()
         capture("server-headers")
         app.terminate()
         app.launchArguments = language + ["-ntfyDebugLastSeenVersion", "1.17.0", "-notificationPermissionPrimerOffered", "YES", "-accountIntroDeclinedAutoShow", "YES"]
@@ -879,9 +874,7 @@ final class GermanLocalizationUITests: XCTestCase {
         reveal(app.buttons["QR-Code scannen"])
         app.buttons["QR-Code scannen"].tap()
         XCTAssertTrue(app.navigationBars["Abo"].waitForExistence(timeout: 8))
-        let server = app.textFields["subscription-server-url"]
-        reveal(server, up: false)
-        XCTAssertEqual(server.value as? String, "http://127.0.0.1:18091")
+        XCTAssertTrue(app.buttons["subscription-server"].label.contains("127.0.0.1:18091"))
         capture("add-server-filled")
         app.navigationBars.buttons["Abonnieren"].tap()
         XCTAssertTrue(app.navigationBars["Login"].waitForExistence(timeout: 8))
@@ -893,8 +886,8 @@ final class GermanLocalizationUITests: XCTestCase {
     }
     func testGermanLicenseScreens() {
         launch()
-        app.buttons["Einstellungen"].tap()
-        // Settings spans about fifteen screens at AX5; keep small, non-skipping scroll steps.
+        openSettings("settings-about")
+        // At AX5 a page runs to several screens; keep small, non-skipping scroll steps.
         reveal(app.buttons["Lizenzen"], attempts: 80)
         app.buttons["Lizenzen"].tap()
         XCTAssertTrue(app.navigationBars["Lizenzen"].waitForExistence(timeout: 4))
@@ -1164,6 +1157,17 @@ extension NavigationPilotUITests {
         XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 8))
         pause(1.5)
     }
+    /// From Settings' top, by identifier: `openSettings("settings-help", "settings-notification-status")`.
+    func openSettings(_ rows: String..., tabName: String = "Settings") {
+        tab(tabName)
+        rows.forEach(openRow)
+    }
+    func openRow(_ id: String) {
+        let row = app.descendants(matching: .any)[id].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), id)
+        scrollUntilHittable(row, max: 6)
+        row.tap(); pause(0.7)
+    }
     func tab(_ name: String) {
         let label = NSPredicate(format: "label == %@", name)
         var button = app.tabBars.buttons.matching(label).firstMatch
@@ -1268,31 +1272,10 @@ extension NavigationPilotUITests {
         XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 5))
         shot("add-step1")
         // The fixture's default server is unreachable; the local hook answers as an open server.
-        // The server goes in first, before any keyboard is up: at large sizes on a small screen
-        // the keyboard covers the switch and the form builds its rows lazily.
-        let other = app.switches["Use another server"].firstMatch
-        for _ in 0..<4 where !other.exists || !other.isHittable { app.collectionViews.firstMatch.swipeUp(); pause(0.4) }
-        if other.exists {
-            other.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); pause(0.5)
-            let server = app.textFields["subscription-server-url"].firstMatch
-            // At accessibility sizes the label wraps and the switch no longer sits at the row's
-            // right middle: tap the switch control itself.
-            if !server.waitForExistence(timeout: 1), (other.value as? String) != "1" {
-                let knob = other.switches.firstMatch
-                if knob.exists { knob.tap() } else { other.tap() }
-                pause(0.5)
-            }
-            // The new row is built lazily too: below the fold at large sizes it isn't there until scrolled to.
-            for _ in 0..<4 where !server.exists { app.collectionViews.firstMatch.swipeUp(); pause(0.4) }
-            if server.waitForExistence(timeout: 2) {
-                server.tap(); pause(0.3)
-                app.typeText("http://127.0.0.1:8765"); pause(0.5)
-                XCTAssertEqual(server.value as? String, "http://127.0.0.1:8765", "the server URL lands in the server field")
-            }
-        }
+        // A whole address typed as the name picks its server.
         let name = app.textFields["Topic name"].firstMatch
         for _ in 0..<4 where !name.isHittable { app.collectionViews.firstMatch.swipeDown(); pause(0.4) }
-        name.tap(); app.typeText("my-agent"); pause(); shot("add-step1-filled")
+        name.tap(); app.typeText("http://127.0.0.1:8765/my-agent"); pause(); shot("add-step1-filled")
         tapFirst(["Subscribe"])
         if app.buttons["Not now"].waitForExistence(timeout: 4) { shot("add-primer"); app.buttons["Not now"].tap() }
         let reachedStep2 = app.staticTexts["connect-instructions"].waitForExistence(timeout: 8) || app.otherElements["connect-instructions"].exists
@@ -1677,7 +1660,7 @@ extension NavigationPilotUITests {
         }
         XCTAssertTrue(any["card-agent-moved-on"].firstMatch.exists || any["card-agent-got"].firstMatch.exists)
         // Off: acks still close the question, but no receipt line or note shows.
-        tab("Settings")
+        openSettings("settings-notifications")
         let toggle = app.switches["settings-agent-confirmations"].firstMatch
         scrollUntilHittable(toggle, max: 10)
         shot("ack-settings-on")
@@ -1685,6 +1668,7 @@ extension NavigationPilotUITests {
         pause(0.8)
         XCTAssertEqual(toggle.value as? String, "0", "the toggle turned off")
         shot("ack-settings-off")
+        back()
         tab("Topics"); pause(0.6)
         if !app.staticTexts["Front door is unlocked"].firstMatch.exists { openText("Home") }
         toTop()
@@ -2264,8 +2248,7 @@ extension NavigationPilotUITests {
             let subBtn = app.navigationBars.buttons["Subscribe"].firstMatch
             XCTAssertTrue(subBtn.isEnabled, "Subscribe enables after Random fills a topic name")
         }
-        let otherToggle = app.switches["Use another server"].firstMatch
-        requireControl(otherToggle, name: "Use another server", screen: "sheet-add")
+        requireControl(app.buttons["subscription-server"].firstMatch, name: "subscription-server", screen: "sheet-add")
         let scanBtn = app.buttons["Scan QR code"].firstMatch
         if requireControl(scanBtn, name: "Scan QR code", screen: "sheet-add") {
             scanBtn.tap(); pause(0.6)
@@ -2423,79 +2406,51 @@ extension NavigationPilotUITests {
         shot("sweep-settings-top")
         auditDisabledControls(screen: "settings-top")
 
-        let switchTargets = [
-            "Open web links in app",
-            "Show server addresses",
-            "settings-ntfysh-bridge",
-            "settings-buttons-without-unlocking",
-            "settings-agent-confirmations",
-            "settings-agent-reminders",
-            "settings-shake-feedback",
+        // Each page, the controls that must be there, and any button that is rightly off.
+        let pages: [(row: String, controls: [String], off: [String: String])] = [
+            ("settings-servers", ["servers-add"], [:]),
+            ("settings-notifications", ["settings-ntfysh-bridge", "settings-agent-reminders", "settings-agent-confirmations",
+                                        "settings-buttons-without-unlocking"], [:]),
+            ("settings-quiet-hours", [], [:]),
+            ("settings-storage", [], [:]),
+            ("settings-display", ["Show server addresses", "Open web links in app"], [:]),
+            ("settings-help", ["settings-send-feedback", "settings-shake-feedback", "settings-notification-status",
+                               "settings-diagnostic-reports"], [:]),
+            ("settings-about", ["share-app"], [:]),
         ]
-        for target in switchTargets {
-            let sw = app.switches[target].firstMatch
-            if !(sw.exists && sw.isHittable) { scrollUntilHittable(sw, max: 6) }
-            if !sw.exists { toTop(); scrollUntilHittable(sw, max: 12) }
-            requireControl(sw, name: target, screen: "settings")
-        }
-
-        // Sub-screens in Settings (Notification status is an inline section, not a pushed screen).
-        toTop()
-        let navLinks: [(label: String, screen: String)] = [
-            ("Default server", "settings-default-server"),
-            ("Quiet hours", "settings-quiet-hours"),
-            ("Custom HTTP headers", "settings-server-headers"),
-            ("Licenses", "settings-licenses"),
-        ]
-        for link in navLinks {
-            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", link.label)).firstMatch
-            if !(row.exists && row.isHittable) { scrollUntilHittable(row, max: 12) }
-            if !row.exists { toTop(); scrollUntilHittable(row, max: 14) }
-            if requireControl(row, name: link.label, screen: "settings") {
-                row.tap(); pause(0.7)
-                var expected: [String: String] = [:]
-                if link.screen == "settings-default-server" {
-                    expected["Save"] = "Default server URL unchanged or invalid"
-                }
-                auditDisabledControls(screen: link.screen, expectedDisabled: expected)
-                if link.screen == "settings-quiet-hours" {
-                    let allowedLink = app.buttons["Allowed topics"].firstMatch
-                    if requireControl(allowedLink, name: "Allowed topics", screen: link.screen, scrollMax: 8) {
-                        allowedLink.tap(); pause(0.5)
-                        auditDisabledControls(screen: "settings-quiet-allowed-topics")
-                        back()
-                    }
-                }
-                back()
-                XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Back to Settings from \(link.label)")
+        for page in pages {
+            openSettings(page.row)
+            auditDisabledControls(screen: page.row, expectedDisabled: page.off)
+            for control in page.controls {
+                requireControl(app.descendants(matching: .any)[control].firstMatch, name: control, screen: page.row)
             }
-        }
-
-        // User editor sheet from Settings -> Add user.
-        let addUser = app.buttons["Add user"].firstMatch
-        if !(addUser.exists && addUser.isHittable) { toTop(); scrollUntilHittable(addUser, max: 12) }
-        if requireControl(addUser, name: "Add user", screen: "settings") {
-            addUser.tap(); pause(0.6)
-            let urlField = app.textFields.firstMatch
-            if !urlField.waitForExistence(timeout: 3) {
-                shot("sweep-sheet-blank-user-editor")
-                XCTFail("Add user sheet opened without form fields (possible iPad split-view collapse)")
+            switch page.row {
+            case "settings-servers":
+                toTop(); openRow("servers-add")
+                auditDisabledControls(screen: "sheet-add-server", expectedDisabled: ["Continue": "No address typed yet"])
+                dismissCurrentSheet(screen: "sheet-add-server")
+            case "settings-quiet-hours":
+                let allowed = app.buttons["Allowed topics"].firstMatch
+                if requireControl(allowed, name: "Allowed topics", screen: page.row, scrollMax: 8) {
+                    allowed.tap(); pause(0.5)
+                    auditDisabledControls(screen: "settings-quiet-allowed-topics")
+                    back()
+                }
+            case "settings-help":
+                toTop(); openRow("settings-send-feedback")
+                auditDisabledControls(screen: "sheet-feedback", expectedDisabled: ["Send": "Feedback note is empty"])
+                dismissCurrentSheet(screen: "sheet-feedback")
+            case "settings-about":
+                let licenses = app.buttons["Licenses"].firstMatch
+                if requireControl(licenses, name: "Licenses", screen: page.row) {
+                    licenses.tap(); pause(0.7)
+                    auditDisabledControls(screen: "settings-licenses")
+                    back()
+                }
+            default: break
             }
-            auditDisabledControls(screen: "sheet-user-editor", expectedDisabled: [
-                "Save": "New user URL and credentials are empty",
-            ])
-            dismissCurrentSheet(screen: "sheet-user-editor")
-        }
-
-        // Send feedback sheet from Settings -> Send feedback.
-        let sendFeedback = app.buttons["settings-send-feedback"].firstMatch
-        if !(sendFeedback.exists && sendFeedback.isHittable) { toTop(); scrollUntilHittable(sendFeedback, max: 14) }
-        if requireControl(sendFeedback, name: "settings-send-feedback", screen: "settings") {
-            sendFeedback.tap(); pause(0.6)
-            auditDisabledControls(screen: "sheet-feedback", expectedDisabled: [
-                "Send": "Feedback note is empty",
-            ])
-            dismissCurrentSheet(screen: "sheet-feedback")
+            back()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "Back to Settings from \(page.row)")
         }
 
         // 3. Search tab: scroll Settings back to top so the tab bar isn't minimized before switching.

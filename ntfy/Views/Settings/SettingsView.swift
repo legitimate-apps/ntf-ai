@@ -5,85 +5,73 @@ import SwiftUI
 import StoreKit
 import SafariServices
 
+/// Every row shows its current value and opens its own page, so the whole of Settings fits one screen.
 struct SettingsView: View {
-    @EnvironmentObject private var store: Store
     @EnvironmentObject private var delegate: AppDelegate
-    @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
-    @AppStorage(InAppBrowser.preferenceKey) private var openWebLinksInApp = false
-    @AppStorage(AgentAck.showKey, store: AgentAck.defaults) private var showAgentConfirmations = true
-    @AppStorage(AgentReminder.settingKey, store: AgentAck.defaults) private var agentReminders = true
-    @AppStorage(LockScreenButtons.key, store: LockScreenButtons.defaults) private var buttonsWithoutUnlocking = false
-    @AppStorage(Config.ntfyShBridgeKey, store: NtfyShBridge.defaults) private var ntfyShBridge = true
-    
+    @Environment(\.scenePhase) private var scenePhase
+    @FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "fcmSubscribed == NO OR fcmSubscribed == nil"))
+    private var withoutPush: FetchedResults<Subscription>
+    @State private var quietHours = QuietHours.load()
+    @State private var setupStuck = false
+    /// Registering takes a moment after a launch or a new topic; only one that stays undone is a problem.
+    private static let setupGrace: UInt64 = 10_000_000_000
+
     var body: some View {
         NavigationView {
             Form {
+                NotificationProblemSection(setupStuck: setupStuck)
                 Section {
+                    AccountSettingsRow()
                     ServersSettingsRow()
                 }
-                Section(
-                    header: Text(String(localized: "General")),
-                    footer: Text(String(localized: "Topics with matching names always show their addresses."))
-                ) {
-                    Toggle(String(localized: "Open web links in app"), isOn: $openWebLinksInApp)
-                    TopicSortOrderView()
-                    Toggle(String(localized: "Show server addresses"), isOn: $showServerAddresses)
-                        .accessibilityHint(String(localized: "Topics with matching names always show their addresses."))
+                Section {
+                    row("settings-notifications", String(localized: "Notifications"), "bell.badge", value: notifications) { NotificationSettingsView() }
+                    row("settings-quiet-hours", String(localized: "Quiet hours"), "moon", value: quietHours.summary) { QuietHoursView() }
                 }
-                Section(
-                    header: Text(String(localized: "Notifications")),
-                    footer: Text(String(localized: "Automatically download attachments up to the selected size. Attachments larger than this limit must be downloaded manually."))
-                ) {
-                    NavigationLink(String(localized: "Quiet hours")) { QuietHoursView() }
-                    AttachmentAutoDownloadView()
+                Section {
+                    row("settings-storage", String(localized: "Storage"), "internaldrive") { StorageSettingsView() }
+                    row("settings-display", String(localized: "Display"), "list.bullet") { DisplaySettingsView() }
                 }
-                Section(footer: VStack(alignment: .leading, spacing: 4) {
-                    Text(NtfyShBridgeCopy.settingFooter)
-                    if let url = URL(string: Config.privacyUrl) {
-                        Link(String(localized: "Privacy details"), destination: url)
-                            .accessibilityIdentifier("settings-ntfysh-bridge-privacy")
-                    }
-                }) {
-                    Toggle(NtfyShBridgeCopy.settingTitle, isOn: $ntfyShBridge)
-                        .accessibilityIdentifier("settings-ntfysh-bridge")
-                        .onChange(of: ntfyShBridge) { on in
-                            NtfyShBridge.shared.sync(reason: on ? "setting turned on" : "setting turned off", userInitiated: true)
-                        }
-                }
-                // On a Mac every button opens the app, so there is nothing to allow.
-                if !ProcessInfo.processInfo.isiOSAppOnMac {
-                    Section(footer: Text(String(localized: "Buttons such as Approve work from the Lock Screen without Face ID, Touch ID or your passcode. Anyone holding your device could tap them."))) {
-                        Toggle(String(localized: "Use buttons without unlocking"), isOn: $buttonsWithoutUnlocking)
-                            .accessibilityIdentifier("settings-buttons-without-unlocking")
-                            .onChange(of: buttonsWithoutUnlocking) { _ in LockScreenButtons.applyToRegisteredCategories() }
-                    }
-                }
-                Section(footer: Text(String(localized: "Shows a receipt and the agent's note when an agent confirms your answer. Confirmations are always silent."))) {
-                    Toggle(String(localized: "Show agent confirmations"), isOn: $showAgentConfirmations)
-                        .accessibilityIdentifier("settings-agent-confirmations")
-                }
-                Section(footer: Text(String(localized: "An agent can remind you of a question you haven't answered: up to three times, at least five minutes apart. Off, reminders arrive silently."))) {
-                    Toggle(String(localized: "Agent reminders"), isOn: $agentReminders)
-                        .accessibilityIdentifier("settings-agent-reminders")
-                }
-                NotificationStatusView()
-                RetentionSettingsView(store: store)
-                UrgentAlertsSettingView()
-                #if DEBUG
-                Section(header: Text(verbatim: "Developer")) {
-                    NavigationLink(destination: AccountDevView()) { Text(verbatim: "Account (developer)") }
-                }
-                #endif
-                FeedbackSettingsSection()
-                Section(header: Text(String(localized: "About"))) {
-                    AboutView()
+                Section {
+                    row("settings-help", String(localized: "Help and feedback"), "questionmark.circle") { HelpSettingsView() }
+                    row("settings-about", String(localized: "About"), "info.circle", value: Config.version) { AboutView() }
                 }
             }
             .navigationTitle(String(localized: "Settings"))
             .readableColumnStack()
+            .onAppear(perform: refresh)
+            .onChange(of: scenePhase) { if $0 == .active { refresh() } }
+            .task(id: setupIncomplete) {
+                guard setupIncomplete else { setupStuck = false; return }
+                try? await Task.sleep(nanoseconds: Self.setupGrace)
+                if !Task.isCancelled { setupStuck = true }
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .brandSwitchStyle()
+    }
+
+    private var setupIncomplete: Bool {
+        !delegate.hasPhoneRegistration || !delegate.hasPushRegistration || !withoutPush.isEmpty
+    }
+
+    private var notifications: String {
+        switch delegate.notificationAuthorizationStatus {
+        case .authorized, .ephemeral: return String(localized: "On")
+        case .provisional: return String(localized: "Quiet delivery")
+        default: return String(localized: "Off")
+        }
+    }
+
+    private func refresh() {
+        quietHours = QuietHours.load()
+        delegate.refreshNotificationSettings()
+    }
+
+    private func row<Page: View>(_ id: String, _ title: String, _ symbol: String, value: String = "",
+                                 @ViewBuilder page: @escaping () -> Page) -> some View {
+        NavigationLink(destination: page) { SettingsRow(title: title, symbol: symbol, value: value) }
+            .accessibilityIdentifier(id)
     }
 }
 

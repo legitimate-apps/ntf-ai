@@ -13,7 +13,7 @@ struct AboutView: View {
     @State private var shareRequest: ShareRequest?
 
     var body: some View {
-        Group {
+        Form {
             // Word of mouth is how most people find the app: one tap to the share sheet.
             Button { shareRequest = .app() } label: {
                 ValueRow(String(localized: "Share notif"), value: "") {
@@ -24,39 +24,37 @@ struct AboutView: View {
             }
             .foregroundColor(.primary)
             .accessibilityIdentifier("share-app")
-            // Primary help is the default server's quick start: its examples publish to ntf-ai.app.
-            linkRow(String(localized: "Getting started"), detail: shortUrl(url: normalizeBaseUrl(Config.helpUrl)),
-                    url: Config.helpUrl)
-            // The support page explains how to reach us.
-            linkRow(String(localized: "Get help or report a bug"), detail: String(localized: "notif support"),
-                    url: Config.supportUrl)
-            NavigationLink(String(localized: "Diagnostic reports")) { DiagnosticReportsView() }
             // Only a build with an App Store id (APP_STORE_ID) has a listing to rate.
             if let reviewUrl = Config.reviewUrl {
-                linkRow(String(localized: "Rate the app"), detail: "App Store", url: reviewUrl)
+                LinkRow(title: String(localized: "Rate the app"), detail: "App Store", url: reviewUrl)
             }
             NavigationLink(String(localized: "Licenses")) { LicensesView() }
             ValueRow(String(localized: "Version"), value: "\(Config.version) (\(Config.build))")
         }
+        .navigationTitle(String(localized: "About"))
+        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    // One builder rather than four near-identical blocks. The bug this replaces
-    // was a wrong literal in one of those blocks — "Rate the app" opened
-    // upstream's App Store listing — which is exactly the mistake that hides in
-    // copy-pasted rows. Every URL now comes from Config.
-    /// Ends in the external-link arrow, the same size and colour as the chevrons on the push rows.
-    private func linkRow(_ title: String, detail: String, url: String) -> some View {
-        Button(action: { open(url: url) }) {
+// One view rather than four near-identical blocks. The bug this replaces
+// was a wrong literal in one of those blocks — "Rate the app" opened
+// upstream's App Store listing — which is exactly the mistake that hides in
+// copy-pasted rows. Every URL now comes from Config.
+/// Ends in the external-link arrow, the same size and colour as the chevrons on the push rows.
+struct LinkRow: View {
+    let title: String
+    let detail: String
+    let url: String
+
+    var body: some View {
+        Button {
+            if let url = URL(string: url) { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+        } label: {
             ValueRow(title, value: detail) {
                 RowAccessoryGlyph(systemName: AppSymbol.externalLink)
             }
         }
         .foregroundColor(.primary)
-    }
-
-    private func open(url: String) {
-        guard let url = URL(string: url) else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 }
 

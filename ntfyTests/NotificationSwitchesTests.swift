@@ -25,6 +25,33 @@ final class NotificationSwitchesTests: XCTestCase {
         XCTAssertEqual(allGood().warnings(), [])
     }
 
+    /// Settings' own notice is for alerts that can't come at all; a preference such as no sound never raises it.
+    func testSettingsNoticeIsOnlyForAlertsThatCannotCome() {
+        XCTAssertNil(NotificationProblem.current(allGood(), setupStuck: false))
+        var s = allGood()
+        s.sound = .disabled; s.lockScreen = .disabled; s.scheduledDelivery = .enabled; s.lowPowerMode = true
+        XCTAssertNil(NotificationProblem.current(s, setupStuck: false))
+        XCTAssertEqual(NotificationProblem.current(s, setupStuck: true), .setup)
+        s.alertStyle = .none; s.notificationCenter = .disabled
+        XCTAssertEqual(NotificationProblem.current(s, setupStuck: true), .hidden, "what iOS hides comes before our own setup")
+        s.authorization = .denied
+        XCTAssertEqual(NotificationProblem.current(s, setupStuck: true), .off)
+        s.authorization = .notDetermined
+        XCTAssertEqual(NotificationProblem.current(s, setupStuck: true), .notAsked)
+    }
+
+    func testQuietHoursValue() {
+        var hours = QuietHours()
+        XCTAssertEqual(hours.summary, String(localized: "Off"))
+        hours.enabled = true
+        XCTAssertEqual(hours.summary, "\(QuietHours.clock(22 * 60))–\(QuietHours.clock(7 * 60))")
+        XCTAssertNotEqual(QuietHours.clock(22 * 60), QuietHours.clock(7 * 60))
+        hours.end = hours.start
+        XCTAssertEqual(hours.summary, String(localized: "On"), "the whole day, not 10:00–10:00")
+        hours.days = []
+        XCTAssertEqual(hours.summary, String(localized: "Off"), "no day chosen never silences anything")
+    }
+
     func testPersistentAlertStyleCountsAsBanners() {
         var s = allGood()
         s.alertStyle = .alert

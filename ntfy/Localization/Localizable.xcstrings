@@ -1,6 +1,382 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Allow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zezwól"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toestaan"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser"
+          }
+        }
+      }
+    },
+    "Storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Almacenamiento"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviazione"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pamięć"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opslag"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stockage"
+          }
+        }
+      }
+    },
+    "Display": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeige"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualización"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualizzazione"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyświetlanie"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weergave"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affichage"
+          }
+        }
+      }
+    },
+    "Help and feedback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Help and feedback"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilfe und Feedback"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayuda y comentarios"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aiuto e feedback"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pomoc i opinie"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hulp en feedback"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aide et avis"
+          }
+        }
+      }
+    },
+    "Notifications aren't fully set up": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications aren't fully set up"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungen sind noch nicht fertig eingerichtet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones no están del todo configuradas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le notifiche non sono ancora configurate del tutto"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia nie są w pełni skonfigurowane"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen zijn nog niet volledig ingesteld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications ne sont pas entièrement configurées"
+          }
+        }
+      }
+    },
+    "Use buttons without unlocking?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use buttons without unlocking?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten ohne Entsperren verwenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Usar botones sin desbloquear?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usare i pulsanti senza sbloccare?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używać przycisków bez odblokowania?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knoppen gebruiken zonder ontgrendelen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser les boutons sans déverrouiller ?"
+          }
+        }
+      }
+    },
+    "Agents can remind you of an unanswered question up to three times. With this off, reminders arrive silently. Confirmations show that an agent got your answer, and are always silent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents can remind you of an unanswered question up to three times. With this off, reminders arrive silently. Confirmations show that an agent got your answer, and are always silent."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten können dich bis zu dreimal an eine unbeantwortete Frage erinnern. Wenn aus, kommen Erinnerungen ohne Ton. Bestätigungen zeigen, dass ein Agent deine Antwort erhalten hat, und sind immer lautlos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los agentes pueden recordarte una pregunta sin responder hasta tres veces. Si lo desactivas, los recordatorios llegan sin sonido. Las confirmaciones muestran que un agente recibió tu respuesta y siempre son silenciosas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli agenti possono ricordarti una domanda senza risposta fino a tre volte. Se disattivi l’opzione, i promemoria arrivano senza suono. Le conferme mostrano che un agente ha ricevuto la tua risposta e sono sempre silenziose."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenci mogą do trzech razy przypomnieć ci o pytaniu bez odpowiedzi. Gdy ta opcja jest wyłączona, przypomnienia przychodzą bez dźwięku. Potwierdzenia pokazują, że agent otrzymał twoją odpowiedź, i są zawsze ciche."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents kunnen je tot drie keer aan een onbeantwoorde vraag herinneren. Staat dit uit, dan komen herinneringen zonder geluid binnen. Bevestigingen laten zien dat een agent je antwoord heeft ontvangen en zijn altijd stil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les agents peuvent vous rappeler une question sans réponse jusqu’à trois fois. Si vous désactivez l’option, les rappels arrivent sans son. Les confirmations montrent qu’un agent a reçu votre réponse et sont toujours silencieuses."
+          }
+        }
+      }
+    },
+    "Older notifications are deleted from this device, read or unread, with their attachments and banners. Other devices aren't affected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older notifications are deleted from this device, read or unread, with their attachments and banners. Other devices aren't affected."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ältere Benachrichtigungen werden von diesem Gerät gelöscht, gelesen oder ungelesen, samt Anhängen und Bannern. Andere Geräte sind nicht betroffen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones más antiguas se eliminan de este dispositivo, leídas o no, con sus adjuntos y avisos. No afecta a otros dispositivos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le notifiche più vecchie vengono eliminate da questo dispositivo, lette o no, con allegati e banner. Gli altri dispositivi non cambiano."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starsze powiadomienia są usuwane z tego urządzenia, przeczytane i nieprzeczytane, razem z załącznikami i banerami. Nie dotyczy to innych urządzeń."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oudere meldingen worden van dit apparaat verwijderd, gelezen of ongelezen, met hun bijlagen en banners. Andere apparaten veranderen niet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications plus anciennes sont supprimées de cet appareil, lues ou non, avec leurs pièces jointes et leurs bannières. Les autres appareils ne changent pas."
+          }
+        }
+      }
+    },
     "%@ asks you to sign in. Open Settings > Servers.": {
       "extractionState": "manual",
       "localizations": {
@@ -15602,54 +15978,6 @@
         }
       }
     },
-    "An agent can remind you of a question you haven't answered: up to three times, at least five minutes apart. Off, reminders arrive silently.": {
-      "comment": "Settings footer under Agent reminders",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An agent can remind you of a question you haven't answered: up to three times, at least five minutes apart. Off, reminders arrive silently."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Agent kann dich an eine unbeantwortete Frage erinnern: bis zu dreimal, mit mindestens fünf Minuten Abstand. Wenn aus, kommen Erinnerungen ohne Ton."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un agente puede recordarte una pregunta sin responder: hasta tres veces, con al menos cinco minutos de separación. Si está desactivado, los recordatorios llegan sin sonido."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un agent peut vous rappeler une question restée sans réponse : jusqu’à trois fois, à au moins cinq minutes d’intervalle. Désactivés, les rappels arrivent sans son."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Un agente può ricordarti una domanda a cui non hai risposto: fino a tre volte, ad almeno cinque minuti di distanza. Se disattivati, i promemoria arrivano senza suono."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Een agent kan je herinneren aan een vraag die je nog niet hebt beantwoord: tot drie keer, minstens vijf minuten na elkaar. Staat dit uit, dan komen herinneringen zonder geluid binnen."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent może przypomnieć ci o pytaniu bez odpowiedzi: do trzech razy, co najmniej pięć minut odstępu. Gdy ta opcja jest wyłączona, przypomnienia przychodzą bez dźwięku."
-          }
-        }
-      }
-    },
     "An automatic relay check requires HTTPS for both your topic server and the relay. No test message was sent.": {
       "extractionState": "manual",
       "localizations": {
@@ -16496,53 +16824,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vous ne pouvez pas envoyer de pièce jointe à un sujet chiffré. Retirez-la et réessayez."
-          }
-        }
-      }
-    },
-    "Automatically download attachments up to the selected size. Attachments larger than this limit must be downloaded manually.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatically download attachments up to the selected size. Attachments larger than this limit must be downloaded manually."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anhänge bis zur gewählten Größe automatisch herunterladen. Größere Anhänge müssen manuell heruntergeladen werden."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descarga automáticamente adjuntos hasta el tamaño elegido. Los más grandes se deben descargar manualmente."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scarica automaticamente gli allegati fino alla dimensione scelta. Quelli più grandi vanno scaricati manualmente."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatycznie pobieraj załączniki do wybranego rozmiaru. Większe załączniki trzeba pobrać ręcznie."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download bijlagen tot de gekozen grootte automatisch. Grotere bijlagen moet je handmatig downloaden."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Téléchargez automatiquement les pièces jointes jusqu’à la taille choisie. Les pièces jointes plus volumineuses doivent être téléchargées manuellement."
           }
         }
       }
@@ -21297,53 +21578,6 @@
         }
       }
     },
-    "General": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "General"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allgemein"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "General"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Generali"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ogólne"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algemeen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Général"
-          }
-        }
-      }
-    },
     "Generate strong password": {
       "extractionState": "manual",
       "localizations": {
@@ -24919,53 +25153,6 @@
         }
       }
     },
-    "Notification history": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notification history"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benachrichtigungsverlauf"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historial de notificaciones"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cronologia notifiche"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historia powiadomień"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meldingsgeschiedenis"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historique des notifications"
-          }
-        }
-      }
-    },
     "Notification state synchronized": {
       "extractionState": "manual",
       "localizations": {
@@ -25292,53 +25479,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notifications désactivées"
-          }
-        }
-      }
-    },
-    "Notifications older than this are permanently deleted from this device, read or unread, with downloaded attachments and matching banners in Notification Center. Age counts from the message date. Deletion runs while the app is open. Messages that just arrived and recently downloaded files are kept for an hour. Other devices are not affected.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notifications older than this are permanently deleted from this device, read or unread, with downloaded attachments and matching banners in Notification Center. Age counts from the message date. Deletion runs while the app is open. Messages that just arrived and recently downloaded files are kept for an hour. Other devices are not affected."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ältere Benachrichtigungen werden von diesem Gerät endgültig gelöscht, gelesen oder ungelesen, einschließlich geladener Anhänge und zugehöriger Banner in der Mitteilungszentrale. Maßgeblich ist das Nachrichtendatum. Gelöscht wird bei geöffneter App. Gerade empfangene Nachrichten und kürzlich geladene Dateien bleiben eine Stunde erhalten. Andere Geräte sind nicht betroffen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las notificaciones más antiguas se eliminan definitivamente de este dispositivo, leídas o no, junto con sus adjuntos descargados y sus avisos en el centro de notificaciones. La antigüedad se calcula desde la fecha del mensaje. La eliminación se ejecuta con la app abierta. Los mensajes recién llegados y los archivos recién descargados se conservan una hora. No afecta a otros dispositivos."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le notifiche più vecchie vengono eliminate definitivamente da questo dispositivo, lette o meno, insieme agli allegati scaricati e agli avvisi corrispondenti nel Centro Notifiche. L'età si calcola dalla data del messaggio. L'eliminazione avviene mentre l'app è aperta. I messaggi appena arrivati e i file appena scaricati restano per un'ora. Gli altri dispositivi non sono interessati."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starsze powiadomienia są trwale usuwane z tego urządzenia, przeczytane i nieprzeczytane, razem z pobranymi załącznikami i odpowiadającymi im banerami w centrum powiadomień. Wiek liczy się od daty wiadomości. Usuwanie działa, gdy aplikacja jest otwarta. Wiadomości, które właśnie dotarły, i niedawno pobrane pliki są zachowywane przez godzinę. Nie dotyczy to innych urządzeń."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oudere meldingen worden definitief van dit apparaat verwijderd, gelezen of ongelezen, samen met gedownloade bijlagen en bijbehorende meldingen in het meldingencentrum. De leeftijd telt vanaf de berichtdatum. Verwijderen gebeurt zolang de app open is. Net ontvangen berichten en pas gedownloade bestanden blijven een uur bewaard. Andere apparaten worden niet beïnvloed."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les notifications plus anciennes sont supprimées définitivement de cet appareil, lues ou non, avec les pièces jointes téléchargées et les bannières correspondantes du centre de notifications. L’âge est calculé depuis la date du message. La suppression a lieu quand l’app est ouverte. Les messages qui viennent d’arriver et les fichiers récemment téléchargés sont conservés une heure. Les autres appareils ne sont pas concernés."
           }
         }
       }
@@ -47329,54 +47469,6 @@
         }
       }
     },
-    "Shows a receipt and the agent's note when an agent confirms your answer. Confirmations are always silent.": {
-      "comment": "Settings footer under Show agent confirmations",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shows a receipt and the agent's note when an agent confirms your answer. Confirmations are always silent."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeigt eine Bestätigung und die Notiz des Agents, wenn ein Agent deine Antwort bestätigt. Bestätigungen sind immer lautlos."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muestra un recibo y la nota del agente cuando un agente confirma tu respuesta. Las confirmaciones siempre son silenciosas."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostra una ricevuta e la nota dell'agente quando un agente conferma la tua risposta. Le conferme sono sempre silenziose."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pokazuje potwierdzenie i notatkę agenta, gdy agent potwierdzi Twoją odpowiedź. Potwierdzenia są zawsze ciche."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toont een ontvangstbevestiging en de notitie van de agent als een agent je antwoord bevestigt. Bevestigingen zijn altijd stil."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Affiche un accusé de réception et la note de l'agent quand un agent confirme votre réponse. Les confirmations sont toujours silencieuses."
-          }
-        }
-      }
-    },
     "Inbox lists the questions agents ask you under Waiting on you, and everything else under Activity.": {
       "extractionState": "manual",
       "localizations": {
@@ -49430,53 +49522,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partager plus de détails pour aider à corriger"
-          }
-        }
-      }
-    },
-    "Shake to open this form from anywhere in the app.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shake to open this form from anywhere in the app."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schütteln öffnet dieses Formular überall in der App."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agita para abrir este formulario desde cualquier parte de la app."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scuoti per aprire questo modulo da qualsiasi punto dell'app."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Potrząśnij, aby otworzyć ten formularz w dowolnym miejscu aplikacji."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schud om dit formulier overal in de app te openen."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Secouez pour ouvrir ce formulaire n’importe où dans l’app."
           }
         }
       }

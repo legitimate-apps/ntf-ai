@@ -2,6 +2,20 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
 
+extension QuietHours {
+    /// Settings' value: off, or the hours. Equal times silence the whole day, so they aren't shown as a range.
+    var summary: String {
+        guard enabled, !days.isEmpty else { return String(localized: "Off") }
+        guard start != end else { return String(localized: "On") }
+        return "\(Self.clock(start))–\(Self.clock(end))"
+    }
+
+    static func clock(_ minutes: Int) -> String {
+        Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minutes / 60, minute: minutes % 60))?
+            .formatted(date: .omitted, time: .shortened) ?? ""
+    }
+}
+
 struct QuietHoursView: View {
     @EnvironmentObject private var store: Store
     @State private var schedule = QuietHours.load()

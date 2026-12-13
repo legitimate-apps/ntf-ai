@@ -49,7 +49,7 @@ struct NotificationStatusView: View {
     private var pendingCount: Int { subscriptions.subscriptions.filter { !$0.fcmSubscribed }.count }
 
     var body: some View {
-        Section(header: Text(DeliveryHealthCopy.status)) {
+        Section {
             NotificationStatusRow(title: DeliveryHealthCopy.permission, value:
                       DeliveryHealthCopy.permissionLabel(delegate.notificationAuthorizationStatus))
             NotificationStatusRow(title: DeliveryHealthCopy.phoneRegistration, value:

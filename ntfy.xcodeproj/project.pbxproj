@@ -100,6 +100,7 @@
 		2939B2182F8F293C00A52946 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B20F2F8F293C00A52946 /* AboutView.swift */; };
 		2939B2192F8F293C00A52946 /* AddServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2102F8F293C00A52946 /* AddServerView.swift */; };
 		2939B21A2F8F293C00A52946 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2112F8F293C00A52946 /* SettingsView.swift */; };
+		FE141000000000000000B003 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE141000000000000000F003 /* SettingsPages.swift */; };
 		2939B21B2F8F293C00A52946 /* ServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2142F8F293C00A52946 /* ServersView.swift */; };
 		2968F2AD2FBA530200480665 /* AttachmentProgressState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2968F2AC2FBA530200480665 /* AttachmentProgressState.swift */; };
 		2968F2AE2FBA530200480665 /* AttachmentProgressState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2968F2AC2FBA530200480665 /* AttachmentProgressState.swift */; };
@@ -409,6 +410,7 @@
 		2939B2112F8F293C00A52946 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		2939B2122F8F293C00A52946 /* UserEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserEditorView.swift; sourceTree = "<group>"; };
 		2939B2132F8F293C00A52946 /* ServerList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerList.swift; sourceTree = "<group>"; };
+		FE141000000000000000F003 /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
 		2939B2142F8F293C00A52946 /* ServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServersView.swift; sourceTree = "<group>"; };
 		2968F2AC2FBA530200480665 /* AttachmentProgressState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentProgressState.swift; sourceTree = "<group>"; };
 		29AA10012FC0000100F927E4 /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
@@ -623,6 +625,7 @@
 				2939B2122F8F293C00A52946 /* UserEditorView.swift */,
 				2939B2132F8F293C00A52946 /* ServerList.swift */,
 				2939B2142F8F293C00A52946 /* ServersView.swift */,
+				FE141000000000000000F003 /* SettingsPages.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -1171,6 +1174,7 @@
 				118BEEF00000000000000001 /* RelayCheck.swift in Sources */,
 				A124DA7F0000000000000002 /* NotificationSwitches.swift in Sources */,
 				2939B21B2F8F293C00A52946 /* ServersView.swift in Sources */,
+				FE141000000000000000B003 /* SettingsPages.swift in Sources */,
 				E27008102AF0F64B006E33BA /* SubscriptionsObservable.swift in Sources */,
 				02024E60283D7CBB0064224A /* Extensions.swift in Sources */,
 				5A4E00010000000000000002 /* ShareSheet.swift in Sources */,

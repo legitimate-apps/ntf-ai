@@ -9,7 +9,8 @@ struct ServersSettingsRow: View {
     var body: some View {
         let entries = servers.entries
         NavigationLink { ServersView() } label: {
-            ValueRow(String(localized: "Servers"), value: entries.count == 1 ? entries[0].label : String(entries.count))
+            SettingsRow(title: String(localized: "Servers"), symbol: "server.rack",
+                        value: entries.count == 1 ? entries[0].label : String(entries.count))
         }
         .accessibilityIdentifier("settings-servers")
     }

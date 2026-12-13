@@ -8,7 +8,7 @@ struct RetentionSettingsView: View {
     init(store: Store) { _selection = StateObject(wrappedValue: RetentionSelection(store: store)) }
 
     var body: some View {
-        Section(header: Text(NotificationHistoryStrings.section), footer: Text(NotificationHistoryStrings.explanation)) {
+        Section(footer: Text(NotificationHistoryStrings.explanation)) {
             Picker(NotificationHistoryStrings.title, selection: Binding(get: { selection.policy }, set: selection.select)) {
                 ForEach(NotificationRetention.allCases, id: \.self) { option in
                     Text(option.label).tag(option)

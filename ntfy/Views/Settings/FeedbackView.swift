@@ -273,13 +273,16 @@ struct FeedbackSettingsSection: View {
     @AppStorage(FeedbackSettings.shakeKey) private var shakeEnabled = true
 
     var body: some View {
-        Section(footer: Text(String(localized: "Shake to open this form from anywhere in the app."))) {
+        Section {
             Button(action: { FeedbackCenter.shared.present(source: .settings) }) {
                 Text(String(localized: "Send feedback")).foregroundColor(.primary)
             }
             .accessibilityIdentifier("settings-send-feedback")
-            Toggle(String(localized: "Shake to send feedback"), isOn: $shakeEnabled)
-                .accessibilityIdentifier("settings-shake-feedback")
+            // A Mac can't be shaken.
+            if !ProcessInfo.processInfo.isiOSAppOnMac {
+                Toggle(String(localized: "Shake to send feedback"), isOn: $shakeEnabled)
+                    .accessibilityIdentifier("settings-shake-feedback")
+            }
         }
     }
 }

@@ -21,6 +21,9 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Add server asks for an address, checks it, and asks you to sign in only if the server needs it. It then offers the topics saved on that server and shows the one line a self-hosted server needs for instant notifications. With a wrong password it says so and saves nothing.
 - In Add topic, you pick the server from a list. "Send messages to" shows the full address your app or script posts to; tap it to copy.
 - Allowed topics and custom headers show ntf-ai.app instead of its older address.
+- Settings fits one screen: each row shows its current value and opens its own page. A line at the top appears only when something stops notifications, with the button that fixes it.
+- Notification status and Diagnostic reports are in Settings > Help and feedback.
+- Use buttons without unlocking asks you to confirm before it turns on.
 
 ## 1.40.0
 

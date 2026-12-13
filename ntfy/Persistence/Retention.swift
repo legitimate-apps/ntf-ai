@@ -23,8 +23,7 @@ enum NotificationRetention: Int64, CaseIterable {
 
 enum NotificationHistoryStrings {
     static let title = String(localized: "Keep notifications")
-    static let section = String(localized: "Notification history")
-    static let explanation = String(localized: "Notifications older than this are permanently deleted from this device, read or unread, with downloaded attachments and matching banners in Notification Center. Age counts from the message date. Deletion runs while the app is open. Messages that just arrived and recently downloaded files are kept for an hour. Other devices are not affected.")
+    static let explanation = String(localized: "Older notifications are deleted from this device, read or unread, with their attachments and banners. Other devices aren't affected.")
     static let loadOlder = String(localized: "Load older notifications")
     static let noMatches = String(localized: "No notifications match your search.")
     static let search = String(localized: "Search all notifications")
