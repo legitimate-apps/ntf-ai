@@ -66,6 +66,12 @@ struct SettingsView: View {
             .navigationTitle(String(localized: "Settings"))
             .onAppear(perform: refresh)
             .onChange(of: scenePhase) { if $0 == .active { refresh() } }
+            // With two panes this list stays up while Quiet hours is changed beside it.
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                .receive(on: DispatchQueue.main)) { _ in
+                let saved = QuietHours.load()
+                if saved != quietHours { quietHours = saved }
+            }
             .task(id: setupIncomplete) {
                 guard setupIncomplete else { setupStuck = false; return }
                 try? await Task.sleep(nanoseconds: Self.setupGrace)

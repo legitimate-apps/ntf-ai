@@ -192,13 +192,12 @@ struct TopicEncryptionView: View {
             generatedPassword = generated
             draft = generated
         }
-        .buttonStyle(.borderless)
         .accessibilityIdentifier("encryption-generate")
         if sizeCategory.isAccessibilityCategory {
             field
             generate
         } else {
-            HStack { field; generate }
+            HStack { field; generate.buttonStyle(.borderless) }
         }
         if !trimmedDraft.isEmpty, !draftIsGenerated, TopicPasswordStrength(trimmedDraft) != .strong {
             Text(TopicPasswordStrength(trimmedDraft).hint)
@@ -234,9 +233,7 @@ struct TopicEncryptionView: View {
         revealPassword = draftIsGenerated
         isEditing = false
         draft = ""
-        status = opened > 0
-            ? String(localized: "Encryption on. \(opened) earlier encrypted messages unlocked.")
-            : String(localized: "Encryption on.")
+        status = opened > 0 ? String(localized: "Encryption on. \(opened) earlier encrypted messages unlocked.") : nil
     }
 }
 
