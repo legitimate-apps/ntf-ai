@@ -5,6 +5,8 @@ import SwiftUI
 /// The Search tab: every topic's messages, matched on title and text. Replaces the per-topic
 /// field that floated over the last message (DIRECTIONS 1.7).
 struct SearchView: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @StateObject private var results = NotificationsObservable(scope: .search)
     @State private var query = ""
     @State private var opened: OpenedMessage?
@@ -19,12 +21,28 @@ struct SearchView: View {
         // iOS 26/27 `Tab(role: .search)` does not hoist `.searchable` from legacy `NavigationView`,
         // leaving the empty Search tab with no search field at all. Use `NavigationStack` on iOS 16+
         // and keep the search field visible over the non-scrollable empty state.
-        if #available(iOS 16.0, *) {
+        if #available(iOS 16.0, *), PaneLayout.isTwo(sizeClass) {
+            PaneStack(two: true, showing: opened?.paneID) {
+                list
+                    .navigationTitle(String(localized: "Search"))
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotificationHistoryStrings.search)
+                    .modifier(SearchFieldFocusRequest(requested: $focusRequested))
+                    .onChange(of: query) { results.scheduleSearch($0) }
+            } detail: {
+                MessagePane(opened: opened)
+            }
+            .modifier(PaneKeys(enabled: opened != nil, move: move, delete: deleteOpened))
+            .onChange(of: results.notifications) { [before = results.notifications] now in
+                guard let opened, opened.isDeleted else { return }
+                let next = PaneSelection.replacement(for: opened.notification.objectID, in: before.map(\.objectID), now: now.map(\.objectID))
+                self.opened = now.first { $0.objectID == next }.map { OpenedMessage(notification: $0, chosen: false) }
+            }
+        } else if #available(iOS 16.0, *) {
             NavigationStack {
                 list
                     .navigationTitle(String(localized: "Search"))
                     .readableColumnStack()
-                    .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+                    .navigationDestination(isPresented: Binding(get: { opened?.chosen == true }, set: { if !$0 { opened = nil } })) {
                         if let opened {
                             MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
                         }
@@ -46,6 +64,27 @@ struct SearchView: View {
         }
     }
 
+    private func open(_ notification: Notification, focusReply: Bool) {
+        // Opening the open message again keeps its page, with whatever is typed on it.
+        if !focusReply, opened?.notification == notification {
+            opened?.chosen = true
+            if !notification.read { store.setRead(true, forNotification: notification) }
+        } else {
+            opened = OpenedMessage(notification: notification, focusReply: focusReply)
+        }
+    }
+
+    private func move(_ step: Int) {
+        let rows = results.notifications
+        guard let next = PaneSelection.moved(from: opened?.notification.objectID, by: step, in: rows.map(\.objectID)) else { return }
+        opened = rows.first { $0.objectID == next }.map { OpenedMessage(notification: $0) }
+    }
+
+    private func deleteOpened() {
+        guard let opened, !opened.isDeleted else { return }
+        store.delete(notification: opened.notification)
+    }
+
     @ViewBuilder private var list: some View {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
@@ -63,9 +102,10 @@ struct SearchView: View {
                     DayHeaderRow(day: group.day)
                     ForEach(group.items, id: \.objectID) { notification in
                         MessageCard(notification: notification, showsTopic: true,
-                                    open: { focus in opened = OpenedMessage(notification: notification, focusReply: focus) })
+                                    open: { focus in open(notification, focusReply: focus) })
                             .modifier(CardRowInsets())
                             .modifier(MessageRowActions(notification: notification))
+                            .paneRow(selected: PaneLayout.isTwo(sizeClass) && opened?.notification == notification)
                     }
                 }
                 if results.hasOlder {

@@ -17,6 +17,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
 - Join and Dismiss go one under the other when large text leaves no room for both words on a line.
 - "Not encrypted", "Joined" and error messages use darker text in light mode and are easier to read in both modes.
+- On iPad and Mac, the list and what you open from it sit side by side in Inbox, Topics, Settings and Search. Up and Down move through your messages, and Command-Delete deletes the open one.
 - Settings has a Servers page: every server you use is on one line, and opening one shows its sign-in, instant notifications, custom headers and topics. Make it the default or remove it there.
 - Add server asks for an address, checks it, and asks you to sign in only if the server needs it. It then offers the topics saved on that server and shows the one line a self-hosted server needs for instant notifications. With a wrong password it says so and saves nothing.
 - In Add topic, you pick the server from a list. "Send messages to" shows the full address your app or script posts to; tap it to copy.

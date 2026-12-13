@@ -13,6 +13,8 @@ struct MessagePageView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var notification: Notification
     var focusReply = false
+    /// False while two panes show a message nobody has picked yet.
+    var marksRead = true
     @ObservedObject private var log = AnswerLog.shared
     @ObservedObject private var acks = AckLog.shared
     @AppStorage(AgentAck.showKey, store: AgentAck.defaults) private var showsAcks = true
@@ -138,9 +140,12 @@ struct MessagePageView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         })
-        .onAppear {
-            if !notification.read { store.setRead(true, forNotification: notification) }
-        }
+        .onAppear { markRead(marksRead) }
+        .onChange(of: marksRead, perform: markRead)
+    }
+
+    private func markRead(_ picked: Bool) {
+        if picked, !notification.read { store.setRead(true, forNotification: notification) }
     }
 
     private var header: some View {

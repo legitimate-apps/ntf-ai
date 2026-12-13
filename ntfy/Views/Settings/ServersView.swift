@@ -2,20 +2,6 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
 
-/// The row in Settings: the one server's name, or how many there are.
-struct ServersSettingsRow: View {
-    private var servers = SavedServers()
-
-    var body: some View {
-        let entries = servers.entries
-        NavigationLink { ServersView() } label: {
-            SettingsRow(title: String(localized: "Servers"), symbol: "server.rack",
-                        value: entries.count == 1 ? entries[0].label : String(entries.count))
-        }
-        .accessibilityIdentifier("settings-servers")
-    }
-}
-
 /// Settings › Servers: every server this device uses, one row each, and one place to add another.
 struct ServersView: View {
     @EnvironmentObject private var store: Store

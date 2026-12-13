@@ -2200,22 +2200,47 @@ struct InboxEmptyState: View {
 struct OpenedMessage: Equatable {
     let notification: Notification
     var focusReply = false
+    /// False for the one two panes show by themselves: it stays unread, and one column doesn't push it.
+    var chosen = true
+
+    /// A Reply button opens the page again, with the keyboard up.
+    var paneID: AnyHashable { [AnyHashable(notification.objectID), AnyHashable(focusReply)] }
+    var isDeleted: Bool { notification.isDeleted || notification.managedObjectContext == nil }
 }
 
 struct MessagePageLink: ViewModifier {
     @Binding var opened: OpenedMessage?
+    @Environment(\.isDetailPane) private var isDetailPane
 
     func body(content: Content) -> some View {
-        content.background(
-            NavigationLink(isActive: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
-                if let opened {
-                    MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
-                }
-            } label: {
-                EmptyView()
-            }
-            .hidden()
-        )
+        if #available(iOS 16.0, *), isDetailPane {
+            content.navigationDestination(isPresented: isActive) { page }
+        } else {
+            content.background(NavigationLink(isActive: isActive) { page } label: { EmptyView() }.hidden())
+        }
+    }
+
+    private var isActive: Binding<Bool> {
+        Binding(get: { opened?.chosen == true }, set: { if !$0 { opened = nil } })
+    }
+
+    @ViewBuilder private var page: some View {
+        if let opened {
+            MessagePageView(notification: opened.notification, focusReply: opened.focusReply)
+        }
+    }
+}
+
+/// The right pane beside a list of messages.
+struct MessagePane: View {
+    let opened: OpenedMessage?
+
+    var body: some View {
+        if let opened {
+            MessagePageView(notification: opened.notification, focusReply: opened.focusReply, marksRead: opened.chosen)
+        } else {
+            PanePlaceholder(symbol: "tray", text: String(localized: "No message selected"))
+        }
     }
 }
 
@@ -2320,9 +2345,17 @@ struct ReadableColumnStack: UIViewControllerRepresentable {
             Self.apply(to: navigation)
         }
 
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            setNeedsLayout()
+        }
+
+        /// Measures the room that is left: beside a list, iPadOS 26 runs the stack on under the list and insets it by
+        /// the list's width. Only the stack's own insets say so, so what this added comes off again first.
         static func apply(to navigation: UINavigationController) {
-            let side = ReadableColumnStack.sideInset(width: navigation.view.bounds.width)
-            let insets = navigation.additionalSafeAreaInsets
+            let insets = navigation.additionalSafeAreaInsets, safe = navigation.view.safeAreaInsets
+            let taken = max(0, safe.left - insets.left) + max(0, safe.right - insets.right)
+            let side = ReadableColumnStack.sideInset(width: navigation.view.bounds.width - taken)
             guard insets.left != side || insets.right != side else { return }
             navigation.additionalSafeAreaInsets = UIEdgeInsets(top: insets.top, left: side, bottom: insets.bottom, right: side)
         }

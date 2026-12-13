@@ -5,40 +5,65 @@ import SwiftUI
 import StoreKit
 import SafariServices
 
+/// What Settings' rows open.
+enum SettingsPage: String {
+    case servers, notifications, quietHours = "quiet-hours", storage, display, help, about
+    /// Opened from the line above the rows; its own place is under Help and feedback.
+    case status
+
+    @ViewBuilder var view: some View {
+        switch self {
+        case .servers: ServersView()
+        case .notifications: NotificationSettingsView()
+        case .quietHours: QuietHoursView()
+        case .storage: StorageSettingsView()
+        case .display: DisplaySettingsView()
+        case .help: HelpSettingsView()
+        case .about: AboutView()
+        case .status: NotificationStatusPage()
+        }
+    }
+}
+
 /// Every row shows its current value and opens its own page, so the whole of Settings fits one screen.
 struct SettingsView: View {
     @EnvironmentObject private var delegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
     @FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "fcmSubscribed == NO OR fcmSubscribed == nil"))
     private var withoutPush: FetchedResults<Subscription>
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var servers = SavedServers()
+    /// The page on the right of two panes.
+    @State private var page = SettingsPage.notifications
     @State private var quietHours = QuietHours.load()
     @State private var setupStuck = false
     /// Registering takes a moment after a launch or a new topic; only one that stays undone is a problem.
     private static let setupGrace: UInt64 = 10_000_000_000
 
     var body: some View {
-        NavigationView {
+        PaneStack(two: twoPanes, showing: page, grouped: true) {
             Form {
-                NotificationProblemSection(setupStuck: setupStuck)
+                NotificationProblemSection(setupStuck: setupStuck, openStatus: twoPanes ? { page = .status } : nil,
+                                           statusOpen: twoPanes && page == .status)
                 Section {
-                    AccountSettingsRow()
-                    ServersSettingsRow()
+                    AccountSettingsRow().modifier(PaneCard())
+                    row(.servers, String(localized: "Servers"), "server.rack", value: serversValue)
                 }
                 Section {
-                    row("settings-notifications", String(localized: "Notifications"), "bell.badge", value: notifications) { NotificationSettingsView() }
-                    row("settings-quiet-hours", String(localized: "Quiet hours"), "moon", value: quietHours.summary) { QuietHoursView() }
+                    row(.notifications, String(localized: "Notifications"), "bell.badge", value: notifications)
+                    row(.quietHours, String(localized: "Quiet hours"), "moon", value: quietHours.summary)
                 }
                 Section {
-                    row("settings-storage", String(localized: "Storage"), "internaldrive") { StorageSettingsView() }
-                    row("settings-display", String(localized: "Display"), "list.bullet") { DisplaySettingsView() }
+                    row(.storage, String(localized: "Storage"), "internaldrive")
+                    row(.display, String(localized: "Display"), "list.bullet")
                 }
                 Section {
-                    row("settings-help", String(localized: "Help and feedback"), "questionmark.circle") { HelpSettingsView() }
-                    row("settings-about", String(localized: "About"), "info.circle", value: Config.version) { AboutView() }
+                    row(.help, String(localized: "Help and feedback"), "questionmark.circle")
+                    row(.about, String(localized: "About"), "info.circle", value: Config.version)
                 }
             }
+            .listStyle(.insetGrouped)
             .navigationTitle(String(localized: "Settings"))
-            .readableColumnStack()
             .onAppear(perform: refresh)
             .onChange(of: scenePhase) { if $0 == .active { refresh() } }
             .task(id: setupIncomplete) {
@@ -46,9 +71,18 @@ struct SettingsView: View {
                 try? await Task.sleep(nanoseconds: Self.setupGrace)
                 if !Task.isCancelled { setupStuck = true }
             }
+        } detail: {
+            page.view
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .brandSwitchStyle()
+    }
+
+    private var twoPanes: Bool { PaneLayout.isTwo(sizeClass) }
+
+    /// The one server's name, or how many there are.
+    private var serversValue: String {
+        let entries = servers.entries
+        return entries.count == 1 ? entries[0].label : String(entries.count)
     }
 
     private var setupIncomplete: Bool {
@@ -68,10 +102,17 @@ struct SettingsView: View {
         delegate.refreshNotificationSettings()
     }
 
-    private func row<Page: View>(_ id: String, _ title: String, _ symbol: String, value: String = "",
-                                 @ViewBuilder page: @escaping () -> Page) -> some View {
-        NavigationLink(destination: page) { SettingsRow(title: title, symbol: symbol, value: value) }
-            .accessibilityIdentifier(id)
+    private func row(_ target: SettingsPage, _ title: String, _ symbol: String, value: String = "") -> some View {
+        let label = SettingsRow(title: title, symbol: symbol, value: value)
+        return Group {
+            if twoPanes {
+                Button { page = target } label: { label }
+            } else {
+                NavigationLink { target.view } label: { label }
+            }
+        }
+        .modifier(PaneCard(selected: twoPanes && page == target))
+        .accessibilityIdentifier("settings-\(target.rawValue)")
     }
 }
 

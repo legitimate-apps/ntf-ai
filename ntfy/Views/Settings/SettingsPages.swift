@@ -11,6 +11,7 @@ struct SettingsRow: View {
     var needsAttention = false
     /// The chevron for a row that opens a sheet; a NavigationLink draws its own.
     var opensSheet = false
+    @Environment(\.isListPane) private var isListPane
 
     var body: some View {
         Label {
@@ -26,7 +27,7 @@ struct SettingsRow: View {
                     Spacer(minLength: 8)
                     valueText.lineLimit(1)
                 }
-                if opensSheet { RowAccessoryGlyph() }
+                if opensSheet, !isListPane { RowAccessoryGlyph() }
             }
             .foregroundColor(.primary)
         } icon: {
@@ -80,10 +81,13 @@ enum NotificationProblem: Equatable {
 struct NotificationProblemSection: View {
     @EnvironmentObject private var delegate: AppDelegate
     let setupStuck: Bool
+    /// Set beside an open page: shows Notification status on the right instead of pushing it.
+    var openStatus: (() -> Void)? = nil
+    var statusOpen = false
 
     var body: some View {
         if let problem = NotificationProblem.current(delegate.notificationSwitches, setupStuck: setupStuck) {
-            Section { row(problem) }
+            Section { row(problem).modifier(PaneCard(selected: statusOpen)) }
         }
     }
 
@@ -98,8 +102,15 @@ struct NotificationProblemSection: View {
         case .hidden:
             notice(NotificationWarning.alertsHidden.title, DeliveryHealthCopy.openSettings) { delegate.openNotificationSettings() }
         case .setup:
-            NavigationLink { NotificationStatusPage() } label: { warning(String(localized: "Notifications aren't fully set up")) }
-                .accessibilityIdentifier("settings-problem")
+            let text = String(localized: "Notifications aren't fully set up")
+            Group {
+                if let openStatus {
+                    Button(action: openStatus) { warning(text).foregroundColor(.primary) }
+                } else {
+                    NavigationLink { NotificationStatusPage() } label: { warning(text) }
+                }
+            }
+            .accessibilityIdentifier("settings-problem")
         }
     }
 
