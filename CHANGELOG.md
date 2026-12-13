@@ -4,6 +4,10 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.41.0
+
+- After some crashes or freezes, saving the report could make notif close again the next time it opened, and the report was lost. Now it's saved in Diagnostic reports.
+
 ## 1.40.0
 
 - notif accounts: free, with no email. Tap the account button at the top of the Inbox or Topics to make one, then sign in on your other devices and your topics are there too.
