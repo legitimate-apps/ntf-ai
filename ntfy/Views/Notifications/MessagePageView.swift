@@ -121,7 +121,7 @@ struct MessagePageView: View {
                     Button(role: .destructive) {
                         presentationMode.wrappedValue.dismiss()
                         let row = notification
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.delete(notification: row) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { MessageDeleteUndo.shared.delete([row]) }
                     } label: {
                         Label(String(localized: "Delete"), systemImage: AppSymbol.delete())
                     }

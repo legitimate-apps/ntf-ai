@@ -286,6 +286,7 @@ struct NotificationListView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         })
+        .overlay(DeleteUndoSlot(hidden: showCopiedConfirmation))
         .onAppear {
             cancelSubscriptionNotifications()
         }
@@ -494,7 +495,7 @@ struct NotificationListView: View {
     
     private func deleteSelected() {
         let chosen = Set(notificationsModel.notifications.filter { selection.contains($0.objectID) })
-        store.delete(notifications: chosen)
+        MessageDeleteUndo.shared.delete(chosen)
         selection = Set<NSManagedObjectID>()
         editMode = .inactive
     }

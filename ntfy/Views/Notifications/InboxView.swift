@@ -102,7 +102,7 @@ struct InboxView: View {
 
     private func deleteOpened() {
         guard let opened, !opened.isDeleted else { return }
-        store.delete(notification: opened.notification)
+        MessageDeleteUndo.shared.delete([opened.notification])
     }
 
     /// On the iPad's narrow left pane the rest open in place, so the message beside them stays.
@@ -532,17 +532,20 @@ struct ClearWaitingConfirm: ViewModifier {
     }
 }
 
-/// The bottom of the screen during a Clear all or Mark all read: the confirmation card while it is
-/// open, otherwise the active Undo toast (whichever started most recently, never overlapping).
+/// The bottom of the screen during a Clear all, Mark all read or Delete: the confirmation card while it is
+/// open, otherwise the newest Undo toast, never two at once.
 private struct ClearWaitingSlot: View {
     @ObservedObject var ask: ClearWaitingAsk
     @ObservedObject private var waiting = WaitingObservable.shared
     @ObservedObject private var markReadUndo = MarkAllReadUndo.shared
+    @ObservedObject private var deleteUndo = MessageDeleteUndo.shared
 
-    private var prefersMarkReadUndo: Bool {
-        guard let markStarted = markReadUndo.activeStarted else { return false }
-        guard let clearStarted = waiting.lastClear?.at else { return true }
-        return markStarted >= clearStarted
+    private enum Toast { case markedRead, cleared, deleted }
+
+    private var toast: Toast? {
+        let started: [(toast: Toast, at: Date?)] = [(.cleared, waiting.lastClear?.at), (.markedRead, markReadUndo.activeStarted),
+                                                    (.deleted, deleteUndo.last?.at)]
+        return started.filter { $0.at != nil }.max { $0.at! < $1.at! }?.toast
     }
 
     var body: some View {
@@ -551,11 +554,14 @@ private struct ClearWaitingSlot: View {
                 ClearWaitingAskBar(count: count, confirm: { withAnimation { ask.confirm() } },
                                    cancel: { withAnimation { ask.cancel() } })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if prefersMarkReadUndo {
+            } else if toast == .markedRead {
                 MarkedAllReadToast { withAnimation { markReadUndo.undo() } }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if waiting.lastClear != nil {
+            } else if toast == .cleared {
                 ClearedToast { withAnimation { waiting.undoClear() } }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if toast == .deleted {
+                DeletedToast { withAnimation { deleteUndo.undo() } }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -565,6 +571,7 @@ private struct ClearWaitingSlot: View {
         .animation(.default, value: ask.count)
         .animation(.default, value: waiting.lastClear)
         .animation(.default, value: markReadUndo.activeBatchID)
+        .animation(.default, value: deleteUndo.last?.at)
         .onChange(of: waiting.notifications.isEmpty) { empty in
             if empty { ask.close() }
         }
@@ -671,7 +678,7 @@ struct ClearWaitingMoreButton: View {
     }
 }
 
-/// Shared 6-second Undo capsule for Clear all and Mark all read, matching "Copied" styling,
+/// Shared 6-second Undo capsule for Clear all, Mark all read and Delete, matching "Copied" styling,
 /// 44 pt minimum tap target, Dynamic Type wrapping, and Mac pointer hover.
 struct UndoToast: View {
     let text: String
@@ -737,6 +744,99 @@ struct MarkedAllReadToast: View {
                   undoIdentifier: "inbox-undo-mark-all-read",
                   announceOnAppear: false,
                   undo: undo)
+    }
+}
+
+/// "Deleted | Undo", in the same capsule and place.
+struct DeletedToast: View {
+    let undo: () -> Void
+
+    var body: some View {
+        UndoToast(text: String(localized: "Deleted"), undoIdentifier: "message-undo-delete", announceOnAppear: false, undo: undo)
+    }
+}
+
+/// `DeletedToast` on a screen without Clear all: a topic, Search. Waits while "Copied" has the place.
+struct DeleteUndoSlot: View {
+    var hidden = false
+    @ObservedObject private var deleteUndo = MessageDeleteUndo.shared
+
+    var body: some View {
+        Group {
+            if !hidden, deleteUndo.last != nil {
+                DeletedToast { withAnimation { deleteUndo.undo() } }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .padding(.bottom, 12)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.default, value: deleteUndo.last?.at)
+    }
+}
+
+/// Deletes messages from a list or their page at once, and for six seconds can put the last ones back,
+/// from the bar or with Edit > Undo. Leaving the app needs no commit: the rows are already gone.
+final class MessageDeleteUndo: ObservableObject {
+    static let shared = MessageDeleteUndo()
+
+    @Published private(set) var last: (messages: Store.DeletedMessages, at: Date)?
+
+    private let store: Store
+    private let undoManager: () -> UndoManager?
+    private let announce: (String) -> Void
+    private let schedule: (TimeInterval, DispatchWorkItem) -> Void
+    private weak var registeredUndoManager: UndoManager?
+    private var expiry: DispatchWorkItem?
+
+    init(store: Store = .shared,
+         undoManager: @escaping () -> UndoManager? = MarkAllReadUndo.keyWindowUndoManager,
+         announce: @escaping (String) -> Void = { text in
+             DispatchQueue.main.async { UIAccessibility.post(notification: .announcement, argument: text) }
+         },
+         schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
+             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+         }) {
+        self.store = store
+        self.undoManager = undoManager
+        self.announce = announce
+        self.schedule = schedule
+    }
+
+    func delete(_ notifications: Set<Notification>) {
+        guard let messages = store.deleteForUndo(notifications: notifications) else { return }
+        finish()
+        last = (messages, Date())
+        announce(String(localized: "Deleted"))
+        if let manager = undoManager() {
+            manager.beginUndoGrouping()
+            manager.registerUndo(withTarget: self) { $0.undo() }
+            manager.setActionName(String(localized: "Delete"))
+            manager.endUndoGrouping()
+            registeredUndoManager = manager
+        }
+        let work = DispatchWorkItem { [weak self] in self?.finish() }
+        expiry = work
+        schedule(WaitingObservable.undoWindow, work)
+    }
+
+    func undo() {
+        guard let messages = close() else { return }
+        store.restore(messages)
+    }
+
+    private func finish() {
+        guard let messages = close() else { return }
+        store.finishDeleting(messages)
+    }
+
+    private func close() -> Store.DeletedMessages? {
+        expiry?.cancel()
+        expiry = nil
+        registeredUndoManager?.removeAllActions(withTarget: self)
+        registeredUndoManager = nil
+        defer { last = nil }
+        return last?.messages
     }
 }
 

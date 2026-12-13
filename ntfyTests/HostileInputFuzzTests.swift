@@ -25,6 +25,22 @@ func fastestRun<T>(under budget: TimeInterval, _ work: () throws -> T) rethrows 
     return (result!, best)
 }
 
+/// For loops whose cases can't run twice. A hosted runner that freezes (14 s once) makes a few random
+/// cases slow; input the code can't handle is one of a few kinds each loop repeats, so it makes every
+/// case of its kind slow. Three slow cases are let through.
+struct SlowCases {
+    private var found: [String] = []
+
+    mutating func note(_ i: Int, since start: TimeInterval, limit: TimeInterval) {
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        if elapsed >= limit { found.append("case \(i): \(elapsed)s") }
+    }
+
+    func check(_ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertLessThanOrEqual(found.count, 3, "\(what) was slow in \(found)", file: file, line: line)
+    }
+}
+
 // MARK: - 1. Wire Messages, Poll / NDJSON Parsers & Core Data Deduplication
 
 final class HostileMessageAndPollTests: XCTestCase {
@@ -532,6 +548,7 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
         // no plaintext shown as ordinary on E2EE topic, no request to foreignTrap!
         foreignTrap.resetRequests()
         let cases = 140
+        var slow = SlowCases()
         for i in 0..<cases {
             let service = NotificationService()
             service.makeStore = { self.store }
@@ -613,9 +630,8 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
                 if deliveries == 1 { exp.fulfill() }
             }
             wait(for: [exp], timeout: 4.0)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            slow.note(i, since: start, limit: 3)
             XCTAssertEqual(deliveries, 1, "case \(i): contentHandler must be called exactly once")
-            XCTAssertLessThan(elapsed, 3.0, "case \(i): NSE didReceive exceeded 3s budget (\(elapsed)s)")
 
             if i % 7 == 0 {
                 XCTAssertEqual(deliveredContent?.subtitle, TopicEncryption.unencryptedMarker,
@@ -632,6 +648,7 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
             service.serviceExtensionTimeWillExpire()
             XCTAssertEqual(deliveries, 1, "case \(i): serviceExtensionTimeWillExpire caused duplicate delivery")
         }
+        slow.check("NSE didReceive")
 
         // Foreign `icon` URLs must never be contacted by the NSE (AgentAvatarStore restricts icons
         // to the topic's own host); foreign `Attach:` image URLs ARE intentionally fetched because
@@ -668,6 +685,7 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
         delegate.openURL = { openedURLs.append($0) }
         var rng = SeededRNG(seed: HostileCorpus.baseSeed ^ 0x2003)
         let cases = 100
+        var slow = SlowCases()
         for i in 0..<cases {
             var info = HostileCorpus.hostileUserInfo(rng: &rng, index: i, topic: "resp-fuzz", baseUrl: "https://resp.invalid")
             info.removeValue(forKey: "actions") // avoid real outbound HTTP during response fuzz
@@ -683,9 +701,9 @@ final class HostileNSEAndEncryptionTests: XCTestCase {
                 exp.fulfill()
             }
             wait(for: [exp], timeout: 3)
-            let elapsed = ProcessInfo.processInfo.systemUptime - start
-            XCTAssertLessThan(elapsed, 0.5, "case \(i): handleNotificationResponse exceeded 0.5s")
+            slow.note(i, since: start, limit: 0.5)
         }
+        slow.check("handleNotificationResponse")
         for url in openedURLs {
             let scheme = url.scheme?.lowercased() ?? ""
             XCTAssertTrue(ClickURL.schemes.contains(scheme),
@@ -857,6 +875,7 @@ final class HostileMarkdownAndHighlightTests: XCTestCase {
         _ = await highlighter.highlight(code: "warmup", language: "swift", colorScheme: .light)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - bootStart, 10.0, "CodeSyntaxHighlighter engine boot exceeded 10s")
         let langs = [nil, "", "swift", "python", "json", "diff", "patch", "bash", "javascript", "text", "unknown-lang", "py title=a.py", "Swift\nInjection", String(repeating: "a", count: 500)]
+        var slow = SlowCases()
         for i in 0..<100 {
             let lang = rng.pick(langs)
             let code: String
@@ -879,8 +898,9 @@ final class HostileMarkdownAndHighlightTests: XCTestCase {
                     XCTAssertEqual(String(res.characters), code, "case \(i): CodeSyntaxHighlighter altered source code text!")
                 }
             }
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 2.0, "case \(i): CodeSyntaxHighlighter exceeded 2s")
+            slow.note(i, since: start, limit: 2)
         }
+        slow.check("CodeSyntaxHighlighter")
     }
 }
 
@@ -1283,6 +1303,7 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
         let cases = 150
+        var slow = SlowCases()
         for i in 0..<cases {
             // Timed once, not with fastestRun: each case writes files, stages copies and draws from the RNG.
             let start = ProcessInfo.processInfo.systemUptime
@@ -1376,8 +1397,9 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
                     options: opts
                 )
             }
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 1.0, "case \(i): Share/Compose fuzz exceeded 1s")
+            slow.note(i, since: start, limit: 1)
         }
+        slow.check("Share/Compose")
     }
 
     @MainActor
@@ -1392,6 +1414,7 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
         let mdm = ManagedConfiguration(manager: manager, defaults: defaults)
 
         let cases = 150
+        var slow = SlowCases()
         for i in 0..<cases {
             // Timed once, not with fastestRun: refresh() subscribes topics in the store, so a second
             // refresh of the same profile takes the cheaper already-applied path.
@@ -1467,8 +1490,9 @@ final class HostileLinksShareAndConfigTests: XCTestCase {
                 XCTAssertNil(comps?.fragment, "case \(i): MDM server accepted fragment \(parsed)")
             }
 
-            XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5, "case \(i): MDM refresh exceeded 0.5s")
+            slow.note(i, since: start, limit: 0.5)
         }
+        slow.check("MDM refresh")
     }
 }
 

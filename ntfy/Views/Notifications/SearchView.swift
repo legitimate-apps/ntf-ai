@@ -88,7 +88,7 @@ struct SearchView: View {
 
     private func deleteOpened() {
         guard let opened, !opened.isDeleted else { return }
-        store.delete(notification: opened.notification)
+        MessageDeleteUndo.shared.delete([opened.notification])
     }
 
     /// Nothing typed yet: the last few searches, or what this page does.
@@ -134,7 +134,11 @@ struct SearchView: View {
         }
     }
 
-    @ViewBuilder private var list: some View {
+    private var list: some View {
+        Group { found }.overlay(DeleteUndoSlot())
+    }
+
+    @ViewBuilder private var found: some View {
         // Until the first results are in, the start page stays: "No matches" used to flash after one letter.
         if query.trimmingCharacters(in: .whitespaces).isEmpty || results.query.isEmpty {
             start
