@@ -256,7 +256,7 @@ struct ChangePasswordView: View {
                 let chosen = new
                 let fresh = try await flow.engine.changePassword(current: current, new: chosen)
                 flow.reload()
-                SavedLogin.offer(username: flow.snapshot.username ?? "", password: chosen, server: flow.snapshot.serverLabel)
+                SavedLogin.offer(password: chosen, for: flow.snapshot)
                 if let fresh { code = fresh } else { done = true }
             } catch {
                 self.error = AccountErrorText.message(for: error, passwordOnly: true)

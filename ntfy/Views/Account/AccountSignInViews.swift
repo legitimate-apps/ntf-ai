@@ -12,8 +12,9 @@ enum SavedLogin {
     /// What the password manager calls the login. One domain covers every server, so a self-hosted one is named.
     static func title(server: String) -> String { server == domain ? "notif" : "notif (\(server))" }
 
-    @MainActor static func offer(username: String, password: String, server: String) {
-        guard #available(iOS 26.2, *), !username.isEmpty, !password.isEmpty else { return }
+    /// `account` is the signed-in account: its username is the one the server knows, whatever case was typed.
+    @MainActor static func offer(password: String, for account: AccountSnapshot) {
+        guard #available(iOS 26.2, *), let username = account.username, !password.isEmpty else { return }
         Task { @MainActor in
             // Asked while a sheet or screen is still changing, iOS never shows the offer.
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -22,7 +23,7 @@ enum SavedLogin {
             // Declined, no password manager, or the domain isn't verified yet: the account works either way.
             try? await ASCredentialDataManager().save(password: ASPasswordCredential(user: username, password: password),
                                                       for: ASAutoFillURLScope(host: domain),
-                                                      title: title(server: server), anchor: window)
+                                                      title: title(server: account.serverLabel), anchor: window)
         }
     }
 }
@@ -191,7 +192,10 @@ struct SignUpView: View {
     }
 
     private func create() {
-        let name = AccountFormRules.username(username)
+        // New usernames are lowercase and signing in is case-sensitive. The box shows the real name from here on, so a
+        // login iOS saves from it works. Not while typing: rewriting the box then drops letters.
+        let name = AccountFormRules.username(username).lowercased()
+        username = name
         error = nil
         busy = true
         Task {
@@ -200,7 +204,7 @@ struct SignUpView: View {
                 let chosen = password
                 let code = try await flow.engine.signUp(username: name, password: chosen)
                 flow.reload()
-                SavedLogin.offer(username: name, password: chosen, server: flow.snapshot.serverLabel)
+                SavedLogin.offer(password: chosen, for: flow.snapshot)
                 step = Self.step(after: code, snapshot: flow.snapshot)
             } catch {
                 self.error = AccountErrorText.message(for: error)
@@ -519,7 +523,7 @@ struct SignInView: View {
                 let chosen = newPassword
                 let code = try await flow.engine.recover(username: name, recoveryCode: recoveryCode, newPassword: chosen)
                 flow.reload()
-                SavedLogin.offer(username: name, password: chosen, server: flow.snapshot.serverLabel)
+                SavedLogin.offer(password: chosen, for: flow.snapshot)
                 if let code { step = .code(code) } else { step = .rotationKept }
             } catch AccountError.alreadySignedIn {
                 confirmSignOut = flow.snapshot.username ?? ""
