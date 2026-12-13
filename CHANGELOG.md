@@ -29,7 +29,8 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Quiet hours reads at a glance: start and end time, one row of days, and the messages and topics allowed through.
 - Write a message opens with the message field and the photo and file buttons; tags, priority, links and delay are under Options. notif asks the server for its size limit only when you attach something, and says so if the server takes no files.
 - A new password says what's wrong with it in red, and only once it's really wrong.
-- Save, Send, Continue and Subscribe stay readable before you've filled in what they need.
+- On iPhone and iPad, Save, Send, Continue and Subscribe stay readable before you've filled in what they need. On iOS 26 and later, and on a Mac, they turn green with white words once you can tap them.
+- In Topics, VoiceOver says "Waiting on you", "Urgent" or "High priority" where it used to read out the name of the icon.
 - Topic settings: one page for a topic's name, icon, mute, sound, quiet alert, pin, layout, sending address and encryption. The topic's menu and the menu on its row in Topics are shorter and open it.
 - "Clear all notifications" in a topic's menu is now "Delete all messages", which is what it does.
 - The encryption page shows whether a topic is encrypted, sets a password in one step, and has the commands an `ntf`, Node or Python sender needs, with a token line where the server asks for one.
