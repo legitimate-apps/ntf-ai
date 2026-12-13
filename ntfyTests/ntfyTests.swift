@@ -8413,13 +8413,14 @@ final class HardeningPolicyTests: XCTestCase {
             XCTAssertEqual(manifest["NSPrivacyTrackingDomains"] as? [String], [])
             let collected = try XCTUnwrap(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
             let expectedData: [String: Set<String>] = url == app ? [
+                "NSPrivacyCollectedDataTypeUserID": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
                 "NSPrivacyCollectedDataTypeOtherUserContent": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
             ] : [:]
             XCTAssertEqual(Dictionary(uniqueKeysWithValues: collected.map {
                 ($0["NSPrivacyCollectedDataType"] as! String, Set($0["NSPrivacyCollectedDataTypePurposes"] as! [String]))
             }), expectedData)
             for entry in collected {
-                XCTAssertEqual(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool, false)
+                XCTAssertEqual(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool, true) // accounts, 1.40
                 XCTAssertEqual(entry["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
             }
         }

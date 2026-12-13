@@ -67,7 +67,7 @@ struct SignUpView: View {
         case "signUp.filled": _username = State(initialValue: "maya"); _password = State(initialValue: "correct horse 42"); _confirm = State(initialValue: "correct horse 4")
         case "signUp.taken": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.userExists))
         case "signUp.offline": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.network("")))
-        case "signUp.busy": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.rateLimited))
+        case "signUp.busy": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.signUpLimit))
         case "signUp.oldapp": _username = State(initialValue: "maya"); _error = State(initialValue: AccountErrorText.message(for: AccountError.server(status: 400, code: 40090, message: nil)))
         case "signUp.spinning": _username = State(initialValue: "maya"); _password = State(initialValue: "correct horse 42")
             _confirm = State(initialValue: "correct horse 42"); _busy = State(initialValue: true)
