@@ -631,9 +631,9 @@ final class AgentReplyTests: XCTestCase {
         XCTAssertEqual(parseAllTags(AgentReply.replyTags(for: key)), ["re-abc123XYZ"], "one tag, never agent")
     }
 
-    /// Protocol tags steer behaviour and never show, as chips or as emoji; `agent` still shows.
+    /// Protocol tags steer behaviour and never show, as chips or as emoji, and neither does `agent`.
     func testProtocolTagsAreNeverShown() {
-        XCTAssertEqual(parseNonEmojiTags("agent,re-abc123,no-reply,deploy,RE-X1,No-Reply"), ["agent", "deploy"])
+        XCTAssertEqual(parseNonEmojiTags("agent,re-abc123,no-reply,deploy,RE-X1,No-Reply,Agent"), ["deploy"])
         XCTAssertEqual(parseEmojiTags("re-abc123,thumbsup,no-reply"), ["👍"])
         XCTAssertEqual(parseNonEmojiTags("re-,reply,review"), ["re-", "reply", "review"], "only re-<something> is a reply tag")
     }
@@ -953,7 +953,7 @@ final class AgentAckTests: XCTestCase {
     // MARK: hiding
 
     func testTheAckTagIsNeverShown() {
-        XCTAssertEqual(parseNonEmojiTags("agent,ack,deploy,ACK"), ["agent", "deploy"])
+        XCTAssertEqual(parseNonEmojiTags("agent,ack,deploy,ACK"), ["deploy"])
         XCTAssertEqual(parseEmojiTags("ack,thumbsup"), ["👍"])
         XCTAssertEqual(parseNonEmojiTags("acknowledged,backup"), ["acknowledged", "backup"], "only the exact tag")
     }

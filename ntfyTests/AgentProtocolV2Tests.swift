@@ -233,7 +233,8 @@ final class AgentProtocolV2Tests: XCTestCase {
         XCTAssertTrue(ProtocolTag.isHidden("@Claude Code"))
         XCTAssertTrue(ProtocolTag.isHidden("re-q7"))
         XCTAssertFalse(ProtocolTag.isHidden("@"))
-        XCTAssertFalse(ProtocolTag.isHidden("agent"))
+        XCTAssertTrue(ProtocolTag.isHidden("agent"), "every agent message has it, so it says nothing")
+        XCTAssertFalse(ProtocolTag.isHidden("agents"), "only the exact tag")
     }
 
     // MARK: publishing an answer (SPEC 2)

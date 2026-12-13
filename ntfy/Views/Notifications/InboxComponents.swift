@@ -2058,7 +2058,8 @@ struct WaitingRow: View {
             MessageTitleLine(notification: notification, lineLimit: 2)
                 .padding(.top, CardSpacing.afterSource)
             if !display.body.isEmpty {
-                Text(display.cardBody).font(.body).foregroundColor(.secondary).lineLimit(3)
+                // The question itself, so in the text colour: under a title it was grey.
+                Text(display.cardBody).font(.body).foregroundColor(.primary).lineLimit(3)
             }
             let receipt = AgentReceipt(notification: notification, log: log, acks: acks, shows: showsAcks)
             if receipt.agent != nil || state.showsReceipt() {

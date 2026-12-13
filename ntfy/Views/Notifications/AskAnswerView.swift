@@ -185,6 +185,22 @@ extension AgentAvatar {
     }
 }
 
+/// What has been entered in a typed question's control and not sent yet.
+struct AskDraft: Equatable {
+    var picked: Set<String> = []
+    var number = ""
+    /// Nil until the person taps Choose: nothing is sent that nobody picked.
+    var date: Date?
+    var form = Form()
+
+    struct Form: Equatable {
+        var texts: [String: String] = [:]
+        /// Only the dates the person picked: a date row starts empty, required or not.
+        var dates: [String: Date] = [:]
+        var picks: [String: String] = [:]
+    }
+}
+
 /// A native control for a typed question. Choices send on a tap (a red option asks first); a
 /// multiple choice, number, date or text sends with its own button. A form is answered on the
 /// question page; elsewhere it offers the page. Every control is the shared answer component
@@ -200,9 +216,12 @@ struct AskAnswerView: View {
     var sending = false
     var sent = false
     var sentLabel: String? = nil
+    /// Where the entries live when the control can leave the page and come back; its own state otherwise.
+    var draft: Binding<AskDraft>? = nil
     var openPage: () -> Void = {}
     var onAnswer: (_ body: String, _ summary: String, _ written: Bool) -> Void
 
+    @State private var own = AskDraft()
     @State private var confirming: AskSchema.Option?
     /// The option a tap sent, so only it spins while the others fold away.
     @State private var tapped: String?
@@ -210,6 +229,7 @@ struct AskAnswerView: View {
 
     private var off: Bool { disabled || schema.isExpired(now: now) || notification.isPastDeadline(now: now) }
     private var phase: AnswerPhase { sending ? .sending : (sent ? .sent : .idle) }
+    private var entries: Binding<AskDraft> { draft ?? $own }
 
     var body: some View {
         // No dimming here: the answer component draws its own readable disabled state.
@@ -243,16 +263,16 @@ struct AskAnswerView: View {
                 if option.destructive { confirming = option } else { tapped = item.id; send(.choice([option.key])) }
             }
         case .choice(let spec):
-            AskMultiChoice(spec: spec, phase: phase) { send(.choice($0)) }
+            AskMultiChoice(spec: spec, picked: entries.picked, phase: phase) { send(.choice($0)) }
         case .number(let spec):
-            AskNumberField(spec: spec, phase: phase) { send(.number($0)) }
+            AskNumberField(spec: spec, text: entries.number, phase: phase) { send(.number($0)) }
         case .date(let spec):
-            AskDateField(spec: spec, phase: phase) { send(.date($0)) }
+            AskDateField(spec: spec, date: entries.date, phase: phase) { send(.date($0)) }
         case .text(let spec):
             ReplyField(placeholder: spec.placeholder ?? String(localized: "Answer"), phase: phase, maxLength: spec.max, verbatim: true) { send(.text($0)) }
         case .form(let fields):
             if place == .page {
-                AskForm(fields: fields, phase: phase) { send(.form($0)) }
+                AskForm(fields: fields, entered: entries.form, phase: phase) { send(.form($0)) }
             } else {
                 AskSendButton(title: String(localized: "Answer"), enabled: true, action: openPage)
                     .accessibilityIdentifier("ask-open-form")
@@ -316,7 +336,7 @@ struct AskSendButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { Text(title) }
+        Button(action: action) { Text(phase == .sent ? String(localized: "Sent") : title) }
             .answerButtonStyle(.primary, phase: phase)
             .disabled(!enabled)
     }
@@ -343,9 +363,9 @@ extension View {
 
 struct AskMultiChoice: View {
     let spec: AskSchema.ChoiceSpec
+    @Binding var picked: Set<String>
     var phase: AnswerPhase = .idle
     let send: ([String]) -> Void
-    @State private var picked: Set<String> = []
 
     private var valid: Bool { (spec.minCount...spec.maxCount).contains(picked.count) }
     private var full: Bool { picked.count >= spec.maxCount }
@@ -391,9 +411,9 @@ struct AskMultiChoice: View {
 
 struct AskNumberField: View {
     let spec: AskSchema.NumberSpec
+    @Binding var text: String
     var phase: AnswerPhase = .idle
     let send: (Decimal) -> Void
-    @State private var text = ""
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
@@ -474,6 +494,7 @@ struct AskDateRow: View {
     @Binding var date: Date?
     /// An optional form date can be cleared again.
     var clearable = false
+    @Environment(\.sizeCategory) private var sizeCategory
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
     private var lower: Date? { spec.min.flatMap { AskDates.pickerLower($0, mode: spec.mode) } }
@@ -487,29 +508,43 @@ struct AskDateRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label).foregroundColor(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-            if date == nil {
-                Button(String(localized: "Choose")) { date = AskDates.initial(spec) }
-                    .answerButtonStyle(.secondary, expands: false)
-                    .accessibilityLabel(String(localized: "Choose") + ", " + label)
-                    .accessibilityIdentifier("ask-date-choose")
-            } else {
-                picker.labelsHidden().accessibilityIdentifier("ask-date")
-                if clearable {
-                    Button { date = nil } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(String(localized: "Remove"))
+        Group {
+            // Side by side, the largest text sizes broke "Choose" in two and cut the name off.
+            if sizeCategory.isAccessibilityCategory {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(label).foregroundColor(.secondary).padding(.top, 10).padding(.horizontal, 14)
+                    if date == nil { choose(expands: true) } else { HStack(spacing: 8) { picked }.padding([.horizontal, .bottom], 14) }
                 }
+            } else {
+                HStack(spacing: 8) {
+                    Text(label).foregroundColor(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if date == nil { choose(expands: false) } else { picked }
+                }
+                .padding(.leading, 14)
             }
         }
-        .padding(.leading, 14)
-        .frame(maxWidth: .infinity, minHeight: height)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous)
             .fill(Color(.tertiarySystemFill)))
+    }
+
+    private func choose(expands: Bool) -> some View {
+        Button(String(localized: "Choose")) { date = AskDates.initial(spec) }
+            .answerButtonStyle(.secondary, expands: expands)
+            .accessibilityLabel(String(localized: "Choose") + ", " + label)
+            .accessibilityIdentifier("ask-date-choose")
+    }
+
+    @ViewBuilder private var picked: some View {
+        picker.labelsHidden().accessibilityIdentifier("ask-date")
+        if clearable {
+            Button { date = nil } label: {
+                Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(String(localized: "Remove"))
+        }
     }
 
     @ViewBuilder private var picker: some View {
@@ -538,10 +573,9 @@ struct AskDateRow: View {
 
 struct AskDateField: View {
     let spec: AskSchema.DateSpec
+    @Binding var date: Date?
     var phase: AnswerPhase = .idle
     let send: (String) -> Void
-    /// Nil until the person taps Choose: nothing is sent that nobody picked.
-    @State private var date: Date?
 
     private var valid: Bool {
         guard let date else { return false }
@@ -569,15 +603,12 @@ extension AskNumbers {
 /// Up to six fields, each labelled, with "Optional" on those that may stay empty.
 struct AskForm: View {
     let fields: [AskSchema.Field]
+    @Binding var entered: AskDraft.Form
     var phase: AnswerPhase = .idle
     let send: ([String: AskAnswer]) -> Void
-    @State private var texts: [String: String] = [:]
-    /// Only the dates the person picked: a date row starts empty, required or not.
-    @State private var dates: [String: Date] = [:]
-    @State private var picks: [String: String] = [:]
     @FocusState private var focusedKey: String?
 
-    private var answer: [String: AskAnswer] { Self.answer(fields: fields, texts: texts, dates: dates, picks: picks) }
+    private var answer: [String: AskAnswer] { Self.answer(fields: fields, texts: entered.texts, dates: entered.dates, picks: entered.picks) }
 
     enum ReturnAction: Equatable { case focus(String), send, dismiss }
 
@@ -673,10 +704,10 @@ struct AskForm: View {
         case .date(let spec):
             // A date nobody picked is not sent, so it shows no date until one is chosen.
             AskDateRow(spec: spec, label: AskDateRow.modeLabel(spec.mode),
-                       date: Binding(get: { dates[field.key] }, set: { dates[field.key] = $0 }),
+                       date: Binding(get: { entered.dates[field.key] }, set: { entered.dates[field.key] = $0 }),
                        clearable: field.optional)
         case .choice(let spec):
-            Picker(field.label, selection: Binding(get: { picks[field.key] ?? "" }, set: { picks[field.key] = $0.isEmpty ? nil : $0 })) {
+            Picker(field.label, selection: Binding(get: { entered.picks[field.key] ?? "" }, set: { entered.picks[field.key] = $0.isEmpty ? nil : $0 })) {
                 Text(String(localized: "Choose")).tag("")
                 ForEach(spec.options, id: \.key) { Text($0.label).tag($0.key) }
             }
@@ -688,6 +719,6 @@ struct AskForm: View {
     }
 
     private func binding(_ key: String) -> Binding<String> {
-        Binding(get: { texts[key] ?? "" }, set: { texts[key] = $0 })
+        Binding(get: { entered.texts[key] ?? "" }, set: { entered.texts[key] = $0 })
     }
 }

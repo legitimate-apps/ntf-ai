@@ -4,7 +4,8 @@ import SwiftUI
 import UIKit
 
 /// One message in full (DIRECTIONS A3/A4/A5, C3/C4/C5): title, time and tags, the whole body,
-/// the picture, and the answers pinned under the thumb however long the message is.
+/// the picture, and the answers: right under a message that fits the screen, pinned under the
+/// thumb when it's longer.
 struct MessagePageView: View {
     @EnvironmentObject private var store: Store
     @Environment(\.openURL) private var openURL
@@ -21,13 +22,19 @@ struct MessagePageView: View {
     @State private var shareRequest: ShareRequest?
     @State private var scrollToReply = UUID()
     @State private var replyTyped = false
+    /// The page between its bars and above the keyboard, and the message without its answers.
+    @State private var pageHeight: CGFloat = 0
+    @State private var messageHeight: CGFloat = 0
 
     private var display: MessageDisplay { notification.display }
-    /// At accessibility sizes a pinned bar would take most of the screen, so the answers follow
-    /// the text instead.
-    /// Answers pin to the bottom so they stay reachable; a receipt is status, so once the question
-    /// is settled it sits in the flow under the question (VERDICT-ack-48 S1).
+    /// The answers sit in a bar that fills what a short message leaves free, so they follow the
+    /// question, and that pins to the bottom under a long one so they stay reachable.
+    /// At accessibility sizes a pinned bar would take most of the screen, so they end the text
+    /// instead. A receipt is status, so once the question is settled it sits in the flow under the
+    /// question too (VERDICT-ack-48 S1).
     private var answersInline: Bool { sizeCategory.isAccessibilityCategory || isSettled }
+    private var showsAnswerBar: Bool { hasAnswerArea && !answersInline }
+    private var barFill: CGFloat? { Self.answerFill(page: pageHeight, message: messageHeight) }
     private var topicName: String { notification.subscription?.shortDisplayName() ?? "" }
 
     var body: some View {
@@ -50,16 +57,19 @@ struct MessagePageView: View {
                 }
                 MessageAttachmentBlock(notification: notification, maxHeight: 520, onCopy: copied)
                 if hasAnswerArea && answersInline {
-                    answerArea.padding(.top, 12).id("answers")
+                    answerArea.padding(.top, 8).id("answers")
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            .padding(.bottom, 20)
+            // With the bar's own 12 the answers start 20 under the message.
+            .padding(.bottom, showsAnswerBar ? 8 : 20)
             // About 45 to 80 characters a line on iPad too.
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
+            .readHeight($messageHeight)
         }
+        .modifier(BouncesOnlyWhenLong())
         // At accessibility sizes the answers sit at the end of the text: bring the reply field
         // above the keyboard when it takes focus.
         .onChange(of: scrollToReply) { _ in
@@ -69,13 +79,16 @@ struct MessagePageView: View {
         }
         }
         .background(Color(.systemBackground))
-        .modifier(PinnedAnswerBar(enabled: hasAnswerArea && !answersInline) {
+        .modifier(PinnedAnswerBar(enabled: showsAnswerBar, pinned: barFill == nil) {
             answerArea
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
+                .frame(minHeight: barFill, alignment: .top)
         })
+        // Outside the bar, so its own height never feeds back into this.
+        .readHeight($pageHeight)
         .navigationTitle(topicName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -265,9 +278,14 @@ struct MessagePageView: View {
                     AskLinks(items: links, run: run)
                 }
                 if let schema = openSchema {
-                    AskAnswerView(notification: notification, schema: schema, place: .page,
-                                  sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel()) { body, summary, written in
-                        AgentReply.sendAnswer(body, summary: summary, written: written, to: notification, store: store)
+                    AnswerOrReply(offersWriting: Self.offersWriting(kind: schema.kind, canReply: canReply), startsWriting: focusReply,
+                                  held: state.sending || state.sentLabel() != nil) { draft in
+                        AskAnswerView(notification: notification, schema: schema, place: .page,
+                                      sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel(), draft: draft) { body, summary, written in
+                            AgentReply.sendAnswer(body, summary: summary, written: written, to: notification, store: store)
+                        }
+                    } reply: { text, focusDelay in
+                        replyField(state, text: text, focusDelay: focusDelay)
                     }
                 } else if detection.schema != nil {
                     // Past its deadline the control stays visible but can't send.
@@ -283,24 +301,38 @@ struct MessagePageView: View {
                               sendingId: state.sendingActionId,
                               sentLabel: state.sentLabel(), failedLabel: state.failedLabel, recipient: topicName, run: run)
                 }
-                if (replyAction != nil || offersAgentReply) && (detection.schema == nil || (openSchema != nil && detection.schema?.kind != .text)) {
-                    let row = Self.replyRow(answerSent: state.sentLabel() != nil)
-                    ReplyField(placeholder: String(localized: "Reply to \(topicName)"),
-                               // Beside a typed answer's Send, this one is "Reply" (DESIGN-REVIEW-v2 F6).
-                               sendTitle: detection.schema == nil ? nil : String(localized: "Reply"),
-                               phase: state.replyPhase(replyActionId: replyAction?.id),
-                               disabled: state.sending, held: row == .held, focusOnAppear: focusReply,
-                               onFocus: { if answersInline { scrollToReply = UUID() } },
-                               onTyped: { replyTyped = $0 }) { text in
-                        if let replyAction {
-                            runner.run(replyAction, replyText: text)
-                        } else {
-                            AgentReply.send(text, to: notification, store: store)
-                        }
-                    }
+                if canReply && detection.schema == nil {
+                    replyField(state, text: nil, focusDelay: focusReply ? ReplyField.afterPush : nil)
                 }
             }
         }
+    }
+
+    private var canReply: Bool { replyAction != nil || offersAgentReply }
+
+    private func replyField(_ state: AnswerState, text: Binding<String>?, focusDelay: Double?) -> some View {
+        ReplyField(placeholder: String(localized: "Reply to \(topicName)"),
+                   phase: state.replyPhase(replyActionId: replyAction?.id),
+                   disabled: state.sending, held: Self.replyRow(answerSent: state.sentLabel() != nil) == .held,
+                   focusDelay: focusDelay, kept: text,
+                   onFocus: { if answersInline { scrollToReply = UUID() } },
+                   onTyped: { replyTyped = $0 }) { text in
+            if let replyAction {
+                runner.run(replyAction, replyText: text)
+            } else {
+                AgentReply.send(text, to: notification, store: store)
+            }
+        }
+    }
+
+    /// A typed question that also takes a written reply offers one or the other. A text question's
+    /// control is a text field already, so it has nothing to swap.
+    static func offersWriting(kind: AskSchema.Kind, canReply: Bool) -> Bool { canReply && kind != .text }
+
+    /// How tall the answer bar is at least: what the message leaves free, so the answers start right
+    /// under it. Nil, the bar's own height, when nothing is free or before the page has been measured.
+    static func answerFill(page: CGFloat, message: CGFloat) -> CGFloat? {
+        page > 0 && message > 0 && page > message ? page - message : nil
     }
 
     /// How the reply row sits once a tapped answer shows its check.
@@ -351,6 +383,9 @@ struct MessagePageView: View {
 /// buttons (DECISION change 8); the keyboard pushes it up with the field.
 struct PinnedAnswerBar<Bar: View>: ViewModifier {
     let enabled: Bool
+    /// The message may run under the bar, so a line parts them. A bar that only continues a short
+    /// message has none.
+    var pinned = true
     @ViewBuilder let bar: () -> Bar
 
     func body(content: Content) -> some View {
@@ -363,7 +398,7 @@ struct PinnedAnswerBar<Bar: View>: ViewModifier {
         } else {
             content.safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    Divider()
+                    Divider().opacity(pinned ? 1 : 0)
                     bar()
                 }
                 .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
@@ -377,13 +412,16 @@ struct PinnedAnswerBar<Bar: View>: ViewModifier {
 /// is on its way, shows a check when the agent has it, and shakes if it didn't get there.
 struct ReplyField: View {
     let placeholder: String
-    /// Send's title when another Send shares the screen; nil for "Send".
-    var sendTitle: String? = nil
     var phase: AnswerPhase = .idle
     var disabled = false
     /// Kept in the layout but out of sight, reach and VoiceOver while an answer shows its check.
     var held = false
-    var focusOnAppear = false
+    /// Seconds after it appears to take the keyboard; nil leaves the keyboard alone.
+    var focusDelay: Double? = nil
+    /// A page pushed onto the stack can only bring the keyboard up once it has arrived.
+    static let afterPush = 0.6
+    /// Where the text lives when the field can leave the page and come back; its own state otherwise.
+    var kept: Binding<String>? = nil
     /// A typed question's text limit (SPEC 2); nil for a free reply.
     var maxLength: Int? = nil
     /// A typed question's answer is a value the agent acts on (a branch, a host), so the keyboard
@@ -394,11 +432,12 @@ struct ReplyField: View {
     /// Whether the field holds something to send, as it changes.
     var onTyped: (Bool) -> Void = { _ in }
     let send: (String) -> Void
-    @State private var text = ""
+    @State private var own = ""
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var text: Binding<String> { kept ?? $own }
+    private var trimmed: String { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var busy: Bool { phase == .sending || phase == .sent }
     private var tooLong: Bool { maxLength.map { trimmed.count > $0 } ?? false }
     private var sendable: Bool { !trimmed.isEmpty && !tooLong }
@@ -417,11 +456,11 @@ struct ReplyField: View {
                 .opacity(disabled && !busy ? 0.5 : 1)
                 .accessibilityIdentifier("reply-field")
             Button(action: submit) {
-                Text(phase == .sent ? String(localized: "Sent") : sendTitle ?? String(localized: "Send"))
+                Text(phase == .sent ? String(localized: "Sent") : String(localized: "Send"))
             }
             .answerButtonStyle(.primary, phase: phase, expands: false)
             .disabled(!sendable || disabled)
-            .accessibilityLabel(sendTitle == nil ? String(localized: "Send") : String(localized: "Send reply"))
+            .accessibilityLabel(String(localized: "Send"))
             .accessibilityValue(phase == .sending ? String(localized: "Sending") : phase == .sent ? String(localized: "Sent") : "")
             .accessibilityIdentifier("reply-send")
             .modifier(ReturnKeySends(active: focused))
@@ -438,7 +477,7 @@ struct ReplyField: View {
         }
         .modifier(HeldOut(held: held))
         .onAppear {
-            if focusOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { focused = true } }
+            if let focusDelay { DispatchQueue.main.asyncAfter(deadline: .now() + focusDelay) { focused = true } }
         }
         .onChange(of: focused) { isFocused in
             if isFocused { onFocus() }
@@ -461,9 +500,9 @@ struct ReplyField: View {
 
     @ViewBuilder private var input: some View {
         if #available(iOS 16.0, *) {
-            TextField(placeholder, text: $text, axis: .vertical).lineLimit(1...5)
+            TextField(placeholder, text: text, axis: .vertical).lineLimit(1...5)
         } else {
-            TextField(placeholder, text: $text).submitLabel(.send).onSubmit(submit)
+            TextField(placeholder, text: text).submitLabel(.send).onSubmit(submit)
         }
     }
 }
@@ -485,6 +524,81 @@ struct ReturnKeySends: ViewModifier {
     }
 
     static let shortcut = KeyboardShortcut(.return, modifiers: .command)
+}
+
+/// A typed question's control, or a written reply in its place: one Send at a time, never both. The
+/// other one is really gone, so VoiceOver and Full Keyboard Access can't reach it; what was entered in
+/// either is kept here while the other shows.
+private struct AnswerOrReply<Control: View, Reply: View>: View {
+    let offersWriting: Bool
+    /// An answer is on its way or just went: keep the swap's space, out of reach.
+    let held: Bool
+    @ViewBuilder let control: (Binding<AskDraft>) -> Control
+    /// The field, with where its text lives and how long after it appears to take the keyboard.
+    @ViewBuilder let reply: (Binding<String>, Double?) -> Reply
+    @State private var writing: Bool
+    @State private var swapped = false
+    @State private var draft = AskDraft()
+    @State private var text = ""
+
+    init(offersWriting: Bool, startsWriting: Bool, held: Bool,
+         @ViewBuilder control: @escaping (Binding<AskDraft>) -> Control,
+         @ViewBuilder reply: @escaping (Binding<String>, Double?) -> Reply) {
+        self.offersWriting = offersWriting
+        self.held = held
+        self.control = control
+        self.reply = reply
+        _writing = State(initialValue: startsWriting)
+    }
+
+    var body: some View {
+        if offersWriting && writing {
+            reply($text, swapped ? 0 : ReplyField.afterPush)
+        } else {
+            control($draft)
+        }
+        if offersWriting {
+            Button {
+                swapped = true
+                writing.toggle()
+            } label: {
+                Text(writing ? String(localized: "Choose an answer instead") : String(localized: "Write a reply instead"))
+                    .font(.body)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundColor(InboxColor.ink)
+            .hoverEffect(.highlight)
+            .modifier(HeldOut(held: held))
+            .accessibilityIdentifier("answer-swap")
+        }
+    }
+}
+
+/// A message that fits the page doesn't bounce away from the answers under it.
+private struct BouncesOnlyWhenLong: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) { content.scrollBounceBehavior(.basedOnSize) } else { content }
+    }
+}
+
+private struct HeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private extension View {
+    func readHeight(_ height: Binding<CGFloat>) -> some View {
+        background(GeometryReader { proxy in
+            Color.clear.preference(key: HeightKey.self, value: proxy.size.height)
+        })
+        .onPreferenceChange(HeightKey.self) { new in
+            if abs(new - height.wrappedValue) > 0.5 { height.wrappedValue = new }
+        }
+        // Consumed here, so the page's reading never mixes with the message's.
+        .transformPreference(HeightKey.self) { $0 = 0 }
+    }
 }
 
 /// Keeps a view's space while taking it out of sight, touch and VoiceOver. `.hidden()` does all three;

@@ -10,6 +10,9 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Send myself a test sends a real notification ten seconds later, so you can lock the screen and try Approve and Decline. The app then says whether it arrived, and if notifications are off it takes you to the setting.
 - Connect an AI or app is now three steps: copy the message, paste it into your AI, and the page tells you when its first message arrives. The message asks the AI to say hello. It's the same page after you add a topic and in the topic's menu.
 - After you answer a question from the Lock Screen, the agent's confirmation always shows there. When it came in the same second as your answer, a note saying "Notification state synchronized" could take its place.
+- A question's answers now sit right under it instead of at the bottom of the screen. A long message keeps them pinned at the bottom.
+- Questions that ask for a choice, a date, a number or a form show one Send. Tap Write a reply instead to answer in your own words, and Choose an answer instead to go back; what you entered stays.
+- In Waiting on you, the question itself is in full-strength text. The "agent" tag no longer shows on messages.
 - Invitations in the Topics list show the whole topic name and address, with Join and Dismiss underneath.
 - Join and Dismiss go one under the other when large text leaves no room for both words on a line.
 - "Not encrypted", "Joined" and error messages use darker text in light mode and are easier to read in both modes.

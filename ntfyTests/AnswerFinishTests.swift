@@ -129,7 +129,7 @@ final class TypedAnswerKeyboardTests: XCTestCase {
     func testATextQuestionAndAFormKeepTheTextAsTyped() async throws {
         guard case .form(let fields) = try schema(#"{"v":2,"kind":"form","fields":[{"k":"branch","kind":"text","l":"Branch","max":60},{"k":"replicas","kind":"number","l":"Replicas","min":1,"max":5}]}"#).input
         else { return XCTFail("A6 form did not decode") }
-        let form = try await traits(of: AskForm(fields: fields) { _ in })
+        let form = try await traits(of: AskForm(fields: fields, entered: .constant(AskDraft.Form())) { _ in })
         XCTAssertEqual(form.first, verbatim, "Branch field: \(form)")
 
         let text = try await traits(of: ReplyField(placeholder: "Branch name", maxLength: 60, verbatim: true) { _ in })

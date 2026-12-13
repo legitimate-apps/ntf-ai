@@ -279,7 +279,7 @@ enum WaitingRule {
 /// the person's written answer to that question, so a waiting question tagged `agent` gets the
 /// reply field too, unless it is tagged `no-reply`.
 enum AgentReply {
-    static let agentTag = "agent"
+    static let agentTag = ProtocolTag.agent
     /// The answer log's in-flight id for a typed reply sent this way.
     static let sendingId = "typed-reply"
 

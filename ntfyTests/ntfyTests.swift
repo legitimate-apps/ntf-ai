@@ -11829,6 +11829,25 @@ final class AnswerButtonReviewTests: XCTestCase {
         XCTAssertEqual(MessagePageView.replyRow(answerSent: true), .held)
     }
 
+    /// The answers start right under a message that fits the page; a longer one keeps them pinned at
+    /// their own height. Before the page is measured they are pinned too.
+    func testAnswersFollowAMessageThatFits() {
+        XCTAssertEqual(MessagePageView.answerFill(page: 700, message: 180), 520)
+        XCTAssertNil(MessagePageView.answerFill(page: 700, message: 900))
+        XCTAssertNil(MessagePageView.answerFill(page: 0, message: 180))
+        XCTAssertNil(MessagePageView.answerFill(page: 700, message: 0))
+    }
+
+    /// One Send at a time: a typed question shows its control or a reply field, never both. A text
+    /// question's control is the field, and a question that takes no reply has nothing to swap.
+    func testATypedQuestionOffersWritingInsteadOfItsControl() {
+        for kind in [AskSchema.Kind.choice, .number, .date, .form] {
+            XCTAssertTrue(MessagePageView.offersWriting(kind: kind, canReply: true), "\(kind)")
+            XCTAssertFalse(MessagePageView.offersWriting(kind: kind, canReply: false), "\(kind)")
+        }
+        XCTAssertFalse(MessagePageView.offersWriting(kind: .text, canReply: true))
+    }
+
     /// S1: while a reply is typed, Send is the only solid button.
     func testTypingAReplyLeavesSendTheOnlySolid() {
         XCTAssertEqual(MessagePageView.prominentAnswer(firstAnswerId: "approve", replyTyped: false), "approve")
@@ -12333,7 +12352,7 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(ReturnKeySends.shortcut, KeyboardShortcut(.return, modifiers: .command))
         let page = try source("ntfy/Views/Notifications/MessagePageView.swift")
         XCTAssertTrue(page.contains(".modifier(ReturnKeySends(active: focused))"), "only the focused field's Send")
-        XCTAssertTrue(page.contains("TextField(placeholder, text: $text).submitLabel(.send).onSubmit(submit)"))
+        XCTAssertTrue(page.contains("TextField(placeholder, text: text).submitLabel(.send).onSubmit(submit)"))
         let ask = try source("ntfy/Views/Notifications/AskAnswerView.swift")
         XCTAssertTrue(ask.contains(".submitLabel(.send)\n                        .onSubmit(submit)"), "number answer")
         XCTAssertEqual(count(".onSubmit { returnPressed(in: field.key) }", in: ask), 2, "form text and number fields")
