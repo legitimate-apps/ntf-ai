@@ -154,7 +154,7 @@ struct NewPrivateTopicView: View {
 
     var body: some View {
         AccountScreen(title: String(localized: "New private topic"),
-                      subtitle: String(localized: "A topic only you can use, end-to-end encrypted."),
+                      subtitle: String(localized: "Only for you and the agents you give a key. What you send is encrypted."),
                       onClose: onClose) {
             AccountHero()
         } content: {

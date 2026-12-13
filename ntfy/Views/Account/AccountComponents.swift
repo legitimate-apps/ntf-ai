@@ -83,7 +83,8 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
                 }
             }
             .frame(maxWidth: AccountIntroSheet.maxContentWidth, alignment: centered ? .center : .leading)
-            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            // The column sits in the middle of a wider sheet (iPad, Mac), so both margins match.
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, short ? 4 : 10)
             .padding(.bottom, keyboardUp && !accessibilitySize ? 96 : 16)
@@ -102,7 +103,7 @@ struct AccountScreen<Hero: View, Content: View, Buttons: View>: View {
         })
         }
         .modifier(PinnedButtons(pinned: !accessibilitySize) {
-            buttons.frame(maxWidth: AccountIntroSheet.maxContentWidth).frame(maxWidth: .infinity, alignment: .leading)
+            buttons.frame(maxWidth: AccountIntroSheet.maxContentWidth).frame(maxWidth: .infinity)
         })
         .modifier(SheetChrome())
     }

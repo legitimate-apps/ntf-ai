@@ -6574,50 +6574,50 @@
         }
       }
     },
-    "A topic only you can use, end-to-end encrypted." : {
+    "Only for you and the agents you give a key. What you send is encrypted." : {
       "comment": "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A topic only you can use, end-to-end encrypted."
+            "value": "Only for you and the agents you give a key. What you send is encrypted."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Thema, das nur du nutzen kannst, Ende-zu-Ende-verschlüsselt."
+            "value": "Nur für dich und die Agenten, denen du einen Schlüssel gibst. Was du sendest, ist verschlüsselt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un tópico que solo tú puedes usar, cifrado de extremo a extremo."
+            "value": "Solo para ti y los agentes a los que des una clave. Lo que envías va cifrado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un sujet que vous seul pouvez utiliser, chiffré de bout en bout."
+            "value": "Réservé à vous et aux agents à qui vous donnez une clé. Ce que vous envoyez est chiffré."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un argomento che solo tu puoi usare, cifrato end-to-end."
+            "value": "Solo per te e per gli agenti a cui dai una chiave. Quello che invii è cifrato."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Een onderwerp dat alleen jij kunt gebruiken, end-to-end versleuteld."
+            "value": "Alleen voor jou en de agents die je een sleutel geeft. Wat je stuurt is versleuteld."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temat tylko dla ciebie, szyfrowany end-to-end."
+            "value": "Tylko dla ciebie i agentów, którym dasz klucz. To, co wysyłasz, jest szyfrowane."
           }
         }
       }

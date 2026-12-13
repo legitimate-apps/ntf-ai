@@ -75,7 +75,7 @@ struct AccountIntroSheet: View {
             .frame(maxWidth: Self.maxContentWidth, alignment: .leading)
             // On the content column, so the X lines up with the buttons' right edge on iPad too.
             .overlay(alignment: .topTrailing) { closeButton }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, short ? 16 : 24)
             .padding(.bottom, 16)
@@ -143,7 +143,7 @@ struct AccountIntroSheet: View {
             .accessibilityIdentifier("account-intro-not-now")
         }
         .frame(maxWidth: Self.maxContentWidth)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 }
 
