@@ -4,6 +4,16 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.42.0
+
+- Deleted a message by mistake? Undo appears for six seconds, in Inbox, a topic and Search. It brings back everything you deleted in one go, with its photos and files. On a Mac or a keyboard, Command-Z does it too.
+- An agent can check that its question or message reached your phone. It learns when the message arrived, not whether you saw it. Turn it off in Settings > Notifications > Tell agents a message arrived. Needs `ntf` 0.9.0.
+- Waiting for your approval with `ntf hook`, an agent pings you once more after 10 minutes, with the same Approve and Deny. Turn off Agent reminders to stop that.
+- When Claude Code asks you one question with choices, `ntf hook` puts the choices on your phone: tap one, or write your own answer. Needs `ntf` 0.9.0 and an encrypted topic.
+- An encrypted topic with no messages yet shows the `ntf` command, which encrypts. It used to show curl commands, which send in the clear.
+- If a topic or message is removed while you have it open, its page closes. It used to stay open and blank.
+- On iPad with large text, the account sheet grows with its words, so its buttons no longer cover the last lines.
+
 ## 1.41.0
 
 - With no topics yet, the Inbox and Topics show three ways to start: add your ntfy topics, connect an AI or app, or send yourself a test.

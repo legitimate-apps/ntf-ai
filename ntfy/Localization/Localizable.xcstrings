@@ -21601,6 +21601,194 @@
         }
       }
     },
+    "Undo a delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo a delete"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen widerrufen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer un borrado"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla un’eliminazione"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cofnij usunięcie"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijderen ongedaan maken"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler une suppression"
+          }
+        }
+      }
+    },
+    "Deleted the wrong message? Tap Undo within six seconds and it’s back, with its files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the wrong message? Tap Undo within six seconds and it’s back, with its files."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die falsche Nachricht gelöscht? Tippe innerhalb von sechs Sekunden auf „Widerrufen“, und sie ist wieder da, samt Dateien."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mensaje equivocado? Toca Deshacer antes de seis segundos y vuelve, con sus archivos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messaggio sbagliato? Tocca Annulla entro sei secondi e torna al suo posto, con i file."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ta wiadomość? Stuknij Cofnij w ciągu sześciu sekund, a wróci razem z plikami."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkeerde bericht? Tik binnen zes seconden op Ongedaan maken en het is terug, met de bestanden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mauvais message ? Touchez Annuler dans les six secondes et il revient, avec ses fichiers."
+          }
+        }
+      }
+    },
+    "Agents know it arrived": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents know it arrived"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten wissen, dass es ankam"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los agentes saben que llegó"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli agenti sanno che è arrivato"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenci wiedzą, że dotarło"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents weten dat het aankwam"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les agents savent que c’est arrivé"
+          }
+        }
+      }
+    },
+    "An agent can check that its question reached this device. You can turn that off in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent can check that its question reached this device. You can turn that off in Settings."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Agent kann prüfen, ob seine Frage auf diesem Gerät angekommen ist. Du kannst das in den Einstellungen ausschalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un agente puede comprobar que su pregunta ha llegado a este dispositivo. Puedes desactivarlo en Ajustes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un agente può verificare che la sua domanda sia arrivata su questo dispositivo. Puoi disattivarlo in Impostazioni."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent może sprawdzić, czy jego pytanie dotarło na to urządzenie. Możesz to wyłączyć w Ustawieniach."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een agent kan nagaan of zijn vraag op dit apparaat is aangekomen. Je zet dat uit in Instellingen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un agent peut vérifier que sa question est arrivée sur cet appareil. Vous pouvez désactiver cela dans Réglages."
+          }
+        }
+      }
+    },
     "Deleted": {
       "extractionState": "manual",
       "localizations": {

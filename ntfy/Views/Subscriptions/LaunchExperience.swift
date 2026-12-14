@@ -30,6 +30,12 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.42.0", notes: [
+            Note(symbol: "arrow.uturn.backward", title: String(localized: "Undo a delete"),
+                 text: String(localized: "Deleted the wrong message? Tap Undo within six seconds and it’s back, with its files.")),
+            Note(symbol: "checkmark.message", title: String(localized: "Agents know it arrived"),
+                 text: String(localized: "An agent can check that its question reached this device. You can turn that off in Settings."))
+        ]),
         ReleaseNotes(version: "1.41.0", notes: [
             Note(symbol: "bubble.left.and.bubble.right", title: String(localized: "Answer right under the question"),
                  text: String(localized: "Choices, dates, numbers and forms sit under the question, with one Send.")),
