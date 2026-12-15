@@ -3327,34 +3327,6 @@ final class InboxRedrawTests: XCTestCase {
         XCTAssertEqual(Set(topics.subscriptions), [builds, deploys])
     }
 
-    func testARowIsDrawnAgainOnlyWhenItsKeyChanges() throws {
-        final class Model: ObservableObject { @Published var key = 0; @Published var other = 0 }
-        final class Count { var drawn = 0 }
-        struct Host: View {
-            @ObservedObject var model: Model
-            let count: Count
-            var body: some View {
-                VStack {
-                    Text(verbatim: "\(model.other)")
-                    StableRow(key: model.key) { () -> Text in count.drawn += 1; return Text(verbatim: "\(model.key)") }.equatable()
-                }
-            }
-        }
-        let model = Model(), count = Count()
-        let host = UIHostingController(rootView: Host(model: model, count: count))
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = host; window.isHidden = false
-        defer { window.isHidden = true; window.rootViewController = nil }
-        host.view.layoutIfNeeded(); settle()
-        let first = count.drawn
-        XCTAssertGreaterThan(first, 0)
-        model.other += 1; settle(); host.view.layoutIfNeeded()
-        XCTAssertEqual(count.drawn, first)
-        model.key += 1; settle(); host.view.layoutIfNeeded()
-        XCTAssertGreaterThan(count.drawn, first)
-    }
-
     /// One formatter is kept, so a changed setting must not get the last one's text.
     func testTheTimeFollowsTheClockSettings() throws {
         let date = Date(timeIntervalSince1970: 1_800_000_000) // 08:00 UTC

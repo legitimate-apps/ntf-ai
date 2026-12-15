@@ -7643,6 +7643,9 @@ final class UrgentAlertsStateTests: XCTestCase {
         let method = try XCTUnwrap(class_getInstanceMethod(UNUserNotificationCenter.self, selector))
         let original = method_getImplementation(method)
         defer { method_setImplementation(method, original) }
+        // The app announces only settings that changed, so the answer has to bring one.
+        UserDefaults.standard.set("lowpower", forKey: "NTFYStatusWarnings")
+        defer { UserDefaults.standard.removeObject(forKey: "NTFYStatusWarnings") }
         for allowed in [false, true] {
             // Exercise both system answers without opening a modal in the unit-test host.
             let answer: @convention(block) (NSObject, UInt, @escaping (Bool, Error?) -> Void) -> Void = { _, _, completion in
@@ -7656,10 +7659,11 @@ final class UrgentAlertsStateTests: XCTestCase {
             }
             let delegate = AppDelegate()
             var publications = 0
-            let observation = delegate.$notificationAuthorizationStatus.dropFirst().sink { _ in publications += 1 }
+            let observation = delegate.$notificationSwitches.dropFirst().sink { _ in publications += 1 }
             let finished = expectation(description: "answer refreshes settings")
             delegate.requestStandardNotificationAuthorization {
                 XCTAssertGreaterThan(publications, 0, "Both sections need fresh published settings before completion")
+                XCTAssertTrue(delegate.notificationSwitches.lowPowerMode)
                 finished.fulfill()
             }
             wait(for: [finished], timeout: 5)
