@@ -34,12 +34,14 @@ struct ReleaseNotes: Identifiable, Equatable {
             Note(symbol: "arrow.uturn.backward", title: String(localized: "Undo a delete"),
                  text: String(localized: "Deleted the wrong message? Tap Undo within six seconds and it’s back, with its files.")),
             Note(symbol: "checkmark.message", title: String(localized: "Agents know it arrived"),
-                 text: String(localized: "An agent can check that its question reached this device. You can turn that off in Settings."))
+                 text: String(localized: "An agent can check that its question reached this device. You can turn that off in Settings.")),
+            Note(symbol: "macwindow", title: String(localized: "One column on the Mac again"),
+                 text: String(localized: "Messages, topics and settings open in the same column, as they did before 1.41."))
         ]),
         ReleaseNotes(version: "1.41.0", notes: [
             Note(symbol: "bubble.left.and.bubble.right", title: String(localized: "Answer right under the question"),
                  text: String(localized: "Choices, dates, numbers and forms sit under the question, with one Send.")),
-            Note(symbol: "sidebar.left", title: String(localized: "Two panes on iPad and Mac"),
+            Note(symbol: "sidebar.left", title: String(localized: "Two panes on iPad"),
                  text: String(localized: "Your messages stay on the left while you read one on the right.")),
             Note(symbol: "server.rack", title: String(localized: "A page for your servers"),
                  text: String(localized: "Add a server by its address in Settings. Each one shows its sign-in and its topics.")),

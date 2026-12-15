@@ -4,11 +4,12 @@ import SwiftUI
 import XCTest
 @testable import ntfy
 
-/// Two panes on iPad and the Mac: which row opens by itself, and what that does to its message.
+/// Two panes on iPad: which row opens by itself, and what that does to its message.
 @MainActor
 final class PaneStackTests: XCTestCase {
-    func testOnlyAWideIPadOrMacWindowHasTwoPanes() {
-        XCTAssertTrue(PaneLayout.isTwo(.regular, idiom: .pad))
+    func testOnlyAWideIPadWindowHasTwoPanes() {
+        XCTAssertTrue(PaneLayout.isTwo(.regular, idiom: .pad, onMac: false))
+        XCTAssertFalse(PaneLayout.isTwo(.regular, idiom: .pad, onMac: true), "the Mac runs the iPad app and keeps one column")
         XCTAssertFalse(PaneLayout.isTwo(.compact, idiom: .pad), "Split View and Slide Over")
         XCTAssertFalse(PaneLayout.isTwo(.regular, idiom: .phone), "a big iPhone on its side")
     }

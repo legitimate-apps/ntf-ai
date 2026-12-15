@@ -3,12 +3,14 @@
 import SwiftUI
 import UIKit
 
-/// Which of the two an iPad or Mac window shows: the list with what it opened beside it, or the iPhone's one column.
+/// Which of the two an iPad window shows: the list with what it opened beside it, or the iPhone's one column.
 enum PaneLayout {
+    /// The Mac runs the iPad app but keeps one column, as before 1.41: two felt worse there (operator, 2026-12-15).
     /// A big iPhone on its side is a regular width too, but too short for two panes to help.
-    static func isTwo(_ width: UserInterfaceSizeClass?, idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom) -> Bool {
+    static func isTwo(_ width: UserInterfaceSizeClass?, idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom,
+                      onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac) -> Bool {
         guard #available(iOS 16.0, *) else { return false }
-        return idiom == .pad && width == .regular
+        return idiom == .pad && !onMac && width == .regular
     }
 }
 

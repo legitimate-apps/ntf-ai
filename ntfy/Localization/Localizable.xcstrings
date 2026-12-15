@@ -1270,49 +1270,143 @@
         }
       }
     },
-    "Two panes on iPad and Mac": {
+    "Two panes on iPad": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Two panes on iPad and Mac"
+            "value": "Two panes on iPad"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zwei Bereiche auf iPad und Mac"
+            "value": "Zwei Bereiche auf dem iPad"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dos paneles en iPad y Mac"
+            "value": "Dos paneles en iPad"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Due riquadri su iPad e Mac"
+            "value": "Due riquadri su iPad"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dwa panele na iPadzie i Macu"
+            "value": "Dwa panele na iPadzie"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twee deelvensters op iPad en Mac"
+            "value": "Twee deelvensters op iPad"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deux volets sur iPad et Mac"
+            "value": "Deux volets sur iPad"
+          }
+        }
+      }
+    },
+    "One column on the Mac again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One column on the Mac again"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Mac wieder eine Spalte"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nuevo una sola columna en el Mac"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di nuovo una sola colonna sul Mac"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na Macu znów jedna kolumna"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Op de Mac weer één kolom"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nouveau une seule colonne sur Mac"
+          }
+        }
+      }
+    },
+    "Messages, topics and settings open in the same column, as they did before 1.41.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages, topics and settings open in the same column, as they did before 1.41."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten, Themen und Einstellungen öffnen sich in derselben Spalte, wie vor 1.41."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes, los tópicos y los ajustes se abren en la misma columna, como antes de la 1.41."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messaggi, argomenti e impostazioni si aprono nella stessa colonna, come prima della 1.41."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości, tematy i ustawienia otwierają się w tej samej kolumnie, jak przed wersją 1.41."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten, onderwerpen en instellingen openen in dezelfde kolom, zoals vóór 1.41."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages, les sujets et les réglages s'ouvrent dans la même colonne, comme avant la 1.41."
           }
         }
       }
