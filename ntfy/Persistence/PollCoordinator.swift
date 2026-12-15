@@ -66,14 +66,16 @@ final class DeliveryHealthMonitor: ObservableObject {
 
     func record(key: String, failure: PollFailure?, attempted: Bool = true) {
         let update = {
-            if attempted { self.known.insert(key) }
+            // `@Published` announces every write, the same value too, and each one redraws the whole Inbox: with
+            // twelve topics a return to the app redrew it twelve times (2026-12-15).
+            if attempted, !self.known.contains(key) { self.known.insert(key) }
             if failure == nil {
                 if self.topics[key] != nil { self.topics.removeValue(forKey: key) }
                 self.failedAt.removeValue(forKey: key)
             } else {
                 var state = self.topics[key] ?? TopicDeliveryHealth()
                 state.record(failure, attempted: attempted)
-                self.topics[key] = state
+                if self.topics[key] != state { self.topics[key] = state }
                 self.failedAt[key] = Date().timeIntervalSince1970
             }
         }

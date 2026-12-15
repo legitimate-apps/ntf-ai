@@ -156,7 +156,7 @@ enum PollFailure: Equatable {
     }
 }
 
-struct TopicDeliveryHealth {
+struct TopicDeliveryHealth: Equatable {
     private(set) var failure: PollFailure?
     private(set) var consecutiveFailures = 0
     var label: String? { failure?.label }

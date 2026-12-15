@@ -316,13 +316,16 @@ struct NotificationListView: View {
             DayHeaderRow(day: group.day)
             ForEach(group.items, id: \.objectID) { notification in
                 let held = heldUnread.ids.contains(notification.objectID)
-                MessageCard(notification: notification, heldUnread: held, compact: compact,
-                            open: { focus in opened = OpenedMessage(notification: notification, focusReply: focus) },
-                            onCopy: showCopyConfirmation)
-                    .modifier(CardRowInsets(compact: compact))
-                    .modifier(MessageRowActions(notification: notification, heldUnread: held,
-                                                onReleaseHeldUnread: { heldUnread.release(notification.objectID) },
-                                                onCopy: showCopyConfirmation))
+                StableRow(key: MessageRowKey(notification: notification, heldUnread: held, compact: compact)) {
+                    MessageCard(notification: notification, heldUnread: held, compact: compact,
+                                open: { focus in opened = OpenedMessage(notification: notification, focusReply: focus) },
+                                onCopy: showCopyConfirmation)
+                        .modifier(CardRowInsets(compact: compact))
+                        .modifier(MessageRowActions(notification: notification, heldUnread: held,
+                                                    onReleaseHeldUnread: { heldUnread.release(notification.objectID) },
+                                                    onCopy: showCopyConfirmation))
+                }
+                .equatable()
                     // On iPadOS (and the iPad app on Apple Silicon Macs), List(selection:) fills
                     // selected rows with AccentColor behind Color.primary text (dark green behind
                     // black in light mode, bright mint behind white in dark mode). Supplying the

@@ -621,8 +621,24 @@ final class AckLog: ObservableObject {
     /// Redraw what shows acks: one was saved here, or the extension may have saved one meanwhile.
     func changed() {
         DispatchQueue.main.async {
+            self.shown = self.version
             self.revision &+= 1
             NotificationCenter.default.post(name: Self.didChange, object: nil)
+        }
+    }
+
+    /// What the screens last drew from. Main queue only.
+    private var shown: [AnyHashable?] = []
+    /// The shared file's copy and every process's retry list.
+    private var version: [AnyHashable?] {
+        [file?.version] + Set(Self.retryOwners + [retryOwner]).sorted().map { AnyHashable(defaults?.data(forKey: Self.retryKeyPrefix + $0)) }
+    }
+
+    /// On a return to the app: the extension may have saved an ack whose signal never came. A redraw costs every
+    /// card on screen, so only when there is something new to show.
+    func refreshIfChanged() {
+        DispatchQueue.main.async {
+            if self.file == nil || self.shown != self.version { self.changed() }
         }
     }
 

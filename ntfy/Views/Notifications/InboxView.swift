@@ -13,7 +13,7 @@ struct InboxView: View {
     @ObservedObject private var waiting = WaitingObservable.shared
     @StateObject private var activity = NotificationsObservable(scope: .activity)
     @State private var confirmDeleteActivity = false
-    @StateObject private var subscriptions = SubscriptionsObservable()
+    @StateObject private var subscriptions = TopicsObservable()
     @State private var opened: OpenedMessage?
     @State private var showAllWaiting = false
     @State private var showCopied = false
@@ -185,12 +185,15 @@ struct InboxView: View {
                     ForEach(days, id: \.day) { group in
                         DayHeaderRow(day: group.day)
                         ForEach(group.items, id: \.objectID) { notification in
-                            MessageCard(notification: notification, showsTopic: true, defersToWaiting: true,
-                                        open: { focus in open(notification, focusReply: focus) },
-                                        onCopy: copied)
-                                .modifier(CardRowInsets())
-                                .modifier(MessageRowActions(notification: notification, onCopy: copied))
-                                .paneRow(selected: isOpen(notification) && !waiting.contains(notification))
+                            StableRow(key: MessageRowKey(notification: notification, panes: twoPanes)) {
+                                MessageCard(notification: notification, showsTopic: true, defersToWaiting: true,
+                                            open: { focus in open(notification, focusReply: focus) },
+                                            onCopy: copied)
+                                    .modifier(CardRowInsets())
+                                    .modifier(MessageRowActions(notification: notification, onCopy: copied))
+                            }
+                            .equatable()
+                            .paneRow(selected: isOpen(notification) && !waiting.contains(notification))
                         }
                     }
                     if activity.hasOlder {

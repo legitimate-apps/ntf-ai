@@ -207,3 +207,40 @@ extension SubscriptionsObservable: NSFetchedResultsControllerDelegate {
         }
     }
 }
+
+/// The topics alone, for a screen that shows no row of theirs. `SubscriptionsObservable` also speaks up for every message
+/// that comes in, is read or goes, and the whole Inbox was redrawn each time to learn that there still are topics.
+final class TopicsObservable: ObservableObject {
+    @Published private(set) var subscriptions: [Subscription] = []
+    private var shown: [ObjectIdentifier: [String?]] = [:]
+    private let store: Store
+    private var observers: [NSObjectProtocol] = []
+
+    init(store: Store = .shared) {
+        self.store = store
+        refresh()
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: store.context, queue: nil) { [weak self] change in
+                let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey, NSRefreshedObjectsKey, NSInvalidatedObjectsKey]
+                guard change.userInfo?[NSInvalidatedAllObjectsKey] != nil || keys.contains(where: { key in
+                    (change.userInfo?[key] as? Set<NSManagedObject> ?? []).contains { $0 is Subscription }
+                }) else { return }
+                self?.refresh()
+            },
+            center.addObserver(forName: Store.didChangeRemotely, object: nil, queue: .main) { [weak self] _ in self?.refresh() },
+            center.addObserver(forName: Store.didResetHistory, object: nil, queue: .main) { [weak self] _ in self?.refresh() },
+        ]
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func refresh() {
+        guard let next = store.getSubscriptions() else { return }
+        // A poll writes to its topic too; only a topic that came, went or was renamed shows here.
+        let seen = Dictionary(uniqueKeysWithValues: next.map { (ObjectIdentifier($0), [$0.shortDisplayName(), $0.baseUrl]) })
+        guard seen != shown else { return }
+        shown = seen
+        subscriptions = next
+    }
+}

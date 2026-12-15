@@ -76,14 +76,23 @@ extension Notification {
     /// The time alone, for a row that sits under a day header. The header carries the date, so
     /// repeating "Yesterday at" on every row only cost width. Never truncated (ntfy#1205).
     static func shortTime(for date: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        timeFormatterLock.lock(); defer { timeFormatterLock.unlock() }
+        // Making a formatter takes about a millisecond and each card shows a time, so the last one is kept. A new
+        // language, region, 24-hour setting or time zone changes the locale or the calendar, and with it the formatter.
+        if let timeFormatter, timeFormatter.calendar == calendar, timeFormatter.locale == locale {
+            return timeFormatter.formatter.string(from: date)
+        }
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .none
         formatter.timeStyle = .short
+        timeFormatter = (calendar, locale, formatter)
         return formatter.string(from: date)
     }
+    private static let timeFormatterLock = NSLock()
+    private static var timeFormatter: (calendar: Calendar, locale: Locale, formatter: DateFormatter)?
 
     /// One header per day in a topic: "Today", "Yesterday", then "Mon, Nov 10" (the year only
     /// when it isn't this year). Relative words come from `doesRelativeDateFormatting`, so they

@@ -1741,6 +1741,37 @@ struct MessageRowActions: ViewModifier {
     }
 }
 
+/// A list row that is drawn again only when `key` changes. A row handed closures never looks the same twice to SwiftUI,
+/// so without this anything that redraws the list redraws every card in it, laid-out text and all. What the row watches
+/// for itself (the message, its answers, the queue) still redraws it. Everything else `content` reads from outside must
+/// be in `key`.
+struct StableRow<Key: Equatable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: () -> Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+    var body: some View { content() }
+}
+
+/// What a message's row in Inbox Activity or a topic takes from the list around it.
+struct MessageRowKey: Equatable {
+    /// The object, not its ID: a store reset makes new ones.
+    let notification: ObjectIdentifier
+    /// The card shows its topic's name but watches only the message.
+    let topic: String?
+    let heldUnread: Bool
+    let compact: Bool
+    let panes: Bool
+
+    init(notification: Notification, heldUnread: Bool = false, compact: Bool = false, panes: Bool = false) {
+        self.notification = ObjectIdentifier(notification)
+        topic = notification.subscription?.shortDisplayName()
+        self.heldUnread = heldUnread
+        self.compact = compact
+        self.panes = panes
+    }
+}
+
 // MARK: - The card (C2) and the waiting row (C1)
 
 /// The vertical rhythm of a message card (Waiting on you, Activity, a topic's messages, Search), on

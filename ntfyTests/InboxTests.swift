@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import class Combine.ObservableObjectPublisher
 import XCTest
 import CoreData
 import SwiftUI
@@ -3254,5 +3255,116 @@ final class ActivityDeleteAllTests: XCTestCase {
         XCTAssertTrue(activity.notifications.isEmpty)
         XCTAssertEqual(try store.context.fetch(ntfy.Notification.fetchRequest()).compactMap(\.id), ["muted"])
         XCTAssertEqual(removed.map(\.sequence).sorted(), (ids + ["alert"]).sorted())
+    }
+}
+
+/// What may redraw the Inbox. Each redraw lays out every card on screen, and on an M1 MacBook Air a return to the app
+/// froze for seconds because polls that brought nothing each asked for one (2026-12-15).
+@MainActor
+final class InboxRedrawTests: XCTestCase {
+    private func redraws<Object: ObservableObject>(of object: Object, _ work: () throws -> Void) rethrows -> Int
+        where Object.ObjectWillChangePublisher == ObservableObjectPublisher {
+        var count = 0
+        let watch = object.objectWillChange.sink { count += 1 }
+        defer { watch.cancel() }
+        try work()
+        return count
+    }
+
+    private func settle(_ seconds: TimeInterval = 0.1) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    func testAPollThatBringsNothingNewRedrawsNothing() {
+        let monitor = DeliveryHealthMonitor(defaults: nil)
+        let topics = (0..<12).map { "topic-\($0)" }
+        topics.forEach { monitor.record(key: $0, failure: nil) }
+        XCTAssertEqual(redraws(of: monitor) { topics.forEach { monitor.record(key: $0, failure: nil) } }, 0)
+        XCTAssertEqual(redraws(of: monitor) { monitor.record(key: topics[0], failure: .unreachable) }, 1)
+        XCTAssertEqual(redraws(of: monitor) { monitor.record(key: topics[0], failure: nil) }, 1, "reachable again")
+    }
+
+    func testReadingTheSameSettingsRedrawsNothing() {
+        let delegate = AppDelegate()
+        func read() {
+            let done = expectation(description: "settings read")
+            delegate.refreshNotificationSettings { done.fulfill() }
+            wait(for: [done], timeout: 5)
+        }
+        read()
+        XCTAssertEqual(redraws(of: delegate, read), 0)
+    }
+
+    func testConfirmationsRedrawOnlyWhenTheExtensionSavedOne() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let app = AckLog(directory: directory), appExtension = AckLog(directory: directory)
+        app.refreshIfChanged(); settle()
+        XCTAssertEqual(redraws(of: app) { app.refreshIfChanged(); settle() }, 0)
+        appExtension.save(AgentAck.Record(id: "a1", time: 1_800_000_000, version: "v1"), forKey: "https://agents.example|ops|q1")
+        XCTAssertEqual(redraws(of: app) { app.refreshIfChanged(); settle() }, 1, "its signal was missed; the file still says so")
+        XCTAssertEqual(redraws(of: app) { app.refreshIfChanged(); settle() }, 0)
+    }
+
+    func testTheInboxHearsOfTopicsNotOfTheirMessages() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let builds = store.saveSubscription(baseUrl: "https://example.com", topic: "builds")
+        let topics = TopicsObservable(store: store)
+        XCTAssertEqual(topics.subscriptions, [builds])
+        XCTAssertEqual(redraws(of: topics) {
+            store.save(notificationFromMessage: Message(id: "m1", time: 1, event: "message", topic: "builds", message: "Build passed"),
+                       withSubscription: builds)
+            store.setRead(true, forSubscription: builds)
+            settle()
+        }, 0)
+
+        let row = try XCTUnwrap((builds.notifications as? Set<ntfy.Notification>)?.first)
+        let before = MessageRowKey(notification: row)
+        XCTAssertEqual(before, MessageRowKey(notification: row))
+        XCTAssertGreaterThan(redraws(of: topics) { builds.customDisplayName = "CI"; store.context.processPendingChanges() }, 0)
+        XCTAssertNotEqual(before, MessageRowKey(notification: row), "the card shows the topic's new name")
+
+        let deploys = store.saveSubscription(baseUrl: "https://example.com", topic: "deploys")
+        XCTAssertEqual(Set(topics.subscriptions), [builds, deploys])
+    }
+
+    func testARowIsDrawnAgainOnlyWhenItsKeyChanges() throws {
+        final class Model: ObservableObject { @Published var key = 0; @Published var other = 0 }
+        final class Count { var drawn = 0 }
+        struct Host: View {
+            @ObservedObject var model: Model
+            let count: Count
+            var body: some View {
+                VStack {
+                    Text(verbatim: "\(model.other)")
+                    StableRow(key: model.key) { () -> Text in count.drawn += 1; return Text(verbatim: "\(model.key)") }.equatable()
+                }
+            }
+        }
+        let model = Model(), count = Count()
+        let host = UIHostingController(rootView: Host(model: model, count: count))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host; window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        host.view.layoutIfNeeded(); settle()
+        let first = count.drawn
+        XCTAssertGreaterThan(first, 0)
+        model.other += 1; settle(); host.view.layoutIfNeeded()
+        XCTAssertEqual(count.drawn, first)
+        model.key += 1; settle(); host.view.layoutIfNeeded()
+        XCTAssertGreaterThan(count.drawn, first)
+    }
+
+    /// One formatter is kept, so a changed setting must not get the last one's text.
+    func testTheTimeFollowsTheClockSettings() throws {
+        let date = Date(timeIntervalSince1970: 1_800_000_000) // 08:00 UTC
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        var tokyo = utc; tokyo.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let us = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE")
+        let plain = { (text: String) in text.replacingOccurrences(of: "\u{202F}", with: " ") }
+        XCTAssertEqual(plain(Notification.shortTime(for: date, calendar: utc, locale: us)), "8:00 AM")
+        XCTAssertEqual(plain(Notification.shortTime(for: date, calendar: tokyo, locale: us)), "5:00 PM")
+        XCTAssertEqual(Notification.shortTime(for: date, calendar: tokyo, locale: de), "17:00")
+        XCTAssertEqual(plain(Notification.shortTime(for: date, calendar: utc, locale: us)), "8:00 AM")
     }
 }

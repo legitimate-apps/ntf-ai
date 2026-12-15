@@ -188,7 +188,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         AnswerLog.shared.prune(before: Date().addingTimeInterval(-AnswerLog.keepFor))
         // The extension may have recorded acks meanwhile; with confirmations off, its
         // receipts leave Notification Center.
-        AckLog.shared.changed()
+        AckLog.shared.refreshIfChanged()
         AgentAck.removeDeliveredReceiptsIfHidden()
         // A question whose deadline passed while the app was away loses its banner (from 1.33).
         AgentDeadline.removeExpiredDelivered()
@@ -308,23 +308,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         }
     }
 
+    /// `@Published` announces the same value too, and every screen that watches this object redraws. The settings are
+    /// read on each return to the app and each visit to Settings, and almost never differ.
+    private func update<Value: Equatable>(_ setting: ReferenceWritableKeyPath<AppDelegate, Value>, to value: Value) {
+        if self[keyPath: setting] != value { self[keyPath: setting] = value }
+    }
+
     func refreshNotificationSettings(completion: (() -> Void)? = nil) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let isAuthorized = settings.criticalAlertSetting == .enabled
             DispatchQueue.main.async {
                 let switches = NotificationSwitches(settings: settings, backgroundRefresh: UIApplication.shared.backgroundRefreshStatus,
                                                    lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled).applyingDebugOverride()
-                self.notificationSwitches = switches
-                self.notificationAuthorizationStatus = switches.authorization
+                self.update(\.notificationSwitches, to: switches)
+                self.update(\.notificationAuthorizationStatus, to: switches.authorization)
                 if FirebaseApp.app() != nil {
-                    self.hasPhoneRegistration = Messaging.messaging().apnsToken != nil
+                    self.update(\.hasPhoneRegistration, to: Messaging.messaging().apnsToken != nil)
                     // Keep token mode: FID registration opts out of tokens used by the reconciler.
-                    self.hasPushRegistration = !(Messaging.messaging().fcmToken ?? "").isEmpty
+                    self.update(\.hasPushRegistration, to: !(Messaging.messaging().fcmToken ?? "").isEmpty)
                 }
                 if #available(iOS 15.0, *) {
-                    self.timeSensitiveSetting = settings.timeSensitiveSetting
+                    self.update(\.timeSensitiveSetting, to: settings.timeSensitiveSetting)
                 }
-                self.criticalAlertSetting = settings.criticalAlertSetting
+                self.update(\.criticalAlertSetting, to: settings.criticalAlertSetting)
                 Store.saveCriticalAlertsAuthorized(isAuthorized)
                 completion?()
             }

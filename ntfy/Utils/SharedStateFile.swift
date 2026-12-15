@@ -121,7 +121,7 @@ final class SharedStateFile<Value: Codable> {
     let url: URL
     let lock: SharedFileLock
 
-    private struct FileStamp: Equatable {
+    private struct FileStamp: Hashable {
         let inode: UInt64
         let size: Int64
         let mtimeSec: Int
@@ -171,6 +171,9 @@ final class SharedStateFile<Value: Codable> {
         return FileStamp(inode: st.st_ino, size: st.st_size,
                          mtimeSec: st.st_mtimespec.tv_sec, mtimeNsec: st.st_mtimespec.tv_nsec)
     }
+
+    /// Which copy of the file is on disk now; nil when there is none.
+    var version: AnyHashable? { fileStamp().map(AnyHashable.init) }
 
     func invalidateCache() {
         cacheLock.lock()
