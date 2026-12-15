@@ -4,6 +4,11 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.43.0
+
+- On a Mac, Inbox, Topics, Settings and Search are back to one column. iPad keeps the two panes from 1.41.
+- Coming back to the app and scrolling the Inbox take much less work, most noticeably on a Mac with many topics. Each check for new messages used to redraw every message on screen, even when nothing was new.
+
 ## 1.42.0
 
 - Deleted a message by mistake? Undo appears for six seconds, in Inbox, a topic and Search. It brings back everything you deleted in one go, with its photos and files. On a Mac or a keyboard, Command-Z does it too.
@@ -13,7 +18,6 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - An encrypted topic with no messages yet shows the `ntf` command, which encrypts. It used to show curl commands, which send in the clear.
 - If a topic or message is removed while you have it open, its page closes. It used to stay open and blank.
 - On iPad with large text, the account sheet grows with its words, so its buttons no longer cover the last lines.
-- On a Mac, Inbox, Topics, Settings and Search are back to one column. iPad keeps the two panes from 1.41.
 
 ## 1.41.0
 

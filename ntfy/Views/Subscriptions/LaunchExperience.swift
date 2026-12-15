@@ -30,13 +30,17 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.43.0", notes: [
+            Note(symbol: "macwindow", title: String(localized: "One column on the Mac again"),
+                 text: String(localized: "Messages, topics and settings open in the same column, as they did before 1.41.")),
+            Note(symbol: "hare", title: String(localized: "Quicker when you come back"),
+                 text: String(localized: "notif no longer redraws every message each time it checks for new ones. You’ll notice it most on a Mac with many topics."))
+        ]),
         ReleaseNotes(version: "1.42.0", notes: [
             Note(symbol: "arrow.uturn.backward", title: String(localized: "Undo a delete"),
                  text: String(localized: "Deleted the wrong message? Tap Undo within six seconds and it’s back, with its files.")),
             Note(symbol: "checkmark.message", title: String(localized: "Agents know it arrived"),
-                 text: String(localized: "An agent can check that its question reached this device. You can turn that off in Settings.")),
-            Note(symbol: "macwindow", title: String(localized: "One column on the Mac again"),
-                 text: String(localized: "Messages, topics and settings open in the same column, as they did before 1.41."))
+                 text: String(localized: "An agent can check that its question reached this device. You can turn that off in Settings."))
         ]),
         ReleaseNotes(version: "1.41.0", notes: [
             Note(symbol: "bubble.left.and.bubble.right", title: String(localized: "Answer right under the question"),
