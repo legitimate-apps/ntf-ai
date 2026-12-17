@@ -428,27 +428,8 @@ final class KeychainAccountKeyStore: AccountKeyStoring {
 
     /// "TEAMID." read off an item written to the default group, which is the shared group.
     private static func teamPrefix() -> String? {
-        let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-            kSecAttrAccount as String: "__team_probe__",
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecValueData as String: Data("probe".utf8), kSecReturnAttributes as String: true,
-        ]
-        var result: CFTypeRef?
-        var status = SecItemAdd(attributes as CFDictionary, &result)
-        if status == errSecDuplicateItem {
-            let query: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                kSecAttrAccount as String: "__team_probe__", kSecReturnAttributes as String: true,
-                kSecMatchLimit as String: kSecMatchLimitOne,
-            ]
-            status = SecItemCopyMatching(query as CFDictionary, &result)
-        }
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                       kSecAttrAccount as String: "__team_probe__"] as CFDictionary)
-        guard status == errSecSuccess, let group = (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String,
-              group.hasSuffix("." + Config.keychainGroup) else { return nil }
-        return String(group.dropLast(Config.keychainGroup.count))
+        guard case .group(let group) = KeychainDefaultGroup.read(service: service, account: "__team_probe__") else { return nil }
+        return KeychainDefaultGroup.teamPrefix(of: group, sharedGroup: Config.keychainGroup)
     }
 
     /// Items written before 1.40 went to the shared group. Each is copied to the app-only group,

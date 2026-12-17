@@ -5914,16 +5914,19 @@ final class ntfyTests: XCTestCase {
         XCTAssertEqual(KeychainCredentialStore.topicSecretAccessibility, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
     }
 
-    func testAccessGroupProbeIsAccessibleWhileLockedAndTreatsInteractionNotAllowedAsEntitled() {
-        let attributes = KeychainCredentialStore.accessGroupProbeAttributes()
-        let accessible = attributes[kSecAttrAccessible as String] as? String
-        XCTAssertEqual(accessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
-                       "access-group probe must not default to WhenUnlocked or locked NSE/background launches fail with errSecInteractionNotAllowed")
-        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecSuccess))
-        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecDuplicateItem))
-        XCTAssertTrue(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecInteractionNotAllowed),
-                      "errSecInteractionNotAllowed on a locked device must not latch usesAccessGroup = false")
-        XCTAssertFalse(KeychainCredentialStore.isAccessGroupAvailable(probeStatus: errSecMissingEntitlement))
+    /// Credentials are stored with no access group, in the default group. It is the shared one when it
+    /// is `TEAMID.` + `APP_KEYCHAIN_GROUP`; only then are the app and the extensions sharing.
+    func testTheDefaultKeychainGroupSharesOnlyWhenItIsTheSharedGroup() {
+        let shared = "com.example.ntfy.shared"
+        XCTAssertTrue(KeychainDefaultGroup.isShared("ABCDE12345.com.example.ntfy.shared", sharedGroup: shared))
+        XCTAssertEqual(KeychainDefaultGroup.teamPrefix(of: "ABCDE12345.com.example.ntfy.shared", sharedGroup: shared), "ABCDE12345.")
+        XCTAssertFalse(KeychainDefaultGroup.isShared("ABCDE12345.com.example.ntfy", sharedGroup: shared),
+                       "the app's own identifier is not the shared group")
+        XCTAssertFalse(KeychainDefaultGroup.isShared("ABCDE12345.com.example.ntfy.shared.other", sharedGroup: shared))
+        XCTAssertFalse(KeychainDefaultGroup.isShared("ABCDE12345.xcom.example.ntfy.sharedx", sharedGroup: shared))
+        XCTAssertFalse(KeychainDefaultGroup.isShared("test", sharedGroup: shared), "the unsigned test host's group")
+        XCTAssertFalse(KeychainDefaultGroup.isShared("ABCDE12345.anything", sharedGroup: ""))
+        XCTAssertNil(KeychainDefaultGroup.teamPrefix(of: "ABCDE12345.com.example.ntfy", sharedGroup: shared))
     }
 
     func testEncryptedMessagePreservesCopyAndKnownActionsBesideUnknownFutureAction() throws {
@@ -6288,7 +6291,6 @@ final class ntfyTests: XCTestCase {
         }
         XCTAssertTrue(Config.appGroupId.hasPrefix("group."), "App Group ids start with group.")
         XCTAssertEqual(Store.appGroup, Config.appGroupId)
-        XCTAssertEqual(KeychainCredentialStore.accessGroup, Config.keychainGroup)
     }
 
     // MARK: Message wrapping never inserts a hyphen
@@ -8876,17 +8878,13 @@ extension ntfyTests {
         guard keychain.isAvailable else { throw XCTSkip("requires signed Keychain host; codec and injected storage run unsigned") }
         let base = "https://118-migration-\(UUID().uuidString).example"
         // Exact service, account, accessibility and UTF-8 bytes written by 1.18 setPassword.
-        var rawQuery: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+        let rawQuery: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Config.bundleIdBase + ".serverPassword", kSecAttrAccount as String: base,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
             kSecValueData as String: Data("real-1.18-password ✓".utf8)]
-        rawQuery[kSecAttrAccessGroup as String] = KeychainCredentialStore.accessGroup
-        var addStatus = SecItemAdd(rawQuery as CFDictionary, nil)
-        if addStatus == errSecMissingEntitlement {
-            rawQuery.removeValue(forKey: kSecAttrAccessGroup as String)
-            addStatus = SecItemAdd(rawQuery as CFDictionary, nil)
-        }
-        XCTAssertEqual(addStatus, errSecSuccess)
+        // No access group: 1.18 named one without its team prefix, which failed on devices, so it
+        // wrote to the default group like every build since.
+        XCTAssertEqual(SecItemAdd(rawQuery as CFDictionary, nil), errSecSuccess)
         defer { keychain.deletePassword(baseUrl: base) }
         XCTAssertEqual(keychain.readCredential(baseUrl: base, username: "upgraded"),
                        .found(.basic(username: "upgraded", password: "real-1.18-password ✓")))

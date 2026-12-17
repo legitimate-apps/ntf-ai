@@ -237,13 +237,57 @@ final class ServerCredentialRedirectDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
+/// The keychain access group an item lands in when a query names none: the target's first
+/// `keychain-access-groups` entitlement, with its team prefix ("TEAMID.com.example.shared").
+/// Read by writing a probe item with no group and reading back its `kSecAttrAccessGroup`.
+enum KeychainDefaultGroup {
+    enum Result: Equatable {
+        case group(String)
+        /// The probe couldn't be written or read, e.g. errSecInteractionNotAllowed before first unlock.
+        case unavailable(OSStatus)
+    }
+
+    static func read(service: String, account: String) -> Result {
+        let attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: Data("probe".utf8), kSecReturnAttributes as String: true,
+        ]
+        var result: CFTypeRef?
+        var status = SecItemAdd(attributes as CFDictionary, &result)
+        if status == errSecDuplicateItem {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: account, kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+            ]
+            status = SecItemCopyMatching(query as CFDictionary, &result)
+        }
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                       kSecAttrAccount as String: account] as CFDictionary)
+        guard status == errSecSuccess else { return .unavailable(status) }
+        guard let group = (result as? [String: Any])?[kSecAttrAccessGroup as String] as? String else {
+            return .unavailable(errSecItemNotFound)
+        }
+        return .group(group)
+    }
+
+    /// Whether `group` is the shared group `sharedGroup` (`APP_KEYCHAIN_GROUP`, no team prefix)
+    /// under some team prefix.
+    static func isShared(_ group: String, sharedGroup: String) -> Bool {
+        !sharedGroup.isEmpty && group.hasSuffix("." + sharedGroup)
+    }
+
+    /// "TEAMID." when `group` is the shared group, else nil.
+    static func teamPrefix(of group: String, sharedGroup: String) -> String? {
+        isShared(group, sharedGroup: sharedGroup) ? String(group.dropLast(sharedGroup.count)) : nil
+    }
+}
+
 final class KeychainCredentialStore: CredentialStoring, TopicSecretStoring {
     static let shared = KeychainCredentialStore()
 
-    /// Shared keychain access group (`APP_KEYCHAIN_GROUP`), the same value both entitlements files
-    /// expand. The `$(AppIdentifierPrefix)` team prefix is added by the system at runtime, so it is
-    /// deliberately absent here.
-    static let accessGroup = Config.keychainGroup
     // Service names are prefixed with the app's bundle id. Stored items are found by these exact
     // strings, so they must not change for a build that has shipped.
     private static let passwordService = Config.bundleIdBase + ".serverPassword"
@@ -255,61 +299,35 @@ final class KeychainCredentialStore: CredentialStoring, TopicSecretStoring {
     static let topicSecretAccessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     private static let tag = "CredentialStore"
 
-    /// Whether this process may actually use the shared access group. Probed once: a binary built
-    /// without the `keychain-access-groups` entitlement — the unit-test host, which is built with
-    /// `CODE_SIGNING_ALLOWED=NO` and therefore has its entitlements stripped — gets
-    /// `errSecMissingEntitlement` for every call that names a group.
+    /// Items are read and written with no access group, so they go to this target's default group:
+    /// the first `keychain-access-groups` entry, `TEAMID.` + `APP_KEYCHAIN_GROUP`, the same in the
+    /// app, the notification extension and the share extension. That is how they share logins and
+    /// topic passwords, and how every shipped build has stored them.
     ///
-    /// Falling back to the target's default access group keeps the app functional rather than
-    /// failing every auth'd request. It does mean the app and the NSE would stop sharing, so the
-    /// fallback is logged loudly; in a correctly-provisioned build it never triggers.
-    static func accessGroupProbeAttributes() -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: passwordService,
-            kSecAttrAccount as String: "__entitlement_probe__",
-            kSecAttrAccessGroup as String: accessGroup,
-            // Available after first unlock, matching the real secrets so locked NSE and
-            // background launches don't fail the probe with errSecInteractionNotAllowed.
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecValueData as String: Data("probe".utf8),
-        ]
-    }
-
-    static func isAccessGroupAvailable(probeStatus status: OSStatus) -> Bool {
-        // Before first unlock, even an AfterFirstUnlock probe returns errSecInteractionNotAllowed;
-        // only errSecMissingEntitlement (or another non-lock error) means the group is unavailable.
-        status == errSecSuccess || status == errSecDuplicateItem || status == errSecInteractionNotAllowed
-    }
-
-    private static let usesAccessGroup: Bool = {
-        var probe = accessGroupProbeAttributes()
-        let status = SecItemAdd(probe as CFDictionary, nil)
-        if status == errSecSuccess || status == errSecDuplicateItem {
-            probe.removeValue(forKey: kSecValueData as String)
-            probe.removeValue(forKey: kSecAttrAccessible as String)
-            SecItemDelete(probe as CFDictionary)
-            return true
+    /// Up to 1.43 these queries named `Config.keychainGroup`, which has no team prefix, after a probe
+    /// that wrote to it. On a device that group isn't one the target belongs to, so the probe always
+    /// failed with errSecMissingEntitlement and every build fell back to the default group, logging
+    /// "NOT sharing credentials" when they were. Checked once per process, the warning now comes only
+    /// when the default group really isn't the shared one.
+    private static let defaultGroupChecked: Void = {
+        switch KeychainDefaultGroup.read(service: passwordService, account: "__default_group_probe__") {
+        case .group(let group) where KeychainDefaultGroup.isShared(group, sharedGroup: Config.keychainGroup):
+            Log.d(tag, "Keychain default group is the shared group")
+        case .group(let group):
+            Log.w(tag, "Keychain default group \(group) is not the shared group (…\(Config.keychainGroup)): "
+                     + "the app and the notification extension are NOT sharing credentials.")
+        case .unavailable(let status):
+            Log.d(tag, "Keychain default group not readable (OSStatus \(status))")
         }
-        if isAccessGroupAvailable(probeStatus: status) {
-            return true
-        }
-        Log.w(tag, "Keychain access group unavailable (OSStatus \(status)) — falling back to this "
-                 + "target's default group. In a shipped build this means the app and the "
-                 + "notification extension are NOT sharing credentials.")
-        return false
     }()
 
     private static func query(service: String, baseUrl: String) -> [String: Any] {
-        var q: [String: Any] = [
+        _ = defaultGroupChecked
+        return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: baseUrl,
         ]
-        if usesAccessGroup {
-            q[kSecAttrAccessGroup as String] = accessGroup
-        }
-        return q
     }
 
     /// Stores (or replaces) the password for a server. Passing nil/empty deletes it.
