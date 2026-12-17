@@ -7,7 +7,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 ## 1.44.0
 
 - Sign in to your notif account on another device and every topic you follow is there, on any server: ntf-ai.app, ntfy.sh or your own. Logins for other servers stay on each device, and a topic whose server needs one says so, with a button to sign in.
-- Messages sent in the same second now show in the order they were sent. They used to come out shuffled.
+- Messages sent in the same second now show in the order your server lists them. They used to come out shuffled. ntfy.sh itself can store a quick burst out of order, and notif shows it the same way.
 
 ## 1.43.0
 

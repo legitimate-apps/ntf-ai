@@ -3440,9 +3440,9 @@ class Store: ObservableObject {
             try advanceCursor(of: subscription, to: last, polledSince: orderedSince)
         }
         if !isPush {
-            let cursor = polledSince != nil && polledSince == initialCursor && ingested.first?.message.time == initialCursorTime
+            let cursor = ingested.contains { $0.message.time == initialCursorTime && $0.message.id != initialCursor }
                 ? try notification(id: initialCursor, on: subscription) : nil
-            Self.settleOrder(of: ingested.map(\.message), after: cursor) { id in
+            try settleOrder(of: ingested.map(\.message), after: cursor, on: subscription) { id in
                 rowsCarrying(id).first { !$0.isDeleted && $0.id == id }
             }
         }
@@ -3569,14 +3569,33 @@ class Store: ObservableObject {
     /// A poll lists messages in the order the server took them; pushes come in any order (eight sent in
     /// one go reached an iPhone as 3, 1, 2, 5, 6, 4, 8, 7, OBSERVED 2026-12-17). A poll returns everything
     /// after the cursor, pushed messages included, so it settles each second's order: a row stamped at
-    /// or before the one the server lists ahead of it moves just after it. `cursor` is the row the poll
-    /// asked from, when the first message shares its second. Only a stamp that has to change is written.
-    private static func settleOrder(of messages: [Message], after cursor: Notification?, row: (String) -> Notification?) {
-        var last = cursor.map { ($0.time, $0.arrival) }
+    /// or before the one the server lists ahead of it moves after it. Only those stamps are written.
+    ///
+    /// ntfy answers `since=<id>` with the rest of that message's second too, earlier ones included and
+    /// the message itself left out (ntf-ai.app and ntfy.sh, OBSERVED 2026-12-17). So being listed says
+    /// nothing about standing after the cursor. Being out of place does: an earlier poll settled
+    /// everything up to the cursor, so a row that has to move is one no poll listed before, and it goes
+    /// after `cursor` as well. A row of the last second the poll doesn't list is a push that beat it
+    /// (the server pushes before it stores, OBSERVED on ntfy.sh 2026-12-17), so it goes after them all.
+    private func settleOrder(of messages: [Message], after cursor: Notification?, on subscription: Subscription, row: (String) -> Notification?) throws {
+        var last: (time: Int64, arrival: Int64)?
         for message in messages {
             guard let row = row(message.id) else { continue }
-            if let last, last.0 == row.time, row.arrival <= last.1 { row.arrival = last.1 + 1 }
+            if let previous = last, previous.time == row.time, row.arrival <= previous.arrival {
+                let polled = cursor.flatMap { $0.time == row.time ? $0.arrival : nil } ?? 0
+                row.arrival = max(previous.arrival, polled) + 1
+            }
             last = (row.time, row.arrival)
+        }
+        guard let last else { return }
+        var top = max(last.arrival, cursor.flatMap { $0.time == last.time ? $0.arrival : nil } ?? 0)
+        let request = Notification.fetchRequest()
+        request.predicate = NSPredicate(format: "subscription == %@ AND time == %lld", subscription, last.time)
+        request.sortDescriptors = [NSSortDescriptor(key: "arrival", ascending: true)]
+        let listed = Set(messages.map(\.id))
+        for row in try context.fetch(request) where !row.isDeleted && row.arrival > 0 && row.id != cursor?.id && !listed.contains(row.id ?? "") {
+            if row.arrival <= top { row.arrival = top + 1 }
+            top = max(top, row.arrival)
         }
     }
 

@@ -33,8 +33,8 @@ struct ReleaseNotes: Identifiable, Equatable {
         ReleaseNotes(version: "1.44.0", notes: [
             Note(symbol: "laptopcomputer.and.iphone", title: String(localized: "Every topic, on all your devices"),
                  text: String(localized: "Sign in to your free notif account on another device, and every topic you follow is there, on any server, including ntfy.sh and your own. To do this, your account on ntf-ai.app now saves each topic's name and server address. Your logins for those servers stay on each device.")),
-            Note(symbol: "list.number", title: String(localized: "Messages in the order they were sent"),
-                 text: String(localized: "Messages sent in the same second now show in the order they were sent. A quick burst from a script or an agent used to come out shuffled."))
+            Note(symbol: "list.number", title: String(localized: "Messages in your server's order"),
+                 text: String(localized: "Messages sent in the same second now show in the order your server lists them. A quick burst from a script or an agent used to come out shuffled."))
         ]),
         ReleaseNotes(version: "1.43.0", notes: [
             Note(symbol: "macwindow", title: String(localized: "One column on the Mac again"),
