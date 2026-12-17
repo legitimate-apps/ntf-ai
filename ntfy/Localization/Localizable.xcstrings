@@ -1647,6 +1647,100 @@
         }
       }
     },
+    "Every topic, on all your devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every topic, on all your devices"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Themen auf all deinen Geräten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos tus tópicos, en todos tus dispositivos"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i tuoi argomenti, su tutti i dispositivi"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie tematy na wszystkich urządzeniach"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al je onderwerpen, op al je apparaten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous vos sujets, sur tous vos appareils"
+          }
+        }
+      }
+    },
+    "Sign in to your free notif account on another iPhone, iPad or Mac, and every topic you follow is there, on any server, including ntfy.sh and your own. To do this, your account on ntf-ai.app now saves each topic's name and server address. Your logins for those servers stay on each device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to your free notif account on another iPhone, iPad or Mac, and every topic you follow is there, on any server, including ntfy.sh and your own. To do this, your account on ntf-ai.app now saves each topic's name and server address. Your logins for those servers stay on each device."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf einem anderen iPhone, iPad oder Mac bei deinem kostenlosen notif-Konto an, und alle Themen, denen du folgst, sind auch dort, egal auf welchem Server sie liegen, auch auf ntfy.sh und deinem eigenen. Dafür speichert dein Konto auf ntf-ai.app jetzt den Namen jedes Themas und die Adresse seines Servers. Deine Anmeldedaten für diese Server bleiben auf dem jeweiligen Gerät."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en tu cuenta gratuita de notif en otro iPhone, iPad o Mac y ahí estarán todos los tópicos que sigues, sea cual sea su servidor, incluidos ntfy.sh y el tuyo. Para ello, tu cuenta en ntf-ai.app ahora guarda el nombre de cada tópico y la dirección de su servidor. Tus credenciales de esos servidores se quedan en cada dispositivo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accedi al tuo account notif gratuito su un altro iPhone, iPad o Mac e ritrovi tutti gli argomenti che segui, qualunque sia il server, compresi ntfy.sh e il tuo. Per farlo, il tuo account su ntf-ai.app ora salva il nome di ogni argomento e l'indirizzo del suo server. Le tue credenziali per quei server restano su ciascun dispositivo."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zaloguj się na swoje bezpłatne konto notif na innym iPhonie, iPadzie lub Macu, a znajdziesz tam wszystkie tematy, które obserwujesz, z każdego serwera, także z ntfy.sh i z twojego własnego. W tym celu twoje konto na ntf-ai.app zapisuje teraz nazwę każdego tematu i adres jego serwera. Dane logowania do tych serwerów zostają na każdym z urządzeń."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log op een andere iPhone, iPad of Mac in op je gratis notif-account en alle onderwerpen die je volgt staan daar ook, van elke server, ook ntfy.sh en je eigen server. Daarvoor bewaart je account op ntf-ai.app nu de naam van elk onderwerp en het adres van de server. Je inloggegevens voor die servers blijven op elk apparaat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous à votre compte notif gratuit sur un autre iPhone, iPad ou Mac : tous les sujets que vous suivez y sont, quel que soit leur serveur, y compris ntfy.sh et le vôtre. Pour cela, votre compte sur ntf-ai.app enregistre désormais le nom de chaque sujet et l'adresse de son serveur. Vos identifiants pour ces serveurs restent sur chaque appareil."
+          }
+        }
+      }
+    },
     "Messages in the order they were sent": {
       "extractionState": "manual",
       "localizations": {
