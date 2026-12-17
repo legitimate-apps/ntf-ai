@@ -179,9 +179,11 @@ struct NotificationListView: View {
             if showsTopNotice {
                 VStack(alignment: .leading, spacing: 6) {
                     if signInFailed {
+                        let hasLogin = TopicLoginCopy.hasLogin(baseUrl: subscription.baseUrl, store: store)
+                        let server = shortUrl(url: subscription.baseUrl ?? "")
                         InlineNotice(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                                     text: String(localized: "The server refused the sign-in."),
-                                     actionTitle: String(localized: "Check server user"),
+                                     text: TopicLoginCopy.notice(hasLogin: hasLogin, server: server),
+                                     actionTitle: TopicLoginCopy.action(hasLogin: hasLogin, server: server),
                                      action: { showUserEditor = true })
                             .accessibilityIdentifier("topic-sign-in-notice")
                     }

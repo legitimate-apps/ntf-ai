@@ -436,7 +436,11 @@ struct SubscriptionItemRowView: View {
                         }
                     }
                 }
-                if let health = deliveryHealth.topics[subscription.objectID.uriRepresentation().absoluteString], let label = health.label {
+                if let health = deliveryHealth.topics[subscription.objectID.uriRepresentation().absoluteString],
+                   let label = health.failure == .unauthorized
+                    ? TopicLoginCopy.rowLabel(hasLogin: TopicLoginCopy.hasLogin(baseUrl: subscription.baseUrl, store: .shared),
+                                              server: shortUrl(url: subscription.baseUrl ?? ""))
+                    : health.label {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         if health.needsAttention {
                             Image(systemName: "exclamationmark.triangle")

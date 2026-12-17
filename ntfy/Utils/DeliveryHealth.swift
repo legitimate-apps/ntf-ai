@@ -124,6 +124,29 @@ enum RetryDirective: Equatable {
     }
 }
 
+/// A topic whose server answers 401 or 403. With a login saved for that server, the server refused
+/// it. With none (a topic another device or the account brought here, #195), the server needs one:
+/// say that and offer the sign-in for that server, rather than calling it a failed sign-in.
+enum TopicLoginCopy {
+    static func rowLabel(hasLogin: Bool, server: String) -> String {
+        hasLogin ? DeliveryHealthCopy.unauthorized : String(localized: "Needs a login for \(server)")
+    }
+
+    static func notice(hasLogin: Bool, server: String) -> String {
+        hasLogin ? String(localized: "The server refused the sign-in.") : String(localized: "\(server) needs a login to show this topic.")
+    }
+
+    static func action(hasLogin: Bool, server: String) -> String {
+        hasLogin ? String(localized: "Check server user") : String(localized: "Sign in to \(server)")
+    }
+
+    /// Whether this device has a login saved for the topic's server (any spelling a request would use).
+    static func hasLogin(baseUrl: String?, store: Store) -> Bool {
+        guard let baseUrl else { return false }
+        return store.transportLogin(baseUrl: baseUrl).hasAccount
+    }
+}
+
 enum PollFailure: Equatable {
     case unreachable, unauthorized, rateLimited, other
 

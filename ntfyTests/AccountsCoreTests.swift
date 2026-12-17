@@ -816,6 +816,25 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertEqual(server.elsewhere["alex"]?.count, 5)
     }
 
+    /// A topic the account brought here, on a server that needs a login this device doesn't have:
+    /// it says the server needs a login and offers the sign-in for that server, instead of
+    /// "sign-in failed". With a login saved, a refusal keeps the refused wording.
+    @MainActor
+    func testTopicWithoutALoginForItsServerAsksForOne() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let server = "https://home.example:8443"
+        XCTAssertEqual(PollFailure.classify(PollHTTPError(status: 403, retryAfter: nil)), .unauthorized)
+        XCTAssertFalse(TopicLoginCopy.hasLogin(baseUrl: server, store: store))
+        XCTAssertEqual(TopicLoginCopy.rowLabel(hasLogin: false, server: shortUrl(url: server)), "Needs a login for home.example:8443")
+        XCTAssertEqual(TopicLoginCopy.notice(hasLogin: false, server: "home.example:8443"), "home.example:8443 needs a login to show this topic.")
+        XCTAssertEqual(TopicLoginCopy.action(hasLogin: false, server: "home.example:8443"), "Sign in to home.example:8443")
+
+        XCTAssertTrue(store.saveUser(baseUrl: server + "/", credential: .basic(username: "me", password: "pw")))
+        XCTAssertTrue(TopicLoginCopy.hasLogin(baseUrl: server, store: store))
+        XCTAssertEqual(TopicLoginCopy.rowLabel(hasLogin: true, server: "home.example:8443"), DeliveryHealthCopy.unauthorized)
+        XCTAssertEqual(TopicLoginCopy.notice(hasLogin: true, server: "home.example:8443"), "The server refused the sign-in.")
+    }
+
     /// The cap counts topics on every server.
     @MainActor
     func testSyncCapCountsTopicsOnEveryServer() async throws {

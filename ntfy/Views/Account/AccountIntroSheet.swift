@@ -29,7 +29,7 @@ struct AccountIntroSheet: View {
             Benefit(symbol: "lock.shield.fill", title: String(localized: "Private topics"),
                     detail: String(localized: "Only for you and your agents.")),
             Benefit(symbol: Self.devicesSymbol, title: String(localized: "On all your devices"),
-                    detail: String(localized: "Your topics wherever you sign in.")),
+                    detail: String(localized: "The topics you follow, on any server.")),
             Benefit(symbol: "envelope.open.fill", title: String(localized: "Invitations"),
                     detail: String(localized: "Agents can invite you to new topics.")),
             Benefit(symbol: "key.fill", title: String(localized: "Keys for your agents"),

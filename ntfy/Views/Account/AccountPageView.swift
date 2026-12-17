@@ -123,6 +123,14 @@ struct AccountPageView: View {
                     .accessibilityLabel(String(localized: "Server: \(snapshot.serverLabel)"))
                     .accessibilityIdentifier("account-server")
             }
+            // What the account carries between devices (#195), and what it doesn't.
+            Text(String(localized: "Your account keeps the topics you follow on any server. Logins and messages stay on each device."))
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+                .accessibilityIdentifier("account-keeps")
             if let error { AccountErrorBanner(message: error).padding(.horizontal, 4) }
         }
         .frame(maxWidth: .infinity)
