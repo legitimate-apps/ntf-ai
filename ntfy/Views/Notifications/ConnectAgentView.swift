@@ -277,7 +277,7 @@ struct ConnectAgentView: View {
         guard let subscription else { return [] }
         let request = Notification.fetchRequest()
         request.predicate = NSPredicate(format: "subscription == %@", subscription)
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         request.fetchLimit = 20
         return (try? store.context.fetch(request)) ?? []
     }

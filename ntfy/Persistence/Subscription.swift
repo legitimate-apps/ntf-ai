@@ -88,7 +88,7 @@ extension Subscription {
             return nil
         }
         return notifications
-            .sortedArray(using: [NSSortDescriptor(keyPath: \Notification.time, ascending: false)])
+            .sortedArray(using: ArrivalClock.newestFirst)
             .first as? Notification
     }
 }

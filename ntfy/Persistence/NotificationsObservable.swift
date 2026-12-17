@@ -5,7 +5,7 @@ import SwiftUI
 import Combine
 
 /// A bounded window, updated from context change IDs (including merged NSE history).
-/// Older pages use (time, id), so a new push never shifts a fetch offset or skips a row.
+/// Older pages use (time, arrival, id), so a new push never shifts a fetch offset or skips a row.
 class NotificationsObservable: NSObject, ObservableObject {
     static let pageSize = 50
     /// One topic's history; every topic but the muted ones (the Inbox's Activity feed); or every
@@ -86,10 +86,11 @@ class NotificationsObservable: NSObject, ObservableObject {
         let request = Notification.fetchRequest()
         var filters = [predicate()]
         if let row, let id = row.id {
-            filters.append(NSPredicate(format: "time < %lld OR (time == %lld AND id < %@)", row.time, row.time, id))
+            filters.append(NSPredicate(format: "time < %lld OR (time == %lld AND (arrival < %lld OR (arrival == %lld AND id < %@)))",
+                                       row.time, row.time, row.arrival, row.arrival, id))
         }
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: filters)
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         request.fetchBatchSize = Self.pageSize
         request.fetchLimit = limit
         fetchCount += 1
@@ -240,6 +241,6 @@ class NotificationsObservable: NSObject, ObservableObject {
     }
 
     private func precedes(_ lhs: Notification, _ rhs: Notification) -> Bool {
-        lhs.time != rhs.time ? lhs.time > rhs.time : (lhs.id ?? "") > (rhs.id ?? "")
+        ArrivalClock.precedes(time: lhs.time, arrival: lhs.arrival, id: lhs.id, rhs.time, rhs.arrival, rhs.id)
     }
 }

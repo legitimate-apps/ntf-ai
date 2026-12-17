@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="20086" systemVersion="21F79" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+    <entity name="Notification" representedClassName="Notification" syncable="YES" codeGenerationType="class">
+        <attribute name="alerted" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
+        <attribute name="actions" optional="YES" attributeType="String"/>
+        <attribute name="arrival" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="attachmentExpires" optional="YES" attributeType="Integer 64" usesScalarValueType="YES"/>
+        <attribute name="attachmentLocalPath" optional="YES" attributeType="String"/>
+        <attribute name="attachmentName" optional="YES" attributeType="String"/>
+        <attribute name="attachmentProgress" optional="YES" attributeType="Integer 16" defaultValueString="-1" usesScalarValueType="YES"/>
+        <attribute name="attachmentSize" optional="YES" attributeType="Integer 64" usesScalarValueType="YES"/>
+        <attribute name="attachmentType" optional="YES" attributeType="String"/>
+        <attribute name="attachmentUrl" optional="YES" attributeType="String"/>
+        <attribute name="ciphertext" optional="YES" attributeType="String"/>
+        <attribute name="click" optional="YES" attributeType="String"/>
+        <attribute name="id" attributeType="String"/>
+        <attribute name="message" attributeType="String"/>
+        <attribute name="contentType" optional="YES" attributeType="String"/>
+        <attribute name="encryption" optional="NO" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="icon" optional="YES" attributeType="String"/>
+        <attribute name="jweIV" optional="YES" attributeType="String"/>
+        <attribute name="sequenceKey" optional="YES" attributeType="String"/>
+        <attribute name="sequenceID" optional="YES" attributeType="String"/>
+        <attribute name="presented" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="read" optional="NO" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
+        <attribute name="priority" optional="YES" attributeType="Integer 16" minValueString="1" maxValueString="5" defaultValueString="3" usesScalarValueType="YES"/>
+        <attribute name="tags" optional="YES" attributeType="String"/>
+        <attribute name="storedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="time" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="title" optional="YES" attributeType="String"/>
+        <relationship name="subscription" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Subscription" inverseName="notifications" inverseEntity="Subscription"/>
+        <fetchIndex name="notificationPage">
+            <fetchIndexElement property="subscription" type="Binary" order="ascending"/>
+            <fetchIndexElement property="time" type="Binary" order="descending"/>
+            <fetchIndexElement property="arrival" type="Binary" order="descending"/>
+            <fetchIndexElement property="id" type="Binary" order="descending"/>
+        </fetchIndex>
+        <fetchIndex name="notificationRetention">
+            <fetchIndexElement property="time" type="Binary" order="ascending"/>
+            <fetchIndexElement property="storedAt" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="subscription"/>
+                <constraint value="id"/>
+            </uniquenessConstraint>
+            <uniquenessConstraint>
+                <constraint value="sequenceKey"/>
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="SequenceState" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="key" attributeType="String"/>
+        <attribute name="sequenceID" attributeType="String"/>
+        <attribute name="eventID" attributeType="String"/>
+        <attribute name="event" attributeType="String"/>
+        <attribute name="storedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="time" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="seenIDs" optional="YES" attributeType="String"/>
+        <relationship name="subscription" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Subscription" inverseName="sequenceStates" inverseEntity="Subscription"/>
+        <fetchIndex name="sequenceRetention">
+            <fetchIndexElement property="time" type="Binary" order="ascending"/>
+            <fetchIndexElement property="storedAt" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <uniquenessConstraints><uniquenessConstraint><constraint value="key"/></uniquenessConstraint></uniquenessConstraints>
+    </entity>
+    <entity name="PendingAttachmentDeletion" representedClassName="NSManagedObject" syncable="YES">
+        <attribute name="path" attributeType="String"/>
+        <uniquenessConstraints><uniquenessConstraint><constraint value="path"/></uniquenessConstraint></uniquenessConstraints>
+    </entity>
+    <entity name="Preference" representedClassName="Preference" syncable="YES" codeGenerationType="class">
+        <attribute name="key" optional="YES" attributeType="String"/>
+        <attribute name="value" optional="YES" attributeType="String"/>
+    </entity>
+    <entity name="Subscription" representedClassName="Subscription" syncable="YES" codeGenerationType="class">
+        <attribute name="subscribedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="baseUrl" attributeType="String"/>
+        <attribute name="customDisplayName" optional="YES" attributeType="String"/>
+        <attribute name="encrypted" optional="NO" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="fcmSubscribed" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="lastNotificationId" optional="YES" attributeType="String"/>
+        <attribute name="sequenceReconcile" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="lastEventTime" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="mutedUntil" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="pinned" optional="NO" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="topic" attributeType="String" minValueString="1" maxValueString="64" regularExpressionString="^[-_A-Za-z0-9]{1,64}$"/>
+        <relationship name="sequenceStates" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="SequenceState" inverseName="subscription" inverseEntity="SequenceState"/>
+        <relationship name="notifications" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Notification" inverseName="subscription" inverseEntity="Notification"/>
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="baseUrl"/>
+                <constraint value="topic"/>
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="User" representedClassName="User" syncable="YES" codeGenerationType="class">
+        <attribute name="baseUrl" attributeType="String"/>
+        <attribute name="password" attributeType="String"/>
+        <attribute name="username" attributeType="String"/>
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="baseUrl"/>
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <elements>
+        <element name="Notification" positionX="-54" positionY="9" width="128" height="269"/>
+        <element name="Subscription" positionX="-262.4760131835938" positionY="11.46405029296875" width="128" height="89"/>
+        <element name="User" positionX="-162" positionY="81" width="128" height="74"/>
+        <element name="Preference" positionX="-162" positionY="81" width="128" height="59"/>
+    </elements>
+</model>

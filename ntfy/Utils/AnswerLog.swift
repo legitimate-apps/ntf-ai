@@ -267,11 +267,6 @@ enum WaitingRule {
         return age < maxAge
     }
 
-    /// Newest first, the same order as Activity. Priority doesn't rank: an urgent ask from days ago
-    /// sat above every newer one and read as shuffled (operator, 2026-11-21). Ids break a same-second tie.
-    static func precedes(time lt: Date, id li: String?, _ rt: Date, _ ri: String?) -> Bool {
-        lt != rt ? lt > rt : (li ?? "") > (ri ?? "")
-    }
 }
 
 /// A written reply to an agent's question that has no reply action of its own. The agent protocol
@@ -382,7 +377,7 @@ extension Store {
         let request = Notification.fetchRequest()
         request.predicate = NSPredicate(format: "actions != nil AND actions != '' AND actions != '[]' AND time >= %lld AND subscription != nil",
                                         Int64(now.addingTimeInterval(-WaitingRule.maxAge).timeIntervalSince1970))
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         let rows = ((try? context.fetch(request)) ?? []).filter { !$0.isDeleted }
         return rows.filter { row in
             let key = AnswerKey(notification: row)
@@ -392,7 +387,9 @@ extension Store {
                                              || acks.dismissal(forKey: $0.id, version: $0.version) != nil } ?? false,
                                          now: now)
         }
-        .sorted { WaitingRule.precedes(time: $0.date(), id: $0.id, $1.date(), $1.id) }
+        // Newest first, the same order as Activity (`ArrivalClock.precedes`). Priority doesn't rank:
+        // an urgent ask from days ago sat above every newer one and read as shuffled (operator, 2026-11-21).
+        .sorted { ArrivalClock.precedes(time: $0.time, arrival: $0.arrival, id: $0.id, $1.time, $1.arrival, $1.id) }
     }
 }
 

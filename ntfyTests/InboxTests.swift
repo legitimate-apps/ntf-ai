@@ -70,11 +70,12 @@ final class WaitingRuleTests: XCTestCase {
 
 
     func testNewestFirstWhateverThePriority() {
-        let old = now.addingTimeInterval(-6 * 86_400)
-        XCTAssertTrue(WaitingRule.precedes(time: now, id: "b", old, "a"), "a newer ask leads an older one")
-        XCTAssertFalse(WaitingRule.precedes(time: old, id: "a", now, "b"), "an old urgent ask no longer jumps ahead")
-        XCTAssertTrue(WaitingRule.precedes(time: now, id: "b", now, "a"), "same second: the id breaks the tie")
-        XCTAssertFalse(WaitingRule.precedes(time: now, id: "a", now, "a"))
+        let t = Int64(now.timeIntervalSince1970), old = t - 6 * 86_400
+        XCTAssertTrue(ArrivalClock.precedes(time: t, arrival: 0, id: "b", old, 0, "a"), "a newer ask leads an older one")
+        XCTAssertFalse(ArrivalClock.precedes(time: old, arrival: 9, id: "a", t, 0, "b"), "an old urgent ask no longer jumps ahead")
+        XCTAssertTrue(ArrivalClock.precedes(time: t, arrival: 2, id: "a", t, 1, "b"), "same second: the later arrival leads")
+        XCTAssertTrue(ArrivalClock.precedes(time: t, arrival: 0, id: "b", t, 0, "a"), "same second, both from before Model 11: the id breaks the tie")
+        XCTAssertFalse(ArrivalClock.precedes(time: t, arrival: 1, id: "a", t, 1, "a"))
     }
 }
 
@@ -3338,5 +3339,75 @@ final class InboxRedrawTests: XCTestCase {
         XCTAssertEqual(plain(Notification.shortTime(for: date, calendar: tokyo, locale: us)), "5:00 PM")
         XCTAssertEqual(Notification.shortTime(for: date, calendar: tokyo, locale: de), "17:00")
         XCTAssertEqual(plain(Notification.shortTime(for: date, calendar: utc, locale: us)), "8:00 AM")
+    }
+}
+
+/// Messages sent in one second list in the order they were sent. ntfy's `time` is whole seconds and
+/// its ids are random, so the lists fell back to id order: builds 1-8 posted in one burst listed
+/// 6, 8, 7, 5, 2, 3, 4, 1 (1.43.0 (88), a real iPhone). These go through the poll and push ingest
+/// the app and the extension use; nothing sets `arrival` by hand.
+final class SameSecondOrderTests: XCTestCase {
+    private let base = "https://same-second.invalid"
+
+    /// `n` ids in send order whose own sort order has nothing to do with it.
+    private func scrambledIDs(_ n: Int) -> [String] {
+        (0..<n).map { String(format: "m%03d", ($0 * 37 + 11) % n) }
+    }
+
+    @MainActor
+    func testAPolledBurstInOneSecondListsNewestSentFirstAcrossAPageBoundary() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: base, topic: "burst")
+        let now = Int64(Date().timeIntervalSince1970)
+        let n = NotificationsObservable.pageSize + 10
+        let sent = scrambledIDs(n)
+        XCTAssertEqual(Set(sent).count, n)
+        XCTAssertNotEqual(sent.sorted(), sent, "id order must differ from send order")
+        let messages = sent.enumerated().map { Message(id: $1, time: now, event: "message", topic: "burst", message: "build \($0 + 1)") }
+        XCTAssertEqual(store.save(notificationsFromMessages: messages, polledWith: try XCTUnwrap(store.pollRequest(for: sub)))?.count, n)
+
+        let list = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        XCTAssertEqual(list.notifications.count, NotificationsObservable.pageSize)
+        XCTAssertTrue(list.hasOlder, "the first page ends inside the one second")
+        XCTAssertEqual(list.notifications.map(\.id), Array(sent.reversed().prefix(NotificationsObservable.pageSize)), "first page")
+        list.loadOlder()
+        XCTAssertFalse(list.hasOlder)
+        XCTAssertEqual(list.notifications.map(\.id), Array(sent.reversed()), "both pages, none skipped or repeated")
+
+        XCTAssertEqual(sub.lastNotification()?.id, sent.last, "the topic's newest is the last one sent")
+        XCTAssertEqual(store.subscriptionSummaries()?[sub.objectID]?.lastNotification?.id, sent.last, "the topic list's preview")
+    }
+
+    @MainActor
+    func testPushesInOneSecondJoinTheOpenListInTheOrderTheyCame() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: base, topic: "pushes")
+        let now = Int64(Date().timeIntervalSince1970)
+        let list = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        let sent = ["zz9", "aa1", "mm5", "bb2", "yy8", "cc3", "xx7", "dd4"]
+        for (i, id) in sent.enumerated() {
+            XCTAssertNotNil(store.ingest(pushedMessage: Message(id: id, time: now, event: "message", topic: "pushes", message: "push \(i + 1)"),
+                                         baseUrl: base, topic: "pushes"))
+        }
+        XCTAssertEqual(list.notifications.map(\.id), Array(sent.reversed()), "the open list, merged as each push lands")
+        list.refetch()
+        XCTAssertEqual(list.notifications.map(\.id), Array(sent.reversed()), "a fresh fetch")
+        XCTAssertEqual(store.subscriptionSummaries()?[sub.objectID]?.lastNotification?.id, sent.last)
+    }
+
+    @MainActor
+    func testAnEditInTheSameSecondListsAsTheNewestMessage() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: base, topic: "edits")
+        let now = Int64(Date().timeIntervalSince1970)
+        let messages = [
+            Message(id: "k1", time: now, event: "message", topic: "edits", message: "Deploying"),
+            Message(id: "z9", time: now, event: "message", topic: "edits", message: "second"),
+            Message(id: "y8", time: now, event: "message", topic: "edits", message: "third"),
+            Message(id: "a0", time: now, event: "message", topic: "edits", message: "Deployed", sequenceID: "k1")
+        ]
+        XCTAssertNotNil(store.save(notificationsFromMessages: messages, polledWith: try XCTUnwrap(store.pollRequest(for: sub))))
+        let list = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        XCTAssertEqual(list.notifications.map(\.id), ["a0", "y8", "z9"], "the edit replaced its row and is the newest message")
     }
 }

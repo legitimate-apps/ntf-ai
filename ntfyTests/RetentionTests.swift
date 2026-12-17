@@ -773,7 +773,7 @@ final class RetentionTests: XCTestCase {
     func testPagingIndexIsInTheShippedModel() throws {
         let entity = try XCTUnwrap(store.container.managedObjectModel.entitiesByName["Notification"])
         let index = try XCTUnwrap(entity.indexes.first { $0.name == "notificationPage" })
-        XCTAssertEqual(index.elements.compactMap { $0.property?.name }, ["subscription", "time", "id"])
+        XCTAssertEqual(index.elements.compactMap { $0.property?.name }, ["subscription", "time", "arrival", "id"])
     }
 
     func testNSEHistoryTrimDoesNotNeedToPruneMessageRows() throws {

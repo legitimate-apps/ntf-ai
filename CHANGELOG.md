@@ -4,6 +4,10 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## Unreleased
+
+- Messages sent in the same second now show in the order they were sent. They used to come out shuffled.
+
 ## 1.43.0
 
 - On a Mac, Inbox, Topics, Settings and Search are back to one column. iPad keeps the two panes from 1.41.

@@ -84,7 +84,7 @@ final class TopicInviteCenter: ObservableObject {
     private func invitationRows() -> [Notification] {
         let request = Notification.fetchRequest()
         request.predicate = NSPredicate(format: "actions CONTAINS %@ AND subscription != nil", TopicInvite.fragmentPrefix)
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         request.fetchLimit = 200
         return ((try? store.context.fetch(request)) ?? []).filter { !$0.isDeleted }
     }

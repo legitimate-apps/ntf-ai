@@ -953,7 +953,7 @@ class Store: ObservableObject {
         request.resultType = .dictionaryResultType
         request.propertiesToFetch = ["id", "sequenceID", "time"]
         request.predicate = predicate
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         request.fetchLimit = ClearOutbox.perServerLimit
         let rows = try context.fetch(request)
         guard let throughTime = (rows.first?["time"] as? NSNumber)?.int64Value else { return nil }
@@ -1021,7 +1021,7 @@ class Store: ObservableObject {
         context.performAndWait {
             let request = Notification.fetchRequest()
             request.predicate = NSPredicate(format: "subscription == %@", subscription)
-            request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false), NSSortDescriptor(key: "id", ascending: false)]
+            request.sortDescriptors = ArrivalClock.newestFirst
             request.fetchLimit = 1
             guard let newest = try? context.fetch(request).first, newest.read else { return }
             newest.read = false
@@ -2965,7 +2965,9 @@ class Store: ObservableObject {
                     for notification in try context.fetch(request) {
                         guard let objectID = notification.subscription?.objectID,
                               totals[objectID]?.lastTime == notification.time else { continue }
-                        if let existing = latest[objectID], (existing.id ?? "") > (notification.id ?? "") { continue }
+                        if let existing = latest[objectID],
+                           ArrivalClock.precedes(time: existing.time, arrival: existing.arrival, id: existing.id,
+                                                 notification.time, notification.arrival, notification.id) { continue }
                         latest[objectID] = notification
                     }
                 } catch let error {
@@ -3517,6 +3519,9 @@ class Store: ObservableObject {
     private func populate(_ notification: Notification, from item: IngestedMessage) {
         let message = item.message
         notification.storedAt = Date()
+        // A new row, or a row taking a newer version of its sequence (an edit is the newer
+        // message): either way it lists after everything stored before it in the same second.
+        notification.arrival = ArrivalClock.next()
         notification.encryption = item.encryption.rawValue
         notification.ciphertext = item.ciphertext
         notification.jweIV = item.iv
@@ -3648,6 +3653,38 @@ extension Store {
         subscription.topic = topic
         subscription.notifications = NSSet(array: notifications)
         return subscription
+    }
+}
+
+/// The order this device stored messages in, as `Notification.arrival` (Model 11). ntfy's `time`
+/// is whole seconds and its ids are random, so messages sent in one second used to list in id
+/// order, which reads as random (eight builds posted in a burst listed 6, 8, 7, 5, 2, 3, 4, 1).
+/// A poll stores in the server's order and pushes are stored as they come, so the stamp breaks a
+/// tie in `time` the way the sender sent them. Microseconds since 1970, strictly increasing within
+/// a process so a batch saved inside one microsecond keeps its order. Rows stored before Model 11
+/// have 0 and keep the old `id` tiebreak among themselves. `storedAt` can't do this:
+/// `completeAttachmentDownload` stamps it again when a download finishes.
+enum ArrivalClock {
+    private static let lock = NSLock()
+    private static var last: Int64 = 0
+
+    static func next(now: Date = Date()) -> Int64 {
+        let micros = Int64((now.timeIntervalSince1970 * 1_000_000).rounded(.down))
+        lock.lock(); defer { lock.unlock() }
+        last = max(micros, last + 1)
+        return last
+    }
+
+    /// Newest first: `time`, then `arrival`, then `id`. Every list or "newest" a person sees uses it.
+    static let newestFirst = [NSSortDescriptor(key: "time", ascending: false),
+                              NSSortDescriptor(key: "arrival", ascending: false),
+                              NSSortDescriptor(key: "id", ascending: false)]
+
+    static func precedes(time lt: Int64, arrival la: Int64, id li: String?,
+                         _ rt: Int64, _ ra: Int64, _ ri: String?) -> Bool {
+        if lt != rt { return lt > rt }
+        if la != ra { return la > ra }
+        return (li ?? "") > (ri ?? "")
     }
 }
 

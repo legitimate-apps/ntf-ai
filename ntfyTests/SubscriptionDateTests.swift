@@ -79,14 +79,14 @@ final class SubscriptionDateTests: XCTestCase {
             let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: url), name)
             XCTAssertEqual(model.entityVersionHashesByName, store.container.managedObjectModel.entityVersionHashesByName, name)
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url.appendingPathComponent("VersionInfo.plist")), format: nil) as? [String: Any])
-            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 10", name)
+            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 11", name)
             let attribute = try XCTUnwrap(model.entitiesByName["Subscription"]?.attributesByName["subscribedAt"], name)
             XCTAssertTrue(attribute.isOptional); XCTAssertEqual(attribute.attributeType, .dateAttributeType)
             XCTAssertNil(attribute.defaultValue, "Migration must not invent a subscription time")
-            for version in ["Model"] + (2...9).map({ "Model \($0)" }) {
+            for version in ["Model"] + (2...10).map({ "Model \($0)" }) {
                 XCTAssertTrue(FileManager.default.fileExists(atPath: url.appendingPathComponent(version + ".mom").path), "\(name) missing \(version)")
             }
-            print("SUBSCRIPTION_DATE_BUNDLE target=\(name) current=Model10 optionalDate=true previousVersions=9")
+            print("SUBSCRIPTION_DATE_BUNDLE target=\(name) current=Model11 optionalDate=true previousVersions=10")
         }
     }
 

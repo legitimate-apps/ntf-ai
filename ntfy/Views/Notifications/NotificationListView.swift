@@ -132,7 +132,7 @@ struct NotificationListView: View {
         let request = Notification.fetchRequest() as NSFetchRequest<Notification>
         request.predicate = NSPredicate(format: "subscription == %@ AND (sequenceID == %@ OR id == %@)",
                                         subscription, sequence, sequence)
-        request.sortDescriptors = [NSSortDescriptor(key: "time", ascending: false)]
+        request.sortDescriptors = ArrivalClock.newestFirst
         request.fetchLimit = 1
         guard let notification = try? store.context.fetch(request).first else {
             // A tap on a banner can beat the extension's or the poll's save of that message: look

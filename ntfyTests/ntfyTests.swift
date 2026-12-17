@@ -5200,9 +5200,48 @@ final class ntfyTests: XCTestCase {
 
     func testEveryPreviousModelVersionIsStillShipped() throws {
         let names = Set(try compiledModelVersionURLs().map { $0.deletingPathExtension().lastPathComponent })
-        for version in ["Model"] + (2...9).map({ "Model \($0)" }) {
+        for version in ["Model"] + (2...10).map({ "Model \($0)" }) {
             XCTAssertTrue(names.contains(version), "Missing shipped model \(version)")
         }
+    }
+
+    /// Model 11 adds `Notification.arrival`, the order this device stored messages in. A Model 10 row
+    /// migrates with 0 and keeps the old same-second order (id); a new message in that second lists first.
+    @MainActor
+    func testModel10RowsMigrateWithNoArrivalAndListAsBefore() throws {
+        let model10URL = try XCTUnwrap(try compiledModelVersionURLs().first { $0.lastPathComponent == "Model 10.mom" })
+        let model10 = try XCTUnwrap(NSManagedObjectModel(contentsOf: model10URL))
+        XCTAssertNil(model10.entitiesByName["Notification"]?.attributesByName["arrival"])
+        model10.entities.forEach { $0.managedObjectClassName = "NSManagedObject" }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("model10.sqlite")
+        let old = NSPersistentStoreCoordinator(managedObjectModel: model10)
+        let disk = try old.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+                                              options: [NSPersistentHistoryTrackingKey: true])
+        let writer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        writer.persistentStoreCoordinator = old
+        let sub = NSEntityDescription.insertNewObject(forEntityName: "Subscription", into: writer)
+        sub.setValue("https://model10.invalid", forKey: "baseUrl"); sub.setValue("upgrade", forKey: "topic")
+        let now = Int64(Date().timeIntervalSince1970)
+        for id in ["b", "c", "a"] {
+            let row = NSEntityDescription.insertNewObject(forEntityName: "Notification", into: writer)
+            row.setValue(id, forKey: "id"); row.setValue("old \(id)", forKey: "message")
+            row.setValue(now, forKey: "time"); row.setValue(sub, forKey: "subscription")
+        }
+        try writer.save(); writer.reset(); try old.remove(disk)
+
+        let store = Store(inMemory: true, storeURL: url, credentialStore: InMemoryCredentialStore())
+        let subscription = try XCTUnwrap(store.getSubscription(baseUrl: "https://model10.invalid", topic: "upgrade"))
+        let rows = try store.context.fetch(Notification.fetchRequest())
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(Set(rows.map(\.arrival)), [0], "migrated rows have no arrival")
+        let list = NotificationsObservable(subscriptionID: subscription.objectID, context: store.context)
+        XCTAssertEqual(list.notifications.map(\.id), ["c", "b", "a"], "rows from before Model 11 list as they did")
+        store.save(notificationsFromMessages: [Message(id: "0new", time: now, event: "message", topic: "upgrade", message: "new")],
+                   withSubscription: subscription)
+        XCTAssertEqual(list.notifications.map(\.id), ["0new", "c", "b", "a"], "a message stored after the upgrade is the newest")
     }
 
     func testStoreCreatedWithThePreviousModelVersionOpensUnderTheCurrentModel() throws {
@@ -9242,10 +9281,10 @@ extension AlertedTests {
             XCTAssertEqual(model.entityVersionHashesByName, store.container.managedObjectModel.entityVersionHashesByName,
                            "all three targets must ship the same current model: \(name)")
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: modelURL.appendingPathComponent("VersionInfo.plist")), format: nil) as? [String: Any])
-            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 10", name)
+            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 11", name)
             for entity in model.entityVersionHashesByName.keys.sorted() {
                 let hash = model.entityVersionHashesByName[entity]!.map { String(format: "%02x", $0) }.joined()
-                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model10 entity=\(entity) hash=\(hash)")
+                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model11 entity=\(entity) hash=\(hash)")
             }
             if name == "ntfyShare" { shareModel = model }
         }
