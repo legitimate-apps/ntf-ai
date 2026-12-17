@@ -7,6 +7,7 @@ import Firebase
 import FirebaseCore
 import FirebaseMessaging
 import CoreData
+import Combine
 
 /// When the app asks iOS for notification permission.
 ///
@@ -147,6 +148,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         application.registerForRemoteNotifications()
 
         startBadgeSync()
+        startOrderSettling()
         startActivation()
         observeRelayedNotificationResponses()
         // Screens showing bridge state re-read when the extension writes it, and on activation.
@@ -293,6 +295,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         ]
         refreshAppIconBadge()
     }
+
+    /// Pushes of one second can land in any order, and only the server knows the right one. While the
+    /// app is open, a topic where that happened is polled once the burst is in (every two seconds at
+    /// most); the poll settles the order (`Store.settleOrder`). A return to the app merges what the
+    /// extension stored meanwhile and comes through here too.
+    private func startOrderSettling() {
+        orderSettling = NotificationCenter.default.publisher(for: Store.didChangeRemotely)
+            .throttle(for: .seconds(2), scheduler: DispatchQueue.main, latest: true)
+            .sink { _ in
+                guard UIApplication.shared.applicationState != .background else { return }
+                let store = Store.shared
+                let manager = SubscriptionManager(store: store)
+                store.topicsWithUnsettledOrder().forEach { manager.poll($0) }
+            }
+    }
+    private var orderSettling: AnyCancellable?
 
     private func refreshAppIconBadge() {
         let count = Store.shared.totalUnreadCount()

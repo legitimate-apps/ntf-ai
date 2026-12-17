@@ -3439,6 +3439,13 @@ class Store: ObservableObject {
             }
             try advanceCursor(of: subscription, to: last, polledSince: orderedSince)
         }
+        if !isPush {
+            let cursor = polledSince != nil && polledSince == initialCursor && ingested.first?.message.time == initialCursorTime
+                ? try notification(id: initialCursor, on: subscription) : nil
+            Self.settleOrder(of: ingested.map(\.message), after: cursor) { id in
+                rowsCarrying(id).first { !$0.isDeleted && $0.id == id }
+            }
+        }
         // Capture before save invalidates deleted objects. Later events may reuse a cached path.
         let retainedPaths = Set(rows.filter { !$0.isDeleted }.compactMap(\.attachmentLocalPath))
         try context.save()
@@ -3559,6 +3566,51 @@ class Store: ObservableObject {
     }
 
 
+    /// A poll lists messages in the order the server took them; pushes come in any order (eight sent in
+    /// one go reached an iPhone as 3, 1, 2, 5, 6, 4, 8, 7, OBSERVED 2026-12-17). A poll returns everything
+    /// after the cursor, pushed messages included, so it settles each second's order: a row stamped at
+    /// or before the one the server lists ahead of it moves just after it. `cursor` is the row the poll
+    /// asked from, when the first message shares its second. Only a stamp that has to change is written.
+    private static func settleOrder(of messages: [Message], after cursor: Notification?, row: (String) -> Notification?) {
+        var last = cursor.map { ($0.time, $0.arrival) }
+        for message in messages {
+            guard let row = row(message.id) else { continue }
+            if let last, last.0 == row.time, row.arrival <= last.1 { row.arrival = last.1 + 1 }
+            last = (row.time, row.arrival)
+        }
+    }
+
+    private func notification(id: String?, on subscription: Subscription) throws -> Notification? {
+        guard let id else { return nil }
+        let request = Notification.fetchRequest()
+        request.predicate = NSPredicate(format: "id == %@ AND subscription == %@", id, subscription)
+        request.fetchLimit = 1
+        return try context.fetch(request).first
+    }
+
+    /// Topics where messages pushed in the last two minutes share a second and no poll has settled
+    /// their order yet. Only polls move the cursor, so anything stored after it is unsettled.
+    func topicsWithUnsettledOrder(now: Date = Date()) -> [Subscription] {
+        var topics: [Subscription] = []
+        context.performAndWait {
+            let request = Notification.fetchRequest()
+            request.predicate = NSPredicate(format: "arrival > %lld AND subscription != nil",
+                                            Int64((now.timeIntervalSince1970 - 120) * 1_000_000))
+            request.sortDescriptors = ArrivalClock.newestFirst
+            request.fetchLimit = 200 // a topic's first poll can store thousands at once
+            let recent = Dictionary(grouping: (try? context.fetch(request)) ?? [], by: \.subscription)
+            for case let (subscription?, rows) in recent {
+                let cursor = rows.firstIndex { $0.id != nil && $0.id == subscription.lastNotificationId }
+                let unsettled = cursor.map { rows[..<$0] } ?? rows.prefix { $0.time > subscription.lastEventTime }
+                // The cursor's own row counts as a neighbour: the next message may share its second.
+                if unsettled.indices.contains(where: { $0 + 1 < rows.count && rows[$0].time == rows[$0 + 1].time }) {
+                    topics.append(subscription)
+                }
+            }
+        }
+        return topics
+    }
+
     /// Moves the poll cursor (`since=`) to `candidate`, but never backward. Only polls call this (a
     /// push can follow lost ones; see `saveNotifications`). Polls can land out of order (a slow poll
     /// started earlier lands after a newer one), and a late response ends on an older message;
@@ -3571,10 +3623,7 @@ class Store: ObservableObject {
     /// (`polledSince`). A cursor that is unset, or whose message is gone (deleted), can always move.
     private func advanceCursor(of subscription: Subscription, to candidate: Message, polledSince: String?) throws {
         if let currentId = subscription.lastNotificationId, currentId != candidate.id {
-            let request = Notification.fetchRequest()
-            request.predicate = NSPredicate(format: "id == %@ AND subscription == %@", currentId, subscription)
-            request.fetchLimit = 1
-            if let current = try context.fetch(request).first {
+            if let current = try notification(id: currentId, on: subscription) {
                 if candidate.time < current.time { return }
                 if candidate.time == current.time, currentId != polledSince { return }
             }
@@ -3659,7 +3708,8 @@ extension Store {
 /// The order this device stored messages in, as `Notification.arrival` (Model 11). ntfy's `time`
 /// is whole seconds and its ids are random, so messages sent in one second used to list in id
 /// order, which reads as random (eight builds posted in a burst listed 6, 8, 7, 5, 2, 3, 4, 1).
-/// A poll stores in the server's order and pushes are stored as they come, so the stamp breaks a
+/// A poll stores in the server's order. Pushes are stored as they come, which isn't always the order
+/// they were sent in, and the next poll puts those right (`Store.settleOrder`). So the stamp breaks a
 /// tie in `time` the way the sender sent them. Microseconds since 1970, strictly increasing within
 /// a process so a batch saved inside one microsecond keeps its order. Rows stored before Model 11
 /// have 0 and keep the old `id` tiebreak among themselves. `storedAt` can't do this:

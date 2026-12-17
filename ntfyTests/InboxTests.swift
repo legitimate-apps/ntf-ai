@@ -3395,6 +3395,79 @@ final class SameSecondOrderTests: XCTestCase {
         XCTAssertEqual(store.subscriptionSummaries()?[sub.objectID]?.lastNotification?.id, sent.last)
     }
 
+    /// `topic`'s messages 1...n as the server lists them, all in second `time`, ids in no order.
+    private func burst(_ topic: String, _ n: Int, at time: Int64) -> [Message] {
+        scrambledIDs(n).enumerated().map { Message(id: $1, time: time, event: "message", topic: topic, message: "\($0 + 1)") }
+    }
+
+    /// What build 89 of 1.44.0 did on a real iPhone (2026-12-17): eight messages sent in one go were
+    /// pushed as 3, 1, 2, 5, 6, 4, 8, 7 and stayed that way. The next poll lists them in order.
+    @MainActor
+    func testPushesOutOfOrderTakeTheServersOrderAtTheNextPoll() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: base, topic: "shuffled")
+        let sent = burst("shuffled", 8, at: Int64(Date().timeIntervalSince1970))
+        let list = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        for n in [3, 1, 2, 5, 6, 4, 8, 7] { XCTAssertNotNil(store.ingest(pushedMessage: sent[n - 1], baseUrl: base, topic: "shuffled")) }
+        XCTAssertEqual(list.notifications.map(\.message), ["7", "8", "4", "6", "5", "2", "1", "3"], "as they came")
+        XCTAssertEqual(store.topicsWithUnsettledOrder(), [sub], "the open app asks the server for the order")
+
+        XCTAssertEqual(store.save(notificationsFromMessages: sent, polledWith: try XCTUnwrap(store.pollRequest(for: sub)))?.count, 0, "nothing new to alert")
+        let newestFirst = ["8", "7", "6", "5", "4", "3", "2", "1"]
+        XCTAssertEqual(list.notifications.map(\.message), newestFirst, "the open topic, without a refetch")
+        list.refetch()
+        XCTAssertEqual(list.notifications.map(\.message), newestFirst, "a fresh fetch")
+        XCTAssertEqual(store.subscriptionSummaries()?[sub.objectID]?.lastNotification?.message, "8", "the topic list's preview")
+        XCTAssertEqual(store.topicsWithUnsettledOrder(), [], "settled: no further poll")
+
+        // The same answer again writes nothing, so nothing on screen redraws.
+        var written: [String] = []
+        let token = NotificationCenter.default.addObserver(forName: .NSManagedObjectContextDidSaveObjectIDs, object: nil, queue: nil) { note in
+            guard (note.object as? NSManagedObjectContext)?.persistentStoreCoordinator === store.context.persistentStoreCoordinator else { return }
+            for key in [NSInsertedObjectIDsKey, NSUpdatedObjectIDsKey] {
+                written += (note.userInfo?[key] as? Set<NSManagedObjectID> ?? []).compactMap(\.entity.name)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        _ = store.save(notificationsFromMessages: sent, polledWith: PollRequest(
+            subscriptionID: sub.objectID, baseUrl: base, topicUrl: topicUrl(baseUrl: base, topic: "shuffled"), since: nil, user: nil))
+        XCTAssertEqual(written.filter { $0 == "Notification" }, [])
+    }
+
+    /// A poll can land mid-burst, after a push of a later message than the last one it lists: 6 is in
+    /// before a poll that ends at 5. The next poll starts at 6 and must still put it after 5.
+    @MainActor
+    func testAPollInTheMiddleOfABurstKeepsTheOrderAcrossItsCursor() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: base, topic: "middle")
+        let sent = burst("middle", 8, at: Int64(Date().timeIntervalSince1970))
+        for n in [6, 2] { XCTAssertNotNil(store.ingest(pushedMessage: sent[n - 1], baseUrl: base, topic: "middle")) }
+        XCTAssertNotNil(store.save(notificationsFromMessages: Array(sent[0..<5]), polledWith: try XCTUnwrap(store.pollRequest(for: sub))))
+        for n in [8, 7] { XCTAssertNotNil(store.ingest(pushedMessage: sent[n - 1], baseUrl: base, topic: "middle")) }
+        XCTAssertEqual(store.topicsWithUnsettledOrder(), [sub])
+        let next = try XCTUnwrap(store.pollRequest(for: sub))
+        XCTAssertEqual(next.since, sent[4].id)
+        XCTAssertNotNil(store.save(notificationsFromMessages: Array(sent[5...]), polledWith: next))
+        let list = NotificationsObservable(subscriptionID: sub.objectID, context: store.context)
+        XCTAssertEqual(list.notifications.map(\.message), ["8", "7", "6", "5", "4", "3", "2", "1"])
+    }
+
+    @MainActor
+    func testOnlyPushesSharingASecondAskForTheOrder() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let now = Int64(Date().timeIntervalSince1970)
+        for topic in ["one", "two"] {
+            _ = store.saveSubscription(baseUrl: base, topic: topic)
+            XCTAssertNotNil(store.ingest(pushedMessage: Message(id: topic, time: now, event: "message", topic: topic), baseUrl: base, topic: topic))
+        }
+        XCTAssertEqual(store.topicsWithUnsettledOrder(), [], "one message a topic: nothing to order")
+        XCTAssertNotNil(store.ingest(pushedMessage: Message(id: "later", time: now + 1, event: "message", topic: "one"), baseUrl: base, topic: "one"))
+        XCTAssertEqual(store.topicsWithUnsettledOrder(), [], "different seconds order themselves")
+        XCTAssertNotNil(store.ingest(pushedMessage: Message(id: "again", time: now + 1, event: "message", topic: "one"), baseUrl: base, topic: "one"))
+        XCTAssertEqual(store.topicsWithUnsettledOrder().map(\.topic), ["one"])
+        XCTAssertEqual(store.topicsWithUnsettledOrder(now: Date().addingTimeInterval(180)), [], "older bursts wait for the next ordinary poll")
+    }
+
     @MainActor
     func testAnEditInTheSameSecondListsAsTheNewestMessage() throws {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
