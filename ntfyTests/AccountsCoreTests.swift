@@ -20,6 +20,8 @@ private final class FakeAccountServer {
     var deletedTokens: Set<String> = []
     var sendsAccountDeleted = true
     var subscriptions: [String: [(topic: String, name: String?)]] = [:]
+    /// Saved topics on other servers, kept as the real server keeps them: the base URL exactly as sent.
+    var elsewhere: [String: [(base: String, topic: String, name: String?)]] = [:]
     var reservations: [String: [String]] = [:]
     var recoverySecrets: [String: String] = [:]
     var vault: [String: (data: Data, etag: String)] = [:]
@@ -124,6 +126,7 @@ private final class FakeAccountServer {
             return ok()
         case ("GET", "/v1/account"):
             let subs = (subscriptions[user] ?? []).map { ["base_url": "https://acct.invalid", "topic": $0.topic, "display_name": $0.name as Any] }
+                + (elsewhere[user] ?? []).map { ["base_url": $0.base, "topic": $0.topic, "display_name": $0.name as Any] }
             let toks = tokens.filter { $0.value == user }.keys.sorted().map { ["token": $0, "label": "x"] }
             return ok(["username": accountNameOverride ?? user, "role": "user", "sync_topic": "st_\(user)", "subscriptions": subs,
                        "reservations": (reservations[user] ?? []).map { ["topic": $0, "everyone": "deny-all"] },
@@ -139,14 +142,29 @@ private final class FakeAccountServer {
             tokens = tokens.filter { $0.value != user }
             return ok()
         case ("POST", "/v1/account/subscription"):
+            if let other = json["base_url"] as? String, other != "https://acct.invalid" {
+                let topic = json["topic"] as! String
+                if elsewhere[user, default: []].contains(where: { $0.base == other && $0.topic == topic }) { return fail(409, 40903) }
+                elsewhere[user, default: []].append((other, topic, json["display_name"] as? String))
+                return ok()
+            }
             subscriptions[user, default: []].append((json["topic"] as! String, json["display_name"] as? String))
             return ok()
         case ("PATCH", "/v1/account/subscription"):
             let topic = json["topic"] as! String
+            if let other = json["base_url"] as? String, other != "https://acct.invalid" {
+                guard elsewhere[user]?.contains(where: { $0.base == other && $0.topic == topic }) == true else { return fail(404, 40401) }
+                elsewhere[user] = elsewhere[user]?.map { $0.base == other && $0.topic == topic ? (other, topic, json["display_name"] as? String) : $0 }
+                return ok()
+            }
             subscriptions[user] = subscriptions[user]?.map { $0.topic == topic ? (topic, json["display_name"] as? String) : $0 }
             return ok()
         case ("DELETE", "/v1/account/subscription"):
             let topic = request.value(forHTTPHeaderField: "X-Topic")
+            if let other = request.value(forHTTPHeaderField: "X-BaseURL"), other != "https://acct.invalid" {
+                elsewhere[user]?.removeAll { $0.base == other && $0.topic == topic }
+                return ok()
+            }
             subscriptions[user]?.removeAll { $0.topic == topic }
             return ok()
         case ("POST", "/v1/account/reservation"):
@@ -639,6 +657,8 @@ final class AccountsCoreTests: XCTestCase {
         _ = phone.store.saveSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign")
         await phone.session.sync()
         XCTAssertEqual(Set(server.subscriptions["alex"]?.map(\.topic) ?? []), ["before-signin", "added"])
+        XCTAssertEqual(server.elsewhere["alex"]?.map { $0.base + " " + $0.topic }, ["https://elsewhere.invalid foreign"],
+                       "a topic on another server is saved to the account too")
 
         _ = phone.store.delete(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: base, topic: "added")))
         await phone.session.sync()
@@ -648,6 +668,164 @@ final class AccountsCoreTests: XCTestCase {
         await phone.session.sync()
         XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: "before-signin"), "removed on another device")
         XCTAssertNotNil(phone.store.getSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign"))
+
+        server.elsewhere["alex"] = []
+        await phone.session.sync()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: "https://elsewhere.invalid", topic: "foreign"), "removed on another device")
+    }
+
+    // MARK: Topics on every server (#195)
+
+    /// Issue #195: an iPhone's topics on ntfy.sh and a self-hosted server reach a Mac signed into the
+    /// same account, and a rename and an unsubscribe travel both ways.
+    @MainActor
+    func testTopicsOnEveryServerReachAnotherDeviceBothWays() async throws {
+        let selfHosted = "https://home.example:8443/ntfy"
+        let phone = device()
+        _ = phone.store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts")
+        let garage = try XCTUnwrap(phone.store.saveSubscription(baseUrl: selfHosted, topic: "garage"))
+        phone.store.updateSubscription(subscription: garage, displayName: "Garage door")
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "own")
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.topic), ["own"])
+        XCTAssertEqual(Set(server.elsewhere["alex"]?.map { "\($0.base) \($0.topic) \($0.name ?? "-")" } ?? []),
+                       ["https://ntfy.sh phone-alerts -", "\(selfHosted) garage Garage door"])
+
+        let mac = device()
+        try await mac.session.signIn(username: "alex", password: "pw")
+        XCTAssertNotNil(mac.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts"))
+        XCTAssertEqual(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.customDisplayName, "Garage door")
+        XCTAssertNotNil(mac.store.getSubscription(baseUrl: base, topic: "own"))
+
+        mac.store.updateSubscription(subscription: try XCTUnwrap(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")),
+                                     displayName: "Garage")
+        await mac.session.sync()
+        await phone.session.sync()
+        XCTAssertEqual(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.customDisplayName, "Garage", "rename Mac -> phone")
+
+        phone.store.updateSubscription(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage")),
+                                       displayName: "Door")
+        _ = phone.store.delete(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts")))
+        await phone.session.sync()
+        await mac.session.sync()
+        XCTAssertEqual(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.customDisplayName, "Door", "rename phone -> Mac")
+        XCTAssertNil(mac.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts"), "unsubscribe phone -> Mac")
+
+        _ = mac.store.delete(subscription: try XCTUnwrap(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")))
+        await mac.session.sync()
+        await phone.session.sync()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage"), "unsubscribe Mac -> phone")
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: base, topic: "own"))
+        XCTAssertEqual(server.elsewhere["alex"]?.count ?? 0, 0)
+    }
+
+    /// The first sync after updating from a build that synced only this server's topics: its snapshot
+    /// is keyed by bare topic name. Nothing is unsubscribed, removed or renamed on either side; the
+    /// other servers' topics are only added (to the account from here, and here from the account).
+    @MainActor
+    func testFirstSyncAfterUpgradeRemovesNothingAndLeavesHomeTopicsAlone() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let phone = device(defaults: defaults)
+        try await phone.session.signUp(username: "alex", password: "pw")
+        for (topic, name) in [("a", "Alpha"), ("b", "")] {
+            let row = try XCTUnwrap(phone.store.saveSubscription(baseUrl: base, topic: topic))
+            phone.store.updateSubscription(subscription: row, displayName: name.isEmpty ? nil : name)
+        }
+        _ = phone.store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "x")
+        server.subscriptions["alex"] = [("a", "Alpha"), ("b", nil)]
+        server.elsewhere["alex"] = [("https://self.example/", "y", "Why")]
+        let records = AccountRecords(defaults: defaults)
+        var old = try XCTUnwrap(records.record(baseURL: base))
+        old.snapshot = ["a": "Alpha", "b": ""]
+        records.set(old, baseURL: base)
+        server.requests = []
+
+        await phone.session.sync()
+
+        let writes = server.requests.filter { $0.method != "GET" }.map { "\($0.method) \($0.body["base_url"] as? String ?? "") \($0.body["topic"] as? String ?? "")" }
+        XCTAssertEqual(writes, ["POST https://ntfy.sh x"], "the only write adds this device's ntfy.sh topic")
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.topic), ["a", "b"])
+        XCTAssertEqual(server.subscriptions["alex"]?.map(\.name), ["Alpha", nil])
+        XCTAssertEqual(localTopics(phone.store)["a"], "Alpha")
+        XCTAssertEqual(localTopics(phone.store)["b"], "")
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "x"))
+        XCTAssertEqual(phone.store.getSubscription(baseUrl: "https://self.example", topic: "y")?.customDisplayName, "Why")
+        XCTAssertEqual(Set(try XCTUnwrap(records.record(baseURL: base)).snapshot.keys),
+                       [topicUrl(baseUrl: base, topic: "a"), topicUrl(baseUrl: base, topic: "b"),
+                        topicUrl(baseUrl: "https://ntfy.sh", topic: "x"), topicUrl(baseUrl: "https://self.example", topic: "y")],
+                       "the snapshot is stored keyed by server and topic from now on")
+
+        server.requests = []
+        await phone.session.sync()
+        XCTAssertEqual(server.requests.filter { $0.method != "GET" }.count, 0, "a second sync has nothing to do")
+    }
+
+    /// A snapshot from an earlier build still carries what changed while the update installed: a topic
+    /// removed on another device goes here, one unsubscribed here leaves the account. Without the
+    /// migration both would come back.
+    @MainActor
+    func testOldSnapshotStillCarriesRemovalsBothWays() async throws {
+        let defaults = UserDefaults(suiteName: "AccountsCoreTests.\(UUID().uuidString)")!
+        let phone = device(defaults: defaults)
+        try await phone.session.signUp(username: "alex", password: "pw")
+        _ = phone.store.saveSubscription(baseUrl: base, topic: "removed-elsewhere")
+        server.subscriptions["alex"] = [("unsubscribed-here", nil)]
+        let records = AccountRecords(defaults: defaults)
+        var old = try XCTUnwrap(records.record(baseURL: base))
+        old.snapshot = ["removed-elsewhere": "", "unsubscribed-here": ""]
+        records.set(old, baseURL: base)
+
+        await phone.session.sync()
+
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: "removed-elsewhere"))
+        XCTAssertNil(phone.store.getSubscription(baseUrl: base, topic: "unsubscribed-here"))
+        XCTAssertEqual(server.subscriptions["alex"]?.count ?? 0, 0)
+    }
+
+    /// The account answers with whatever spelling a client saved ("https://ntfy.sh/", "http://ntfy.sh").
+    /// Changes go back in that spelling, since the server matches it exactly; otherwise a removal
+    /// would succeed without removing anything and the topic would come back at the next sync.
+    @MainActor
+    func testRemovalAndRenameUseTheSpellingTheAccountHas() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.elsewhere["alex"] = [("https://ntfy.sh/", "web", nil), ("http://ntfy.sh", "web", nil), ("https://lan.example/", "lamp", nil)]
+        await phone.session.sync()
+        XCTAssertNotNil(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "web"))
+        XCTAssertEqual((phone.store.getSubscriptions() ?? []).count, 2, "two spellings of one topic make one subscription")
+
+        phone.store.updateSubscription(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: "https://lan.example", topic: "lamp")),
+                                       displayName: "Lamp")
+        _ = phone.store.delete(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "web")))
+        await phone.session.sync()
+        XCTAssertEqual(server.elsewhere["alex"]?.map { "\($0.base) \($0.topic) \($0.name ?? "-")" }, ["https://lan.example/ lamp Lamp"])
+        await phone.session.sync()
+        XCTAssertNil(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "web"), "not brought back")
+    }
+
+    /// Entries a device must not subscribe to are skipped, never deleted from the account.
+    @MainActor
+    func testUnusableEntriesAreLeftInTheAccountAndNotSubscribed() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.elsewhere["alex"] = [("javascript:alert(1)", "x", nil), ("ftp://files.example", "y", nil),
+                                    ("https://ok.example", "bad/topic", nil), ("https://user:pw@ok.example", "z", nil),
+                                    ("https://ok.example", "fine", nil)]
+        await phone.session.sync()
+        XCTAssertEqual((phone.store.getSubscriptions() ?? []).compactMap(\.topic), ["fine"])
+        XCTAssertEqual(server.elsewhere["alex"]?.count, 5)
+    }
+
+    /// The cap counts topics on every server.
+    @MainActor
+    func testSyncCapCountsTopicsOnEveryServer() async throws {
+        let phone = device()
+        try await phone.session.signUp(username: "alex", password: "pw")
+        server.subscriptions["alex"] = (0..<300).map { ("h\($0)", nil) }
+        server.elsewhere["alex"] = (0...(AccountSession.maxSyncedTopics - 300)).map { ("https://ntfy.sh", "o\($0)", nil) }
+        await phone.session.sync()
+        XCTAssertEqual(phone.session.lastError, .tooManyTopics)
+        XCTAssertTrue((phone.store.getSubscriptions() ?? []).isEmpty, "nothing from the list is applied")
     }
 
     @MainActor

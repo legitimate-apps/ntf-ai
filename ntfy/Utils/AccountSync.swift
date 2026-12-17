@@ -4,7 +4,7 @@ import Foundation
 
 extension Foundation.Notification.Name {
     /// A topic was subscribed, unsubscribed or renamed on this device. `object` is the base URL.
-    /// A signed-in account on that server pushes the change to its saved-topic list.
+    /// Every signed-in account pushes the change to its saved-topic list, whichever server the topic is on.
     static let accountTopicsChangedLocally = Foundation.Notification.Name("accountTopicsChangedLocally")
 }
 
@@ -15,6 +15,62 @@ enum AccountTopicsChange {
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .accountTopicsChangedLocally, object: normalized)
         }
+    }
+}
+
+/// The account carries topics on every server (#195), as ntfy's own web app does. A topic is keyed
+/// by its server and name: the topic URL, with the base URL spelled the way a subscription on this
+/// device stores it (ntfy.sh aliases folded into https://ntfy.sh, the app's own aliases into its
+/// canonical URL, no trailing slash).
+enum AccountSyncKey {
+    /// The server a device may subscribe to for an entry from the account, or nil. Only http(s) with
+    /// a host, no login in the URL, no query or fragment: anything else is skipped, never removed.
+    static func server(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: trimmed),
+              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { return nil }
+        return normalizeBaseUrl(NtfyShAddress.ingress(trimmed))
+    }
+
+    static func make(server: String, topic: String) -> String { topicUrl(baseUrl: server, topic: topic) }
+
+    /// Snapshots written before #195 are keyed by bare topic name and hold only the account's own
+    /// server. Keys with a "/" are already topic URLs (a topic name never has one).
+    static func migrate(_ snapshot: [String: String], home: String) -> [String: String] {
+        var next: [String: String] = [:]
+        for (key, name) in snapshot where !key.contains("/") && isValidTopicName(key) {
+            next[make(server: normalizeBaseUrl(home), topic: key)] = name
+        }
+        for (key, name) in snapshot where key.contains("/") { next[key] = name }
+        return next
+    }
+}
+
+/// One topic in the account's list: where to subscribe, and every spelling of its server the list
+/// holds, since the server matches a removal or rename against the spelling exactly.
+struct AccountSyncEntry: Equatable {
+    let server: String
+    let topic: String
+    let displayName: String?
+    let spellings: [String]
+
+    static func group(_ topics: [AccountTopic]) -> [String: AccountSyncEntry] {
+        var entries: [String: AccountSyncEntry] = [:]
+        for item in topics {
+            guard isValidTopicName(item.topic), let server = AccountSyncKey.server(item.baseURL) else { continue }
+            let key = AccountSyncKey.make(server: server, topic: item.topic)
+            if let first = entries[key] {
+                // The first entry's name wins, as before; every spelling is kept.
+                guard !first.spellings.contains(item.baseURL) else { continue }
+                entries[key] = AccountSyncEntry(server: server, topic: item.topic, displayName: first.displayName,
+                                                spellings: first.spellings + [item.baseURL])
+            } else {
+                entries[key] = AccountSyncEntry(server: server, topic: item.topic, displayName: item.displayName, spellings: [item.baseURL])
+            }
+        }
+        return entries
     }
 }
 
@@ -30,8 +86,9 @@ enum AccountSyncAction: Equatable {
     case renameRemotely(name: String, remoteName: String)
 }
 
-/// The reconcile rule: a three-way merge of the account list (remote), this device's topics on
-/// the same server (local) and the list both agreed on after the last sync (snapshot).
+/// The reconcile rule: a three-way merge of the account list (remote), this device's topics
+/// (local) and the list both agreed on after the last sync (snapshot), each keyed by
+/// `AccountSyncKey` (server and topic).
 ///
 /// - On both: nothing, or a rename. A side whose name still matches the snapshot takes the other
 ///   side's name. With no snapshot (first sync), a name beats no name, otherwise remote wins.
@@ -99,6 +156,7 @@ enum AccountSyncPlan {
 struct AccountRecord: Codable, Equatable {
     var username: String
     var syncTopic: String?
+    /// Keyed by `AccountSyncKey`; an older build's bare topic names are read by `AccountSyncKey.migrate`.
     var snapshot: [String: String] = [:]
     /// Private topics this device made or got a vault key for. Sign-out removes them from the device.
     var privateTopics: [String]?

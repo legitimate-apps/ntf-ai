@@ -118,7 +118,8 @@ final class AccountSession: ObservableObject {
     private let records: AccountRecords
     private let keyStore: AccountKeyStoring
     private let makeClient: (ServerCredential?) -> AccountClient
-    private let subscribeLocally: (String) -> Void
+    /// (server, topic): subscribes this device the way the Add topic screen does.
+    private let subscribeLocally: (String, String) -> Void
     private let unsubscribeLocally: (Subscription) -> Void
     private let iterations: UInt32
     private let authIterations: UInt32
@@ -146,10 +147,7 @@ final class AccountSession: ObservableObject {
         self.keyStore = keyStore
         let factory = makeClient ?? { AccountClient(baseURL: $0, credential: $1) }
         self.makeClient = { factory(baseURL, $0) }
-        self.subscribeLocally = { topic in
-            if let subscribeLocally { subscribeLocally(baseURL, topic) }
-            else { SubscriptionManager(store: store).subscribe(baseUrl: baseURL, topic: topic) }
-        }
+        self.subscribeLocally = subscribeLocally ?? { SubscriptionManager(store: store).subscribe(baseUrl: $0, topic: $1) }
         self.unsubscribeLocally = unsubscribeLocally ?? { SubscriptionManager(store: store).unsubscribe($0) }
         self.iterations = iterations
         self.authIterations = authIterations
@@ -1134,7 +1132,7 @@ final class AccountSession: ObservableObject {
                 storage = .thisDeviceOnly
             }
         }
-        subscribeLocally(topic)
+        subscribeLocally(baseURL, topic)
         notePrivateTopics([topic])
         guard let subscription = store.getSubscription(baseUrl: baseURL, topic: topic),
               store.setEncryptionPassword(password, for: subscription) != nil else {
@@ -1199,7 +1197,7 @@ final class AccountSession: ObservableObject {
         // Topics this account reserved with everyone denied are its private topics, key or not, so
         // a sign-out without a connection still removes them.
         notePrivateTopics((info.reservations ?? []).filter { $0.everyone == "deny-all" && isValidTopicName($0.topic) }.map(\.topic))
-        let listed = info.topics(on: baseURL)
+        let listed = info.syncedTopics
         if listed.count <= Self.maxSyncedTopics {
             await applyList(listed, client: client, record: record, current: current)
         } else {
@@ -1215,59 +1213,74 @@ final class AccountSession: ObservableObject {
         if vaultState == .ready, !rotationInProgress { await pruneRecoveryWraps(client: client) }
     }
 
-    /// Reconciles the account's list with this device. Local changes are applied first, with no
-    /// suspension between reading the rows and writing them, and each only to a row that still
-    /// reads as it did when the plan was made: an edit made meanwhile wins, and the next sync
-    /// merges it.
-    private func applyList(_ listed: [AccountTopic], client: AccountClient, record: AccountRecord, current: () -> Bool) async {
-        let remote = Dictionary(listed.map { ($0.topic, Self.displayName($0.displayName)) }, uniquingKeysWith: { a, _ in a })
-        let localRows = localSubscriptions()
-        let local = localRows.mapValues { Self.name($0.customDisplayName) }
-        let plan = AccountSyncPlan.make(remote: remote, local: local, snapshot: record.snapshot)
+    /// Reconciles the account's list with this device, topics on every server. Local changes are
+    /// applied first, with no suspension between reading the rows and writing them, and each only to
+    /// a row that still reads as it did when the plan was made: an edit made meanwhile wins, and the
+    /// next sync merges it.
+    private func applyList(_ listed: [String: AccountSyncEntry], client: AccountClient, record: AccountRecord, current: () -> Bool) async {
+        let remote = listed.mapValues { Self.displayName($0.displayName) }
+        let localRows = syncedSubscriptions()
+        let local = localRows.mapValues { Self.name($0.row.customDisplayName) }
+        let previous = AccountSyncKey.migrate(record.snapshot, home: baseURL)
+        let plan = AccountSyncPlan.make(remote: remote, local: local, snapshot: previous)
         var succeeded = Set<String>()
-        func unchanged(_ topic: String) -> Subscription? {
-            guard let row = store.getSubscription(baseUrl: baseURL, topic: topic),
-                  Self.name(row.customDisplayName) == local[topic] else { return nil }
+        func unchanged(_ key: String) -> Subscription? {
+            guard let found = localRows[key], let row = store.getSubscription(baseUrl: found.storedServer, topic: found.topic),
+                  Self.name(row.customDisplayName) == local[key] else { return nil }
             return row
         }
-        for (topic, action) in plan {
+        for (key, action) in plan {
             switch action {
             case .keep:
-                succeeded.insert(topic)
+                succeeded.insert(key)
             case .subscribeLocally(let name):
-                guard store.getSubscription(baseUrl: baseURL, topic: topic) == nil else { continue }
-                subscribeLocally(topic)
-                if let subscription = store.getSubscription(baseUrl: baseURL, topic: topic) {
+                guard let entry = listed[key], store.getSubscription(baseUrl: entry.server, topic: entry.topic) == nil else { continue }
+                subscribeLocally(entry.server, entry.topic)
+                if let subscription = store.getSubscription(baseUrl: entry.server, topic: entry.topic) {
                     store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
-                    succeeded.insert(topic)
+                    succeeded.insert(key)
                 }
             case .unsubscribeLocally:
-                if let subscription = unchanged(topic) { unsubscribeLocally(subscription); succeeded.insert(topic) }
+                if let subscription = unchanged(key) { unsubscribeLocally(subscription); succeeded.insert(key) }
             case .renameLocally(let name):
-                if let subscription = unchanged(topic) {
+                if let subscription = unchanged(key) {
                     store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
-                    succeeded.insert(topic)
+                    succeeded.insert(key)
                 }
             case .addRemotely, .removeRemotely, .renameRemotely:
                 continue
             }
         }
-        for (topic, action) in plan {
+        for (key, action) in plan {
             guard current() else { return }
+            // A change to an entry goes to every spelling of its server the account holds.
+            let spellings = listed[key]?.spellings ?? []
+            func all(_ step: (String) async throws -> Void) async -> Bool {
+                for spelling in spellings { guard (try? await step(spelling)) != nil else { return false } }
+                return true
+            }
             switch action {
             case .addRemotely(let name):
-                if (try? await client.addSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
+                guard let found = localRows[key] else { continue }
+                let server = found.server == baseURL ? nil : found.server
+                if (try? await client.addSubscription(topic: found.topic, displayName: name.isEmpty ? nil : name, server: server)) != nil {
+                    succeeded.insert(key)
+                }
             case .removeRemotely:
-                if (try? await client.deleteSubscription(topic: topic)) != nil { succeeded.insert(topic) }
+                guard let entry = listed[key] else { continue }
+                if await all({ try await client.deleteSubscription(topic: entry.topic, server: $0) }) { succeeded.insert(key) }
             case .renameRemotely(let name, _):
-                if (try? await client.updateSubscription(topic: topic, displayName: name.isEmpty ? nil : name)) != nil { succeeded.insert(topic) }
+                guard let entry = listed[key] else { continue }
+                if await all({ try await client.updateSubscription(topic: entry.topic, displayName: name.isEmpty ? nil : name, server: $0) }) {
+                    succeeded.insert(key)
+                }
             default:
                 continue
             }
         }
         // Never fall back to the captured record: a nil one means signed out meanwhile.
         guard current(), var next = records.record(baseURL: baseURL) else { return }
-        next.snapshot = AccountSyncPlan.snapshot(after: plan, succeeded: succeeded, previous: record.snapshot)
+        next.snapshot = AccountSyncPlan.snapshot(after: plan, succeeded: succeeded, previous: previous)
         records.set(next, baseURL: baseURL)
     }
 
@@ -1307,6 +1320,21 @@ final class AccountSession: ObservableObject {
                 store.setEncryptionPassword(password, for: subscription)
             }
         }
+    }
+
+    /// This device's topics on every server, keyed by `AccountSyncKey`. `storedServer` is the row's
+    /// own spelling (an old `http://ntfy.sh` row keeps it), for looking the row up again.
+    private func syncedSubscriptions() -> [String: (row: Subscription, server: String, storedServer: String, topic: String)] {
+        var rows: [String: (row: Subscription, server: String, storedServer: String, topic: String)] = [:]
+        for subscription in store.getSubscriptions() ?? [] {
+            guard let stored = subscription.baseUrl, let topic = subscription.topic, isValidTopicName(topic),
+                  let server = AccountSyncKey.server(stored) else { continue }
+            let key = AccountSyncKey.make(server: server, topic: topic)
+            // Two rows for one topic (http://ntfy.sh and https://ntfy.sh): the canonical one speaks for both.
+            if rows[key] != nil, normalizeBaseUrl(stored) != server { continue }
+            rows[key] = (subscription, server, stored, topic)
+        }
+        return rows
     }
 
     private func localSubscriptions() -> [String: Subscription] {
@@ -1392,9 +1420,9 @@ final class AccountCenter: ObservableObject {
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in AccountCenter.shared.sessions.values.forEach { $0.stopWatching() } }
         })
-        observers.append(center.addObserver(forName: .accountTopicsChangedLocally, object: nil, queue: .main) { note in
-            guard let baseURL = note.object as? String else { return }
-            Task { @MainActor in AccountCenter.shared.sessions[baseURL]?.scheduleSync() }
+        // Accounts carry topics on every server (#195): any topic change is every account's change.
+        observers.append(center.addObserver(forName: .accountTopicsChangedLocally, object: nil, queue: .main) { _ in
+            Task { @MainActor in AccountCenter.shared.sessions.values.forEach { $0.scheduleSync() } }
         })
     }
 

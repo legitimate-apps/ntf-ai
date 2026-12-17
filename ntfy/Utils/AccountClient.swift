@@ -55,6 +55,10 @@ struct AccountInfo: Decodable, Equatable {
                 && isValidTopicName($0.topic) && seen.insert($0.topic).inserted
         }
     }
+
+    /// Every saved topic a device may subscribe to, on any server (#195), grouped by
+    /// `AccountSyncKey`. Entries it can't use are left out here and left alone in the account.
+    var syncedTopics: [String: AccountSyncEntry] { AccountSyncEntry.group((subscriptions ?? []).compactMap { $0 }) }
 }
 
 /// GET {base}/v1/ntf-ai/account-capabilities (unauthenticated): what a notif server adds on top of
@@ -349,24 +353,28 @@ struct AccountClient {
 
     // MARK: Saved-topic list
 
-    func addSubscription(topic: String, displayName: String?) async throws {
-        var body: [String: Any] = ["base_url": normalizeBaseUrl(baseURL), "topic": topic]
+    // An entry is keyed by its server's base URL and topic, and the server matches the base URL
+    // exactly as stored. `server` is the entry's server (nil: this account's own), sent as given:
+    // a change to an entry another client saved must use that client's spelling.
+
+    func addSubscription(topic: String, displayName: String?, server: String? = nil) async throws {
+        var body: [String: Any] = ["base_url": server ?? normalizeBaseUrl(baseURL), "topic": topic]
         if let displayName { body["display_name"] = displayName }
         let response = try await send("POST", "/v1/account/subscription", json: body)
         if response.status == 409 { return } // 40903: already saved, which is what we wanted.
         try expectOK(response)
     }
 
-    func updateSubscription(topic: String, displayName: String?) async throws {
-        var body: [String: Any] = ["base_url": normalizeBaseUrl(baseURL), "topic": topic]
+    func updateSubscription(topic: String, displayName: String?, server: String? = nil) async throws {
+        var body: [String: Any] = ["base_url": server ?? normalizeBaseUrl(baseURL), "topic": topic]
         body["display_name"] = displayName ?? NSNull()
         try await expectOK(send("PATCH", "/v1/account/subscription", json: body))
     }
 
     /// DELETE carries its keys in headers (no body), as the server reads them.
-    func deleteSubscription(topic: String) async throws {
+    func deleteSubscription(topic: String, server: String? = nil) async throws {
         try await expectOK(send("DELETE", "/v1/account/subscription",
-                                headers: ["X-BaseURL": normalizeBaseUrl(baseURL), "X-Topic": topic]))
+                                headers: ["X-BaseURL": server ?? normalizeBaseUrl(baseURL), "X-Topic": topic]))
     }
 
     // MARK: Reservations
