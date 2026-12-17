@@ -1241,7 +1241,8 @@ final class AccountSession: ObservableObject {
                     succeeded.insert(key)
                 }
             case .unsubscribeLocally:
-                if let subscription = unchanged(key) { unsubscribeLocally(subscription); succeeded.insert(key) }
+                // Every row of the topic, not only the one that speaks for it: a leftover would look new at the next sync.
+                if unchanged(key) != nil { syncedRows(under: key).forEach(unsubscribeLocally); succeeded.insert(key) }
             case .renameLocally(let name):
                 if let subscription = unchanged(key) {
                     store.updateSubscription(subscription: subscription, displayName: name.isEmpty ? nil : name)
@@ -1335,6 +1336,14 @@ final class AccountSession: ObservableObject {
             rows[key] = (subscription, server, stored, topic)
         }
         return rows
+    }
+
+    /// Every row here for one topic, whatever spelling of its server each was saved under.
+    private func syncedRows(under key: String) -> [Subscription] {
+        (store.getSubscriptions() ?? []).filter { row in
+            guard let topic = row.topic, let server = row.baseUrl.flatMap(AccountSyncKey.server) else { return false }
+            return AccountSyncKey.make(server: server, topic: topic) == key
+        }
     }
 
     private func localSubscriptions() -> [String: Subscription] {

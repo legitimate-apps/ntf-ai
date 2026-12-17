@@ -803,6 +803,26 @@ final class AccountsCoreTests: XCTestCase {
         XCTAssertNil(phone.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "web"), "not brought back")
     }
 
+    /// A device can hold two rows for one topic: an old `http://ntfy.sh` one and an `https://ntfy.sh`
+    /// one. A removal from the account takes both. One left behind would look like a new topic at the
+    /// next sync and go back to the account, and from there to every device.
+    @MainActor
+    func testRemovalElsewhereTakesEveryLocalRowOfTheTopic() async throws {
+        let phone = device()
+        _ = phone.store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "web")
+        _ = phone.store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "web")
+        _ = phone.store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "other")
+        XCTAssertEqual((phone.store.getSubscriptions() ?? []).count, 3, "two rows for one topic, and another topic")
+        try await phone.session.signUp(username: "alex", password: "pw")
+        XCTAssertEqual(Set(server.elsewhere["alex"]?.map { "\($0.base) \($0.topic)" } ?? []), ["https://ntfy.sh web", "https://ntfy.sh other"])
+
+        server.elsewhere["alex"]?.removeAll { $0.topic == "web" }
+        await phone.session.sync()
+        await phone.session.sync()
+        XCTAssertEqual((phone.store.getSubscriptions() ?? []).compactMap(\.topic), ["other"], "both rows are gone")
+        XCTAssertEqual(server.elsewhere["alex"]?.map(\.topic), ["other"], "the topic doesn't come back to the account")
+    }
+
     /// Entries a device must not subscribe to are skipped, never deleted from the account.
     @MainActor
     func testUnusableEntriesAreLeftInTheAccountAndNotSubscribed() async throws {

@@ -124,7 +124,7 @@ struct AccountPageView: View {
                     .accessibilityIdentifier("account-server")
             }
             // What the account carries between devices (#195), and what it doesn't.
-            Text(String(localized: "Your account keeps the topics you follow on any server. Logins and messages stay on each device."))
+            Text(String(localized: "Your account keeps the topics you follow on any server, but not your messages or your logins for other servers."))
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

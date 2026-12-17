@@ -190,49 +190,49 @@
         }
       }
     },
-    "Your account keeps the topics you follow on any server. Logins and messages stay on each device.": {
+    "Your account keeps the topics you follow on any server, but not your messages or your logins for other servers.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your account keeps the topics you follow on any server. Logins and messages stay on each device."
+            "value": "Your account keeps the topics you follow on any server, but not your messages or your logins for other servers."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Konto merkt sich die Themen, denen du folgst, auf jedem Server. Logins und Nachrichten bleiben auf jedem Gerät."
+            "value": "Dein Konto merkt sich die Themen, denen du folgst, auf jedem Server, aber nicht deine Nachrichten oder deine Anmeldedaten für andere Server."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu cuenta guarda los tópicos que sigues en cualquier servidor. Los accesos y los mensajes se quedan en cada dispositivo."
+            "value": "Tu cuenta guarda los tópicos que sigues en cualquier servidor, pero no tus mensajes ni tus credenciales de otros servidores."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre compte garde les sujets que vous suivez, sur tout serveur. Les identifiants et les messages restent sur chaque appareil."
+            "value": "Votre compte garde les sujets que vous suivez, sur tout serveur, mais pas vos messages ni vos identifiants pour d’autres serveurs."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il tuo account conserva gli argomenti che segui su qualsiasi server. Accessi e messaggi restano su ogni dispositivo."
+            "value": "Il tuo account conserva gli argomenti che segui su qualsiasi server, ma non i tuoi messaggi né le tue credenziali per altri server."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je account bewaart de onderwerpen die je volgt, op elke server. Inloggegevens en berichten blijven op elk apparaat."
+            "value": "Je account bewaart de onderwerpen die je volgt, op elke server, maar niet je berichten of je inloggegevens voor andere servers."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje konto zapamiętuje tematy, które obserwujesz, na każdym serwerze. Dane logowania i wiadomości zostają na każdym urządzeniu."
+            "value": "Twoje konto zapamiętuje tematy, które obserwujesz, na każdym serwerze, ale nie Twoje wiadomości ani dane logowania do innych serwerów."
           }
         }
       }
