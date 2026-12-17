@@ -10407,19 +10407,24 @@ final class TopicSignInNoticeTests: XCTestCase {
             try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
         }
-        XCTAssertFalse(try renderedText().contains("server refused"))
+        XCTAssertFalse(try renderedText().contains("needs a login"))
+        // No login is saved for this server (#195: a topic another device brought here), so the
+        // notice asks for one and offers the sign-in, rather than saying a sign-in was refused.
+        // With a login saved it says "The server refused the sign-in." (TopicLoginCopy).
         for status in [401, 403] {
             monitor.record(key: key, failure: PollFailure.classify(PollHTTPError(status: status, retryAfter: nil)))
             let visible = try renderedText()
-            XCTAssertTrue(visible.contains("server refused"), "First HTTP\(status) must explain refused sign-in: \(visible)")
+            XCTAssertTrue(visible.contains("topic-auth.example.org needs a login"), "First HTTP\(status) must say the server needs a login: \(visible)")
+            XCTAssertTrue(visible.contains("sign in to topic-auth.example.org"), "and offer the sign-in for that server: \(visible)")
+            XCTAssertFalse(visible.contains("server refused"), "nothing was refused: no login is saved")
             XCTAssertFalse(visible.contains("no messages yet"), "Do not contradict the failed refresh with empty-topic help")
             monitor.record(key: key, failure: nil)
-            XCTAssertFalse(try renderedText().contains("server refused"), "Successful refresh clears the notice in the same mounted view")
+            XCTAssertFalse(try renderedText().contains("needs a login"), "Successful refresh clears the notice in the same mounted view")
         }
         for failure in [PollFailure.unreachable, .rateLimited, .other] {
             monitor.record(key: key, failure: failure)
             let visible = try renderedText()
-            XCTAssertFalse(visible.contains("server refused"))
+            XCTAssertFalse(visible.contains("needs a login"))
             XCTAssertTrue(visible.contains("no messages yet"), "Other failures retain the existing empty state")
         }
     }
