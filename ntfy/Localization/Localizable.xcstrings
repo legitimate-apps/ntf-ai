@@ -1647,6 +1647,100 @@
         }
       }
     },
+    "Messages in the order they were sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages in the order they were sent"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten in der Reihenfolge, in der sie gesendet wurden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensajes en el orden en que se enviaron"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messaggi nell'ordine in cui sono stati inviati"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości w kolejności wysłania"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten in de volgorde waarin ze zijn verstuurd"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages dans l'ordre d'envoi"
+          }
+        }
+      }
+    },
+    "Messages sent in the same second now show in the order they were sent. A quick burst from a script or an agent used to come out shuffled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages sent in the same second now show in the order they were sent. A quick burst from a script or an agent used to come out shuffled."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten, die in derselben Sekunde gesendet werden, erscheinen jetzt in der Reihenfolge, in der sie gesendet wurden. Ein schneller Schwall von einem Skript oder Agenten kam bisher durcheinander an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes enviados en el mismo segundo ahora aparecen en el orden en que se enviaron. Una ráfaga rápida de un script o un agente antes salía desordenada."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi inviati nello stesso secondo ora compaiono nell'ordine in cui sono stati inviati. Una raffica veloce da uno script o da un agente prima arrivava in disordine."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości wysłane w tej samej sekundzie pojawiają się teraz w kolejności wysłania. Szybka seria ze skryptu lub od agenta wcześniej wyświetlała się pomieszana."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten die in dezelfde seconde zijn verstuurd, staan nu in de volgorde waarin ze zijn verstuurd. Een snelle reeks van een script of een agent kwam eerder door elkaar binnen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages envoyés dans la même seconde s'affichent désormais dans l'ordre d'envoi. Une rafale rapide venue d'un script ou d'un agent arrivait avant dans le désordre."
+          }
+        }
+      }
+    },
     "One column on the Mac again": {
       "extractionState": "manual",
       "localizations": {
