@@ -993,4 +993,49 @@ extension FcmTeardownLedgerTests {
         XCTAssertTrue(r.teardownLedger.entries.isEmpty)
         XCTAssertFalse(row.fcmSubscribed)
     }
+
+    func testABindThatLandsAfterItsTeardownSettledIsTornDownToo() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = live()
+        fake.delaySubscribe = true
+        r.reconcile(reason: "subscribed")
+        try r.setAppOnly(true, subscription: row)
+        fake.apply(0)
+        fake.complete(0)                  // the teardown settles and leaves the ledger,
+        drain()
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        fake.bindings.insert("alerts")    // and only then FCM applies the bind it overtook.
+        fake.subscribes[0].callback(nil)
+        drain()
+        XCTAssertEqual(fake.unsubscribes.map(\.name), ["alerts", "alerts"])
+        guard fake.unsubscribes.count == 2 else { return }
+        fake.apply(1)
+        fake.complete(1)
+        drain()
+        XCTAssertFalse(fake.bindings.contains("alerts"))
+        XCTAssertFalse(row.fcmSubscribed)
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        XCTAssertEqual(fake.unsubscribes.count, 2, "and it ends there")
+    }
+
+    /// Two spellings of one ntfy.sh topic, one of them kept in the app only: a rotation still binds
+    /// the name for the other, and confirms only the other.
+    func testTokenRotationBindsASharedNameForTheRowThatWantsIt() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        defaults.set(FcmSubscriptionReconciler.pushNamingVersion, forKey: FcmSubscriptionReconciler.defaultsKeyPushNaming)
+        let shared = topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        let quiet = store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")
+        let wanted = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        try r.setAppOnly(true, subscription: quiet)
+        drain()
+        let before = fake.subscribes.filter { $0.name == shared }.count
+        r.noteRegistrationToken("rotated-\(UUID().uuidString)")
+        drain()
+        XCTAssertEqual(fake.subscribes.filter { $0.name == shared }.count, before + 1)
+        XCTAssertTrue(wanted.fcmSubscribed)
+        XCTAssertFalse(quiet.fcmSubscribed)
+        XCTAssertFalse(fake.unsubscribes.contains { $0.name == shared })
+    }
 }

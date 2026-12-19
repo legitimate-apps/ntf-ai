@@ -200,12 +200,13 @@ final class FcmSubscriptionReconciler {
 
         let roundGeneration = store.fcmGeneration()
 
-        var work: [(topic: String, confirm: () -> Void)] = []
+        // `settled` runs after every bind FCM applied, current or not: what `confirm` can't see.
+        var work: [(topic: String, confirm: () -> Void, settled: () -> Void)] = []
 
         if !defaults.bool(forKey: Self.defaultsKeyPollSubscribed) {
             work.append((Self.pollTopic, { [weak self] in
                 self?.defaults.set(true, forKey: Self.defaultsKeyPollSubscribed)
-            }))
+            }, {}))
         }
 
         let pending: [(id: NSManagedObjectID, name: String)] = store.context.performAndWait {
@@ -220,17 +221,11 @@ final class FcmSubscriptionReconciler {
                 // withCurrentFcmGeneration runs this closure on the store's context.
                 guard let self, let row = try? self.store.context.existingObject(with: id) as? Subscription,
                       !row.isDeleted, let baseUrl = row.baseUrl, let topic = row.topic,
-                      firebaseTopic(baseUrl: baseUrl, topic: topic) == name else { return }
-                if row.appOnly {
-                    // Kept in the app only (1.45) while this bind was in flight. FCM may have applied
-                    // it after the teardown, leaving a binding nobody wants: journal the teardown
-                    // again and run one more round to send it. The flag stays false.
-                    _ = self.teardownLedger.record(name)
-                    self.lock.lock(); self.rerunRequested = true; self.lock.unlock()
-                    return
-                }
+                      firebaseTopic(baseUrl: baseUrl, topic: topic) == name,
+                      // Kept in the app only (1.45) while this bind was in flight: the flag stays false.
+                      !row.appOnly else { return }
                 self.store.setFcmSubscribed(row, true)
-            }))
+            }, { [weak self] in self?.tearDownIfKeptInAppOnly(id, name: name) }))
         }
 
         guard !work.isEmpty else {
@@ -261,12 +256,27 @@ final class FcmSubscriptionReconciler {
                 } else {
                     Log.d(self.tag, "Firebase subscribe confirmed for \(item.topic)")
                 }
+                if error == nil { item.settled() }
                 group.leave()
             }
         }
         group.notify(queue: .main) { [weak self] in
             self?.finish()
         }
+    }
+
+    /// A bind for a topic that was kept in the app only (1.45) while it was in flight. FCM may have
+    /// applied it after the topic's teardown, even one that has already settled and left the ledger,
+    /// so the binding can exist with nothing left to remove it: journal the teardown again and run
+    /// one more round to send it. A name another row wants push for is kept by that round's drain.
+    private func tearDownIfKeptInAppOnly(_ id: NSManagedObjectID, name: String) {
+        var appOnly = false
+        store.context.performAndWait {
+            appOnly = (try? store.context.existingObject(with: id) as? Subscription).map { !$0.isDeleted && $0.appOnly } ?? false
+        }
+        guard appOnly else { return }
+        teardownLedger.record(name)
+        lock.lock(); rerunRequested = true; lock.unlock() // the round is still in flight: its group waits for this callback
     }
 
     /// Move every binding to the names the current app base URL implies, if it changed.

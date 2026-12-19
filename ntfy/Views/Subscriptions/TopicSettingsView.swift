@@ -201,7 +201,8 @@ struct TopicSettingsView: View {
         sound = (TopicSound.builtins + TopicSoundLibrary.shared.imports).first { $0.id == chosen }?.title
             ?? String(localized: "Default")
         let interval = QuietTopicAlerts.shared.interval(for: identity)
-        quietAlert = interval == 0 ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
+        // Held while the topic is kept in the app only (1.45).
+        quietAlert = interval == 0 || subscription.appOnly ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
         quietHours = QuietHours.load()
     }
 

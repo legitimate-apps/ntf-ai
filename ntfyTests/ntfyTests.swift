@@ -7032,6 +7032,23 @@ extension ntfyTests {
         XCTAssertTrue(defaults.bool(forKey: RetiredDefaultServerMigration.defaultsKeyCompleted))
     }
 
+    /// From 1.45: a moved row keeps "in the app only", so its new name is never bound either.
+    func testAMovedTopicKeptInTheAppOnlyStaysThereAndBindsNothing() throws {
+        for (stored, run) in [
+            (retired, { (s: Store, d: UserDefaults, r: FcmSubscriptionReconciler) in _ = RetiredDefaultServerMigration.runIfNeeded(store: s, defaults: d, reconciler: r) }),
+            ("https://ntf-ai.app", { (s: Store, d: UserDefaults, r: FcmSubscriptionReconciler) in _ = HostedAliasRowMigration.run(store: s, defaults: d, reconciler: r) }),
+        ] {
+            let (store, defaults, fake, reconciler) = makeMigrationFixture()
+            try store.setTopicAppOnly(true, subscription: insertSubscription(store, baseUrl: stored, topic: "garage", messages: 1))
+            run(store, defaults, reconciler)
+            drainMainQueue()
+            let moved = try XCTUnwrap(store.getSubscription(baseUrl: replacement, topic: "garage"), stored)
+            XCTAssertTrue(moved.appOnly, stored)
+            XCTAssertFalse(fake.subscribed.contains("garage"), stored)
+            XCTAssertFalse(moved.fcmSubscribed, stored)
+        }
+    }
+
     func testRetiredTopicWithASavedLoginStays() {
         let (store, defaults, fake, reconciler) = makeMigrationFixture()
         insertSubscription(store, baseUrl: retired, topic: "garage", messages: 1)

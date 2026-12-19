@@ -2701,8 +2701,13 @@ class Store: ObservableObject {
                 }
                 return subscriptionTopic == topic && normalizeBaseUrl(baseUrl) == normalizedDefaultBaseUrl
             } ?? matchingSubscriptions.first
+            // Another spelling of the same topic can share the push's name: the wake-up is for the row
+            // that wants push, not for one kept in the app only (1.45), whose alert would be quiet.
+            let wanted = prioritizedMatch.flatMap { match in
+                match.appOnly ? matchingSubscriptions.first { !$0.appOnly && $0.urlHash() == match.urlHash() } : nil
+            }
 
-            match = prioritizedMatch.flatMap { subscription in
+            match = (wanted ?? prioritizedMatch).flatMap { subscription in
                 guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else {
                     return nil
                 }

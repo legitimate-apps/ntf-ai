@@ -109,11 +109,6 @@ final class QuietTopicAlerts {
         }
     }
 
-    func isPaused(identity: String) -> Bool {
-        defaults.synchronize()
-        return defaults.dictionary(forKey: Self.identifier(identity))?["paused"] as? Bool == true
-    }
-
     /// Normal NSE delivery waits for its scheduling callbacks before handing execution to iOS.
     /// Expiry deliberately bypasses this wait, just as it bypasses database and alert locks.
     func flush(_ completion: @escaping () -> Void) { pending.notify(queue: queue, execute: completion) }

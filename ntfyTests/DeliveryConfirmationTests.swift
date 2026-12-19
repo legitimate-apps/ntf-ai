@@ -82,6 +82,17 @@ final class DeliveryConfirmationTests: XCTestCase {
         XCTAssertEqual(bodies.map { $0.components(separatedBy: ":")[1] }, ["open"])
     }
 
+    /// From 1.45: nobody is told of a message on a topic kept in the app only, so the agent isn't told it arrived.
+    func testATopicKeptInTheAppOnlyConfirmsNothing() throws {
+        try store.setTopicAppOnly(true, subscription: subscription)
+        push(message("m1"))
+        try poll(message("m2"))
+        XCTAssertEqual(bodies, [])
+        try store.setTopicAppOnly(false, subscription: subscription)
+        push(message("m3"))
+        XCTAssertEqual(sent.count, 1, "back on push")
+    }
+
     func testNothingIsSentWithoutBeingAskedOrWhenItNoLongerMatters() {
         push(message("plain", tags: ["agent"]))
         push(message("not-an-agent", tags: ["rcpt"]))

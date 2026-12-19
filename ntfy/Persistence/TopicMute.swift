@@ -218,7 +218,10 @@ struct NotificationPolicySnapshot: Codable, Equatable {
     /// it names (the app's own when none). Nil when the snapshot doesn't know it.
     func resolve(userInfo: [AnyHashable: Any]) -> Topic? {
         let name = userInfo["topic"] as? String ?? ""
-        if let byHash = topics.first(where: { $0.hash == name }) { return byHash }
+        // Two spellings of one ntfy.sh topic share a hash: one kept in the app only (1.45) must not
+        // quiet the other's alert.
+        let byHash = topics.filter { $0.hash == name }
+        if let match = byHash.first(where: { $0.appOnly != true }) ?? byHash.first { return match }
         let server = normalizeBaseUrl(userInfo["base_url"] as? String ?? Config.appBaseUrl)
         return topics.first { $0.topic == name && normalizeBaseUrl($0.baseUrl) == server }
     }

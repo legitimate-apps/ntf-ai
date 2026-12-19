@@ -77,6 +77,16 @@ final class ManagedConfigurationTests: XCTestCase {
         XCTAssertTrue(errors.isEmpty)
     }
 
+    func testARefreshKeepsAManagedTopicInTheAppOnly() throws {
+        apply(["topics": [topic("alerts")]])
+        let row = try XCTUnwrap(store.getSubscriptions()?.first)
+        try manager.reconciler.setAppOnly(true, subscription: row)
+        let binds = subscriber.calls.count
+        apply(["topics": [topic("alerts", displayName: "Renamed by admin")]])
+        XCTAssertEqual(row.customDisplayName, "Renamed by admin")
+        XCTAssertTrue(row.appOnly)
+        XCTAssertEqual(subscriber.calls.count, binds, "nothing binds it")
+    }
     func testReapplyAndNewReaderDoNotDuplicateOrRepeatFCMOrPoll() throws {
         let configuration: [String: Any] = ["defaultServer": server, "topics": [topic("alerts")]]
         apply(configuration)

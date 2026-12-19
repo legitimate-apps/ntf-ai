@@ -14,6 +14,8 @@ struct QuietTopicView: View {
 
     var body: some View {
         Form {
+            // Its alert is held: an alert is a notification too (QuietTopicAlerts.setPaused).
+            if subscription.appOnly { Section { TopicMuteStatus(subscription: subscription) } }
             Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline."))) {
                 choice(0, title: String(localized: "Off"))
                 ForEach(QuietTopicAlerts.intervals, id: \.self) { interval in
@@ -59,12 +61,12 @@ struct QuietTopicView: View {
             }
         } label: {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).foregroundColor(.primary).fixedSize(horizontal: false, vertical: true)
+                Text(title).foregroundColor(subscription.appOnly ? .secondary : .primary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if selected == interval { Image(systemName: "checkmark").accessibilityHidden(true) }
             }
         }
-        .disabled(saving)
+        .disabled(saving || subscription.appOnly)
         .accessibilityAddTraits(selected == interval ? .isSelected : [])
         .accessibilityIdentifier("quiet-interval-\(Int(interval))")
     }
