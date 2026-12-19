@@ -444,7 +444,9 @@ extension TopicMuteTests {
         XCTAssertEqual(NotificationsObservable(subscriptionID: log.objectID, context: store.context).notifications.compactMap(\.id), ["l3", "l2", "l1"])
         XCTAssertEqual(NotificationsObservable(scope: .activity, context: store.context).notifications.compactMap(\.id), ["b"], "a list opened now")
         XCTAssertEqual(log.unreadCount(), 3)
+        XCTAssertEqual(store.totalUnreadCount(), 1, "no number on the icon or the Inbox tab for what the Inbox leaves out")
         try store.setTopicAppOnly(false, subscription: log)
+        XCTAssertEqual(store.totalUnreadCount(), 4)
         XCTAssertEqual(activity.notifications.compactMap(\.id), ["l3", "l2", "l1", "b"])
         // A mute it already had outlives both switches.
         try store.setTopicMute(until: .distantFuture, subscription: log)

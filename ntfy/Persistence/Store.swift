@@ -1743,7 +1743,8 @@ class Store: ObservableObject {
 
     private static let subscribedUnreadPredicate = NSPredicate(format: "subscription != nil AND read == NO")
 
-    /// Unread notifications across every subscription — what the app icon badge shows.
+    /// Unread notifications across every subscription: what the app icon badge and the Inbox tab show. Muted topics count,
+    /// as the mute screen says. Topics kept in the app only don't: a number on the icon is a notification too.
     ///
     /// A count fetch rather than summing `Subscription.unreadCount()` over the subscription list:
     /// it resolves in SQLite instead of faulting in every notification, and because it goes to the
@@ -1753,7 +1754,10 @@ class Store: ObservableObject {
         var count = 0
         context.performAndWait {
             let request: NSFetchRequest<Notification> = Notification.fetchRequest()
-            request.predicate = Self.subscribedUnreadPredicate
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                Self.subscribedUnreadPredicate,
+                NSPredicate(format: "subscription.appOnly == nil OR subscription.appOnly == NO")
+            ])
             do {
                 count = try context.count(for: request)
             } catch {

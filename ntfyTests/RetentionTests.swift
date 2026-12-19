@@ -357,6 +357,7 @@ final class RetentionTests: XCTestCase {
         let app = Store(inMemory: true, storeURL: url)
         diskStores.append(app)
         app.saveNotificationRetention(.month)
+        app.retentionContext.performAndWait {} // the save starts a prune; finish it before inserting rows
         let sub = app.saveSubscription(baseUrl: "https://retention.example", topic: "race")
         let now = Date()
         let row = ntfy.Notification(context: app.context)
