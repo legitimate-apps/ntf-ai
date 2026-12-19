@@ -83,6 +83,9 @@ final class FcmSubscriptionReconciler {
     /// Registers the ntfy.sh watch set on the same triggers (nil in tests that only exercise FCM).
     let bridge: NtfyShBridge?
     private var teardownsInFlight: [String: (request: UUID, started: Date)] = [:]
+    /// Binds FCM hasn't answered yet, counted by name (two rows can share one). A teardown that settles
+    /// meanwhile stays in the ledger: FCM may still apply the bind, even after this launch is killed.
+    private var bindsInFlight: [String: Int] = [:]
     static let teardownTimeout: TimeInterval = 120
 
     init(store: Store,
@@ -225,7 +228,7 @@ final class FcmSubscriptionReconciler {
                       // Kept in the app only (1.45) while this bind was in flight: the flag stays false.
                       !row.appOnly else { return }
                 self.store.setFcmSubscribed(row, true)
-            }, { [weak self] in self?.tearDownIfKeptInAppOnly(id, name: name) }))
+            }, { [weak self] in self?.tearDownIfUnwanted(id, name: name) }))
         }
 
         guard !work.isEmpty else {
@@ -236,6 +239,9 @@ final class FcmSubscriptionReconciler {
 
         Log.d(tag, "reconcile(\(reason)): (re-)subscribing \(work.count) topic(s)")
         let group = DispatchGroup()
+        lock.lock()
+        for item in work { bindsInFlight[item.topic, default: 0] += 1 }
+        lock.unlock()
         for item in work {
             group.enter()
             subscriber.subscribe(toTopic: item.topic) { [weak self] error in
@@ -257,6 +263,7 @@ final class FcmSubscriptionReconciler {
                     Log.d(self.tag, "Firebase subscribe confirmed for \(item.topic)")
                 }
                 if error == nil { item.settled() }
+                self.bindAnswered(item.topic)
                 group.leave()
             }
         }
@@ -265,18 +272,34 @@ final class FcmSubscriptionReconciler {
         }
     }
 
-    /// A bind for a topic that was kept in the app only (1.45) while it was in flight. FCM may have
-    /// applied it after the topic's teardown, even one that has already settled and left the ledger,
-    /// so the binding can exist with nothing left to remove it: journal the teardown again and run
-    /// one more round to send it. A name another row wants push for is kept by that round's drain.
-    private func tearDownIfKeptInAppOnly(_ id: NSManagedObjectID, name: String) {
-        var appOnly = false
+    /// A bind FCM applied for a topic that stopped wanting it while it was in flight: kept in the app
+    /// only (1.45), or deleted (1.46). FCM may have applied it after the topic's teardown, even one that
+    /// has already settled and left the ledger, so the binding can exist with nothing left to remove it:
+    /// journal the teardown again and run one more round to send it. A name another row wants (the topic
+    /// added again, another spelling of it) is left alone; that row's own bind covers it.
+    private func tearDownIfUnwanted(_ id: NSManagedObjectID, name: String) {
+        var wanted = false
         store.context.performAndWait {
-            appOnly = (try? store.context.existingObject(with: id) as? Subscription).map { !$0.isDeleted && $0.appOnly } ?? false
+            guard let row = try? store.context.existingObject(with: id) as? Subscription, !row.isDeleted, !row.appOnly,
+                  let baseUrl = row.baseUrl, let topic = row.topic else { return }
+            wanted = firebaseTopic(baseUrl: baseUrl, topic: topic) == name
         }
-        guard appOnly else { return }
+        // A store that can't be read counts as unwanted here: the drain reads it again before it sends
+        // anything, and keeps a name some row wants.
+        guard !wanted, namesNeededBySubscriptions()?.contains(name) != true else { return }
         teardownLedger.record(name)
         lock.lock(); rerunRequested = true; lock.unlock() // the round is still in flight: its group waits for this callback
+    }
+
+    private func bindAnswered(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        let left = (bindsInFlight[name] ?? 1) - 1
+        bindsInFlight[name] = left > 0 ? left : nil
+    }
+
+    private func isBinding(_ name: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return bindsInFlight[name] != nil
     }
 
     /// Move every binding to the names the current app base URL implies, if it changed.
@@ -453,7 +476,8 @@ final class FcmSubscriptionReconciler {
             if error == nil {
                 // A live row needs a durable stale flag before retiring the repair marker. The
                 // liveness pass does that below; a failed Core Data save keeps the marker pending.
-                if let needed = self.namesNeededBySubscriptions(), !needed.contains(entry.name) {
+                // A bind still unanswered keeps it too: FCM may apply that one last.
+                if !self.isBinding(entry.name), let needed = self.namesNeededBySubscriptions(), !needed.contains(entry.name) {
                     self.teardownLedger.remove(entry)
                 }
             } else {

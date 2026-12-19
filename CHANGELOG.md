@@ -4,6 +4,10 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## Unreleased
+
+- A topic you delete right after adding it can't keep sending notifications any more, even if its push subscription was still on its way.
+
 ## 1.45.0
 
 - Put topics in groups, like Home Assistant or Shopify, and choose how the Topics screen shows them: Sections, which fold and show how many messages are unread; Chips, which filter the list; or None, the plain list. Touch and hold a topic (right-click on a Mac) and choose Move to group to start, or go to Settings > Display > Edit groups. Groups stay on this device.

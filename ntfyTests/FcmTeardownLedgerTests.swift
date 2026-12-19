@@ -1003,9 +1003,10 @@ extension FcmTeardownLedgerTests {
         r.reconcile(reason: "subscribed")
         try r.setAppOnly(true, subscription: row)
         fake.apply(0)
-        fake.complete(0)                  // the teardown settles and leaves the ledger,
-        drain()
-        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        fake.complete(0)                  // the teardown settles while the bind is unanswered (it stays
+        drain()                           // in the ledger from 1.46, in case the app is killed here),
+        XCTAssertEqual(r.teardownLedger.entries.map(\.name), ["alerts"])
+        XCTAssertEqual(fake.unsubscribes.count, 1, "kept, not sent again")
         fake.bindings.insert("alerts")    // and only then FCM applies the bind it overtook.
         fake.subscribes[0].callback(nil)
         drain()
