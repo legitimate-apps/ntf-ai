@@ -6,6 +6,12 @@ import FirebaseMessaging
 import UserNotifications
 import UIKit
 
+/// Not state on purpose: a row holds the groups while its topic's page is still sliding in, and drawing the list again
+/// right then closed that page when the list was scrolled (seen on a Mac with 40 topics, 1.45).
+private final class HeldGroups {
+    var book: TopicGroupBook?
+}
+
 struct SubscriptionListView: View {
     let tag = "SubscriptionList"
     var linkRoute: TopicLinkRoute? = nil
@@ -29,7 +35,7 @@ struct SubscriptionListView: View {
     @State private var newGroupTopic: Subscription?
     /// The groups as they were when a row opened its topic's page or settings, shown until you are back at the list.
     /// SwiftUI closes both when that row goes or moves off the screen, and a topic's group is changed from just there.
-    @State private var heldGroups: TopicGroupBook?
+    @State private var held = HeldGroups()
     @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
@@ -164,7 +170,7 @@ struct SubscriptionListView: View {
         })
         .overlay(MarkAllReadUndoSlot())
         .onAppear {
-            if heldGroups != nil { withAnimation { heldGroups = nil } }
+            releaseGroups()
             if let linkRoute, !handledTopicLink {
                 handledTopicLink = true
                 switch linkRoute {
@@ -181,7 +187,7 @@ struct SubscriptionListView: View {
     private var topicRows: some View {
         let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
         let waitingByTopic = waitingByTopic
-        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: heldGroups ?? groups.book, filter: groups.filter) {
+        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: held.book ?? groups.book, filter: groups.filter) {
             TopicGroupFacts(identity: $0.groupIdentity, pinned: $0.pinned, muted: TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly),
                             unread: subscriptionsModel.summaries[$0.objectID]?.unread ?? $0.unreadCount(),
                             waiting: waitingByTopic[$0.objectID] != nil)
@@ -206,13 +212,24 @@ struct SubscriptionListView: View {
                                         waiting: waitingByTopic[subscription.objectID],
                                         open: twoPanes ? { open(subscription) } : nil,
                                         onNewGroup: { newGroupTopic = subscription },
-                                        onHold: { held in withAnimation { heldGroups = held ? (heldGroups ?? groups.book) : nil } })
+                                        onHold: { $0 ? holdGroups() : releaseGroups() })
                     .paneRow(selected: twoPanes && openedSubscription == subscription)
                     // A rule above the first row read as an underline on the large title, or on a group's header.
                     .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
             }
         }
+    }
+
+    private func holdGroups() {
+        if held.book == nil { held.book = groups.book }
+    }
+
+    /// Draws the list again only when a group changed meanwhile.
+    private func releaseGroups() {
+        guard let book = held.book else { return }
+        held.book = nil
+        if book != groups.book { withAnimation { groups.objectWillChange.send() } }
     }
 
     private var addTopicLink: TopicLink? {
