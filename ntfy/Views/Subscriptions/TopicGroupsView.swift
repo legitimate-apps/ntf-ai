@@ -214,12 +214,16 @@ struct TopicGroupsView: View {
                             .accessibilityElement(children: .combine)
                     }
                     .contextMenu {
+                        Section {
+                            moveButton(group, by: -1, title: String(localized: "Move up"), symbol: "arrow.up")
+                            moveButton(group, by: 1, title: String(localized: "Move down"), symbol: "arrow.down")
+                        }
                         Button(role: .destructive) { deleting = group } label: {
                             Label(String(localized: "Delete group"), systemImage: AppSymbol.delete())
                         }
                     }
                 }
-                .onMove { offsets, offset in groups.update { $0.move(from: offsets, to: offset) } }
+                .onMove(perform: Self.dragsToReorder ? { offsets, offset in groups.update { $0.move(from: offsets, to: offset) } } : nil)
                 .onDelete { deleting = $0.first.map { groups.book.groups[$0] } }
                 Button { creating = true } label: {
                     Label(String(localized: "New group"), systemImage: AppSymbol.add)
@@ -244,6 +248,16 @@ struct TopicGroupsView: View {
         .onChange(of: groups.book.groups.isEmpty) { if $0 { editMode = .inactive } }
         .sheet(isPresented: $creating) { NewTopicGroupView() }
         .deleteGroupAlert($deleting)
+    }
+
+    /// Not on a Mac: there a dragged row of an iPad app's list didn't move, and stayed floating over the app until it was
+    /// quit (macOS 27.2, 12-19, in a bare List too). The menu moves it everywhere.
+    private static let dragsToReorder = !ProcessInfo.processInfo.isiOSAppOnMac
+
+    @ViewBuilder private func moveButton(_ group: TopicGroup, by step: Int, title: String, symbol: String) -> some View {
+        if groups.book.canMove(group.id, by: step) {
+            Button { withAnimation { groups.update { $0.move(group.id, by: step) } } } label: { Label(title, systemImage: symbol) }
+        }
     }
 
     private func count(_ group: TopicGroup) -> Int {

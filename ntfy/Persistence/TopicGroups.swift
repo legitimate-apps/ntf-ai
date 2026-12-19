@@ -76,6 +76,16 @@ struct TopicGroupBook: Codable, Equatable {
 
     mutating func move(from offsets: IndexSet, to offset: Int) { groups.move(fromOffsets: offsets, toOffset: offset) }
 
+    /// Whether a group has room to go one place up (-1) or down (1).
+    func canMove(_ id: String, by step: Int) -> Bool {
+        groups.firstIndex { $0.id == id }.map { groups.indices.contains($0 + step) } ?? false
+    }
+
+    mutating func move(_ id: String, by step: Int) {
+        guard canMove(id, by: step), let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        groups.swapAt(index, index + step)
+    }
+
     mutating func put(_ topic: String, in id: String?) {
         members[topic] = id.flatMap { id in groups.contains { $0.id == id } ? id : nil }
     }
