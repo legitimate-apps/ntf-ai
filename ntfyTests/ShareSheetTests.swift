@@ -59,13 +59,64 @@ final class ShareSheetTests: XCTestCase {
         XCTAssertEqual(topic.ntf, "ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'")
     }
 
-    /// A new encrypted topic listed curl commands and its URL, which all send plaintext.
-    func testAnEmptyEncryptedTopicOffersOnlyTheEncryptingCommand() {
-        func texts(_ encrypted: Bool) -> [String] {
-            TopicPublishHelp.blocks(baseUrl: "https://ntfy-me.com", topic: "alerts-abc", encrypted: encrypted, auth: .none).map(\.text)
+    /// What a new topic offers (1.45). A new encrypted topic once listed curl commands and its URL, which all send plaintext.
+    func testAnEmptyTopicOffersWhatWorksThere() {
+        func rows(encrypted: Bool = false, auth: PublishCommand.Auth = .none, sendRefused: Bool = false) -> [TopicPublishHelp.Row] {
+            TopicPublishHelp.rows(baseUrl: "https://ntfy-me.com", topic: "alerts-abc", encrypted: encrypted, auth: auth, sendRefused: sendRefused)
         }
-        XCTAssertEqual(texts(true), ["ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'"])
-        XCTAssertEqual(texts(false).count, 3)
+        let address = TopicPublishHelp.Row.address("https://ntf-ai.app/alerts-abc")
+        let curl = TopicPublishHelp.Row.command("curl -d 'Hello from notif' 'https://ntf-ai.app/alerts-abc'")
+        let ntf = TopicPublishHelp.Row.command("ntf send --topic 'alerts-abc' --password-env NTF_TOPIC_PASSWORD 'Hello from notif'")
+        XCTAssertEqual(rows(), [.test, address, curl, .connect])
+        XCTAssertNil(TopicPublishHelp.note(encrypted: false, auth: .none))
+
+        XCTAssertEqual(rows(encrypted: true), [.test, ntf, .connect], "nothing that sends in the clear")
+        XCTAssertEqual(rows(encrypted: true, auth: .init(username: "phil")), [.test, ntf, .connect])
+        XCTAssertTrue(TopicPublishHelp.note(encrypted: true, auth: .none)?.contains("NTF_TOPIC_PASSWORD") == true)
+
+        XCTAssertEqual(rows(auth: .init(username: "phil")),
+                       [.test, address, .command("curl --user 'phil' -d 'Hello from notif' 'https://ntf-ai.app/alerts-abc'"), .connect])
+        XCTAssertTrue(TopicPublishHelp.note(encrypted: false, auth: .init(username: "phil"))?.contains("phil") == true)
+        XCTAssertTrue(TopicPublishHelp.note(encrypted: false, auth: .init(accessToken: true))?.contains("<token>") == true,
+                      "the command's placeholder is explained")
+
+        XCTAssertEqual(rows(sendRefused: true), [address, curl, .connect], "no test where the server refuses one")
+        XCTAssertNotNil(TopicPublishHelp.note(encrypted: false, auth: .none, sendRefused: true))
+    }
+
+    /// The server's answer to a message is the only way to learn a topic is read-only for this login.
+    func testARefusedMessageIsRememberedUntilOneGetsThroughOrTheLoginChanges() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let base = "https://refusal-\(UUID().uuidString.lowercased()).invalid"
+        let topic = store.saveSubscription(baseUrl: base, topic: "status")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RefusalProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        func publish(_ status: Int, _ body: String) {
+            RefusalProtocol.answer = (status, body)
+            let done = expectation(description: "answered")
+            ApiService().publish(subscription: topic, user: nil, message: "x", title: "", session: session, cooldown: ServerCooldown(defaults: nil),
+                                 completionHandler: { done.fulfill() }, failureHandler: { _ in done.fulfill() })
+            wait(for: [done], timeout: 5)
+        }
+        var refused: Bool { TopicSendRefusal.contains(baseUrl: base, topic: "status") }
+        let forbidden = #"{"code":40301,"http":403,"error":"forbidden"}"#
+
+        publish(403, "<html>blocked by a proxy</html>")
+        XCTAssertFalse(refused, "a proxy's refusal says nothing about the topic")
+        publish(403, forbidden)
+        XCTAssertTrue(refused)
+        XCTAssertFalse(TopicSendRefusal.contains(baseUrl: base, topic: "other"))
+        publish(200, #"{"id":"a","topic":"status"}"#)
+        XCTAssertFalse(refused)
+
+        publish(403, forbidden)
+        XCTAssertTrue(store.saveUser(baseUrl: base, credential: .accessToken("tk_writer")))
+        XCTAssertFalse(refused, "another login may be allowed to send")
+        publish(403, forbidden)
+        store.delete(subscription: topic)
+        XCTAssertFalse(refused, "goes with the topic")
     }
 
     /// Signing in to a notif account saves its login for ntf-ai.app, where a topic that isn't private takes anyone's
@@ -208,4 +259,17 @@ final class ShareSheetTests: XCTestCase {
         notification.attachmentLocalPath = nil
         XCTAssertEqual(ShareRequest.message(notification)?.items.count, 1, "no file: the link rides in the text")
     }
+}
+
+private final class RefusalProtocol: URLProtocol {
+    static var answer = (status: 200, body: "")
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.answer.status, httpVersion: nil,
+                                                              headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.answer.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

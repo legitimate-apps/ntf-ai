@@ -6653,17 +6653,9 @@ final class NewcomerSetupTests: XCTestCase {
         XCTAssertFalse(command.contains(" ntf-ai.app/"), "no scheme-less URL anywhere: \(command)")
     }
 
-    func testTitledCommandSetsTitleAndPriorityAndPublishesToTheFullUrl() {
-        let command = PublishCommand.titled(baseUrl: "https://ntfy.home.io/", topic: "backups")
-        XCTAssertTrue(command.hasPrefix("curl "), command)
-        XCTAssertTrue(command.contains("-H 'Title: "), command)
-        XCTAssertTrue(command.contains("-H 'Priority: high'"), command)
-        XCTAssertTrue(command.hasSuffix(" 'https://ntfy.home.io/backups'"), command)
-    }
-
     func testShownCommandsAreSingleLineSoTheyPasteIntoAShell() {
         for command in [PublishCommand.simple(baseUrl: "https://ntfy-me.com", topic: "a"),
-                        PublishCommand.titled(baseUrl: "https://ntfy-me.com", topic: "a")] {
+                        PublishCommand.agentSend(baseUrl: "https://ntfy-me.com", topic: "a")] {
             XCTAssertFalse(command.contains("\n"), command)
             XCTAssertFalse(command.hasPrefix("$"), "the copied text must not carry a prompt: \(command)")
         }
@@ -6749,7 +6741,7 @@ final class NewcomerSetupTests: XCTestCase {
         // RED before the fix: the URL was bare, so `&` backgrounded curl and `$` expanded.
         for base in ["https://example.com/ntfy&prod", "https://example.com/a$HOME;b", "https://example.com/it's"] {
             for command in [PublishCommand.simple(baseUrl: base, topic: "t"),
-                            PublishCommand.titled(baseUrl: base, topic: "t")] {
+                            PublishCommand.agentSend(baseUrl: base, topic: "t")] {
                 guard let words = posixWords(command) else {
                     return XCTFail("an unquoted shell metacharacter would be interpreted: \(command)")
                 }
@@ -6769,7 +6761,7 @@ final class NewcomerSetupTests: XCTestCase {
     func testCommandsForALoggedInServerAskForThePasswordInsteadOfEmbeddingIt() {
         let auth = PublishCommand.Auth(username: "phil", headerNames: [])
         for command in [PublishCommand.simple(baseUrl: "https://ntfy.home.io", topic: "t", auth: auth),
-                        PublishCommand.titled(baseUrl: "https://ntfy.home.io", topic: "t", auth: auth)] {
+                        PublishCommand.agentSend(baseUrl: "https://ntfy.home.io", topic: "t", auth: auth)] {
             let words = posixWords(command)
             XCTAssertNotNil(words, command)
             guard let words, let index = words.firstIndex(of: "--user") else {

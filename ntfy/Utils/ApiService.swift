@@ -207,7 +207,7 @@ class ApiService {
         completionHandler: (() -> Void)? = nil,
         failureHandler: ((PublishError) -> Void)? = nil
     ) {
-        let baseUrl = subscription.baseUrl ?? ""
+        let baseUrl = subscription.baseUrl ?? "", topic = subscription.topic
         let credential = transportCredential(baseUrl: baseUrl, supplied: user)
         let request: URLRequest
         switch buildPublishRequest(
@@ -246,6 +246,9 @@ class ApiService {
                         condition: http.value(forHTTPHeaderField: "Retry-After-Condition"), kind: .publish)
                 }
                 Log.e(self.tag, "Publishing message failed with HTTP status \(status.map { String($0) } ?? "<missing>")")
+                if data.flatMap({ try? JSONDecoder().decode(AuthErrorResponse.self, from: $0) })?.isNtfyForbidden == true {
+                    TopicSendRefusal.set(true, baseUrl: baseUrl, topic: topic)
+                }
                 failureHandler?(.http(status))
                 return
             }
@@ -262,6 +265,7 @@ class ApiService {
             }
             Log.d(self.tag, "Publishing message succeeded", response)
             cooldown.succeeded(server: baseUrl, attempt: attempt)
+            TopicSendRefusal.set(false, baseUrl: baseUrl, topic: topic)
             completionHandler?()
         }
     }

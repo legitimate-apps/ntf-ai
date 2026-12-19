@@ -111,8 +111,8 @@ enum FirstHello {
     }
 }
 
-/// Connect an AI or app in three steps: copy, paste, and the page sees the first message arrive. The last step of Add
-/// topic, in a topic's menu, and one of the three ways in on first run.
+/// Connect an AI or app in three steps: copy, paste, and the page sees the first message arrive. Opened
+/// from an empty topic, from Topic settings, and as one of the three ways in on first run.
 struct ConnectAgentView: View {
     static var title: String { String(localized: "Connect an AI or app") }
 

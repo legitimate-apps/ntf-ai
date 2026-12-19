@@ -270,6 +270,55 @@ final class SubscriptionAddServerTests: XCTestCase {
         wait(for: [opened], timeout: 5)
     }
 
+    /// 1.45: "Connect an AI or app" opens only when asked for. A name typed on the default server used to open it after
+    /// Subscribe; only the first-run choice still does.
+    @MainActor
+    func testSubscribeByHandOpensTheTopicAndOnlyTheFirstRunChoiceGoesOnToConnect() throws {
+        for newAgentTopic in [false, true] {
+            let server = try DeferredAuthServer()
+            defer { server.stop() }
+            let ready = expectation(description: "auth server ready")
+            server.start { ready.fulfill() }
+            wait(for: [ready], timeout: 5)
+
+            let base = "http://127.0.0.1:\(server.port)"
+            let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+            store.saveDefaultBaseUrl(baseUrl: base)
+            let delegate = AppDelegate()
+            let box = AddSheetBox()
+            let window = try hostWindow(
+                AddSheetHost(box: box, topicLink: nil, newAgentTopic: newAgentTopic, checkNotificationStatus: { $0(.authorized) })
+                    .environmentObject(store).environmentObject(delegate)
+                    .environment(\.sizeCategory, .large).environment(\.colorScheme, .light)
+            )
+            defer { teardownWindow(window) }
+
+            let topicField = try XCTUnwrap(descendants(window).compactMap { $0 as? UITextField }.first)
+            topicField.text = "printer"
+            topicField.sendActions(for: .editingChanged)
+            settle(window, seconds: 0.3)
+            let authStarted = expectation(description: "GET /printer/auth")
+            server.onAuthRequest = { if $0 == "/printer/auth" { authStarted.fulfill() } }
+            try tapBarButton(in: window, title: "Subscribe")
+            wait(for: [authStarted], timeout: 5)
+            server.releaseAuth(status: 200)
+
+            if newAgentTopic {
+                settle(window, seconds: 1.5)
+                XCTAssertTrue(box.isShowing, "the sheet goes on to Connect")
+                XCTAssertNil(delegate.selectedBaseUrl)
+                let rendered = try recognizedText(in: window)
+                // Vision reads the title's "AI" as "Al", so look for the first step.
+                XCTAssertTrue(rendered.contains("Copy the message"), "Rendered: \(rendered)")
+            } else {
+                let opened = expectation(for: NSPredicate { _, _ in delegate.selectedBaseUrl == "\(base)/printer" }, evaluatedWith: nil)
+                wait(for: [opened], timeout: 5)
+                XCTAssertFalse(box.isShowing)
+            }
+            XCTAssertNotNil(store.getSubscription(baseUrl: base, topic: "printer"))
+        }
+    }
+
     // MARK: - Helpers
 
     @MainActor
@@ -373,12 +422,13 @@ private final class AddSheetBox: ObservableObject {
 private struct AddSheetHost: View {
     @ObservedObject var box: AddSheetBox
     let topicLink: TopicLink?
+    var newAgentTopic = false
     var checkNotificationStatus: ((@escaping (UNAuthorizationStatus) -> Void) -> Void)? = nil
 
     var body: some View {
         Group {
             if box.isShowing {
-                SubscriptionAddView(isShowing: $box.isShowing, topicLink: topicLink,
+                SubscriptionAddView(isShowing: $box.isShowing, topicLink: topicLink, newAgentTopic: newAgentTopic,
                                     checkNotificationStatus: checkNotificationStatus)
             } else {
                 Color.clear

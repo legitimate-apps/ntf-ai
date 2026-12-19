@@ -120,7 +120,7 @@ struct InboxView: View {
             } else {
                 InboxEmptyState(symbol: "tray",
                                 title: String(localized: "No messages yet"),
-                                message: String(localized: "What your agents send shows up here, newest first."))
+                                message: String(localized: "Messages to all your topics show up here, newest first."))
             }
         } else {
             list

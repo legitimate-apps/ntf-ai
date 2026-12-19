@@ -879,13 +879,8 @@ final class LocalizationTests: XCTestCase {
         for language in Bundle.main.localizations where language != "Base" {
             let localized = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
             let prefix = localized.localizedString(forKey: Store.testMessagePrefix, value: nil, table: nil)
-            for key in [
-                "This is a test notification from notif. Your topic is ready.",
-                "This is a test notification from notif. It has a priority of %lld. If you send another one, it may look different."
-            ] {
-                XCTAssertTrue(localized.localizedString(forKey: key, value: nil, table: nil).hasPrefix(prefix),
-                              "\(language): test-message copy must retain its translated prefix")
-            }
+            XCTAssertTrue(localized.localizedString(forKey: "This is a test notification from notif. Your topic is ready.", value: nil, table: nil)
+                            .hasPrefix(prefix), "\(language): test-message copy must retain its translated prefix")
         }
         XCTAssertTrue(Store.isOwnTestMessage("Dies ist eine Testnachricht von NTFY me. Dein Thema ist bereit."))
         XCTAssertTrue(Store.isOwnTestMessage("This is a test notification from NTFY me. Your topic is ready."))

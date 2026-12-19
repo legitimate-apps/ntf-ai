@@ -55,7 +55,7 @@ struct FirstRunView: View {
         var detail: String {
             switch self {
             case .topics: return String(localized: "ntfy.sh or your own server")
-            case .connect: return String(localized: "Claude Code, a script, your site")
+            case .connect: return String(localized: "A script, a server, Claude Code")
             case .test: return FirstRunDevice.onMac ? String(localized: "See one on your Mac")
                                                     : String(localized: "See one on your Lock Screen")
             }
@@ -122,47 +122,63 @@ struct FirstRunChoices: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(choices) { choice in
-                Button { onChoose(choice) } label: { FirstRunRow(choice: choice) }
-                    .buttonStyle(FirstRunRowStyle())
+                Button { onChoose(choice) } label: {
+                    WayInRow(symbol: choice.symbol, title: choice.title, detail: choice.detail, fill: LockScreenPicture.field)
+                }
+                    .buttonStyle(WayInRowStyle())
                     .accessibilityIdentifier("first-run-\(choice.rawValue)")
             }
         }
     }
 }
 
-private struct FirstRunRow: View {
-    let choice: FirstRunView.Choice
+/// One of several equal choices: a symbol, what it does and a line about it. First run's ways in, and a new topic's.
+struct WayInRow<Fill: ShapeStyle>: View {
+    enum Trailing { case disclosure, copy, busy, none }
+
+    let symbol: String
+    let title: String
+    let detail: String
+    var trailing = Trailing.disclosure
+    let fill: Fill
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 14) {
             if !typeSize.isAccessibilitySize {
-                Image(systemName: choice.symbol)
+                Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(LockScreenPicture.ink)
                     .frame(width: 40, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(LockScreenPicture.field))
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(fill))
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(choice.title).font(.body.weight(.semibold)).foregroundColor(.primary)
-                Text(choice.detail).font(.subheadline).foregroundColor(.secondary)
+                Text(title).font(.body.weight(.semibold)).foregroundColor(.primary)
+                Text(detail).font(.subheadline).foregroundColor(.secondary)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold)).foregroundColor(Color(uiColor: .tertiaryLabel))
-                .accessibilityHidden(true)
+            switch trailing {
+            case .disclosure: glyph(AppSymbol.disclosure).foregroundColor(Color(uiColor: .tertiaryLabel))
+            case .copy: glyph(AppSymbol.copyText).foregroundColor(.secondary)
+            case .busy: ProgressView()
+            case .none: EmptyView()
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(minHeight: 64)
         .accessibilityElement(children: .combine)
     }
+
+    private func glyph(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.footnote.weight(.semibold)).accessibilityHidden(true)
+    }
 }
 
-private struct FirstRunRowStyle: ButtonStyle {
+struct WayInRowStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {

@@ -7,6 +7,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 ## Unreleased
 
 - A message's button can now open another app, like a Home Assistant dashboard (`homeassistant://`). notif asks first and shows the full link; choose Always for this topic to open that app's links from it without asking. Topic settings lists those apps so you can take one back. Links that could run code or change settings still never open.
+- Adding a topic opens the topic. Connect an AI or app no longer comes up by itself after Subscribe; it's one of four choices in the empty topic, next to Send a test, Copy the address and Copy a command. Send a test sends one plain message. The test approval is in the topic's menu.
 
 ## 1.44.0
 

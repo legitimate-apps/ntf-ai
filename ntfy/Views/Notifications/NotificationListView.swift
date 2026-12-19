@@ -49,6 +49,7 @@ struct NotificationListView: View {
     @State private var shareRequest: ShareRequest?
     @State private var showComposeSheet = false
     @State private var showUserEditor = false
+    @State private var connecting = false
     @State private var sendingTest = false
     @State private var publishError = ""
     /// The message whose page is pushed on top of this topic.
@@ -153,6 +154,10 @@ struct NotificationListView: View {
         deliveryHealth.topics[subscription.objectID.uriRepresentation().absoluteString]?.failure == .unauthorized
     }
 
+    private var sendRefused: Bool {
+        TopicSendRefusal.contains(baseUrl: subscription.baseUrl, topic: subscription.topic)
+    }
+
     private var hasUnencryptedMessages: Bool {
         !subscription.isPrivateInAccount && notificationsModel.notifications.contains { $0.encryptionState == .unencrypted }
     }
@@ -207,6 +212,11 @@ struct NotificationListView: View {
             .environmentObject(store)
         }
         .sheet(isPresented: $showSettings) { TopicSettingsView(subscription: subscription).asSheet().environmentObject(store) }
+        // On the list, not on the empty topic's row: that row goes when the AI's hello arrives, and would take the sheet along.
+        .sheet(isPresented: $connecting) {
+            ConnectAgentSheet(baseUrl: subscription.baseUrl ?? "", topic: subscription.topicName(), isShowing: $connecting)
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showMuteOptions) { TopicMuteView(subscription: subscription).asSheet() }
         // One level of inset, as in the Inbox (operator, 2026-11-17): rows edge to edge with
         // hairlines between them, not cards inside the screen's margins.
@@ -305,8 +315,11 @@ struct NotificationListView: View {
                 topic: subscription.topicName(),
                 encrypted: subscription.encrypted,
                 auth: .saved(baseUrl: baseUrl, topic: subscription.topicName(), store: store),
+                sendRefused: sendRefused,
+                muted: TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil,
                 sendingTest: sendingTest,
-                onTest: sendSampleQuestion,
+                onTest: sendTestNotification,
+                onConnect: { connecting = true },
                 onCopy: showCopyConfirmation
             )
             .listRowSeparator(.hidden)
@@ -348,8 +361,14 @@ struct NotificationListView: View {
     private var topicMenu: some View {
         Menu {
             Section {
-                Button { sendTestNotification() } label: {
-                    Label(String(localized: "Send test"), systemImage: AppSymbol.test)
+                if !sendRefused {
+                    Button { sendTestNotification() } label: {
+                        Label(String(localized: "Send test"), systemImage: AppSymbol.test)
+                    }
+                    Button { sendSampleQuestion() } label: {
+                        Label(String(localized: "Send a test approval"), systemImage: "checkmark.bubble")
+                    }
+                    .accessibilityIdentifier("topic-test-approval")
                 }
                 Button(action: shareTopic) {
                     Label(String(localized: "Share topic"), systemImage: AppSymbol.share)
@@ -420,7 +439,7 @@ struct NotificationListView: View {
         shareRequest = .topic(subscription, store: store, onCopied: showCopyConfirmation)
     }
 
-    /// A new topic's first button: a test approval with Approve and Decline (`SampleQuestion`).
+    /// A test approval with Approve and Decline (`SampleQuestion`).
     private func sendSampleQuestion() {
         guard !sendingTest, subscription.baseUrl != nil else { return }
         sendingTest = true
@@ -449,10 +468,6 @@ struct NotificationListView: View {
             return
         }
 
-        let possibleTags: Array<String> = ["warning", "skull", "success", "triangular_flag_on_post", "de", "us", "dog", "cat", "rotating_light", "bike", "backup", "rsync", "this-s-a-tag", "ios"]
-        let priority = Int.random(in: 1..<6)
-        let tags = Array(possibleTags.shuffled().prefix(Int.random(in: 0..<4)))
-
         // Never fall back to plaintext on an encrypted topic whose key can't be read right now.
         let keyState = store.topicKeyState(for: subscription)
         if keyState == .unavailable {
@@ -465,10 +480,8 @@ struct NotificationListView: View {
         ApiService.shared.publish(
             subscription: subscription,
             user: user,
-            message: String(localized: "This is a test notification from notif. It has a priority of \(priority). If you send another one, it may look different."),
-            title: String(localized: "Test: You can set a title if you like"),
-            priority: priority,
-            tags: tags,
+            message: TopicTestMessage.body,
+            title: TopicTestMessage.title,
             // A topic with a password gets an encrypted test message, so this button also proves the
             // password round-trips through the server.
             encryptionKey: keyState.key,
@@ -546,115 +559,144 @@ struct NotificationListView: View {
     
 }
 
-/// The commands a new, empty topic offers. curl and the plain URL can't encrypt, so an encrypted topic gets `ntf` only.
+/// The plain test, from an empty topic and from the menu: the same words every time, at the default priority, no tags.
+enum TopicTestMessage {
+    static var title: String { String(localized: "Test notification") }
+    /// Starts with `Store.testMessagePrefix` in every language, so it never counts as a real delivery.
+    static var body: String { String(localized: "This is a test notification from notif. Your topic is ready.") }
+}
+
+/// What a new, empty topic offers, as equal rows. curl and the plain address can't encrypt, so an encrypted topic gets
+/// `ntf` only. A topic whose server refused this device's message has no test.
 enum TopicPublishHelp {
-    struct Block {
-        let title: String
-        let text: String
+    enum Row: Hashable {
+        case test
+        case address(String)
+        case command(String)
+        case connect
     }
 
-    static func blocks(baseUrl: String, topic: String, encrypted: Bool, auth: PublishCommand.Auth) -> [Block] {
-        let send = String(localized: "Send a message")
+    static func rows(baseUrl: String, topic: String, encrypted: Bool, auth: PublishCommand.Auth, sendRefused: Bool = false) -> [Row] {
+        var rows: [Row] = sendRefused ? [] : [.test]
         if encrypted {
-            return [Block(title: send, text: NtfCommand.send(baseUrl: baseUrl, topic: topic, encrypted: true))]
+            rows.append(.command(NtfCommand.send(baseUrl: baseUrl, topic: topic, encrypted: true)))
+        } else {
+            rows.append(.address(PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)))
+            rows.append(.command(PublishCommand.simple(baseUrl: baseUrl, topic: topic, auth: auth)))
         }
-        return [Block(title: send, text: PublishCommand.simple(baseUrl: baseUrl, topic: topic, auth: auth)),
-                Block(title: String(localized: "With a title and high priority"),
-                      text: PublishCommand.titled(baseUrl: baseUrl, topic: topic, auth: auth)),
-                Block(title: String(localized: "Publish URL"), text: PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic))]
+        return rows + [.connect]
+    }
+
+    /// What the copied command still needs, or nil when it runs as it is.
+    static func note(encrypted: Bool, auth: PublishCommand.Auth, sendRefused: Bool = false) -> String? {
+        var lines: [String] = []
+        if sendRefused {
+            lines.append(String(localized: "You can read this topic but not send to it. Whatever sends to it needs a login with write access."))
+        }
+        if encrypted {
+            lines.append(String(localized: "This topic is encrypted, so send with ntf: it encrypts each message with the password in NTF_TOPIC_PASSWORD. To set it up, open Topic settings > End-to-end encryption."))
+            if auth.needsLogin { lines.append(String(localized: "This server also needs an access token.")) }
+        } else if !auth.isEmpty {
+            if let username = auth.username {
+                lines.append(String(localized: "This server uses your login (\(username)). curl asks for the password, so it is never in the copied text."))
+            }
+            if auth.accessToken {
+                lines.append(String(localized: "In the command, replace <token> with an access token for this server."))
+            }
+            if !auth.headerNames.isEmpty {
+                lines.append(String(localized: "Replace \(PublishCommand.headerValuePlaceholder) with the value of \(auth.headerNames.joined(separator: ", ")) from Settings."))
+            }
+            if !sendRefused {
+                lines.append(String(localized: "Sending needs write access to this topic; read access alone isn't enough."))
+            }
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 }
 
-/// What a new, empty topic shows: ready-to-run publish commands with the full https:// URL, each
-/// copyable with one tap, plus where to learn more. See `PublishCommand` for why the scheme matters.
+/// What a new, empty topic shows: try it, copy what a sender needs, or connect an AI. People point printers, servers,
+/// shops and scripts here as well as agents, so no row outranks another (from 1.45).
 struct TopicPublishHelpView: View {
     let baseUrl: String
     let topic: String
     let encrypted: Bool
     var auth: PublishCommand.Auth = .none
+    var sendRefused = false
+    var muted = false
     var sendingTest = false
     var onTest: () -> Void = {}
+    var onConnect: () -> Void = {}
     let onCopy: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationsOn = true
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(String(localized: "No messages yet"))
                 .font(.title3.bold())
-            Button(action: onTest) {
-                Text(String(localized: "Send a test approval"))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-            }
-            .brandProminentButton()
-            .disabled(sendingTest)
-            Text(String(localized: "Send a message to this topic from any computer, server or script. Copy a command and run it in a terminal:"))
+                .accessibilityAddTraits(.isHeader)
+            Text(notificationsOn && !muted ? String(localized: "Anything sent to this topic shows up here and as a notification.")
+                                           : String(localized: "Anything sent to this topic shows up here."))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(TopicPublishHelp.blocks(baseUrl: baseUrl, topic: topic, encrypted: encrypted, auth: auth), id: \.title) { block in
-                copyBlock(title: block.title, text: block.text)
+                .padding(.top, 6)
+                .padding(.bottom, 20)
+            VStack(spacing: 10) {
+                ForEach(TopicPublishHelp.rows(baseUrl: baseUrl, topic: topic, encrypted: encrypted, auth: auth, sendRefused: sendRefused),
+                        id: \.self, content: row)
             }
-            if let note = encrypted ? encryptedNote : auth.isEmpty ? nil : authNote {
+            if let note = TopicPublishHelp.note(encrypted: encrypted, auth: auth, sendRefused: sendRefused) {
                 Text(note)
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 16)
+                    .accessibilityIdentifier("topic-start-note")
             }
             if let help = URL(string: Config.helpUrl) {
                 Link(String(localized: "Quick start and more examples"), destination: help)
                     .font(.footnote)
                     .buttonStyle(.borderless)
+                    .padding(.top, 18)
             }
         }
-        .padding(.vertical, 24)
+        .padding(.vertical, 20)
+        .task(id: scenePhase) {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            notificationsOn = status != .denied && status != .notDetermined
+        }
     }
 
-    private var encryptedNote: String {
-        let note = String(localized: "This topic is encrypted, so send with ntf: it encrypts each message with the password in NTF_TOPIC_PASSWORD. To set it up, open Topic settings > End-to-end encryption.")
-        return auth.needsLogin ? note + " " + String(localized: "This server also needs an access token.") : note
+    @ViewBuilder private func row(_ row: TopicPublishHelp.Row) -> some View {
+        switch row {
+        case .test:
+            button("paperplane.fill", String(localized: "Send a test"), String(localized: "See one arrive"),
+                   trailing: sendingTest ? .busy : .none, id: "topic-start-test", action: onTest)
+                .disabled(sendingTest)
+        case .address(let address):
+            button("link", String(localized: "Copy the address"), shortUrl(url: address), trailing: .copy, id: "topic-start-address") { copy(address) }
+        case .command(let command):
+            button("terminal.fill", String(localized: "Copy a command"), String(localized: "For a script, server or terminal"),
+                   trailing: .copy, id: "topic-start-command") { copy(command) }
+        case .connect:
+            button("point.3.connected.trianglepath.dotted", ConnectAgentView.title, String(localized: "Set it up in three steps"),
+                   trailing: .disclosure, id: "topic-start-connect", action: onConnect)
+        }
     }
 
-    private var authNote: String {
-        var lines: [String] = []
-        if let username = auth.username {
-            lines.append(String(localized: "This server uses your login (\(username)). curl asks for the password, so it is never in the copied text."))
+    private func button(_ symbol: String, _ title: String, _ detail: String, trailing: WayInRow<Color>.Trailing, id: String,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            WayInRow(symbol: symbol, title: title, detail: detail, trailing: trailing, fill: Color("BrandControlFill"))
         }
-        if !auth.headerNames.isEmpty {
-            lines.append(String(localized: "Replace \(PublishCommand.headerValuePlaceholder) with the value of \(auth.headerNames.joined(separator: ", ")) from Settings."))
-        }
-        lines.append(String(localized: "Sending needs write access to this topic; read access alone isn't enough."))
-        return lines.joined(separator: " ")
+        .buttonStyle(WayInRowStyle())
+        .accessibilityIdentifier(id)
     }
 
-    private func copyBlock(title: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
-            Button {
-                UIPasteboard.general.string = text
-                onCopy()
-            } label: {
-                HStack(alignment: .top, spacing: 8) {
-                    // Wrap, never truncate: a command with an ellipsis in it is worse than none.
-                    Text(verbatim: text)
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundColor(.primary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "doc.on.doc")
-                        .foregroundColor(.accentColor)
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(UIColor.secondarySystemFill)))
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(String(localized: "Copy: \(title)"))
-            .accessibilityValue(text)
-        }
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        onCopy()
     }
 }
 

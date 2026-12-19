@@ -674,6 +674,7 @@ class Store: ObservableObject {
                 iconStore.removeIcon(for: soundIdentity)
                 // "Always open" choices for other apps' links end with the topic (1.45).
                 appLinks.forgetTopic(baseUrl: removedBaseUrl, topic: removedTopic)
+                TopicSendRefusal.set(false, baseUrl: removedBaseUrl, topic: removedTopic)
                 quietAlerts.cancel(identity: soundIdentity)
                 pruneClaimsOfRemovedTopics()
                 // The password belongs to this subscription. A failed delete doesn't block the
@@ -2599,6 +2600,7 @@ class Store: ObservableObject {
                 return
             }
             saved = true
+            TopicSendRefusal.forgetServer(normalized)
             objectWillChange.send()
         }
         return saved
@@ -2737,6 +2739,7 @@ class Store: ObservableObject {
                 context.delete(user)
                 try context.save()
                 deleted = true
+                TopicSendRefusal.forgetServer(baseUrl)
             } catch let error {
                 Log.w(Store.tag, "Cannot delete user", error)
                 rollbackAndRefresh()

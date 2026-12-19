@@ -34,7 +34,8 @@ struct SubscriptionAddView: View {
     @State private var showScanner = false
     /// The topic address read from a QR code, filling the sheet the same way a Universal Link does.
     @State private var scannedLink: TopicLink?
-    /// Step 2 (DECISION change 10): the topic just added, shown as "Connect an AI or app".
+    private let newAgentTopic: Bool
+    /// The topic just added, shown as "Connect an AI or app" when that is what the sheet was opened for.
     @State private var connecting: ConnectStep?
 
     struct ConnectStep: Equatable {
@@ -48,6 +49,7 @@ struct SubscriptionAddView: View {
     init(isShowing: Binding<Bool>, topicLink: TopicLink? = nil, newAgentTopic: Bool = false,
          checkNotificationStatus: ((@escaping (UNAuthorizationStatus) -> Void) -> Void)? = nil) {
         self.topicLink = topicLink
+        self.newAgentTopic = newAgentTopic
         self.checkNotificationStatus = checkNotificationStatus
         _isShowing = isShowing
         _topic = State(initialValue: topicLink?.topic ?? (newAgentTopic ? TopicNameGenerator.random() : ""))
@@ -384,22 +386,22 @@ struct SubscriptionAddView: View {
     }
 
     /// After a successful subscribe: explain notifications first if iOS is about to ask for the
-    /// first time, then close the sheet and open the new topic, whose empty state shows the
-    /// ready-to-copy publish commands. "loading" is reset by resetAndHide() once the sheet is gone.
+    /// first time, then close the sheet and open the new topic, whose empty state shows how
+    /// to send to it. "loading" is reset by resetAndHide() once the sheet is gone.
     private func finishSubscribing(baseUrl: String? = nil, topic: String? = nil,
                                    topicURLs: [String]? = nil, generation: Int? = nil) {
         let effectiveBaseUrl = baseUrl ?? selectedBaseUrl
         let effectiveTopic = topic ?? sanitizedTopic
         let urls = topicURLs ?? [topicUrl(baseUrl: effectiveBaseUrl, topic: effectiveTopic)]
         guard let url = urls.first, let expectedGeneration = generation ?? session.activeGeneration() else { return }
-        // One topic named here, on the app's default server, goes on to "Connect an AI or app". Topics picked
-        // from an account, arriving by a shared link or QR code, or named on another server were made
-        // elsewhere and already have their senders; their menu still offers Connect an agent. Two people
-        // subscribing to an existing ntfy.sh topic read the step as unfinished setup (persona review, 2026-12-07).
+        // Subscribe opens the topic. "Connect an AI or app" follows only when the sheet was opened from that first-run
+        // choice (from 1.45; App Store review, 2026-12-16: "I'd prefer to seek those screens out"), and there only
+        // for a topic named here on the app's default server: one picked from an account, from a link or QR code, or
+        // on another server already has its senders.
         let onDefaultServer = effectiveBaseUrl
             == SubscriptionAddServer.selectedBaseUrl(chosen: nil, defaultBaseUrl: store.getDefaultBaseUrl())
         let typedHere = topicURLs == nil && topicLink == nil && scannedLink == nil && onDefaultServer
-        let step = typedHere ? ConnectStep(baseUrl: effectiveBaseUrl, topic: effectiveTopic, url: url) : nil
+        let step = newAgentTopic && typedHere ? ConnectStep(baseUrl: effectiveBaseUrl, topic: effectiveTopic, url: url) : nil
         // Pop the account picker before replacing the root with the permission primer.
         showAccountTopics = false
         primingTopicCount = urls.count
@@ -541,7 +543,7 @@ struct SubscriptionAddView: View {
         if url == nil { session.cancel() }
         isShowing = false
         if let url, let openGeneration {
-            // Land on the new topic: its empty state is where the copyable publish commands live.
+            // Land on the new topic: its empty state has the test, the address and a command to copy.
             // Wait for the sheet to finish dismissing, or the navigation push is dropped.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 guard session.consumeTopicOpen(openGeneration) else { return }

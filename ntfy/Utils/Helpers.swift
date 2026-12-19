@@ -1042,11 +1042,6 @@ enum PublishCommand {
         command(["-H", "Tags: agent", "-d", "Build finished"], baseUrl: baseUrl, topic: topic, auth: auth)
     }
 
-    static func titled(baseUrl: String, topic: String, auth: Auth = .none) -> String {
-        command(["-H", "Title: Backup finished", "-H", "Priority: high", "-d", "All files copied"],
-                baseUrl: baseUrl, topic: topic, auth: auth)
-    }
-
     /// POSIX single-quoting: everything between single quotes is literal, so `&`, `$`, `;`, spaces
     /// or `!` in a custom server's base path reach curl as one argument. A single quote inside is
     /// closed, escaped and reopened. A self-hosted base URL like `https://example.com/ntfy&prod`
@@ -1073,6 +1068,35 @@ enum PublishCommand {
         }
         parts.append(shellQuoted(publishUrl(baseUrl: baseUrl, topic: topic)))
         return parts.joined(separator: " ")
+    }
+}
+
+/// Topics whose server refused a message from this device (ntfy's own 403). ntfy has no way to ask about write access
+/// without sending, so the app learns it from the first refusal and stops offering a test there. A message that gets
+/// through, a new login for the server or removing the topic forgets it.
+enum TopicSendRefusal {
+    static let key = "topicSendRefused.v1"
+
+    private static func id(_ baseUrl: String, _ topic: String) -> String {
+        topicUrl(baseUrl: pushIdentityBaseUrl(baseUrl), topic: topic)
+    }
+
+    static func contains(baseUrl: String?, topic: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let baseUrl, let topic else { return false }
+        return (defaults.stringArray(forKey: key) ?? []).contains(id(baseUrl, topic))
+    }
+
+    static func set(_ refused: Bool, baseUrl: String?, topic: String?, defaults: UserDefaults = .standard) {
+        guard let baseUrl, let topic, contains(baseUrl: baseUrl, topic: topic, defaults: defaults) != refused else { return }
+        var topics = defaults.stringArray(forKey: key) ?? []
+        if refused { topics.append(id(baseUrl, topic)) } else { topics.removeAll { $0 == id(baseUrl, topic) } }
+        defaults.set(topics, forKey: key)
+    }
+
+    /// The server's login changed, and what it may send with it.
+    static func forgetServer(_ baseUrl: String, defaults: UserDefaults = .standard) {
+        guard let topics = defaults.stringArray(forKey: key), !topics.isEmpty else { return }
+        defaults.set(topics.filter { !$0.hasPrefix(id(baseUrl, "")) }, forKey: key)
     }
 }
 
