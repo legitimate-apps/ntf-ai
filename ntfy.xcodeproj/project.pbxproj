@@ -99,7 +99,6 @@
 		123B00000000000000000002 /* ManagedConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 123A00000000000000000002 /* ManagedConfigurationTests.swift */; };
 		12AC5FD71685570DA7A729D3 /* ntfyShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 8E02FCB6B166A5F5F2F5718E /* ntfyShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		18A28C5C2FBCF00000A52946 /* AttachmentAutoDownloadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18A28C5B2FBCF00000A52946 /* AttachmentAutoDownloadView.swift */; };
-		20158E94B11143EDB4B529A7 /* LazyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D0A3191E9F40DCA43960C3 /* LazyView.swift */; };
 		260EABF38C2220B7A01771B7 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9474F1F82830835400CDE4DD /* Store.swift */; };
 		2939B2162F8F293C00A52946 /* ServerList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2132F8F293C00A52946 /* ServerList.swift */; };
 		2939B2172F8F293C00A52946 /* UserEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2122F8F293C00A52946 /* UserEditorView.swift */; };
@@ -462,7 +461,6 @@
 		2E1C0B012FF0000100A52946 /* NotificationResponseRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationResponseRelay.swift; sourceTree = "<group>"; };
 		2E1C0B042FF0000100A52946 /* NotificationResponseRelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationResponseRelayTests.swift; sourceTree = "<group>"; };
 		2F0C0F1A2FF0000100A52946 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Configuration/Base.xcconfig; sourceTree = SOURCE_ROOT; };
-		30D0A3191E9F40DCA43960C3 /* LazyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LazyView.swift; sourceTree = "<group>"; };
 		37AB10012FE0000100F927E4 /* ServerHeadersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerHeadersView.swift; sourceTree = "<group>"; };
 		3EB81C8FE4F276D96141E9AD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3EBF8DCB39734790AA87FB61 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -802,7 +800,6 @@
 			children = (
 				02024E5F283D7CBB0064224A /* Extensions.swift */,
 				5A4E00010000000000000001 /* ShareSheet.swift */,
-				30D0A3191E9F40DCA43960C3 /* LazyView.swift */,
 				AC1D00000000000000000009 /* Account */,
 				29E8419A2FB417E400F927E4 /* Subscriptions */,
 				9474F1C2282F2AA700CDE4DD /* ContentView.swift */,
@@ -1218,7 +1215,6 @@
 				E27008102AF0F64B006E33BA /* SubscriptionsObservable.swift in Sources */,
 				02024E60283D7CBB0064224A /* Extensions.swift in Sources */,
 				5A4E00010000000000000002 /* ShareSheet.swift in Sources */,
-				20158E94B11143EDB4B529A7 /* LazyView.swift in Sources */,
 				948671472841B0B20093C7A4 /* NotificationContent.swift in Sources */,
 				AA1340000000000000000005 /* MarkdownDocument.swift in Sources */,
 				E2DA5F6493F7477AA23CFA63 /* DeliveryHealth.swift in Sources */,

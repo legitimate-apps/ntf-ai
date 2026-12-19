@@ -25,9 +25,8 @@ struct NotificationListView: View {
     @ObservedObject var subscription: Subscription
     // @StateObject, not @ObservedObject: this view constructs the observable in its own
     // initializer, and @ObservedObject does not own what it is handed. Every rebuild of the view
-    // struct — which LazyView makes more likely, since it re-runs its autoclosure whenever its body
-    // is re-evaluated — would construct a fresh observable and re-run its per-topic fetch, throwing
-    // away the live NSFetchedResultsController. Same ownership bug fixed for SubscriptionsObservable
+    // struct, such as each time the topic list behind it is drawn again, would construct a fresh observable and
+    // re-run its per-topic fetch, throwing away the live NSFetchedResultsController. Same ownership bug fixed for SubscriptionsObservable
     // in #36; this is its sibling.
     @StateObject var notificationsModel: NotificationsObservable
     
@@ -384,7 +383,7 @@ struct NotificationListView: View {
                 }
             }
             Section {
-                TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
+                TopicMuteButton(subscription: subscription) { showMuteOptions = true }
                 TopicSettingsButton { showSettings = true }
             }
             Section {

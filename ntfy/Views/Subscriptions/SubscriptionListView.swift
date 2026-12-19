@@ -6,17 +6,6 @@ import FirebaseMessaging
 import UserNotifications
 import UIKit
 
-/// What the Topics list draws its groups from: a copy of `TopicGroupStore` that stands still while a row's topic is open.
-private struct ShownGroups: Equatable {
-    var book = TopicGroupStore.shared.book
-    var filter = TopicGroupStore.shared.filter
-}
-
-/// Whether a row's topic page or settings are open. Not state on purpose: setting it must not draw the list again.
-private final class GroupsHold {
-    var on = false
-}
-
 struct SubscriptionListView: View {
     let tag = "SubscriptionList"
     var linkRoute: TopicLinkRoute? = nil
@@ -33,15 +22,14 @@ struct SubscriptionListView: View {
     // one controller is created for the view's lifetime.
     @StateObject private var subscriptionsModel = SubscriptionsObservable()
     @ObservedObject private var waiting = WaitingObservable.shared
-    private let groups = TopicGroupStore.shared
-    @State private var shownGroups = ShownGroups()
+    @ObservedObject private var groups = TopicGroupStore.shared
     @ObservedObject private var fold = SectionFold.shared
     @State private var editingGroups = false
-    /// The topic whose menu asked for a new group. Held here, not on its row, which moves once the group exists.
+    /// The topic whose row asked for a sheet. Held here, like the open topic: what a row holds itself closes when the list
+    /// moves that row, and a new group, a setting or a message can do that.
     @State private var newGroupTopic: Subscription?
-    /// On from a row opening its topic's page or settings until you are back at the list. Drawing the list again in between
-    /// closes both: on a Mac with the list scrolled, and anywhere when the row moves off the screen with its new group.
-    @State private var groupsHold = GroupsHold()
+    @State private var settingsTopic: Subscription?
+    @State private var muteTopic: Subscription?
     @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
@@ -75,11 +63,13 @@ struct SubscriptionListView: View {
         }
         .sheet(isPresented: $editingGroups) { TopicGroupsView().asSheet() }
         .sheet(item: $newGroupTopic) { NewTopicGroupView(topic: $0) }
-        .onReceive(groups.$book) { showGroups(ShownGroups(book: $0, filter: groups.filter)) }
-        .onReceive(groups.$filter) { showGroups(ShownGroups(book: groups.book, filter: $0)) }
+        .sheet(item: $settingsTopic) { TopicSettingsView(subscription: $0).asSheet().environmentObject(store) }
+        .sheet(item: $muteTopic) { TopicMuteView(subscription: $0).asSheet() }
         .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
             if let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
+            if let settingsTopic, !topics.contains(settingsTopic) { self.settingsTopic = nil }
+            if let muteTopic, !topics.contains(muteTopic) { self.muteTopic = nil }
         }
     }
 
@@ -133,7 +123,7 @@ struct SubscriptionListView: View {
                 if !invites.pending.isEmpty { Text(String(localized: "Topics")) }
             }
         }
-        // This link lives outside the lazy List rows, so an external request can open any topic.
+        // This link lives outside the lazy List rows, so a notification can open any topic and a row that moves can't close it.
         .background(Group {
             if !twoPanes {
                 NavigationLink(isActive: Binding(
@@ -158,7 +148,7 @@ struct SubscriptionListView: View {
                 if subscriptionsModel.subscriptions.isEmpty { ScanTopicButton() }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !shownGroups.book.groups.isEmpty && !subscriptionsModel.subscriptions.isEmpty {
+                if !groups.book.groups.isEmpty && !subscriptionsModel.subscriptions.isEmpty {
                     TopicGroupsMenu(groups: groups) { editingGroups = true }
                 }
             }
@@ -178,7 +168,6 @@ struct SubscriptionListView: View {
         })
         .overlay(MarkAllReadUndoSlot())
         .onAppear {
-            holdGroups(false)
             if let linkRoute, !handledTopicLink {
                 handledTopicLink = true
                 switch linkRoute {
@@ -195,7 +184,7 @@ struct SubscriptionListView: View {
     private var topicRows: some View {
         let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
         let waitingByTopic = waitingByTopic
-        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: shownGroups.book, filter: shownGroups.filter) {
+        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: groups.book, filter: groups.filter) {
             TopicGroupFacts(identity: $0.groupIdentity, pinned: $0.pinned, muted: TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly),
                             unread: subscriptionsModel.summaries[$0.objectID]?.unread ?? $0.unreadCount(),
                             waiting: waitingByTopic[$0.objectID] != nil)
@@ -218,25 +207,16 @@ struct SubscriptionListView: View {
                                             name: subscription.shortDisplayName(), showAddresses: showServerAddresses,
                                             ambiguousNames: ambiguousNames),
                                         waiting: waitingByTopic[subscription.objectID],
-                                        open: twoPanes ? { open(subscription) } : nil,
+                                        open: { open(subscription) },
                                         onNewGroup: { newGroupTopic = subscription },
-                                        onHold: holdGroups)
-                    .paneRow(selected: twoPanes && openedSubscription == subscription)
+                                        onSettings: { settingsTopic = subscription },
+                                        onMute: { muteTopic = subscription })
+                    .paneRow(selected: openedSubscription == subscription)
                     // A rule above the first row read as an underline on the large title, or on a group's header.
                     .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
             }
         }
-    }
-
-    private func holdGroups(_ hold: Bool) {
-        groupsHold.on = hold
-        showGroups(ShownGroups())
-    }
-
-    private func showGroups(_ groups: ShownGroups) {
-        guard !groupsHold.on, groups != shownGroups else { return }
-        withAnimation { shownGroups = groups }
     }
 
     private var addTopicLink: TopicLink? {
@@ -257,15 +237,12 @@ struct SubscriptionItemNavView: View {
     var showServerAddress: Bool = false
     /// The topic's newest question waiting on you, shown in the preview instead of the newest message.
     var waiting: Notification? = nil
-    /// Set beside an open topic: the row opens it on the right instead of pushing a page.
-    var open: (() -> Void)? = nil
-    var onNewGroup: () -> Void = {}
-    /// Told when the row opens its topic's page or settings, and when the settings close.
-    var onHold: (Bool) -> Void = { _ in }
+    let open: () -> Void
+    let onNewGroup: () -> Void
+    let onSettings: () -> Void
+    let onMute: () -> Void
     @State private var unsubscribeAlert = false
-    @State private var showMuteOptions = false
     @State private var shareRequest: ShareRequest?
-    @State private var showSettings = false
     
     private var subscriptionManager: SubscriptionManager {
         return SubscriptionManager(store: store)
@@ -295,7 +272,7 @@ struct SubscriptionItemNavView: View {
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     // Swipes take the filled symbols; indigo is Messages' hide-alerts colour, where
                     // grey read as a disabled action.
-                    Button { showMuteOptions = true } label: {
+                    Button(action: onMute) {
                         Label(TopicMute.actionTitle(subscription), systemImage: AppSymbol.mute(swipe: true))
                     }
                     .tint(.indigo)
@@ -331,9 +308,9 @@ struct SubscriptionItemNavView: View {
                         }
                     }
                     Section {
-                        TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
+                        TopicMuteButton(subscription: subscription, action: onMute)
                         MoveToGroupMenu(groups: .shared, subscription: subscription, onNewGroup: onNewGroup)
-                        TopicSettingsButton { showSettings = true }
+                        TopicSettingsButton(action: onSettings)
                     }
                     Section {
                         Button(role: .destructive) {
@@ -383,25 +360,10 @@ struct SubscriptionItemNavView: View {
     }
 
     private var subscriptionRow: some View {
-        ZStack {
-            if open == nil {
-                NavigationLink(
-                    destination: LazyView(NotificationListView(subscription: subscription).onAppear { onHold(true) })
-                ) {
-                    EmptyView()
-                }
-                .opacity(0.0)
-                .buttonStyle(PlainButtonStyle())
-            }
-            
-            SubscriptionItemRowView(subscription: subscription, summary: summary, showServerAddress: showServerAddress,
-                                    waiting: waiting)
-        }
+        SubscriptionItemRowView(subscription: subscription, summary: summary, showServerAddress: showServerAddress,
+                                waiting: waiting)
         .modifier(PaneRowTap(open: open))
         .accessibilityElement(children: .combine)
-        .onChange(of: showSettings, perform: onHold)
-        .sheet(isPresented: $showSettings) { TopicSettingsView(subscription: subscription).asSheet().environmentObject(store) }
-        .sheet(isPresented: $showMuteOptions) { TopicMuteView(subscription: subscription).asSheet() }
         .confirmationDialog(String(localized: "Unsubscribe from \(subscription.shortDisplayName())?"),
                             isPresented: $unsubscribeAlert, titleVisibility: .visible) {
             Button(String(localized: "Unsubscribe"), role: .destructive) {

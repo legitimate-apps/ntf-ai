@@ -4,10 +4,10 @@ import SwiftUI
 
 struct TopicMuteButton: View {
     @ObservedObject var subscription: Subscription
-    @Binding var showingOptions: Bool
+    let action: () -> Void
 
     var body: some View {
-        Button { showingOptions = true } label: {
+        Button(action: action) {
             Label(TopicMute.actionTitle(subscription), systemImage: AppSymbol.mute())
         }
     }

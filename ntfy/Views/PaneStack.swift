@@ -133,19 +133,15 @@ struct PaneCard: ViewModifier {
     }
 }
 
-/// The whole row opens its page on the right.
+/// The whole row opens its page, beside the list or on top of it.
 struct PaneRowTap: ViewModifier {
-    let open: (() -> Void)?
+    let open: () -> Void
 
     func body(content: Content) -> some View {
-        if let open {
-            content
-                .contentShape(Rectangle())
-                .onTapGesture(perform: open)
-                .accessibilityAddTraits(.isButton)
-        } else {
-            content
-        }
+        content
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .accessibilityAddTraits(.isButton)
     }
 }
 
