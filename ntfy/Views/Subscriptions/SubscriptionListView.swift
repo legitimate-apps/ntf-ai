@@ -6,10 +6,15 @@ import FirebaseMessaging
 import UserNotifications
 import UIKit
 
-/// Not state on purpose: a row holds the groups while its topic's page is still sliding in, and drawing the list again
-/// right then closed that page when the list was scrolled (seen on a Mac with 40 topics, 1.45).
-private final class HeldGroups {
-    var book: TopicGroupBook?
+/// What the Topics list draws its groups from: a copy of `TopicGroupStore` that stands still while a row's topic is open.
+private struct ShownGroups: Equatable {
+    var book = TopicGroupStore.shared.book
+    var filter = TopicGroupStore.shared.filter
+}
+
+/// Whether a row's topic page or settings are open. Not state on purpose: setting it must not draw the list again.
+private final class GroupsHold {
+    var on = false
 }
 
 struct SubscriptionListView: View {
@@ -28,14 +33,15 @@ struct SubscriptionListView: View {
     // one controller is created for the view's lifetime.
     @StateObject private var subscriptionsModel = SubscriptionsObservable()
     @ObservedObject private var waiting = WaitingObservable.shared
-    @ObservedObject private var groups = TopicGroupStore.shared
+    private let groups = TopicGroupStore.shared
+    @State private var shownGroups = ShownGroups()
     @ObservedObject private var fold = SectionFold.shared
     @State private var editingGroups = false
     /// The topic whose menu asked for a new group. Held here, not on its row, which moves once the group exists.
     @State private var newGroupTopic: Subscription?
-    /// The groups as they were when a row opened its topic's page or settings, shown until you are back at the list.
-    /// SwiftUI closes both when that row goes or moves off the screen, and a topic's group is changed from just there.
-    @State private var held = HeldGroups()
+    /// On from a row opening its topic's page or settings until you are back at the list. Drawing the list again in between
+    /// closes both: on a Mac with the list scrolled, and anywhere when the row moves off the screen with its new group.
+    @State private var groupsHold = GroupsHold()
     @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
@@ -69,6 +75,8 @@ struct SubscriptionListView: View {
         }
         .sheet(isPresented: $editingGroups) { TopicGroupsView().asSheet() }
         .sheet(item: $newGroupTopic) { NewTopicGroupView(topic: $0) }
+        .onReceive(groups.$book) { showGroups(ShownGroups(book: $0, filter: groups.filter)) }
+        .onReceive(groups.$filter) { showGroups(ShownGroups(book: groups.book, filter: $0)) }
         .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
             if let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
@@ -150,7 +158,7 @@ struct SubscriptionListView: View {
                 if subscriptionsModel.subscriptions.isEmpty { ScanTopicButton() }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !groups.book.groups.isEmpty && !subscriptionsModel.subscriptions.isEmpty {
+                if !shownGroups.book.groups.isEmpty && !subscriptionsModel.subscriptions.isEmpty {
                     TopicGroupsMenu(groups: groups) { editingGroups = true }
                 }
             }
@@ -170,7 +178,7 @@ struct SubscriptionListView: View {
         })
         .overlay(MarkAllReadUndoSlot())
         .onAppear {
-            releaseGroups()
+            holdGroups(false)
             if let linkRoute, !handledTopicLink {
                 handledTopicLink = true
                 switch linkRoute {
@@ -187,7 +195,7 @@ struct SubscriptionListView: View {
     private var topicRows: some View {
         let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
         let waitingByTopic = waitingByTopic
-        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: held.book ?? groups.book, filter: groups.filter) {
+        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: shownGroups.book, filter: shownGroups.filter) {
             TopicGroupFacts(identity: $0.groupIdentity, pinned: $0.pinned, muted: TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly),
                             unread: subscriptionsModel.summaries[$0.objectID]?.unread ?? $0.unreadCount(),
                             waiting: waitingByTopic[$0.objectID] != nil)
@@ -212,7 +220,7 @@ struct SubscriptionListView: View {
                                         waiting: waitingByTopic[subscription.objectID],
                                         open: twoPanes ? { open(subscription) } : nil,
                                         onNewGroup: { newGroupTopic = subscription },
-                                        onHold: { $0 ? holdGroups() : releaseGroups() })
+                                        onHold: holdGroups)
                     .paneRow(selected: twoPanes && openedSubscription == subscription)
                     // A rule above the first row read as an underline on the large title, or on a group's header.
                     .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
@@ -221,15 +229,14 @@ struct SubscriptionListView: View {
         }
     }
 
-    private func holdGroups() {
-        if held.book == nil { held.book = groups.book }
+    private func holdGroups(_ hold: Bool) {
+        groupsHold.on = hold
+        showGroups(ShownGroups())
     }
 
-    /// Draws the list again only when a group changed meanwhile.
-    private func releaseGroups() {
-        guard let book = held.book else { return }
-        held.book = nil
-        if book != groups.book { withAnimation { groups.objectWillChange.send() } }
+    private func showGroups(_ groups: ShownGroups) {
+        guard !groupsHold.on, groups != shownGroups else { return }
+        withAnimation { shownGroups = groups }
     }
 
     private var addTopicLink: TopicLink? {
