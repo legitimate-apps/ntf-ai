@@ -32,12 +32,13 @@ struct TopicMuteView: View {
     var body: some View {
         let appOnly = subscription.appOnly
         List {
-            Section(header: Text(subscription.shortDisplayName()), footer: Group {
-                // Muting isn't what happens while the topic is kept in the app only.
-                if !appOnly {
-                    Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))
-                }
-            }) {
+            // Muting isn't what happens while the topic is kept in the app only. The words keep their room, so the switch
+            // below doesn't move under a finger.
+            Section(header: Text(subscription.shortDisplayName()), footer:
+                Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))
+                    .opacity(appOnly ? 0 : 1)
+                    .accessibilityHidden(appOnly)
+            ) {
                 if TopicMute.isMuted(until: subscription.mutedUntil) {
                     TopicMuteStatus(subscription: subscription, showsAppOnly: false)
                     Button(String(localized: "Unmute")) { save(nil) }
