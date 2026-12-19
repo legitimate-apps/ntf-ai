@@ -445,7 +445,8 @@ class Store: ObservableObject {
         var result: [Subscription] = []
         context.performAndWait {
             let request = Subscription.fetchRequest()
-            request.predicate = NSPredicate(format: "fcmSubscribed == NO OR fcmSubscribed == nil")
+            // A topic kept in the app only (1.45) is never bound, whatever its flag reads.
+            request.predicate = Subscription.pendingPushPredicate
             result = (try? context.fetch(request)) ?? []
         }
         return result
@@ -567,9 +568,10 @@ class Store: ObservableObject {
         var found = false
         context.performAndWait {
             let subscriptions = (try? context.fetch(Subscription.fetchRequest())) ?? []
-            // Every row binding this name: ntfy.sh aliases (http, www, case) now share one.
+            // Every row binding this name: ntfy.sh aliases (http, www, case) now share one. A row kept
+            // in the app only (1.45) doesn't want the binding, so it neither counts nor is written.
             let matches = subscriptions.filter { subscription in
-                guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return false }
+                guard !subscription.appOnly, let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return false }
                 return firebaseTopic(baseUrl: baseUrl, topic: topic) == firebaseTopicName
             }
             guard !matches.isEmpty else { return }
@@ -1833,10 +1835,12 @@ class Store: ObservableObject {
     }
 
     /// For the messages that ask for it, once they are stored. Nothing is sent when the server's
-    /// sign-in can't be read: without it the confirmation would go out as somebody else.
+    /// sign-in can't be read: without it the confirmation would go out as somebody else. Nor for a
+    /// topic kept in the app only (1.45): the person is never told of its messages, so "delivered"
+    /// would tell the agent something untrue about reaching them.
     private func confirmDelivery(of messages: [Message], baseUrl: String) {
         let asking = messages.filter { $0.tags?.contains(where: ProtocolTag.isReceiptRequest) == true }
-        guard !asking.isEmpty else { return }
+        guard !asking.isEmpty, let topic = asking.first?.topic, !isTopicAppOnly(baseUrl: baseUrl, topic: topic) else { return }
         let (credential, hasAccount) = transportLogin(baseUrl: baseUrl)
         guard !hasAccount || credential != nil,
               case .success = credentialStore.readTransportHTTPHeaders(baseUrl: baseUrl) else { return }
@@ -2102,9 +2106,10 @@ class Store: ObservableObject {
         return state
     }
 
-    /// Shared by Activity's pages and Delete all. An expired mute lets the topic back in.
+    /// Shared by Activity's pages and Delete all. An expired mute lets the topic back in; a topic kept
+    /// in the app only (1.45) stays out, as a muted one does.
     static func activityPredicate(now: Date) -> NSPredicate {
-        NSPredicate(format: "subscription != nil AND (subscription.mutedUntil == nil OR subscription.mutedUntil <= %@)",
+        NSPredicate(format: "subscription != nil AND (subscription.mutedUntil == nil OR subscription.mutedUntil <= %@) AND (subscription.appOnly == nil OR subscription.appOnly == NO)",
                     now as NSDate)
     }
 
@@ -2702,8 +2707,13 @@ class Store: ObservableObject {
                 }
                 return subscriptionTopic == topic && normalizeBaseUrl(baseUrl) == normalizedDefaultBaseUrl
             } ?? matchingSubscriptions.first
+            // Another spelling of the same topic can share the push's name: the wake-up is for the row
+            // that wants push, not for one kept in the app only (1.45), whose alert would be quiet.
+            let wanted = prioritizedMatch.flatMap { match in
+                match.appOnly ? matchingSubscriptions.first { !$0.appOnly && $0.urlHash() == match.urlHash() } : nil
+            }
 
-            match = prioritizedMatch.flatMap { subscription in
+            match = (wanted ?? prioritizedMatch).flatMap { subscription in
                 guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else {
                     return nil
                 }

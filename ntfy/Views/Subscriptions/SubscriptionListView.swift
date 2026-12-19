@@ -228,8 +228,7 @@ struct SubscriptionItemNavView: View {
                     // Swipes take the filled symbols; indigo is Messages' hide-alerts colour, where
                     // grey read as a disabled action.
                     Button { showMuteOptions = true } label: {
-                        Label(TopicMute.isMuted(until: subscription.mutedUntil) ? String(localized: "Mute settings") : String(localized: "Mute topic"),
-                              systemImage: AppSymbol.mute(swipe: true))
+                        Label(TopicMute.actionTitle(subscription), systemImage: AppSymbol.mute(swipe: true))
                     }
                     .tint(.indigo)
                     // Named for what it does: the confirmation is "Unsubscribe", and a swipe that
@@ -369,7 +368,7 @@ struct SubscriptionItemRowView: View {
         // without a summary working; they are the old per-row faulting path and should stay unused
         // in the list itself.
         let unread = summary?.unread ?? subscription.unreadCount()
-        let isMuted = TopicMute.isMuted(until: subscription.mutedUntil)
+        let isMuted = TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly)
         let lastNotification = summary.map { $0.lastNotification } ?? subscription.lastNotification()
         // A waiting question leads the preview, so it never hides behind a later "build passed".
         let shown = waiting ?? lastNotification
@@ -466,7 +465,11 @@ struct SubscriptionItemRowView: View {
                 Image(systemName: "pin.fill").font(.footnote).foregroundColor(.secondary)
                     .accessibilityLabel(Text(String(localized: "Pinned")))
             }
-            if TopicMute.isMuted(until: subscription.mutedUntil) {
+            if subscription.appOnly {
+                Image(systemName: "bell.slash.fill").font(.footnote).foregroundColor(.secondary)
+                    .accessibilityLabel(Text(TopicMute.appOnlyLabel))
+                    .accessibilityIdentifier("topic-row-app-only")
+            } else if TopicMute.isMuted(until: subscription.mutedUntil) {
                 Image(systemName: "bell.slash.fill").font(.footnote).foregroundColor(.secondary)
                     .accessibilityLabel(Text(String(localized: "Muted")))
             }

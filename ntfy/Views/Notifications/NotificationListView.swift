@@ -163,7 +163,7 @@ struct NotificationListView: View {
     }
 
     private var showsTopNotice: Bool {
-        signInFailed || hasUnencryptedMessages || TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil
+        signInFailed || hasUnencryptedMessages || subscription.appOnly || TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil
     }
 
     private var notificationList: some View {
@@ -316,7 +316,7 @@ struct NotificationListView: View {
                 encrypted: subscription.encrypted,
                 auth: .saved(baseUrl: baseUrl, topic: subscription.topicName(), store: store),
                 sendRefused: sendRefused,
-                muted: TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil,
+                quiet: TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly),
                 sendingTest: sendingTest,
                 onTest: sendTestNotification,
                 onConnect: { connecting = true },
@@ -622,7 +622,8 @@ struct TopicPublishHelpView: View {
     let encrypted: Bool
     var auth: PublishCommand.Auth = .none
     var sendRefused = false
-    var muted = false
+    /// Muted or kept in the app only: this page promises no notification.
+    var quiet = false
     var sendingTest = false
     var onTest: () -> Void = {}
     var onConnect: () -> Void = {}
@@ -630,14 +631,15 @@ struct TopicPublishHelpView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var notificationsOn = true
+    private var notifies: Bool { notificationsOn && !quiet }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(String(localized: "No messages yet"))
                 .font(.title3.bold())
                 .accessibilityAddTraits(.isHeader)
-            Text(notificationsOn && !muted ? String(localized: "Anything sent to this topic shows up here and as a notification.")
-                                           : String(localized: "Anything sent to this topic shows up here."))
+            Text(notifies ? String(localized: "Anything sent to this topic shows up here and as a notification.")
+                          : String(localized: "Anything sent to this topic shows up here."))
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
@@ -671,7 +673,8 @@ struct TopicPublishHelpView: View {
     @ViewBuilder private func row(_ row: TopicPublishHelp.Row) -> some View {
         switch row {
         case .test:
-            button("paperplane.fill", String(localized: "Send a test"), String(localized: "See one arrive"),
+            button("paperplane.fill", String(localized: "Send a test"),
+                   notifies ? String(localized: "See one arrive") : String(localized: "It shows up in this topic"),
                    trailing: sendingTest ? .busy : .none, id: "topic-start-test", action: onTest)
                 .disabled(sendingTest)
         case .address(let address):

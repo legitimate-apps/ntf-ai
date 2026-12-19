@@ -297,7 +297,9 @@ struct DeleteActivityConfirmation: ViewModifier {
 
     /// An unanswered question is a message in Activity too, so it goes with the rest; a muted topic's stays.
     private var deletesQuestions: Bool {
-        WaitingObservable.shared.notifications.contains { !TopicMute.isMuted(until: $0.subscription?.mutedUntil) }
+        WaitingObservable.shared.notifications.contains {
+            !TopicMute.isQuiet(until: $0.subscription?.mutedUntil, appOnly: $0.subscription?.appOnly ?? false)
+        }
     }
 }
 

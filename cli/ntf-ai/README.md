@@ -113,8 +113,9 @@ arrived on the person's device in 2s` on stderr, and `--json` adds `devices` (ho
 message that isn't a question: it waits up to 30 seconds (`--timeout`) for the first device and exits 4 when none
 confirms. The message was sent either way, so don't send it again.
 
-`devices: 0` proves nothing by itself: notif before 1.42, other ntfy apps, a phone that is off or offline, and a person
-who turned off "Tell agents a message arrived" in Settings never confirm. `ntf ask` warns after a minute of silence only
+`devices: 0` proves nothing by itself: notif before 1.42, other ntfy apps, a phone that is off or offline, a person
+who turned off "Tell agents a message arrived" in Settings, and (from notif 1.45) a topic the person keeps in the app
+only never confirm. `ntf ask` warns after a minute of silence only
 where a device confirmed an earlier question. Arrived doesn't mean seen, and it is never an answer or approval.
 
 Without the CLI, add the tag `rcpt` beside `agent`. A device with notif 1.42 that stores the message POSTs

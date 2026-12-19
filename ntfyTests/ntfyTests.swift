@@ -5200,7 +5200,7 @@ final class ntfyTests: XCTestCase {
 
     func testEveryPreviousModelVersionIsStillShipped() throws {
         let names = Set(try compiledModelVersionURLs().map { $0.deletingPathExtension().lastPathComponent })
-        for version in ["Model"] + (2...10).map({ "Model \($0)" }) {
+        for version in ["Model"] + (2...11).map({ "Model \($0)" }) {
             XCTAssertTrue(names.contains(version), "Missing shipped model \(version)")
         }
     }
@@ -7022,6 +7022,23 @@ extension ntfyTests {
         XCTAssertTrue(fake.subscribed.contains("garage"), "the moved row is bound under its new name")
         XCTAssertTrue(store.getSubscriptionsPendingFcmSubscribe().isEmpty, "and the bind is confirmed")
         XCTAssertTrue(defaults.bool(forKey: RetiredDefaultServerMigration.defaultsKeyCompleted))
+    }
+
+    /// From 1.45: a moved row keeps "in the app only", so its new name is never bound either.
+    func testAMovedTopicKeptInTheAppOnlyStaysThereAndBindsNothing() throws {
+        for (stored, run) in [
+            (retired, { (s: Store, d: UserDefaults, r: FcmSubscriptionReconciler) in _ = RetiredDefaultServerMigration.runIfNeeded(store: s, defaults: d, reconciler: r) }),
+            ("https://ntf-ai.app", { (s: Store, d: UserDefaults, r: FcmSubscriptionReconciler) in _ = HostedAliasRowMigration.run(store: s, defaults: d, reconciler: r) }),
+        ] {
+            let (store, defaults, fake, reconciler) = makeMigrationFixture()
+            try store.setTopicAppOnly(true, subscription: insertSubscription(store, baseUrl: stored, topic: "garage", messages: 1))
+            run(store, defaults, reconciler)
+            drainMainQueue()
+            let moved = try XCTUnwrap(store.getSubscription(baseUrl: replacement, topic: "garage"), stored)
+            XCTAssertTrue(moved.appOnly, stored)
+            XCTAssertFalse(fake.subscribed.contains("garage"), stored)
+            XCTAssertFalse(moved.fcmSubscribed, stored)
+        }
     }
 
     func testRetiredTopicWithASavedLoginStays() {
@@ -9271,10 +9288,10 @@ extension AlertedTests {
             XCTAssertEqual(model.entityVersionHashesByName, store.container.managedObjectModel.entityVersionHashesByName,
                            "all three targets must ship the same current model: \(name)")
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: modelURL.appendingPathComponent("VersionInfo.plist")), format: nil) as? [String: Any])
-            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 11", name)
+            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 12", name)
             for entity in model.entityVersionHashesByName.keys.sorted() {
                 let hash = model.entityVersionHashesByName[entity]!.map { String(format: "%02x", $0) }.joined()
-                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model11 entity=\(entity) hash=\(hash)")
+                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model12 entity=\(entity) hash=\(hash)")
             }
             if name == "ntfyShare" { shareModel = model }
         }

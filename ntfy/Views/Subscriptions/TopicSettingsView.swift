@@ -139,7 +139,7 @@ struct TopicSettingsView: View {
         Section {
             NavigationLink(destination: TopicMuteView(subscription: subscription)) {
                 SettingsRow(title: String(localized: "topic.mute.title", defaultValue: "Mute topic"), symbol: AppSymbol.mute(),
-                            value: TopicMute.value(until: subscription.mutedUntil))
+                            value: subscription.appOnly ? TopicMute.appOnlyLabel : TopicMute.value(until: subscription.mutedUntil))
             }
             NavigationLink(destination: TopicSoundView(subscription: subscription)) {
                 SettingsRow(title: String(localized: "Notification sound"), symbol: AppSymbol.sound, value: sound)
@@ -193,8 +193,9 @@ struct TopicSettingsView: View {
     }
 
     /// Whether this topic gets instant banners, and why not (NtfyShBridge.topicState).
+    /// None for a topic kept in the app only (1.45): it asks for no banners.
     private var bannerState: NtfyShBridge.TopicState? {
-        guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
+        guard !subscription.appOnly, let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
         _ = revision
         return bridge.topicState(baseUrl: baseUrl, topic: topic, fcmBound: subscription.fcmSubscribed)
     }
@@ -232,7 +233,8 @@ struct TopicSettingsView: View {
         sound = (TopicSound.builtins + TopicSoundLibrary.shared.imports).first { $0.id == chosen }?.title
             ?? String(localized: "Default")
         let interval = QuietTopicAlerts.shared.interval(for: identity)
-        quietAlert = interval == 0 ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
+        // Held while the topic is kept in the app only (1.45).
+        quietAlert = interval == 0 || subscription.appOnly ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
         quietHours = QuietHours.load()
     }
 

@@ -8,8 +8,16 @@ struct TopicMuteButton: View {
 
     var body: some View {
         Button { showingOptions = true } label: {
-            Label(TopicMute.isMuted(until: subscription.mutedUntil) ? String(localized: "Mute settings") : String(localized: "Mute topic"), systemImage: AppSymbol.mute())
+            Label(TopicMute.actionTitle(subscription), systemImage: AppSymbol.mute())
         }
+    }
+}
+
+extension TopicMute {
+    /// The topic's mute action, in its menus and on its swipe: what it is now, or what it does.
+    static func actionTitle(_ subscription: Subscription) -> String {
+        if subscription.appOnly { return appOnlyLabel }
+        return isMuted(until: subscription.mutedUntil) ? String(localized: "Mute settings") : String(localized: "Mute topic")
     }
 }
 
@@ -18,22 +26,32 @@ struct TopicMuteView: View {
     @Environment(\.presentationMode) private var presentationMode
     @ObservedObject var subscription: Subscription
     @State private var saveFailed = false
+    /// The reconciler that tears the topic's push binding down or binds it again; tests inject theirs.
+    var reconciler: FcmSubscriptionReconciler = .shared
 
     var body: some View {
+        let appOnly = subscription.appOnly
         List {
             Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))) {
                 if TopicMute.isMuted(until: subscription.mutedUntil) {
-                    TopicMuteStatus(subscription: subscription)
+                    TopicMuteStatus(subscription: subscription, showsAppOnly: false)
                     Button(String(localized: "Unmute")) { save(nil) }
-                        .foregroundColor(.primary)
+                        .foregroundColor(appOnly ? .secondary : .primary)
+                        .disabled(appOnly)
                 }
                 ForEach(TopicMuteDuration.allCases) { duration in
                     Button(duration.title) { save(duration.deadline()) }
-                        .foregroundColor(.primary)
+                        .foregroundColor(appOnly ? .secondary : .primary)
+                        .disabled(appOnly)
                 }
+            }
+            Section(footer: Text(String(localized: "No notifications at all, not even in Notification Center. Messages show when you open notif."))) {
+                Toggle(String(localized: "Keep in the app only"), isOn: Binding(get: { subscription.appOnly }, set: setAppOnly))
+                    .accessibilityIdentifier("topic-app-only")
             }
         }
         .listStyle(InsetGroupedListStyle())
+        .brandSwitchStyle()
         .navigationTitle(String(localized: "topic.mute.title", defaultValue: "Mute topic"))
         .navigationBarTitleDisplayMode(.inline)
         .alert(isPresented: $saveFailed) {
@@ -47,25 +65,43 @@ struct TopicMuteView: View {
             presentationMode.wrappedValue.dismiss()
         } catch { saveFailed = true }
     }
+
+    /// Stays on the screen, so the durations visibly turn off and on with it.
+    private func setAppOnly(_ on: Bool) {
+        guard on != subscription.appOnly else { return }
+        do { try reconciler.setAppOnly(on, subscription: subscription) }
+        catch { saveFailed = true }
+    }
 }
 
 struct TopicMuteStatus: View {
     @ObservedObject var subscription: Subscription
     /// In a topic's notice bar it takes the shared notice style; in rows it stays a quiet line.
     var asNotice = false
+    /// A topic kept in the app only says so in place of its mute (1.45).
+    var showsAppOnly = true
     var body: some View {
-        // Refresh at the deadline even if this screen stays open. Delivery does not depend on this.
-        TimelineView(MuteExpirySchedule(until: subscription.mutedUntil)) { context in
-            if let status = TopicMute.status(until: subscription.mutedUntil, now: context.date) {
-                if asNotice {
-                    InlineNotice(symbol: AppSymbol.mute(swipe: true), text: status)
-                } else {
-                    Label(status, systemImage: AppSymbol.mute(swipe: true))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        if showsAppOnly && subscription.appOnly {
+            line(TopicMute.appOnlyStatus)
+                .accessibilityIdentifier("topic-app-only-notice")
+        } else {
+            // Refresh at the deadline even if this screen stays open. Delivery does not depend on this.
+            TimelineView(MuteExpirySchedule(until: subscription.mutedUntil)) { context in
+                if let status = TopicMute.status(until: subscription.mutedUntil, now: context.date) {
+                    line(status)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func line(_ status: String) -> some View {
+        if asNotice {
+            InlineNotice(symbol: AppSymbol.mute(swipe: true), text: status)
+        } else {
+            Label(status, systemImage: AppSymbol.mute(swipe: true))
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

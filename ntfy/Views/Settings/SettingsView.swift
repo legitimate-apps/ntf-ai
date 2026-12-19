@@ -29,7 +29,7 @@ enum SettingsPage: String {
 struct SettingsView: View {
     @EnvironmentObject private var delegate: AppDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "fcmSubscribed == NO OR fcmSubscribed == nil"))
+    @FetchRequest(sortDescriptors: [], predicate: Subscription.pendingPushPredicate)
     private var withoutPush: FetchedResults<Subscription>
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var servers = SavedServers()

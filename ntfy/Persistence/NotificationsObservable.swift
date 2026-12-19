@@ -138,10 +138,13 @@ class NotificationsObservable: NSObject, ObservableObject {
         guard let info = change.userInfo else { return }
         if info[NSInvalidatedAllObjectsKey] != nil { refetch(); return }
         if scope == .activity {
-            // Muting or unmuting a topic changes which rows belong in the feed.
+            // Muting or unmuting a topic, or keeping it in the app only, changes which rows belong in the feed.
             let topics = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey, NSRefreshedObjectsKey]
                 .flatMap { (info[$0] as? Set<NSManagedObject> ?? []).compactMap { $0 as? Subscription } }
-            if topics.contains(where: { $0.changedValuesForCurrentEvent()["mutedUntil"] != nil || $0.isDeleted || $0.isInserted }) {
+            if topics.contains(where: {
+                let changed = $0.changedValuesForCurrentEvent()
+                return changed["mutedUntil"] != nil || changed["appOnly"] != nil || $0.isDeleted || $0.isInserted
+            }) {
                 if topics.contains(where: \.hasChanges) { topicsAwaitSave = true }
                 refetch(); return
             }
@@ -230,7 +233,7 @@ class NotificationsObservable: NSObject, ObservableObject {
         guard let subscription = row.subscription else { return false }
         switch scope {
         case .topic(let id): return subscription.objectID == id
-        case .activity: return !TopicMute.isMuted(until: subscription.mutedUntil)
+        case .activity: return !TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly)
         case .search: return !query.isEmpty
         }
     }

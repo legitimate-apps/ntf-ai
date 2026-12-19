@@ -1234,14 +1234,15 @@ final class NtfyShBridge: ObservableObject {
     }
 
     /// Every subscription's stored address and topic, and whether a credential may be saved for
-    /// it; nil when the store couldn't be read.
+    /// it; nil when the store couldn't be read. A topic kept in the app only (1.45) is left out of
+    /// every list (ntfy.sh names, self-hosted hashes, direct watch): nothing needs to wake for it.
     private func readRows() -> [(baseUrl: String, topic: String, hasLogin: Bool)]? {
         var rows: [(baseUrl: String, topic: String, hasLogin: Bool)]?
         store.context.performAndWait {
             guard let subscriptions = readSubscriptions() else { return }
             let credentials = credentialServers(subscriptions)
             rows = subscriptions.compactMap {
-                guard let baseUrl = $0.baseUrl, let topic = $0.topic else { return nil }
+                guard !$0.appOnly, let baseUrl = $0.baseUrl, let topic = $0.topic else { return nil }
                 let login = NtfyShAddress.isNtfySh(baseUrl) ? credentials.ntfySh
                     : credentials.users.contains(normalizeBaseUrl(baseUrl)) || !store.credentialStore.httpHeaders(baseUrl: baseUrl).isEmpty
                 return (baseUrl, topic, login)
@@ -2429,11 +2430,12 @@ final class NtfyShBridge: ObservableObject {
     }
 
     /// ntfy.sh first, then other servers by address; the app's own server isn't listed (it pushes directly).
+    /// A topic kept in the app only (1.45) isn't listed either: it wants no banners.
     func report(wakes: SelfHostedWakeCheck? = .shared) -> Report {
         var rows: [(baseUrl: String, topic: String, bound: Bool)] = []
         store.context.performAndWait {
             rows = (store.getSubscriptions() ?? []).compactMap {
-                guard let baseUrl = $0.baseUrl, let topic = $0.topic else { return nil }
+                guard !$0.appOnly, let baseUrl = $0.baseUrl, let topic = $0.topic else { return nil }
                 return (baseUrl, topic, $0.fcmSubscribed)
             }
         }

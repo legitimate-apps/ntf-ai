@@ -5430,3 +5430,49 @@ extension NtfyShBridgeTests {
         gate.requestFinished(); gate.requestFinished()
     }
 }
+
+// MARK: A topic kept in the app only (from notif 1.45)
+
+extension NtfyShBridgeTests {
+    func testAnAppOnlyTopicLeavesEveryWatchListAndComesBackWhenTurnedOff() throws {
+        stubDirect(open: ["door", "cams"])
+        let news = save("https://ntfy.sh", "news_q7x")
+        let door = save(Self.home, "door")
+        save(Self.home, "cams")
+        optIn([Self.home])
+        sync()
+        var body = try lastBody()
+        XCTAssertEqual(body["ntfy_sh_topics"] as? [String], ["news_q7x"])
+        XCTAssertEqual(Set(body["hashes"] as? [String] ?? []), [sha("https://home.example/door"), sha("https://home.example/cams")])
+        XCTAssertEqual(Set((body["servers"] as? [[String: Any]])?.first?["topics"] as? [String] ?? []), ["door", "cams"])
+        try store.setTopicAppOnly(true, subscription: news)
+        try store.setTopicAppOnly(true, subscription: door)
+        sync()
+        body = try lastBody()
+        XCTAssertEqual(body["ntfy_sh_topics"] as? [String], [], "the ntfy.sh bridge stops watching it")
+        XCTAssertEqual(body["hashes"] as? [String], [sha("https://home.example/cams")], "and the self-hosted wake-up list")
+        XCTAssertEqual((body["servers"] as? [[String: Any]])?.first?["topics"] as? [String], ["cams"], "and the direct watch")
+        try store.setTopicAppOnly(false, subscription: news)
+        sync()
+        XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["news_q7x"], "off: watched again")
+    }
+
+    func testANameAnotherTopicStillWantsStaysWatched() throws {
+        let plain = save("http://ntfy.sh", "news_q7x")
+        save("https://ntfy.sh", "news_q7x")
+        try store.setTopicAppOnly(true, subscription: plain)
+        sync()
+        XCTAssertEqual(try lastBody()["ntfy_sh_topics"] as? [String], ["news_q7x"])
+    }
+
+    func testNotificationStatusListsNoAppOnlyTopicAsHeldOrWaiting() throws {
+        let news = save("https://ntfy.sh", "news_q7x")
+        save("https://ntfy.sh", "other_q7x")
+        sync()
+        try store.setTopicAppOnly(true, subscription: news) // unbound now, as it stays
+        sync()
+        let report = bridge.report(wakes: nil)
+        XCTAssertFalse(report.groups.contains { $0.held.contains { $0.topic == "news_q7x" } }, "\(report.groups)")
+        XCTAssertEqual(report.groups.map(\.watching), [1])
+    }
+}

@@ -74,6 +74,21 @@ final class QuietTopicAlertTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(request().trigger as? UNTimeIntervalNotificationTrigger).timeInterval, 3300, accuracy: 2)
         XCTAssertEqual(try request().content.body, "No message received for 1 hour.")
     }
+    /// From 1.45: a topic kept in the app only has its quiet alert held, whatever arrives or is chosen meanwhile.
+    func testAPausedTopicSchedulesNoAlertUntilItIsResumedWithItsIntervalKept() throws {
+        configure(3600)
+        alerts.setPaused(true, identity: "first"); flush()
+        XCTAssertTrue(requests.isEmpty, "the scheduled alert is withdrawn")
+        alerts.received(identity: "first"); flush()
+        alerts.refreshQuietHours(); flush()
+        XCTAssertTrue(requests.isEmpty, "a message fetched meanwhile doesn't arm it")
+        XCTAssertEqual(alerts.interval(for: "first"), 3600)
+        alerts.setPaused(false, identity: "first"); flush()
+        let trigger = try XCTUnwrap(try request().trigger as? UNTimeIntervalNotificationTrigger)
+        XCTAssertEqual(trigger.timeInterval, 3600, accuracy: 10, "a fresh window")
+        alerts.setPaused(true, identity: "never-chosen"); flush()
+        XCTAssertEqual(alerts.interval(for: "never-chosen"), 0)
+    }
     func testOffCancelsPendingAndDeliveredAndClearsChoiceOnlyForThatTopic() throws {
         configure(900); configure(3600, identity: "second")
         configure(0)
