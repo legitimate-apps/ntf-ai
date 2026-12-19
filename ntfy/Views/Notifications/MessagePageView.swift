@@ -34,7 +34,8 @@ struct MessagePageView: View {
     /// At accessibility sizes a pinned bar would take most of the screen, so they end the text
     /// instead. A receipt is status, so once the question is settled it sits in the flow under the
     /// question too (VERDICT-ack-48 S1).
-    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || isSettled }
+    /// A line about a left-out button with nothing to press beside it ends the text too.
+    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || isSettled || !hasControls }
     private var showsAnswerBar: Bool { hasAnswerArea && !answersInline }
     private var barFill: CGFloat? { Self.answerFill(page: pageHeight, message: messageHeight) }
     private var topicName: String { notification.subscription?.shortDisplayName() ?? "" }
@@ -206,6 +207,9 @@ struct MessagePageView: View {
         ActionBarItem.items(actions: notification.shownActions(detection), click: clickURL, context: .page)
     }
 
+    /// Buttons whose link notif never opens: a line says so where they would be (1.46).
+    private var leftOut: [LeftOutButton] { LeftOutButton.list(notification.shownActions(detection)) }
+
     private var replyAction: Action? {
         notification.shownActions(detection).first { BannerReply.destination(for: $0) != nil }
     }
@@ -249,7 +253,9 @@ struct MessagePageView: View {
         AnswerState(notification: notification, log: log, acks: acks).showsReceipt() || receipt.resolved
     }
 
-    private var hasAnswerArea: Bool {
+    private var hasAnswerArea: Bool { hasControls || !leftOut.isEmpty }
+
+    private var hasControls: Bool {
         if notification.topicInvite != nil { return true }
         if isSettled {
             let receipt = receipt
@@ -274,6 +280,7 @@ struct MessagePageView: View {
                 if !links.isEmpty {
                     ActionBar(items: links, run: run)
                 }
+                if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
             } else {
                 if state.failed { AnswerFailedLine(failedLabel: state.failedLabel, toAgent: state.locks) }
                 if hasStatusLine {
@@ -284,6 +291,7 @@ struct MessagePageView: View {
                 if detection.schema != nil, !links.isEmpty {
                     AskLinks(items: links, run: run)
                 }
+                if detection.schema != nil, !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
                 if let schema = openSchema {
                     AnswerOrReply(offersWriting: Self.offersWriting(kind: schema.kind, canReply: canReply), startsWriting: focusReply,
                                   held: state.sending || state.sentLabel() != nil) { draft in
@@ -309,6 +317,7 @@ struct MessagePageView: View {
                               sendingId: state.sendingActionId,
                               sentLabel: state.sentLabel(), failedLabel: state.failedLabel, recipient: topicName, run: run)
                 }
+                if detection.schema == nil, !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
                 if canReply && detection.schema == nil {
                     replyField(state, text: nil, focusDelay: focusReply ? ReplyField.afterPush : nil)
                 }

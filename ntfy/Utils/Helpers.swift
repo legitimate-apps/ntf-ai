@@ -273,6 +273,42 @@ enum AppLink {
     /// A `view` action gets a button when its link can open, asked or not; any other kind passes.
     static func offers(_ action: Action) -> Bool { action.action != "view" || decide(action.url) != .refuse }
 
+    /// From 1.46: why a link never opens. `scheme`: the kind of link (`file`, `prefs`), from the fixed
+    /// lists above, never the sender's own text. `broken`: no link, or one that can't be read.
+    enum Refusal: Equatable {
+        case scheme(String)
+        case broken
+    }
+
+    static func refusal(_ raw: String?) -> Refusal? {
+        guard decide(raw) == .refuse else { return nil }
+        let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let scheme = text.prefix { $0 != ":" }.lowercased()
+        guard text.contains(":"), refusedSchemes.contains(scheme) || ownSchemes.contains(scheme) else { return .broken }
+        return .scheme(scheme)
+    }
+
+    /// A sender's short text (a button's label) as it can sit inside one of the app's own sentences: on
+    /// one line, no control, bidi or invisible characters, no pile of combining marks, at most `limit` characters.
+    static func plainLabel(_ raw: String, limit: Int = 40) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in raw.unicodeScalars.prefix(limit * 20) {
+            if scalar.properties.isWhitespace {
+                if let last = kept.last, last != " " { kept.append(" ") }
+            } else if !isHidden(scalar) || (["\u{FE0F}", "\u{200D}"].contains(scalar) && kept.last.map(isEmojiPart) == true) {
+                kept.append(scalar)
+            }
+        }
+        let text = String(kept).trimmingCharacters(in: .whitespaces)
+        let cut = text.count > limit ? text.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…" : text
+        return String(cut.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(8))) }.joined())
+    }
+
+    /// Whether the selector or joiner after this scalar is part of an emoji ("⚙️", "🧑‍💻"), not hidden text.
+    private static func isEmojiPart(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == "\u{FE0F}" || (scalar.properties.isEmoji && !scalar.isASCII)
+    }
+
     /// The link to offer for a message's click URL, asked or not.
     static func target(_ raw: String?) -> URL? {
         switch decide(raw) {

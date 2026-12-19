@@ -1064,6 +1064,57 @@ enum ActionBarItem: Identifiable {
     }
 }
 
+/// From 1.46: a `view` button left out because notif never opens its link. The app says so in one
+/// quiet line where the button would be, so whoever set the message up can see why it's missing.
+struct LeftOutButton: Identifiable, Equatable {
+    let id: Int
+    /// The whole sentence. The only text in it from the sender is the button's label, cleaned and capped.
+    let text: String
+
+    /// ntfy allows three buttons on a message; an encrypted one could carry any number.
+    static let maxLines = 3
+
+    /// - Parameter actions: what the surface shows (`shownActions`), so a question's `ask-v2` link isn't here.
+    static func list(_ actions: [Action]) -> [LeftOutButton] {
+        // The app draws an invitation itself (`TopicInviteCard`) and shows none of its buttons.
+        guard !TopicInvite.isInvitation(actions) else { return [] }
+        let refused = actions.filter { $0.action == "view" }
+            .compactMap { action in AppLink.refusal(action.url).map { (action.label, $0) } }
+        return refused.prefix(maxLines).enumerated().map { index, item in
+            LeftOutButton(id: index, text: sentence(label: item.0, refusal: item.1))
+        }
+    }
+
+    static func sentence(label: String, refusal: AppLink.Refusal) -> String {
+        let clean = AppLink.plainLabel(label)
+        // Isolated, so a right-to-left label can't reorder the sentence around it.
+        let name = "\u{2068}" + (clean.isEmpty ? String(localized: "Open link") : clean) + "\u{2069}"
+        switch refusal {
+        case .scheme(let scheme):
+            return String(format: String(localized: "No “%1$@” button: notif doesn't open %2$@ links."), name, scheme + ":")
+        case .broken:
+            return String(format: String(localized: "No “%@” button: its link is missing or not valid."), name)
+        }
+    }
+}
+
+struct LeftOutButtonLines: View {
+    let buttons: [LeftOutButton]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(buttons) { button in
+                Text(verbatim: button.text)
+                    .accessibilityIdentifier("left-out-button")
+            }
+        }
+        .font(.footnote)
+        .foregroundColor(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct ActionBar: View {
     let items: [ActionBarItem]
     /// The first answer of a waiting question is the one prominent button (DIRECTIONS 1.5).
@@ -1858,7 +1909,9 @@ struct MessageCard: View {
         let state = AnswerState(notification: notification, log: log, acks: acks)
         let receipt = AgentReceipt(notification: notification, log: log, acks: acks, shows: showsAcks)
         let detection = notification.askDetection
-        let items = ActionBarItem.items(actions: notification.shownActions(detection), click: nil, context: .card)
+        let actions = notification.shownActions(detection)
+        let items = ActionBarItem.items(actions: actions, click: nil, context: .card)
+        let leftOut = LeftOutButton.list(actions)
         VStack(alignment: .leading, spacing: compact ? 6 : CardSpacing.line) {
             if compact {
                 compactHeaderAndContent
@@ -1885,6 +1938,7 @@ struct MessageCard: View {
                     .padding(.top, compact ? 4 : CardSpacing.beforeControls)
                 let links = items.filter { !$0.isAnswer }
                 if !links.isEmpty { AskLinks(items: links, run: run).disabled(editing) }
+                if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
                 if waiting.contains(notification) {
                     if state.failed { AnswerFailedLine(failedLabel: state.failedLabel) }
                     AskAnswerView(notification: notification, schema: schema, place: .card, disabled: editing,
@@ -1894,7 +1948,7 @@ struct MessageCard: View {
                     }
                     .id(notification.askIdentity(schema))
                 }
-            } else if !items.isEmpty || detection != .none || notification.questionDeadline != nil {
+            } else if !items.isEmpty || !leftOut.isEmpty || detection != .none || notification.questionDeadline != nil {
                 if detection != .none || notification.questionDeadline != nil {
                     // A typed question this build can't render: the update line, then its old answers
                     // exactly as a 1.26 question shows them (REVIEW MINOR 11, DESIGN-REVIEW-v2 S8).
@@ -1915,6 +1969,7 @@ struct MessageCard: View {
                         .environment(\.actionBarMissedTap) { if !editing { open(false) } }
                         .padding(.top, state.failed || detection != .none || notification.questionDeadline != nil ? 0 : (compact ? 4 : CardSpacing.beforeControls))
                 }
+                if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
             }
         }
         .modifier(CardOpenTap(enabled: !editing) { open(false) })

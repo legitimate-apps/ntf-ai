@@ -55931,6 +55931,100 @@
         }
       }
     },
+    "No “%1$@” button: notif doesn't open %2$@ links.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No “%1$@” button: notif doesn't open %2$@ links."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Taste „%1$@“: notif öffnet keine %2$@-Links."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin el botón «%1$@»: notif no abre enlaces %2$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de bouton « %1$@ » : notif n’ouvre pas les liens %2$@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun pulsante «%1$@»: notif non apre i link %2$@."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen knop ‘%1$@’: notif opent geen %2$@-links."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak przycisku „%1$@”: notif nie otwiera linków %2$@."
+          }
+        }
+      }
+    },
+    "No “%@” button: its link is missing or not valid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No “%@” button: its link is missing or not valid."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Taste „%@“: Der Link fehlt oder ist ungültig."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin el botón «%@»: falta el enlace o no es válido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de bouton « %@ » : le lien est absent ou non valide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun pulsante «%@»: il link manca o non è valido."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen knop ‘%@’: de link ontbreekt of is ongeldig."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak przycisku „%@”: brakuje linku lub jest nieprawidłowy."
+          }
+        }
+      }
+    },
     "No app on this device opens %@ links.": {
       "extractionState": "manual",
       "localizations": {

@@ -6,6 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## Unreleased
 
+- A message button whose link notif never opens, such as a `file:` link, used to be left out without a word. The message now says so where the button would be.
 - A topic you delete right after adding it can't keep sending notifications any more, even if its push subscription was still on its way.
 
 ## 1.45.0

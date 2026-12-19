@@ -70,4 +70,39 @@ final class AppLinkTests: XCTestCase {
     func testMarkdownKeepsItsStricterList() {
         XCTAssertNil(ClickURL.url(from: "homeassistant://navigate/x"))
     }
+
+    // MARK: A left-out button says why (1.46)
+
+    private func view(_ label: String, _ link: String?) -> Action {
+        Action(id: label, action: "view", label: label, url: link, method: nil, headers: nil, body: nil, clear: nil)
+    }
+
+    func testEveryLinkThatGetsNoButtonHasAReasonAndNoOtherDoes() {
+        XCTAssertEqual(AppLink.refusal("file:///var/log/x.txt"), .scheme("file"))
+        XCTAssertEqual(AppLink.refusal("App-Prefs:root=General"), .scheme("app-prefs"))
+        for s in [nil, "", "dashboard", "https://", "homeassistant://", "homeassistant://a\u{202E}b"] { XCTAssertEqual(AppLink.refusal(s), .broken, s ?? "nil") }
+        for s in ["https://example.com", "tel:+15551234567", "homeassistant://navigate/x"] { XCTAssertNil(AppLink.refusal(s), s) }
+        let lines = LeftOutButton.list([view("Open log", "file:///x"), view("Docs", "https://example.com"), view("Lights", "homeassistant://"),
+                                        Action(id: "h", action: "http", label: "Go", url: nil, method: nil, headers: nil, body: nil, clear: nil)])
+        XCTAssertEqual(lines.map { AppLink.plainLabel($0.text, limit: 200) },
+                       ["No “Open log” button: notif doesn't open file: links.", "No “Lights” button: its link is missing or not valid."])
+        XCTAssertEqual(LeftOutButton.list((0..<50).map { view("b\($0)", "file:///x") }).count, LeftOutButton.maxLines)
+    }
+
+    func testTheSendersLabelIsCleanedAndCapped() {
+        XCTAssertEqual(AppLink.plainLabel("  Open\n\n the\tlog \u{202E}gnp\u{200B}\u{0007} "), "Open the log gnp")
+        XCTAssertEqual(AppLink.plainLabel("\u{2699}\u{FE0F} Setup \u{1F9D1}\u{200D}\u{1F4BB}"), "\u{2699}\u{FE0F} Setup \u{1F9D1}\u{200D}\u{1F4BB}")
+        XCTAssertEqual(AppLink.plainLabel(String(repeating: "a", count: 5000)), String(repeating: "a", count: 39) + "…")
+        XCTAssertLessThanOrEqual(AppLink.plainLabel("a" + String(repeating: "\u{0301}", count: 5000)).unicodeScalars.count, 8)
+        XCTAssertEqual(AppLink.plainLabel("\u{200B}\u{2066}"), "")
+    }
+
+    func testAnInvitationAndAQuestionsLinkGetNoLine() {
+        let json = Data(#"{"v":1,"server":"https://ntfy.sh","topic":"news"}"#.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let carrier = view("Open in notif", "https://ntf-ai.app/docs/agents#topic-v1=" + json)
+        XCTAssertTrue(TopicInvite.isInvitation([carrier]), "premise")
+        XCTAssertEqual(LeftOutButton.list([carrier, view("Open log", "file:///x")]), [])
+        XCTAssertEqual(LeftOutButton.list([view("Answer in notif", "https://ntf-ai.app/docs/agents#ask-v2=e30")]), [])
+    }
 }
