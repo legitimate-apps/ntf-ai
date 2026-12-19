@@ -1054,7 +1054,7 @@ enum ActionBarItem: Identifiable {
             } else if context == .waiting {
                 continue
             } else if action.action == "view" {
-                if ClickURL.allows(action) { items.append(.link(action)) }
+                if AppLink.offers(action) { items.append(.link(action)) }
             } else if action.action == "copy" {
                 items.append(.copy(action))
             }
@@ -1297,6 +1297,7 @@ struct MessageActionRunner {
             action,
             notificationId: notification.id,
             baseUrl: notification.subscription?.baseUrl,
+            topic: notification.subscription?.topic,
             openURL: openURL,
             replyText: replyText,
             answer: key,
@@ -1312,6 +1313,12 @@ struct MessageActionRunner {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onCopy()
         }
+    }
+
+    /// The message's click URL, tapped: another app's link asks first (1.45).
+    func openClick() {
+        AppLinkGate.shared.handle(notification.click, baseUrl: notification.subscription?.baseUrl,
+                                  topic: notification.subscription?.topic, open: openURL)
     }
 
     /// A question's banner goes once it's answered; a plain message keeps its banner, so its
@@ -2083,7 +2090,7 @@ struct MessageCard: View {
         switch item {
         case .answer(let action), .link(let action), .copy(let action): runner.run(action)
         case .reply: open(true)
-        case .click(let url): LinkOpener.open(url, browserURL: $browserURL, openURL: openURL)
+        case .click: runner.openClick()
         }
     }
 }

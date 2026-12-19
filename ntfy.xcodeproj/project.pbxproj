@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A145A1000000000000000001 /* AppLinkPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145A1000000000000000002 /* AppLinkPrompt.swift */; };
+		A145A1000000000000000003 /* AppLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145A1000000000000000004 /* AppLinkTests.swift */; };
+		A145A1000000000000000005 /* AppLinkPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145A1000000000000000006 /* AppLinkPromptTests.swift */; };
 		AC1D00000000000000000001 /* AccountIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000002 /* AccountIntro.swift */; };
 		AC1D00000000000000000003 /* AccountLockTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000004 /* AccountLockTile.swift */; };
 		AC1D00000000000000000005 /* AccountIntroSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1D00000000000000000006 /* AccountIntroSheet.swift */; };
@@ -342,6 +345,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A145A1000000000000000002 /* AppLinkPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinkPrompt.swift; sourceTree = "<group>"; };
+		A145A1000000000000000004 /* AppLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinkTests.swift; sourceTree = "<group>"; };
+		A145A1000000000000000006 /* AppLinkPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLinkPromptTests.swift; sourceTree = "<group>"; };
 		AC1D00000000000000000002 /* AccountIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountIntro.swift; sourceTree = "<group>"; };
 		AC1D00000000000000000004 /* AccountLockTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountLockTile.swift; sourceTree = "<group>"; };
 		AC1D00000000000000000006 /* AccountIntroSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountIntroSheet.swift; sourceTree = "<group>"; };
@@ -870,6 +876,7 @@
 				B71D6E0000000000000000C1 /* SelfHostedWakeCheck.swift */,
 				C11800010000000000000003 /* ClearThrough.swift */,
 				948671492841D0CE0093C7A4 /* ActionExecutor.swift */,
+				A145A1000000000000000002 /* AppLinkPrompt.swift */,
 				5A3C1E0000000000000000F1 /* SampleQuestion.swift */,
 				D3151EA4AE89DD0DC417C7D2 /* AnswerLog.swift */,
 				2E1C0B012FF0000100A52946 /* NotificationResponseRelay.swift */,
@@ -928,6 +935,8 @@
 				0D01AFD4A75ED431CA08E8D3 /* AgentProtocolV2Tests.swift */,
 				FE141000000000000000F010 /* DeliveryConfirmationTests.swift */,
 				E8EA2B924B869108A6988DC6 /* AnswerFinishTests.swift */,
+				A145A1000000000000000004 /* AppLinkTests.swift */,
+				A145A1000000000000000006 /* AppLinkPromptTests.swift */,
 				D815DE11356DC025FD04A5C1 /* AgentIdentityTests.swift */,
 				CE0D7AE636FF4807D4E3659F,
 				D55080135EC8D994F3DC44DB,
@@ -1247,6 +1256,7 @@
 				A18000120000000000000001 /* RetentionSettingsView.swift in Sources */,
 				F11900000000000000000003 /* TopicMuteView.swift in Sources */,
 				9486714A2841D0CE0093C7A4 /* ActionExecutor.swift in Sources */,
+				A145A1000000000000000001 /* AppLinkPrompt.swift in Sources */,
 				5A3C1E0000000000000000B1 /* SampleQuestion.swift in Sources */,
 				858C5BC7EB1A4A5092D8CF79 /* SearchView.swift in Sources */,
 				0522C9CE8030CC70DF85A5E6 /* InboxView.swift in Sources */,
@@ -1423,6 +1433,8 @@
 				82980DC8217B157C34E5F32B /* AgentProtocolV2Tests.swift in Sources */,
 				FE141000000000000000B010 /* DeliveryConfirmationTests.swift in Sources */,
 				D8FA928E38C098A6C4758208 /* AnswerFinishTests.swift in Sources */,
+				A145A1000000000000000003 /* AppLinkTests.swift in Sources */,
+				A145A1000000000000000005 /* AppLinkPromptTests.swift in Sources */,
 				C9AF09BEA63A58020F979AD7 /* AgentIdentityTests.swift in Sources */,
 				A12300000000000000000001 /* BackgroundHTTPActionTests.swift in Sources */,
 				B1390BA00000000000000001 /* AnswerConfirmationTests.swift in Sources */,

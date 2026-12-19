@@ -33,6 +33,7 @@ struct ActionExecutor {
         _ action: Action,
         notificationId: String? = nil,
         baseUrl: String? = nil,
+        topic: String? = nil,
         credentialStore: CredentialStoring = KeychainCredentialStore.shared,
         openURL: ((URL) -> Void)? = nil,
         replyText: String? = nil,
@@ -79,10 +80,9 @@ struct ActionExecutor {
         }
         switch action.action {
         case "view":
-            if let url = ClickURL.url(from: action.url) {
+            // From 1.45 another app's link asks first (AppLinkGate); web and composer links open as before.
+            AppLinkGate.shared.handle(action.url, baseUrl: baseUrl, topic: topic ?? answer?.topic) { url in
                 if let openURL { openURL(url) } else { open(url: url) }
-            } else {
-                Log.w(tag, "Refusing a view action URL that isn't http(s), mailto, tel or sms", action)
             }
         case "http":
             // A tapped `http` button or a typed reply is logged, so the button shows sending, its

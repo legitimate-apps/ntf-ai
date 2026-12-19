@@ -86,9 +86,10 @@ struct NotificationRowView: View {
                 )
                 .padding(.leading, contentLeadingInset)
             }
-            if !notification.actionsList().isEmpty {
+            // A `view` link that never opens gets no button (AppLink, 1.45).
+            if !notification.actionsList().filter(AppLink.offers).isEmpty {
                 MessageActionButtons(
-                    actions: notification.actionsList(),
+                    actions: notification.actionsList().filter(AppLink.offers),
                     run: runAction
                 )
                 .padding(.top, 8)
@@ -118,6 +119,7 @@ struct NotificationRowView: View {
             action,
             notificationId: notification.id,
             baseUrl: notification.subscription?.baseUrl,
+            topic: notification.subscription?.topic,
             openURL: openMessageURL
         )
         if action.copiesText {
@@ -379,7 +381,8 @@ struct NotificationRowView: View {
         messageRowTapPolicy(isEditing: isEditing)
     }
     
-    private var clickUrl: URL? { ClickURL.url(from: notification.click) }
+    /// Another app's click link counts too and asks when tapped (1.45).
+    private var clickUrl: URL? { AppLink.target(notification.click) }
 
     private var attachmentAuthorizationHeader: String? {
         guard
@@ -477,7 +480,8 @@ struct NotificationRowView: View {
     private func handleRowTap() {
         switch messageRowTapAction(hasClickURL: clickUrl != nil, exceedsLineCap: exceedsLineCap) {
         case .openClickURL:
-            if let clickUrl { openMessageURL(clickUrl) }
+            AppLinkGate.shared.handle(notification.click, baseUrl: notification.subscription?.baseUrl,
+                                      topic: notification.subscription?.topic, open: openMessageURL)
         case .toggleExpansion:
             toggleExpansion()
         case .none:

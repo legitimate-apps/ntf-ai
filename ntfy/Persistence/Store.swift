@@ -640,7 +640,8 @@ class Store: ObservableObject {
     /// refresh or relaunch — a subscription the user can still see, whose push is silently dead,
     /// and whose `fcmSubscribed` still reads true so reconciliation skips rebuilding it.
     @discardableResult
-    func delete(subscription: Subscription, soundLibrary: TopicSoundLibrary = .shared, iconStore: TopicIconStore = .shared) -> Bool {
+    func delete(subscription: Subscription, soundLibrary: TopicSoundLibrary = .shared, iconStore: TopicIconStore = .shared,
+                appLinks: AppLinkMemory = .shared) -> Bool {
         var deleted = false
         context.performAndWait {
             // Capture plain paths — not the managed objects — before deleting, and unlink only
@@ -666,12 +667,15 @@ class Store: ObservableObject {
                 subscription.topic.map { topicUrl(baseUrl: baseUrl, topic: $0) }
             }
             let soundIdentity = subscription.objectID.uriRepresentation().absoluteString
+            let removedBaseUrl = subscription.baseUrl, removedTopic = subscription.topic
             context.delete(subscription)
             do {
                 try context.save()
                 deleted = true
                 soundLibrary.setChoice(nil, for: soundIdentity)
                 iconStore.removeIcon(for: soundIdentity)
+                // "Always open" choices for other apps' links end with the topic (1.45).
+                appLinks.forgetTopic(baseUrl: removedBaseUrl, topic: removedTopic)
                 quietAlerts.cancel(identity: soundIdentity)
                 pruneClaimsOfRemovedTopics()
                 // The password belongs to this subscription. A failed delete doesn't block the
