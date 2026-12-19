@@ -46,11 +46,36 @@ enum TopicMute {
         if until == .distantFuture { return String(localized: "Notifications muted until resumed") }
         return String(localized: "Notifications muted until \(DateFormatter.localizedString(from: until, dateStyle: .medium, timeStyle: .short))")
     }
+
+    /// Muted now, or kept in the app only (from notif 1.45). What a topic's row and Activity follow.
+    static func isQuiet(until: Date?, appOnly: Bool, now: Date = Date()) -> Bool {
+        appOnly || isMuted(until: until, now: now)
+    }
+
+    /// The word for a topic kept in the app only, where a muted topic's would say muted.
+    static var appOnlyLabel: String { String(localized: "App only") }
+    /// The topic's notice while it is kept in the app only.
+    static var appOnlyStatus: String { String(localized: "App only: no notifications") }
+}
+
+/// From notif 1.45: a topic "in the app only" never notifies on this device, not even quietly in
+/// Notification Center. An extension can't drop a push without Apple's filtering entitlement, so
+/// the device stops asking for the topic's pushes instead: its FCM binding is torn down through the
+/// teardown ledger, nothing binds it again while the flag is on, and it leaves the bridge's watch
+/// lists. A push that still arrives (a teardown not yet confirmed, a name another topic shares) is
+/// handled as a muted topic's is, and the app posts no notification of its own for it. Its messages
+/// are fetched when the app is open. Per device: the account's synced topics don't carry it.
+extension Subscription {
+    /// Rows that want push: every one but those kept in the app only.
+    static let wantsPushPredicate = NSPredicate(format: "appOnly == nil OR appOnly == NO")
+    /// Rows FCM hasn't confirmed a binding for that still want one: the reconcile queue.
+    static let pendingPushPredicate = NSPredicate(format: "(fcmSubscribed == NO OR fcmSubscribed == nil) AND (appOnly == nil OR appOnly == NO)")
 }
 
 extension Store {
     /// Read on a new context, so an already-running NSE sees app writes without waiting for
     /// persistent-history notifications or reusing a registered object's old snapshot.
+    /// A topic kept in the app only counts as muted here: a push that still reaches it is passive.
     func isTopicMuted(baseUrl: String, topic: String, now: Date = Date()) -> Bool {
         let reader = container.newBackgroundContext()
         var muted = false
@@ -59,8 +84,10 @@ extension Store {
             request.predicate = NSPredicate(format: "baseUrl == %@ AND topic == %@", normalizeBaseUrl(baseUrl), topic)
             request.fetchLimit = 1
             do {
-                let until = try reader.fetch(request).first?.value(forKey: "mutedUntil") as? Date
-                muted = TopicMute.isMuted(until: until, now: now)
+                let row = try reader.fetch(request).first
+                let until = row?.value(forKey: "mutedUntil") as? Date
+                let appOnly = row?.value(forKey: "appOnly") as? Bool ?? false
+                muted = TopicMute.isQuiet(until: until, appOnly: appOnly, now: now)
             } catch {
                 // A temporarily unavailable store must not let an alert bypass a user's mute.
                 Log.w(Store.tag, "Cannot read topic mute; delivering quietly", error)
@@ -82,6 +109,36 @@ extension Store {
         }
         return QuietHours.load().isQuiet(userInfo: userInfo, now: now)
             || isTopicMuted(baseUrl: baseUrl ?? Config.appBaseUrl, topic: topic, now: now)
+    }
+
+    /// Whether the topic is kept in the app only (1.45), read on a new context like the mute. A store
+    /// that can't be read says no: the caller then delivers, and the mute read above keeps it quiet.
+    func isTopicAppOnly(baseUrl: String, topic: String) -> Bool {
+        let reader = container.newBackgroundContext()
+        var appOnly = false
+        reader.performAndWait {
+            let request = NSFetchRequest<NSManagedObject>(entityName: "Subscription")
+            request.predicate = NSPredicate(format: "baseUrl == %@ AND topic == %@", normalizeBaseUrl(baseUrl), topic)
+            request.fetchLimit = 1
+            appOnly = (try? reader.fetch(request).first?.value(forKey: "appOnly") as? Bool) ?? false
+        }
+        return appOnly
+    }
+
+    /// Saves the flag, and in the same save marks the row unbound: on, nothing binds it; off, the
+    /// next reconcile binds it as it does a topic just added. The FCM side is the reconciler's
+    /// (`FcmSubscriptionReconciler.setAppOnly`), which calls this.
+    func setTopicAppOnly(_ appOnly: Bool, subscription: Subscription) throws {
+        var failure: Error?
+        context.performAndWait {
+            let previous = (subscription.appOnly, subscription.fcmSubscribed)
+            subscription.appOnly = appOnly
+            subscription.fcmSubscribed = false
+            do { try context.save() }
+            catch { (subscription.appOnly, subscription.fcmSubscribed) = previous; failure = error }
+        }
+        if let failure { throw failure }
+        quietAlerts.setPaused(appOnly, identity: subscription.objectID.uriRepresentation().absoluteString)
     }
 
     func setTopicMute(until: Date?, subscription: Subscription) throws {
@@ -127,6 +184,8 @@ struct NotificationPolicySnapshot: Codable, Equatable {
         var topic: String
         var hash: String
         var mutedUntil: Date?
+        /// Kept in the app only (1.45); nil in a snapshot written before it.
+        var appOnly: Bool?
     }
     var topics: [Topic] = []
     /// Which app process took it, and in what order its reads were taken (review-130d D5): a
@@ -159,7 +218,10 @@ struct NotificationPolicySnapshot: Codable, Equatable {
     /// it names (the app's own when none). Nil when the snapshot doesn't know it.
     func resolve(userInfo: [AnyHashable: Any]) -> Topic? {
         let name = userInfo["topic"] as? String ?? ""
-        if let byHash = topics.first(where: { $0.hash == name }) { return byHash }
+        // Two spellings of one ntfy.sh topic share a hash: one kept in the app only (1.45) must not
+        // quiet the other's alert.
+        let byHash = topics.filter { $0.hash == name }
+        if let match = byHash.first(where: { $0.appOnly != true }) ?? byHash.first { return match }
         let server = normalizeBaseUrl(userInfo["base_url"] as? String ?? Config.appBaseUrl)
         return topics.first { $0.topic == name && normalizeBaseUrl($0.baseUrl) == server }
     }
@@ -168,7 +230,7 @@ struct NotificationPolicySnapshot: Codable, Equatable {
     /// exception and urgency honoured). Unknown topics fall to quiet hours for the address given.
     func isQuiet(userInfo: [AnyHashable: Any], quietHours: QuietHours, now: Date = Date()) -> Bool {
         guard let topic = resolve(userInfo: userInfo) else { return quietHours.isQuiet(userInfo: userInfo, now: now) }
-        if TopicMute.isMuted(until: topic.mutedUntil, now: now) { return true }
+        if TopicMute.isQuiet(until: topic.mutedUntil, appOnly: topic.appOnly == true, now: now) { return true }
         var resolved = userInfo
         resolved["base_url"] = topic.baseUrl; resolved["topic"] = topic.topic
         return quietHours.isQuiet(userInfo: resolved, now: now)
@@ -193,7 +255,8 @@ extension Store {
                                                       generation: NotificationPolicySnapshot.nextGeneration())
                 read.topics = subscriptions.compactMap { sub in
                     guard let baseUrl = sub.baseUrl, let topic = sub.topic else { return nil }
-                    return .init(baseUrl: baseUrl, topic: topic, hash: sub.urlHash(), mutedUntil: sub.mutedUntil)
+                    return .init(baseUrl: baseUrl, topic: topic, hash: sub.urlHash(), mutedUntil: sub.mutedUntil,
+                                 appOnly: sub.appOnly ? true : nil)
                 }.sorted { ($0.baseUrl, $0.topic) < ($1.baseUrl, $1.topic) }
                 snapshot = read
             } catch { Log.w(Store.tag, "Cannot read subscriptions; keeping the last notification policy", error) }

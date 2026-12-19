@@ -2,6 +2,7 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import XCTest
 import CoreData
+import UIKit
 import UserNotifications
 @testable import ntfy
 
@@ -366,5 +367,157 @@ final class TopicMuteNSETests: XCTestCase {
         // This is the real expiry entry point while the fetch is still pending.
         service.serviceExtensionTimeWillExpire()
         wait(for: [done], timeout: 8)
+    }
+}
+
+// MARK: A topic kept in the app only (from notif 1.45)
+
+extension TopicMuteTests {
+    private func scratch() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    /// Every install updates from Model 11: its rows keep their push binding, and none turns app only.
+    func testModel11RowsMigrateStillWantingPushAndTheFlagIsSharedWithTheExtension() throws {
+        let url = try scratch().appendingPathComponent("model11.sqlite")
+        let modelURL = try XCTUnwrap(Bundle.main.url(forResource: "ntfy", withExtension: "momd"))
+        let model11 = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL.appendingPathComponent("Model 11.mom")))
+        XCTAssertNil(model11.entitiesByName["Subscription"]?.attributesByName["appOnly"])
+        let old = NSPersistentStoreCoordinator(managedObjectModel: model11)
+        let disk = try old.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
+                                              options: [NSPersistentHistoryTrackingKey: true])
+        let writer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        writer.persistentStoreCoordinator = old
+        for (topic, bound) in [("bound", true), ("waiting", false)] {
+            let sub = NSManagedObject(entity: try XCTUnwrap(model11.entitiesByName["Subscription"]), insertInto: writer)
+            sub.setValue("https://mute.example", forKey: "baseUrl"); sub.setValue(topic, forKey: "topic")
+            sub.setValue(bound, forKey: "fcmSubscribed")
+            let row = NSManagedObject(entity: try XCTUnwrap(model11.entitiesByName["Notification"]), insertInto: writer)
+            row.setValue("id-\(topic)", forKey: "id"); row.setValue("kept", forKey: "message"); row.setValue(sub, forKey: "subscription")
+        }
+        try writer.save(); writer.reset(); try old.remove(disk)
+
+        let app = Store(inMemory: true, storeURL: url, credentialStore: InMemoryCredentialStore())
+        let bound = try XCTUnwrap(app.getSubscription(baseUrl: "https://mute.example", topic: "bound"))
+        let waiting = try XCTUnwrap(app.getSubscription(baseUrl: "https://mute.example", topic: "waiting"))
+        XCTAssertEqual([bound, waiting].map(\.appOnly), [false, false])
+        XCTAssertTrue(bound.fcmSubscribed, "an update must not unbind a topic")
+        XCTAssertEqual([bound, waiting].map { $0.notificationCount() }, [1, 1])
+        XCTAssertEqual(app.getSubscriptionsPendingFcmSubscribe().map(\.topic), ["waiting"], "still in the retry queue")
+        let inActivity = NSFetchRequest<ntfy.Notification>(entityName: "Notification")
+        inActivity.predicate = Store.activityPredicate(now: now)
+        XCTAssertEqual(Set(try app.context.fetch(inActivity).compactMap(\.id)), ["id-bound", "id-waiting"], "and in Activity")
+
+        let nse = Store(inMemory: true, storeURL: url, credentialStore: InMemoryCredentialStore())
+        XCTAssertFalse(nse.isTopicMuted(baseUrl: "https://mute.example", topic: "bound", now: now))
+        try app.setTopicAppOnly(true, subscription: bound)
+        XCTAssertTrue(nse.isTopicMuted(baseUrl: "https://mute.example", topic: "bound", now: now), "a push that still arrives is quiet")
+        XCTAssertFalse(nse.isTopicMuted(baseUrl: "https://mute.example", topic: "waiting", now: now))
+        XCTAssertEqual(app.getSubscriptionsPendingFcmSubscribe().map(\.topic), ["waiting"])
+        for store in [nse, app] {
+            store.context.reset()
+            for disk in store.container.persistentStoreCoordinator.persistentStores { try store.container.persistentStoreCoordinator.remove(disk) }
+        }
+    }
+
+    func testAppOnlyLeavesActivityButKeepsItsMessagesUnreadCountAndMute() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let builds = store.saveSubscription(baseUrl: "https://mute.example", topic: "builds")
+        let log = store.saveSubscription(baseUrl: "https://mute.example", topic: "log")
+        let time = Int64(Date().timeIntervalSince1970)
+        func message(_ id: String, _ offset: Int64, _ sub: Subscription) -> Message {
+            Message(id: id, time: time + offset, event: "message", topic: sub.topic!, message: "boiler \(id)")
+        }
+        store.save(notificationsFromMessages: [message("b", -5, builds)], withSubscription: builds)
+        store.save(notificationsFromMessages: [message("l1", -4, log)], withSubscription: log)
+        let activity = NotificationsObservable(scope: .activity, context: store.context)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["l1", "b"])
+        try store.setTopicAppOnly(true, subscription: log)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
+        // Fetched by the app's own poll, as any topic's are.
+        let request = try XCTUnwrap(store.pollRequest(for: log))
+        XCTAssertEqual(store.save(notificationsFromMessages: [message("l2", -3, log), message("l3", -2, log)], polledWith: request)?.count, 2)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
+        XCTAssertEqual(NotificationsObservable(subscriptionID: log.objectID, context: store.context).notifications.compactMap(\.id), ["l3", "l2", "l1"])
+        XCTAssertEqual(NotificationsObservable(scope: .activity, context: store.context).notifications.compactMap(\.id), ["b"], "a list opened now")
+        XCTAssertEqual(log.unreadCount(), 3)
+        try store.setTopicAppOnly(false, subscription: log)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["l3", "l2", "l1", "b"])
+        // A mute it already had outlives both switches.
+        try store.setTopicMute(until: .distantFuture, subscription: log)
+        try store.setTopicAppOnly(true, subscription: log)
+        try store.setTopicAppOnly(false, subscription: log)
+        XCTAssertEqual(log.mutedUntil, .distantFuture)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
+    }
+
+    /// The app's own notifications all go through `showNotification`: the ~poll background wake, a
+    /// control's catch-up. The same message on an ordinary topic is the control.
+    func testTheAppPostsNoNotificationForAnAppOnlyTopic() throws {
+        let store = Store.shared
+        let topic = "app-only-\(UUID().uuidString)"
+        let quiet = store.saveSubscription(baseUrl: "https://mute.example", topic: topic)
+        let loud = store.saveSubscription(baseUrl: "https://mute.example", topic: topic + "-loud")
+        defer { [quiet, loud].forEach { _ = store.delete(subscription: $0) } }
+        try store.setTopicAppOnly(true, subscription: quiet)
+        let app = AppDelegate()
+        app.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 145) }
+        app.endNotificationBackgroundTask = { _ in }
+        var scheduled: [String] = []
+        app.notificationScheduler = { request, done in scheduled.append(request.identifier); done(nil) }
+        for sub in [quiet, loud] {
+            let message = Message(id: "wake-\(sub.topic!)", time: Int64(Date().timeIntervalSince1970), event: "message", topic: sub.topic!, message: "x", priority: 5)
+            let done = expectation(description: "the wake goes on to the next message")
+            app.showNotification(baseUrl: "https://mute.example/", message) { done.fulfill() }
+            wait(for: [done], timeout: 8)
+        }
+        XCTAssertEqual(scheduled, ["wake-\(loud.topic!)"])
+    }
+
+    /// The extension's entry fallback, handed to iOS when the store doesn't open in time, follows the
+    /// snapshot file the app writes: the store here opens only after the deadline.
+    func testAStragglerPushIsPassiveBeforeTheExtensionCanOpenTheStore() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let sub = store.saveSubscription(baseUrl: "https://mute.example", topic: "straggler")
+        let before = NotificationPolicySnapshot.file.read()
+        defer { NotificationPolicySnapshot.file.update { stored -> (write: Bool, result: Void) in stored = before; return (true, ()) } }
+        for appOnly in [false, true] {
+            try store.setTopicAppOnly(appOnly, subscription: sub)
+            store.writeNotificationPolicy()
+            let content = UNMutableNotificationContent()
+            content.title = "ntfy"; content.body = "New message"; content.sound = .default
+            content.userInfo = ["id": "straggler", "time": "1", "event": "poll_request", "topic": sub.urlHash(), "base_url": Config.appBaseUrl]
+            let service = NotificationService()
+            service.processingBudget = 0.2
+            service.makeStore = { Thread.sleep(forTimeInterval: 1.5); return store }
+            let handed = expectation(description: "handed off at the deadline")
+            service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { output in
+                XCTAssertEqual(output.sound == nil, appOnly)
+                XCTAssertEqual(output.interruptionLevel == .passive, appOnly)
+                handed.fulfill()
+            }
+            wait(for: [handed], timeout: 8)
+        }
+    }
+
+    /// Two spellings of one ntfy.sh topic share the wake-up's name. The push belongs to the one that
+    /// wants it: neither the snapshot nor the store may pick the quiet one.
+    func testASharedWakeUpAlertsForTheSpellingThatWantsPush() throws {
+        for quietURL in ["http://ntfy.sh", "https://ntfy.sh"] {
+            let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+            let rows = ["http://ntfy.sh", "https://ntfy.sh"].map { store.saveSubscription(baseUrl: $0, topic: "alerts_q7x") }
+            let quiet = try XCTUnwrap(rows.first { $0.baseUrl == quietURL }), wanted = try XCTUnwrap(rows.first { $0.baseUrl != quietURL })
+            try store.setTopicAppOnly(true, subscription: quiet)
+            let push: [AnyHashable: Any] = ["event": "poll_request", "topic": topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")]
+            XCTAssertEqual(store.findSubscriptionMatch(forPollRequestTopic: push["topic"] as! String, preferredBaseUrl: quietURL)?.baseUrl, wanted.baseUrl)
+            XCTAssertFalse(store.isNotificationMuted(userInfo: push, now: now))
+            XCTAssertEqual(try XCTUnwrap(store.readNotificationPolicy()).isQuiet(userInfo: push, quietHours: QuietHours(), now: now), false)
+            try store.setTopicAppOnly(true, subscription: wanted)
+            XCTAssertTrue(store.isNotificationMuted(userInfo: push, now: now), "both kept in the app: quiet")
+            XCTAssertEqual(try XCTUnwrap(store.readNotificationPolicy()).isQuiet(userInfo: push, quietHours: QuietHours(), now: now), true)
+        }
     }
 }
