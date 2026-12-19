@@ -435,7 +435,6 @@ extension TopicMuteTests {
         store.save(notificationsFromMessages: [message("l1", -4, log)], withSubscription: log)
         let activity = NotificationsObservable(scope: .activity, context: store.context)
         XCTAssertEqual(activity.notifications.compactMap(\.id), ["l1", "b"])
-        try store.setTopicMute(until: .distantFuture, subscription: log)
         try store.setTopicAppOnly(true, subscription: log)
         XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
         // Fetched by the app's own poll, as any topic's are.
@@ -443,11 +442,16 @@ extension TopicMuteTests {
         XCTAssertEqual(store.save(notificationsFromMessages: [message("l2", -3, log), message("l3", -2, log)], polledWith: request)?.count, 2)
         XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
         XCTAssertEqual(NotificationsObservable(subscriptionID: log.objectID, context: store.context).notifications.compactMap(\.id), ["l3", "l2", "l1"])
+        XCTAssertEqual(NotificationsObservable(scope: .activity, context: store.context).notifications.compactMap(\.id), ["b"], "a list opened now")
         XCTAssertEqual(log.unreadCount(), 3)
         try store.setTopicAppOnly(false, subscription: log)
-        XCTAssertEqual(log.mutedUntil, .distantFuture, "the mute it had is still there")
-        try store.setTopicMute(until: nil, subscription: log)
         XCTAssertEqual(activity.notifications.compactMap(\.id), ["l3", "l2", "l1", "b"])
+        // A mute it already had outlives both switches.
+        try store.setTopicMute(until: .distantFuture, subscription: log)
+        try store.setTopicAppOnly(true, subscription: log)
+        try store.setTopicAppOnly(false, subscription: log)
+        XCTAssertEqual(log.mutedUntil, .distantFuture)
+        XCTAssertEqual(activity.notifications.compactMap(\.id), ["b"])
     }
 
     /// The app's own notifications all go through `showNotification`: the ~poll background wake, a

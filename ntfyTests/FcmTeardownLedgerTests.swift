@@ -963,7 +963,8 @@ extension FcmTeardownLedgerTests {
         XCTAssertFalse(row.fcmSubscribed)
         XCTAssertEqual(store.getSubscriptionsPendingFcmSubscribe().map(\.topic), ["alerts"], "waiting, as a topic just added is")
         XCTAssertFalse(r.isPushSetupComplete)
-        fake.subscribes.last?.callback(nil)
+        guard fake.subscribes.count == 2 else { return XCTFail("it was never bound again") }
+        fake.subscribes[1].callback(nil)
         drain()
         XCTAssertTrue(row.fcmSubscribed)
         XCTAssertTrue(r.isPushSetupComplete)
