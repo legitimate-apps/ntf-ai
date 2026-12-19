@@ -562,7 +562,7 @@ struct FirstRunTestView: View {
             AccountScreen(title: String(localized: "It works"), subtitle: Self.doneDetail(answer), onClose: onClose) {
                 AccountLockTile(mark: .check)
             } content: {
-                FirstRunChoices(choices: [.connect, .topics], onChoose: onChoose)
+                FirstRunChoices(choices: [.topics, .connect], onChoose: onChoose)
             } buttons: { EmptyView() }
         case .missed:
             AccountScreen(title: String(localized: "It hasn't arrived"),

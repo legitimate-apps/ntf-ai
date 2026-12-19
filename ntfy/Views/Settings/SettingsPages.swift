@@ -204,10 +204,19 @@ struct StorageSettingsView: View {
 struct DisplaySettingsView: View {
     @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
     @AppStorage(InAppBrowser.preferenceKey) private var openWebLinksInApp = false
+    @ObservedObject private var groups = TopicGroupStore.shared
 
     var body: some View {
         Form {
             TopicSortOrderView()
+            if !groups.book.groups.isEmpty {
+                Picker(String(localized: "Show groups as"), selection: groups.displayBinding) {
+                    ForEach(TopicGroupDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .accessibilityIdentifier("settings-group-display")
+            }
+            NavigationLink(String(localized: "Edit groups")) { TopicGroupsView() }
+                .accessibilityIdentifier("settings-edit-groups")
             Toggle(String(localized: "Show server addresses"), isOn: $showServerAddresses)
                 .accessibilityHint(String(localized: "Topics with matching names always show their addresses."))
             Toggle(String(localized: "Open web links in app"), isOn: $openWebLinksInApp)

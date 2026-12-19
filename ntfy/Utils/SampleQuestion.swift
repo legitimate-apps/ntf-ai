@@ -19,9 +19,9 @@ enum SampleQuestion {
     /// The question expires after an hour if nobody taps it, so it never waits on you for good.
     static let lifetime: TimeInterval = 60 * 60
 
-    static var title: String { String(localized: "Test: Deploy to production?") }
+    static var title: String { String(localized: "Test: Close the garage door?") }
     /// Its English source is `Store.testApprovalBody`, so the review gate skips it in every language.
-    static var body: String { String(localized: "Build 2.4 passed all checks and is ready to ship.") }
+    static var body: String { String(localized: "It has been open for 15 minutes.") }
 
     enum Answer: String, CaseIterable {
         case approve, decline
@@ -36,7 +36,7 @@ enum SampleQuestion {
         /// What the stand-in agent says once it has the answer.
         var ackNote: String {
             switch self {
-            case .approve: return String(localized: "Approved. This was a test, so nothing was deployed.")
+            case .approve: return String(localized: "Approved. This was a test, so nothing changed.")
             case .decline: return String(localized: "Declined. This was a test, so nothing changed.")
             }
         }

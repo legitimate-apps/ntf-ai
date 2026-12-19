@@ -22,6 +22,14 @@ struct SubscriptionListView: View {
     // one controller is created for the view's lifetime.
     @StateObject private var subscriptionsModel = SubscriptionsObservable()
     @ObservedObject private var waiting = WaitingObservable.shared
+    @ObservedObject private var groups = TopicGroupStore.shared
+    @ObservedObject private var fold = SectionFold.shared
+    @State private var editingGroups = false
+    /// The topic whose menu asked for a new group. Held here, not on its row, which moves once the group exists.
+    @State private var newGroupTopic: Subscription?
+    /// The groups as they were when a row opened its topic's page or settings, shown until you are back at the list.
+    /// SwiftUI closes both when that row goes or moves off the screen, and a topic's group is changed from just there.
+    @State private var heldGroups: TopicGroupBook?
     @AppStorage(TopicServerAddressPolicy.preferenceKey) private var showServerAddresses = TopicServerAddressPolicy.defaultValue
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
@@ -53,6 +61,8 @@ struct SubscriptionListView: View {
         .sheet(isPresented: $showingAddDialog) {
             SubscriptionAddView(isShowing: $showingAddDialog, topicLink: addTopicLink)
         }
+        .sheet(isPresented: $editingGroups) { TopicGroupsView().asSheet() }
+        .sheet(item: $newGroupTopic) { NewTopicGroupView(topic: $0) }
         .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
             if let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
@@ -100,25 +110,11 @@ struct SubscriptionListView: View {
     }
 
     private var topicList: some View {
-        let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
-        let waitingByTopic = waitingByTopic
-        return List {
+        List {
             // Invitations (topic-v1, 1.40) sit on top while any wait.
             TopicInvitationsSection()
             Section {
-            ForEach(subscriptionsModel.subscriptions) { subscription in
-                SubscriptionItemNavView(subscription: subscription,
-                                        summary: subscriptionsModel.summaries[subscription.objectID],
-                                        showServerAddress: TopicServerAddressPolicy.showsAddress(
-                                            name: subscription.shortDisplayName(), showAddresses: showServerAddresses,
-                                            ambiguousNames: ambiguousNames),
-                                        waiting: waitingByTopic[subscription.objectID],
-                                        open: twoPanes ? { open(subscription) } : nil)
-                    .paneRow(selected: twoPanes && openedSubscription == subscription)
-                    // A rule above the first row read as an underline on the large title.
-                    .listRowSeparator(subscription == subscriptionsModel.subscriptions.first ? .hidden : .automatic, edges: .top)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-            }
+                topicRows
             } header: {
                 if !invites.pending.isEmpty { Text(String(localized: "Topics")) }
             }
@@ -148,6 +144,11 @@ struct SubscriptionListView: View {
                 if subscriptionsModel.subscriptions.isEmpty { ScanTopicButton() }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
+                if !groups.book.groups.isEmpty && !subscriptionsModel.subscriptions.isEmpty {
+                    TopicGroupsMenu(groups: groups) { editingGroups = true }
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     self.showingAddDialog = true
                 } label: {
@@ -163,6 +164,7 @@ struct SubscriptionListView: View {
         })
         .overlay(MarkAllReadUndoSlot())
         .onAppear {
+            if heldGroups != nil { withAnimation { heldGroups = nil } }
             if let linkRoute, !handledTopicLink {
                 handledTopicLink = true
                 switch linkRoute {
@@ -170,6 +172,45 @@ struct SubscriptionListView: View {
                 case .open(let url):
                     openedSubscription = (store.getSubscriptions() ?? []).first { $0.urlString() == url }
                 }
+            }
+        }
+    }
+
+    /// The topics as the person shows their groups (`TopicListLayout`): a plain list, sections that fold, or chips that filter.
+    @ViewBuilder
+    private var topicRows: some View {
+        let ambiguousNames = TopicServerAddressPolicy.ambiguousNames(in: subscriptionsModel.subscriptions)
+        let waitingByTopic = waitingByTopic
+        let layout = TopicListLayout.make(subscriptionsModel.subscriptions, book: heldGroups ?? groups.book, filter: groups.filter) {
+            TopicGroupFacts(identity: $0.groupIdentity, pinned: $0.pinned, muted: TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly),
+                            unread: subscriptionsModel.summaries[$0.objectID]?.unread ?? $0.unreadCount(),
+                            waiting: waitingByTopic[$0.objectID] != nil)
+        }
+        if case .chips(let chips, let selected, _) = layout {
+            TopicGroupChips<Subscription>(chips: chips, selected: selected) { group in withAnimation { groups.filter = group } }
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 8, trailing: 0))
+                .listRowSeparator(.hidden)
+        }
+        ForEach(layout.rows(isFolded: fold.isCollapsed)) { row in
+            switch row {
+            case .header(let section, let folded):
+                TopicSectionHeader(id: section.id, title: section.group?.name ?? String(localized: "Other"),
+                                   unread: section.unread, waiting: section.waiting, collapsed: folded)
+                    .modifier(ListHeaderRow(topSpace: 10))
+            case .topic(let subscription, let isFirst):
+                SubscriptionItemNavView(subscription: subscription,
+                                        summary: subscriptionsModel.summaries[subscription.objectID],
+                                        showServerAddress: TopicServerAddressPolicy.showsAddress(
+                                            name: subscription.shortDisplayName(), showAddresses: showServerAddresses,
+                                            ambiguousNames: ambiguousNames),
+                                        waiting: waitingByTopic[subscription.objectID],
+                                        open: twoPanes ? { open(subscription) } : nil,
+                                        onNewGroup: { newGroupTopic = subscription },
+                                        onHold: { held in withAnimation { heldGroups = held ? (heldGroups ?? groups.book) : nil } })
+                    .paneRow(selected: twoPanes && openedSubscription == subscription)
+                    // A rule above the first row read as an underline on the large title, or on a group's header.
+                    .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
             }
         }
     }
@@ -194,6 +235,9 @@ struct SubscriptionItemNavView: View {
     var waiting: Notification? = nil
     /// Set beside an open topic: the row opens it on the right instead of pushing a page.
     var open: (() -> Void)? = nil
+    var onNewGroup: () -> Void = {}
+    /// Told when the row opens its topic's page or settings, and when the settings close.
+    var onHold: (Bool) -> Void = { _ in }
     @State private var unsubscribeAlert = false
     @State private var showMuteOptions = false
     @State private var shareRequest: ShareRequest?
@@ -264,6 +308,7 @@ struct SubscriptionItemNavView: View {
                     }
                     Section {
                         TopicMuteButton(subscription: subscription, showingOptions: $showMuteOptions)
+                        MoveToGroupMenu(groups: .shared, subscription: subscription, onNewGroup: onNewGroup)
                         TopicSettingsButton { showSettings = true }
                     }
                     Section {
@@ -317,7 +362,7 @@ struct SubscriptionItemNavView: View {
         ZStack {
             if open == nil {
                 NavigationLink(
-                    destination: LazyView(NotificationListView(subscription: subscription))
+                    destination: LazyView(NotificationListView(subscription: subscription).onAppear { onHold(true) })
                 ) {
                     EmptyView()
                 }
@@ -330,6 +375,7 @@ struct SubscriptionItemNavView: View {
         }
         .modifier(PaneRowTap(open: open))
         .accessibilityElement(children: .combine)
+        .onChange(of: showSettings, perform: onHold)
         .sheet(isPresented: $showSettings) { TopicSettingsView(subscription: subscription).asSheet().environmentObject(store) }
         .sheet(isPresented: $showMuteOptions) { TopicMuteView(subscription: subscription).asSheet() }
         .confirmationDialog(String(localized: "Unsubscribe from \(subscription.shortDisplayName())?"),

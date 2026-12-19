@@ -7444,7 +7444,8 @@ final class SampleQuestionTests: XCTestCase {
             XCTAssertEqual(action.body, "reply:\(question.requestID):\(answer)")
         }
         XCTAssertEqual(SampleQuestion.priority, 3, "a first notification must not arrive silently")
-        XCTAssertEqual(Store.testApprovalBody, "Build 2.4 passed all checks and is ready to ship.")
+        XCTAssertEqual(Store.testApprovalBody, "It has been open for 15 minutes.")
+        XCTAssertTrue(Store.isOwnTestMessage("Build 2.4 passed all checks and is ready to ship."), "sent by versions up to 1.44")
     }
 
     func testPlaintextSendsSequenceAndActionsAsAsciiHeaders() throws {

@@ -165,6 +165,12 @@ struct ConnectAgentView: View {
                 step(2, done: hello != nil, title: String(localized: "Paste it into your AI")) {
                     Text(String(localized: "Claude Code, Codex, Cursor or another that can run commands"))
                         .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // An encrypted topic has no address to give: a plain request would go in the clear.
+                    if hello == nil && !encrypted {
+                        Text(String(localized: "For an app or a script, use Copy just the address."))
+                            .font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("connect-app-or-script")
+                    }
                     if let alsoNeeded {
                         Text(alsoNeeded).font(.subheadline).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("connect-also-needed")
@@ -190,7 +196,7 @@ struct ConnectAgentView: View {
                     if let subscription, case .on(let password) = store.encryptionPasswordState(for: subscription) {
                         copyButton(String(localized: "Copy password"), as: "password", role: .secondary, secret: true) { password }
                             .accessibilityIdentifier("connect-copy-password")
-                    } else {
+                    } else if !encrypted {
                         copyButton(String(localized: "Copy just the address"), as: "address", role: .secondary) {
                             PublishCommand.publishUrl(baseUrl: baseUrl, topic: topic)
                         }

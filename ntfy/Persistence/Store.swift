@@ -641,7 +641,7 @@ class Store: ObservableObject {
     /// and whose `fcmSubscribed` still reads true so reconciliation skips rebuilding it.
     @discardableResult
     func delete(subscription: Subscription, soundLibrary: TopicSoundLibrary = .shared, iconStore: TopicIconStore = .shared,
-                appLinks: AppLinkMemory = .shared) -> Bool {
+                appLinks: AppLinkMemory = .shared, groups: TopicGroupStore = .shared) -> Bool {
         var deleted = false
         context.performAndWait {
             // Capture plain paths — not the managed objects — before deleting, and unlink only
@@ -674,6 +674,7 @@ class Store: ObservableObject {
                 deleted = true
                 soundLibrary.setChoice(nil, for: soundIdentity)
                 iconStore.removeIcon(for: soundIdentity)
+                groups.update { $0.forget(topic: soundIdentity) }
                 // "Always open" choices for other apps' links end with the topic (1.45).
                 appLinks.forgetTopic(baseUrl: removedBaseUrl, topic: removedTopic)
                 TopicSendRefusal.set(false, baseUrl: removedBaseUrl, topic: removedTopic)
@@ -1544,14 +1545,16 @@ class Store: ObservableObject {
     static let testMessagePrefix = "This is a test notification from notif"
 
     /// The body of the new-topic test approval (`SampleQuestion`, main app only); it proves nothing either.
-    static let testApprovalBody = "Build 2.4 passed all checks and is ready to ship."
+    static let testApprovalBody = "It has been open for 15 minutes."
+    /// What it said up to 1.44; saved messages keep it.
+    private static let legacyTestApprovalBody = "Build 2.4 passed all checks and is ready to ship."
 
     /// Historical text can remain in saved messages; keep excluding it after the rename.
     private static let legacyTestMessagePrefix = "This is a test notification from NTFY me"
 
     /// All shipped languages and names, including test messages saved before a language change.
     static let testMessagePrefixes: [String] = {
-        [testMessagePrefix, legacyTestMessagePrefix, testApprovalBody].flatMap { prefix in
+        [testMessagePrefix, legacyTestMessagePrefix, testApprovalBody, legacyTestApprovalBody].flatMap { prefix in
             Bundle.main.localizations.compactMap { language in
                 Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))?
                     .localizedString(forKey: prefix, value: prefix, table: nil)

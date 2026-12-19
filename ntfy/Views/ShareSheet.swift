@@ -54,7 +54,7 @@ enum ShareContent {
     }
 
     static var appMessage: String {
-        String(localized: "notif brings your AI agents and scripts into one inbox: their notifications arrive, and you answer with a tap or a reply.")
+        String(localized: "notif brings messages from your servers, scripts, home and AI agents into one inbox.")
     }
 
     /// A message as text: its title, body and click link, each on its own paragraph. A locked
