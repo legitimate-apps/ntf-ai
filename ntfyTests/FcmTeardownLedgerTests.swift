@@ -1040,3 +1040,111 @@ extension FcmTeardownLedgerTests {
         XCTAssertFalse(fake.unsubscribes.contains { $0.name == shared })
     }
 }
+
+// MARK: A topic deleted while its bind is in flight (from notif 1.46)
+//
+// `FcmTopicSubscriber` promises no order between a bind and a teardown, so each of these lets FCM
+// apply the bind last. "Bound" is what `Subscriber.bindings` holds at the end.
+
+extension FcmTeardownLedgerTests {
+    /// Subscribed, with FCM's answer held, then deleted the way the app deletes a topic.
+    private func deletedDuringItsBind(_ fake: Subscriber, _ r: FcmSubscriptionReconciler) {
+        let row = live()
+        fake.delaySubscribe = true
+        r.reconcile(reason: "subscribed")
+        XCTAssertEqual(fake.subscribes.map(\.name), ["alerts"])
+        SubscriptionManager(store: store, reconciler: r).unsubscribe(row)
+        drain()
+        XCTAssertNil(store.getSubscription(baseUrl: Config.appBaseUrl, topic: "alerts"))
+        XCTAssertEqual(fake.unsubscribes.map(\.name), ["alerts"])
+    }
+
+    /// Red on 8265229: only a row kept in the app only got a second teardown; a deleted one stayed bound.
+    func testABindThatLandsAfterItsTopicWasDeletedIsTornDownAgain() {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        deletedDuringItsBind(fake, r)
+        fake.apply(0)
+        fake.complete(0)                  // the teardown settles first,
+        drain()
+        fake.bindings.insert("alerts")    // and only then FCM applies the bind it overtook.
+        fake.subscribes[0].callback(nil)
+        drain()
+        XCTAssertEqual(fake.unsubscribes.map(\.name), ["alerts", "alerts"])
+        guard fake.unsubscribes.count == 2 else { return }
+        fake.apply(1)
+        fake.complete(1)
+        drain()
+        XCTAssertFalse(fake.bindings.contains("alerts"))
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        XCTAssertEqual(fake.unsubscribes.count, 2, "and it ends there")
+    }
+
+    /// Red on 8265229: the teardown settled, left the ledger, and a launch killed before the bind's
+    /// answer had nothing left to say the topic might still be bound.
+    func testKilledBeforeTheBindAnswersTheNextLaunchTearsItDown() {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        deletedDuringItsBind(fake, r)
+        fake.apply(0)
+        fake.complete(0)
+        drain()
+        // Killed here: the bind's answer never comes, and FCM applies it.
+        time.addTimeInterval(60)
+        let next = Subscriber()
+        next.bindings = ["alerts"]
+        let relaunched = reconciler(next)
+        relaunched.reconcile(reason: "next launch")
+        drain()
+        XCTAssertEqual(next.unsubscribes.map(\.name), ["alerts"])
+        guard next.unsubscribes.count == 1 else { return }
+        next.apply(0)
+        next.complete(0)
+        drain()
+        XCTAssertFalse(next.bindings.contains("alerts"))
+        XCTAssertTrue(relaunched.teardownLedger.entries.isEmpty)
+    }
+
+    /// Deleted and added again within seconds: bound at the end, whichever of the first bind and the
+    /// teardown FCM answers (and applies) first.
+    func testDeletedThenAddedAgainBeforeTheFirstBindAnswersEndsBound() {
+        for bindFirst in [true, false] {
+            let fake = Subscriber()
+            let r = reconciler(fake)
+            deletedDuringItsBind(fake, r)
+            let again = live()
+            r.reconcile(reason: "added again")
+            fake.delaySubscribe = false
+            let bind = { fake.bindings.insert("alerts"); fake.subscribes[0].callback(nil); self.drain() }
+            let teardown = { fake.apply(0); fake.complete(0); self.drain() }
+            if bindFirst { bind(); teardown() } else { teardown(); bind() }
+            for index in fake.unsubscribes.indices.dropFirst() { fake.apply(index); fake.complete(index); drain() }
+            XCTAssertTrue(fake.bindings.contains("alerts"), "bindFirst: \(bindFirst)")
+            XCTAssertTrue(again.fcmSubscribed, "bindFirst: \(bindFirst)")
+            XCTAssertTrue(r.teardownLedger.entries.isEmpty, "bindFirst: \(bindFirst)")
+            XCTAssertTrue(store.delete(subscription: again))
+        }
+    }
+
+    /// The bridge wakes the same hash a direct bind uses, and two spellings of ntfy.sh share it: one
+    /// row deleted during its bind never takes the name from the other.
+    func testDeletedDuringItsBindASharedNameStaysBoundForTheOtherRow() {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        defaults.set(FcmSubscriptionReconciler.pushNamingVersion, forKey: FcmSubscriptionReconciler.defaultsKeyPushNaming)
+        let shared = topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        let removed = store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")
+        let kept = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        fake.delaySubscribe = true
+        r.reconcile(reason: "subscribed")
+        SubscriptionManager(store: store, reconciler: r).unsubscribe(removed)
+        drain()
+        fake.delaySubscribe = false
+        fake.subscribes.forEach { $0.callback(nil) }
+        drain()
+        XCTAssertFalse(fake.unsubscribes.contains { $0.name == shared }, "\(fake.unsubscribes.map(\.name))")
+        XCTAssertTrue(fake.bindings.contains(shared))
+        XCTAssertTrue(kept.fcmSubscribed)
+        XCTAssertFalse(r.teardownLedger.entries.contains { $0.name == shared })
+    }
+}
