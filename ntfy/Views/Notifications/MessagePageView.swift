@@ -232,7 +232,8 @@ struct MessagePageView: View {
             && AgentReply.offersField(tags: parseAllTags(notification.tags), actions: notification.answerableActions())
     }
 
-    private var clickURL: URL? { ClickURL.url(from: notification.click) }
+    /// Another app's click link shows too and asks when tapped (1.45).
+    private var clickURL: URL? { AppLink.target(notification.click) }
 
     private var receipt: AgentReceipt {
         AgentReceipt(notification: notification, log: log, acks: acks, shows: showsAcks)
@@ -375,7 +376,7 @@ struct MessagePageView: View {
         switch item {
         case .answer(let action), .link(let action), .copy(let action): runner.run(action)
         case .reply: break
-        case .click(let url): LinkOpener.open(url, browserURL: $browserURL, openURL: openURL)
+        case .click: runner.openClick()
         }
     }
 

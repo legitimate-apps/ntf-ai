@@ -3257,8 +3257,8 @@ def mcp_tools(invites=False):
                               "description": "Default 600."},
              ack={"type": "boolean", "description": "Send the one-line ack (tag ack) once answered (default true)."},
              click={"type": "string", "description": "URL opened when the question itself (not a button) is tapped; "
-                    "notif opens http(s), mailto, tel and sms links, so use an https Universal Link to open your own "
-                    "app."},
+                    "notif opens http(s), mailto, tel and sms links at once and, from notif 1.45, asks before "
+                    "opening another app's link (yourapp://)."},
              **common), "required": ["question"]},
          "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
         {"name": "ack", "title": "Confirm or update a note on a question (notif)",
@@ -4621,7 +4621,8 @@ def build_parser(prog="ntf"):
     sp.add_argument("--no-ack", action="store_true", help="don't send the ack (tag ack) once answered; from notif 1.39, on a topic that has had acks, "
                                                   "the app shows an answer without one as not confirmed after a minute")
     sp.add_argument("--click", metavar="URL", help="URL to open when the question itself (not a button) is tapped; "
-                                                   "notif opens http(s), mailto, tel and sms links")
+                                                   "notif opens http(s), mailto, tel and sms links; from 1.45 it asks "
+                                                   "before opening another app's link")
     sp.add_argument("--timeout", type=float, default=600, help="seconds to wait (default 600)")
     sp.add_argument("--poll", type=float, metavar="SECONDS", help="poll at this interval instead of streaming")
     sp.add_argument("--download", metavar="DIR", help="save a photo or file attached to a written reply here")

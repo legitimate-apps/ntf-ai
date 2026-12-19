@@ -92,8 +92,10 @@ which hides that reply box.
 
 From ntf 0.7.2, `ntf ask --click URL` (MCP `ask` `click`) sets the question's ntfy `click` field, as `ntf send --click` does: tapping
 the question itself, rather than one of its buttons, opens the link. Reminders and the timeout settle keep it, and on
-an encrypted topic it travels inside the ciphertext. notif opens http(s), mailto, tel and sms links and ignores other
-schemes, so to open your own app use an https Universal Link rather than a custom `yourapp://` scheme.
+an encrypted topic it travels inside the ciphertext. notif opens http(s), mailto, tel and sms links at once. From notif
+1.45 another app's link (`yourapp://`, `homeassistant://`) opens after the person confirms, and they can choose to always
+open that app's links from the topic; `file:`, `javascript:`, `data:` and Settings links never open. An https Universal
+Link opens your own app with no question.
 
 The question carries the request id as its ntfy `sequence_id`. Once answered, `ntf ask` acks: a message on that
 sequence tagged `agent,ack`, priority 1, no buttons, whose body is a short note ("✓ Got: Approve", "✓ Got your reply";

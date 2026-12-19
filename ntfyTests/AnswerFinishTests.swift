@@ -39,8 +39,9 @@ final class AnswerFinishTests: XCTestCase {
         }
         let copy = Action(id: "c1", action: "copy", label: "Copy", url: nil, method: nil, headers: nil, body: nil, clear: nil, value: "x")
         let actions = [view("https://example.com"), view("shortcuts://run-shortcut?name=Wipe"), copy, view("file:///etc/hosts")]
-        XCTAssertEqual(ActionBarItem.items(actions: actions, click: nil, context: .card).map(\.label), ["Open", "Copy"])
-        XCTAssertEqual(UNMutableNotificationContent.bannerActions(actions).map(\.id), [actions[0].id, "c1"])
+        // From 1.45 another app's link (shortcuts://) gets its button and asks when pressed (AppLinkTests).
+        XCTAssertEqual(ActionBarItem.items(actions: actions, click: nil, context: .card).map(\.label), ["Open", "Open", "Copy"])
+        XCTAssertEqual(UNMutableNotificationContent.bannerActions(actions).map(\.id), [actions[0].id, actions[1].id, "c1"])
     }
 
     // MARK: a question this build can't render

@@ -220,6 +220,145 @@ enum ClickURL {
     static func allows(_ action: Action) -> Bool { action.action != "view" || url(from: action.url) != nil }
 }
 
+/// From 1.45, a link a person taps on a message's button or row (a `view` action, the click URL):
+/// what `ClickURL` allows opens as before; another app's link (`homeassistant://`, `ssh://`) opens
+/// only after the person says yes (`AppLinkPrompter`), or at once when they chose "Always" for its
+/// scheme on this topic. Links that run code, read files or change settings never open. Markdown
+/// links in the message text, and anything that opens without a tap, stay on `ClickURL`.
+enum AppLink {
+    enum Decision: Equatable {
+        case open(URL)
+        case ask(URL)
+        case refuse
+    }
+
+    /// Never opened, asked or not: scripts, local files and data, installs and the Settings app.
+    static let refusedSchemes: Set<String> = [
+        "file", "javascript", "data", "blob", "about", "vbscript", "itms-services", "prefs", "app-prefs", "app-settings"
+    ]
+
+    /// These run whatever shortcut the link names, so they are asked every time.
+    static let askedEveryTime: Set<String> = ["shortcuts", "workflow"]
+
+    /// The schemes this app registers (read from the app's Info.plist, also from inside an extension).
+    static let ownSchemes: Set<String> = {
+        var bundle = Bundle.main
+        if bundle.bundleURL.pathExtension == "appex",
+           let app = Bundle(url: bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) {
+            bundle = app
+        }
+        let types = bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? []
+        return Set(types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }.map { $0.lowercased() })
+    }()
+
+    /// - Parameter always: lowercased schemes the person chose to open without asking on this topic.
+    static func decide(_ raw: String?, always: Set<String> = []) -> Decision {
+        if let url = ClickURL.url(from: raw) { return .open(url) }
+        guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              !text.unicodeScalars.contains(where: isHidden),
+              let colon = text.firstIndex(of: ":") else { return .refuse }
+        let scheme = text[..<colon].lowercased()
+        guard isScheme(scheme), !refusedSchemes.contains(scheme), !ownSchemes.contains(scheme),
+              // A web link ClickURL refused (no host) stays refused.
+              scheme != "http", scheme != "https",
+              // Something after the scheme: `app:` and `app://` name no place.
+              !text[text.index(after: colon)...].drop(while: { $0 == "/" }).isEmpty,
+              let url = URL(string: text), url.scheme?.lowercased() == scheme else { return .refuse }
+        return always.contains(scheme) && canRemember(url) ? .open(url) : .ask(url)
+    }
+
+    /// False for links that run a shortcut: those are asked every time.
+    static func canRemember(_ url: URL) -> Bool { !askedEveryTime.contains(url.scheme?.lowercased() ?? "") }
+
+    /// A `view` action gets a button when its link can open, asked or not; any other kind passes.
+    static func offers(_ action: Action) -> Bool { action.action != "view" || decide(action.url) != .refuse }
+
+    /// The link to offer for a message's click URL, asked or not.
+    static func target(_ raw: String?) -> URL? {
+        switch decide(raw) {
+        case .open(let url), .ask(let url): return url
+        case .refuse: return nil
+        }
+    }
+
+    /// The link as the prompt shows it: whole up to `limit` characters, else cut in the middle, so
+    /// both the app it opens and where it ends are visible.
+    static func displayed(_ link: String, limit: Int = 200) -> String {
+        guard link.count > limit, limit > 1 else { return link }
+        let head = (limit - 1) / 2 + (limit - 1) % 2, tail = (limit - 1) / 2
+        return String(link.prefix(head)) + "…" + String(link.suffix(tail))
+    }
+
+    /// RFC 3986: a letter, then letters, digits, `+`, `-` or `.`; ASCII only.
+    private static func isScheme(_ s: String) -> Bool {
+        guard let first = s.unicodeScalars.first, first.isASCII, first.properties.isAlphabetic else { return false }
+        return s.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || "+-.".unicodeScalars.contains($0)) }
+    }
+
+    /// Control, format (bidi overrides and isolates, zero-width), separator and space characters, which could
+    /// make a link read as something else or hide part of it.
+    private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator, .spaceSeparator, .privateUse, .surrogate, .unassigned: return true
+        default: return scalar.properties.isWhitespace || scalar.properties.isDefaultIgnorableCodePoint
+        }
+    }
+}
+
+/// From 1.45, the schemes a person chose to open without asking, per topic (server and topic) and on
+/// this device only. A topic's entry goes when the topic is removed (`Store.delete(subscription:)`).
+final class AppLinkMemory: ObservableObject {
+    static let shared = AppLinkMemory()
+    static let key = "appLinkAlways.v1"
+
+    let defaults: UserDefaults
+    @Published private(set) var revision = 0
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    static func topicKey(baseUrl: String, topic: String) -> String {
+        topicUrl(baseUrl: pushIdentityBaseUrl(baseUrl), topic: topic)
+    }
+
+    private var all: [String: [String]] { defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:] }
+
+    func schemes(baseUrl: String?, topic: String?) -> Set<String> {
+        guard let baseUrl, let topic, !topic.isEmpty else { return [] }
+        return Set(all[Self.topicKey(baseUrl: baseUrl, topic: topic)] ?? [])
+    }
+
+    /// Remembers the link's scheme for this topic; refused for shortcuts and for links that never open.
+    @discardableResult
+    func remember(_ url: URL, baseUrl: String?, topic: String?) -> Bool {
+        guard let baseUrl, let topic, !topic.isEmpty, AppLink.canRemember(url),
+              let scheme = url.scheme?.lowercased(), AppLink.decide(url.absoluteString) == .ask(url) else { return false }
+        update(baseUrl: baseUrl, topic: topic) { $0.insert(scheme) }
+        return true
+    }
+
+    func forget(scheme: String, baseUrl: String?, topic: String?) {
+        guard let baseUrl, let topic else { return }
+        update(baseUrl: baseUrl, topic: topic) { $0.remove(scheme.lowercased()) }
+    }
+
+    func forgetTopic(baseUrl: String?, topic: String?) {
+        guard let baseUrl, let topic else { return }
+        update(baseUrl: baseUrl, topic: topic) { $0.removeAll() }
+    }
+
+    private func update(baseUrl: String, topic: String, _ change: (inout Set<String>) -> Void) {
+        var entries = all
+        let key = Self.topicKey(baseUrl: baseUrl, topic: topic)
+        var schemes = Set(entries[key] ?? [])
+        let before = schemes
+        change(&schemes)
+        guard schemes != before else { return }
+        entries[key] = schemes.isEmpty ? nil : schemes.sorted()
+        if entries.isEmpty { defaults.removeObject(forKey: Self.key) } else { defaults.set(entries, forKey: Self.key) }
+        if Thread.isMainThread { revision += 1 } else { DispatchQueue.main.async { self.revision += 1 } }
+    }
+}
+
 /// Tags the agent protocol passes between `ntf` and the app. They steer behaviour and are never
 /// shown, as chips or emoji. `agent` is not one of them: it says who wrote the message, so it shows.
 enum ProtocolTag {

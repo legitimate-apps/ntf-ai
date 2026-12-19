@@ -9,6 +9,7 @@ struct TopicSettingsView: View {
     @ObservedObject var subscription: Subscription
     @ObservedObject private var layoutStore = TopicLayoutStore.shared
     @ObservedObject private var bridge = NtfyShBridge.shared
+    @ObservedObject private var appLinks = AppLinkMemory.shared
     @State private var name = ""
     /// What the name field started with, so only a change made here is saved, not one that came from another device.
     @State private var savedName = ""
@@ -55,6 +56,7 @@ struct TopicSettingsView: View {
                 .accessibilityIdentifier("topic-compact-layout")
             }
             sending
+            appLinksSection
             if let date = subscription.subscribedAt {
                 Section {
                     NotificationStatusRow(title: String(localized: "Subscribed"),
@@ -74,6 +76,36 @@ struct TopicSettingsView: View {
         .sheet(isPresented: $connecting) {
             ConnectAgentSheet(baseUrl: baseUrl, topic: subscription.topicName(), isShowing: $connecting)
                 .environmentObject(store)
+        }
+    }
+
+    /// From 1.45: the apps whose links this topic's messages open without asking. Shown only when
+    /// the person chose "Always" for one; removing a row brings the question back.
+    @ViewBuilder
+    private var appLinksSection: some View {
+        let schemes = appLinks.schemes(baseUrl: subscription.baseUrl, topic: subscription.topic).sorted()
+        if !schemes.isEmpty {
+            Section(header: Text(String(localized: "Open without asking")),
+                    footer: Text(String(localized: "Links to these apps in this topic's messages open without asking. Remove one to be asked again."))) {
+                ForEach(schemes, id: \.self) { scheme in
+                    HStack {
+                        SettingsRow(title: String(format: String(localized: "%@ links"), scheme), symbol: "arrow.up.forward.app")
+                        Button {
+                            appLinks.forget(scheme: scheme, baseUrl: subscription.baseUrl, topic: subscription.topic)
+                        } label: {
+                            Image(systemName: "minus.circle.fill").foregroundColor(.red).imageScale(.large)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(String(format: String(localized: "Ask again for %@ links"), scheme))
+                        .accessibilityIdentifier("topic-app-link-remove-\(scheme)")
+                    }
+                }
+                .onDelete { offsets in
+                    offsets.map { schemes[$0] }.forEach {
+                        appLinks.forget(scheme: $0, baseUrl: subscription.baseUrl, topic: subscription.topic)
+                    }
+                }
+            }
         }
     }
 

@@ -510,10 +510,10 @@ extension UNMutableNotificationContent {
 
     /// A typed question's `ask-v2` link is for the app's question page, not a banner button: the
     /// banner keeps the question's other buttons and reply link, which still answer (SPEC 4). A link
-    /// this build can't render stays, as older builds show it. A `view` link the app won't open
-    /// (`ClickURL`) gets no button.
+    /// this build can't render stays, as older builds show it. A `view` link the app never opens
+    /// (`AppLink`) gets no button; another app's link gets one and asks when pressed (1.45).
     static func bannerActions(_ actions: [Action]) -> [Action] {
-        let openable = actions.filter(ClickURL.allows)
+        let openable = actions.filter(AppLink.offers)
         // An invitation (topic-v1, 1.40): its Join and Dismiss are the banner; the link is for the app.
         if let invite = TopicInvite.detect(in: openable) { return openable.filter { $0.id != invite.carrier } }
         guard case .native(_, let carrier) = AskSchema.detect(in: openable) else { return openable }

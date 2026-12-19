@@ -947,9 +947,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                 if Thread.isMainThread { execute() } else { DispatchQueue.main.async(execute: execute) }
                 return
             }
-            ActionExecutor.execute(action, notificationId: notificationId, baseUrl: baseUrl)
-        } else if let url = ClickURL.url(from: message.click) {
-            openURL(url)
+            ActionExecutor.execute(action, notificationId: notificationId, baseUrl: baseUrl, topic: message.topic)
+        } else if AppLink.target(message.click) != nil {
+            // Another app's click link asks first, over the app once it is on screen (1.45).
+            AppLinkGate.shared.handle(message.click, baseUrl: baseUrl, topic: message.topic, open: openURL)
         }
     
         completionHandler()

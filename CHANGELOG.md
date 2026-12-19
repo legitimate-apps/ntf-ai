@@ -4,6 +4,10 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## Unreleased
+
+- A message's button can now open another app, like a Home Assistant dashboard (`homeassistant://`). notif asks first and shows the full link; choose Always to open that app's links from the topic without asking. Topic settings lists those apps so you can take one back. Links that could run code or change settings still never open.
+
 ## 1.44.0
 
 - Sign in to your notif account on another device and every topic you follow is there, on any server: ntf-ai.app, ntfy.sh or your own. Logins for other servers stay on each device, and a topic whose server needs one says so, with a button to sign in.
