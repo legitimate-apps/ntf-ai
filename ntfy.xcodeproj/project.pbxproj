@@ -272,6 +272,11 @@
 		593100000000000000000002 /* TopicIconStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000000; };
 		593100000000000000000200 /* TopicIconPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000002; };
 		593100000000000000000303 /* TopicIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593000000000000000000003; };
+		A145B1000000000000000010 /* TopicGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145B1000000000000000001 /* TopicGroups.swift */; };
+		A145B1000000000000000011 /* TopicGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145B1000000000000000001 /* TopicGroups.swift */; };
+		A145B1000000000000000012 /* TopicGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145B1000000000000000001 /* TopicGroups.swift */; };
+		A145B1000000000000000020 /* TopicGroupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145B1000000000000000002 /* TopicGroupsView.swift */; };
+		A145B1000000000000000030 /* TopicGroupsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145B1000000000000000003 /* TopicGroupsTests.swift */; };
 		D20000000000000000000001 /* HostileInputGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* HostileInputGenerator.swift */; };
 		D20000000000000000000003 /* HostileInputFuzzTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000004 /* HostileInputFuzzTests.swift */; };
 		D2000000000000000000B101 /* KnownBugsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000B102 /* KnownBugsTests.swift */; };
@@ -550,6 +555,9 @@
 		593000000000000000000000 /* TopicIconStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Persistence/TopicIconStore.swift"; sourceTree = SOURCE_ROOT; };
 		593000000000000000000002 /* TopicIconPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/TopicIconPickerView.swift"; sourceTree = SOURCE_ROOT; };
 		593000000000000000000003 /* TopicIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicIconTests.swift"; sourceTree = SOURCE_ROOT; };
+		A145B1000000000000000001 /* TopicGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Persistence/TopicGroups.swift"; sourceTree = SOURCE_ROOT; };
+		A145B1000000000000000002 /* TopicGroupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/TopicGroupsView.swift"; sourceTree = SOURCE_ROOT; };
+		A145B1000000000000000003 /* TopicGroupsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicGroupsTests.swift"; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000002 /* HostileInputGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/HostileInputGenerator.swift"; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000004 /* HostileInputFuzzTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/HostileInputFuzzTests.swift"; sourceTree = SOURCE_ROOT; };
 		D2000000000000000000B102 /* KnownBugsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/KnownBugsTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -1182,7 +1190,9 @@
 				546100000000000000000200 /* TopicSoundView.swift in Sources */,
 				547100000000000000000200 /* QuietTopicView.swift in Sources */,
 				593100000000000000000000 /* TopicIconStore.swift in Sources */,
+				A145B1000000000000000010 /* TopicGroups.swift in Sources */,
 				593100000000000000000200 /* TopicIconPickerView.swift in Sources */,
+				A145B1000000000000000020 /* TopicGroupsView.swift in Sources */,
 				29EE00142FD0000100F927E4 /* TopicEncryptionView.swift in Sources */,
 				29EE00132FD0000100F927E4 /* TopicEncryptionSnippets.swift in Sources */,
 				29EE00122FD0000100F927E4 /* TopicEncryption+Message.swift in Sources */,
@@ -1313,6 +1323,7 @@
 				546100000000000000000001 /* TopicSound.swift in Sources */,
 				547100000000000000000001 /* QuietTopicAlerts.swift in Sources */,
 				593100000000000000000001 /* TopicIconStore.swift in Sources */,
+				A145B1000000000000000011 /* TopicGroups.swift in Sources */,
 				29EE00222FD0000100F927E4 /* TopicEncryption+Message.swift in Sources */,
 				29EE00212FD0000100F927E4 /* TopicEncryption.swift in Sources */,
 				9407EDDB284ADE1F00C1C334 /* User.swift in Sources */,
@@ -1355,6 +1366,7 @@
 				546100000000000000000002 /* TopicSound.swift in Sources */,
 				547100000000000000000002 /* QuietTopicAlerts.swift in Sources */,
 				593100000000000000000002 /* TopicIconStore.swift in Sources */,
+				A145B1000000000000000012 /* TopicGroups.swift in Sources */,
 				C7293D2D43834D67FDE52F01 /* ShareViewController.swift in Sources */,
 				01673B6F4FE6DB3B32637A10 /* TopicEncryption+Message.swift in Sources */,
 				C60B76F05F4FB2335868CDAF /* TopicEncryption.swift in Sources */,
@@ -1414,6 +1426,7 @@
 				97AC855E513C35C6A1F95D0A /* FeedbackTests.swift in Sources */,
 				546100000000000000000303 /* TopicSoundTests.swift in Sources */,
 				593100000000000000000303 /* TopicIconTests.swift in Sources */,
+				A145B1000000000000000030 /* TopicGroupsTests.swift in Sources */,
 				D20000000000000000000001 /* HostileInputGenerator.swift in Sources */,
 				D20000000000000000000003 /* HostileInputFuzzTests.swift in Sources */,
 				D20000000000000000000005 /* HostileInputRegressionTests.swift in Sources */,

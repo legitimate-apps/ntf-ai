@@ -78,7 +78,8 @@ enum RetiredDefaultServerMigration {
     static func runIfNeeded(
         store: Store,
         defaults: UserDefaults,
-        reconciler: FcmSubscriptionReconciler?
+        reconciler: FcmSubscriptionReconciler?,
+        groups: TopicGroupStore = .shared
     ) -> Outcome? {
         guard !defaults.bool(forKey: defaultsKeyCompleted) else { return nil }
         // A build without a retired server has nothing to move. Not recorded as completed, so a build
@@ -89,6 +90,8 @@ enum RetiredDefaultServerMigration {
         var login = LoginCheck.unreadable
         var saved = false
         var obsoleteNames: [String] = []
+        // A folded row's group goes to the row that stays. A moved row keeps its identity, and its group with it.
+        var folded: [(gone: String, kept: String)] = []
         var defaultPreference: String?
         store.context.performAndWait {
             let subscriptions: [Subscription]
@@ -137,6 +140,7 @@ enum RetiredDefaultServerMigration {
                         existing.baseUrl = replacementBaseUrl
                         existing.fcmSubscribed = false
                     }
+                    folded.append((subscription.iconIdentity, existing.iconIdentity))
                     store.context.delete(subscription)
                     outcome.merged.append(topic)
                 } else {
@@ -180,6 +184,7 @@ enum RetiredDefaultServerMigration {
             break
         }
         guard saved else { return nil }
+        groups.update { book in folded.forEach { book.merge($0.gone, into: $0.kept) } }
 
         if let preference = defaultPreference, isRetiredServer(preference) {
             store.saveDefaultBaseUrl(baseUrl: replacementBaseUrl)
@@ -317,9 +322,12 @@ enum HostedAliasRowMigration {
     }
 
     @discardableResult
-    static func run(store: Store, defaults: UserDefaults, reconciler: FcmSubscriptionReconciler?) -> Outcome {
+    static func run(store: Store, defaults: UserDefaults, reconciler: FcmSubscriptionReconciler?,
+                    groups: TopicGroupStore = .shared) -> Outcome {
         var outcome = Outcome()
         var obsoleteNames: [String] = []
+        // A folded row's group goes to the row that stays. A moved row keeps its identity, and its group with it.
+        var folded: [(gone: String, kept: String)] = []
         var saved = false
         store.context.performAndWait {
             guard let subscriptions = try? store.context.fetch(Subscription.fetchRequest()) else { return }
@@ -339,6 +347,7 @@ enum HostedAliasRowMigration {
                     ((subscription.notifications as? Set<Notification>) ?? []).forEach { $0.subscription = existing }
                     if subscription.pinned { existing.pinned = true }
                     if existing.customDisplayName == nil { existing.customDisplayName = subscription.customDisplayName }
+                    folded.append((subscription.iconIdentity, existing.iconIdentity))
                     store.context.delete(subscription)
                     outcome.merged.append(topic)
                 } else {
@@ -362,7 +371,10 @@ enum HostedAliasRowMigration {
                 outcome = Outcome()
             }
         }
-        if saved { reconciler?.reconcile(reason: "alias subscriptions folded") }
+        if saved {
+            groups.update { book in folded.forEach { book.merge($0.gone, into: $0.kept) } }
+            reconciler?.reconcile(reason: "alias subscriptions folded")
+        }
         return outcome
     }
 }

@@ -10,6 +10,7 @@ struct TopicSettingsView: View {
     @ObservedObject private var layoutStore = TopicLayoutStore.shared
     @ObservedObject private var bridge = NtfyShBridge.shared
     @ObservedObject private var appLinks = AppLinkMemory.shared
+    @ObservedObject private var groups = TopicGroupStore.shared
     @State private var name = ""
     /// What the name field started with, so only a change made here is saved, not one that came from another device.
     @State private var savedName = ""
@@ -37,6 +38,11 @@ struct TopicSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("topic-icon-action")
+                NavigationLink(destination: TopicGroupPickerView(subscription: subscription)) {
+                    SettingsRow(title: String(localized: "Group"), symbol: AppSymbol.group,
+                                value: groups.book.group(of: subscription.groupIdentity)?.name ?? String(localized: "None"))
+                }
+                .accessibilityIdentifier("topic-group")
             }
             notifications
             Section(header: Text(String(localized: "Display"))) {
