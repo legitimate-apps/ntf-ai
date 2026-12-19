@@ -1,6 +1,382 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Group your topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themen gruppieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group your topics"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrupa tus tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groupez vos sujets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raggruppa gli argomenti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groepeer je onderwerpen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupuj tematy"
+          }
+        }
+      }
+    },
+    "Show groups as sections that fold or chips that filter, or keep the plain list. Touch and hold a topic, or right-click it on a Mac, then choose Move to group.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeige Gruppen als Abschnitte zum Einklappen oder als Filter, oder behalte die einfache Liste. Halte ein Thema gedrückt (Rechtsklick auf dem Mac) und wähle „In Gruppe verschieben“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show groups as sections that fold or chips that filter, or keep the plain list. Touch and hold a topic, or right-click it on a Mac, then choose Move to group."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra los grupos como secciones que se pliegan o como filtros, o deja la lista de siempre. Mantén pulsado un tópico (clic derecho en un Mac) y elige Mover a un grupo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affichez les groupes en sections repliables ou en filtres, ou gardez la liste simple. Touchez un sujet de façon prolongée (clic droit sur Mac), puis choisissez « Déplacer vers un groupe »."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra i gruppi come sezioni da chiudere o come filtri, oppure tieni l’elenco semplice. Tieni premuto un argomento (clic destro sul Mac) e scegli Sposta in un gruppo."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon groepen als secties die je inklapt of als filters, of houd de gewone lijst. Houd een onderwerp ingedrukt (rechtsklik op een Mac) en kies ‘Naar groep verplaatsen’."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż grupy jako zwijane sekcje lub filtry albo zostań przy zwykłej liście. Przytrzymaj temat (na Macu kliknij prawym przyciskiem) i wybierz „Przenieś do grupy”."
+          }
+        }
+      }
+    },
+    "Topics that never notify": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Themen, die nie benachrichtigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topics that never notify"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tópicos que nunca notifican"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des sujets sans aucune notification"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Argomenti che non notificano mai"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderwerpen zonder meldingen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tematy bez powiadomień"
+          }
+        }
+      }
+    },
+    "Turn on Keep in the app only, under Mute topic. The messages are there when you open notif.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte „Nur in der App behalten“ unter „Thema stummschalten“ ein. Die Nachrichten sind da, wenn du notif öffnest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Keep in the app only, under Mute topic. The messages are there when you open notif."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa Mantener solo en la app, en Silenciar tópico. Los mensajes estarán ahí cuando abras notif."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez « Garder dans l’app seulement », dans « Mettre le sujet en sourdine ». Les messages vous attendent quand vous ouvrez notif."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva Tieni solo nell’app, in Silenzia argomento. I messaggi sono lì quando apri notif."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet ‘Alleen in de app houden’ aan bij ‘Onderwerp dempen’. De berichten staan klaar als je notif opent."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Włącz „Zachowaj tylko w aplikacji” w „Wycisz temat”. Wiadomości czekają, gdy otworzysz notif."
+          }
+        }
+      }
+    },
+    "Buttons that open other apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten, die andere Apps öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons that open other apps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botones que abren otras apps"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des boutons qui ouvrent d’autres apps"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsanti che aprono altre app"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knoppen die andere apps openen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przyciski otwierające inne aplikacje"
+          }
+        }
+      }
+    },
+    "A message can open your Home Assistant dashboard, for example. notif asks you first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Nachricht kann zum Beispiel dein Home-Assistant-Dashboard öffnen. notif fragt dich vorher."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message can open your Home Assistant dashboard, for example. notif asks you first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un mensaje puede abrir, por ejemplo, tu panel de Home Assistant. notif te pregunta antes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un message peut ouvrir votre tableau de bord Home Assistant, par exemple. notif vous demande d’abord."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un messaggio può aprire, per esempio, la tua dashboard di Home Assistant. notif te lo chiede prima."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een bericht kan bijvoorbeeld je Home Assistant-dashboard openen. notif vraagt het je eerst."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomość może na przykład otworzyć panel Home Assistant. notif najpierw zapyta."
+          }
+        }
+      }
+    },
+    "Add a topic, land in it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thema hinzufügen und direkt darin sein"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a topic, land in it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade un tópico y entra en él"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez un sujet, vous y êtes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi un argomento e ci sei"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onderwerp toevoegen en je bent er"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj temat i od razu w nim bądź"
+          }
+        }
+      }
+    },
+    "The page for connecting an AI or app opens only when you tap it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite zum Verbinden einer KI oder App öffnet sich nur, wenn du sie antippst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page for connecting an AI or app opens only when you tap it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página para conectar una IA o una app solo se abre si la tocas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La page pour connecter une IA ou une app ne s’ouvre que si vous la touchez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pagina per collegare un’IA o un’app si apre solo se la tocchi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De pagina om een AI of app te koppelen opent alleen als je erop tikt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona łączenia AI lub aplikacji otwiera się tylko wtedy, gdy jej dotkniesz."
+          }
+        }
+      }
+    },
     "Needs a login for %@": {
       "extractionState": "manual",
       "localizations": {

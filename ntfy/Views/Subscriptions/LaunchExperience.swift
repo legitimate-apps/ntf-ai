@@ -30,6 +30,16 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.45.0", notes: [
+            Note(symbol: "folder", title: String(localized: "Group your topics"),
+                 text: String(localized: "Show groups as sections that fold or chips that filter, or keep the plain list. Touch and hold a topic, or right-click it on a Mac, then choose Move to group.")),
+            Note(symbol: "bell.slash", title: String(localized: "Topics that never notify"),
+                 text: String(localized: "Turn on Keep in the app only, under Mute topic. The messages are there when you open notif.")),
+            Note(symbol: "arrow.up.forward.app", title: String(localized: "Buttons that open other apps"),
+                 text: String(localized: "A message can open your Home Assistant dashboard, for example. notif asks you first.")),
+            Note(symbol: "number", title: String(localized: "Add a topic, land in it"),
+                 text: String(localized: "The page for connecting an AI or app opens only when you tap it."))
+        ]),
         ReleaseNotes(version: "1.44.0", notes: [
             Note(symbol: "laptopcomputer.and.iphone", title: String(localized: "Every topic, on all your devices"),
                  text: String(localized: "Sign in to your free notif account on another device, and every topic you follow is there, on any server, including ntfy.sh and your own. To do this, your account on ntf-ai.app now saves each topic's name and server address. Your logins for those servers stay on each device.")),

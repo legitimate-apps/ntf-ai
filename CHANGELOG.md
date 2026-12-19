@@ -4,12 +4,13 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
-## Unreleased
+## 1.45.0
 
+- Put topics in groups, like Home Assistant or Shopify, and choose how the Topics screen shows them: Sections, which fold and show how many messages are unread; Chips, which filter the list; or None, the plain list. Touch and hold a topic (right-click on a Mac) and choose Move to group to start, or go to Settings > Display > Edit groups. Groups stay on this device.
+- A topic can stay in the app and never notify: Mute topic > Keep in the app only. Nothing reaches Notification Center for it, not even quietly. Its messages are fetched when you open notif and show in the topic and in Search. The choice is per device.
 - A message's button can now open another app, like a Home Assistant dashboard (`homeassistant://`). notif asks first and shows the full link; choose Always for this topic to open that app's links from it without asking. Topic settings lists those apps so you can take one back. Links that could run code or change settings still never open.
 - Adding a topic opens the topic. Connect an AI or app no longer comes up by itself after Subscribe; it's one of four choices in the empty topic, next to Send a test, Copy the address and Copy a command. Send a test sends one plain message. The test approval is in the topic's menu.
-- A topic can stay in the app and never notify: Mute topic > Keep in the app only. Nothing reaches Notification Center for it, not even quietly. Its messages are fetched when you open notif and show in the topic and in Search. The choice is per device.
-- Put topics in groups, like Home Assistant or Shopify, and choose how the Topics screen shows them: Sections, which fold and show how many messages are unread; Chips, which filter the list; or None, the plain list. Touch and hold a topic (right-click on a Mac) and choose Move to group to start, or go to Settings > Display > Edit groups. Groups stay on this device.
+- Setting up notif speaks to servers, scripts and homes as much as to AI: the first test asks about a garage door, and after it you add your ntfy topics or connect an AI or app.
 
 ## 1.44.0
 
