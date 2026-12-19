@@ -11,20 +11,6 @@ struct AppLinkRequest: Equatable {
     let topicName: String
 }
 
-/// One prompt at a time: while one link waits for an answer, another tap's link is dropped, so a
-/// burst of messages can't stack alerts or have one answer open a different link.
-struct AppLinkPromptSlot {
-    private(set) var current: AppLinkRequest?
-
-    mutating func claim(_ request: AppLinkRequest) -> Bool {
-        guard current == nil else { return false }
-        current = request
-        return true
-    }
-
-    mutating func release() { current = nil }
-}
-
 /// From 1.45: every tap on a message's link (a `view` button, the click URL, from the list, the
 /// message page or the notification) comes here. Web, mail, phone and message links open as before;
 /// another app's link asks first with one system alert, over whatever screen is up.
@@ -78,7 +64,11 @@ final class AppLinkPrompter {
 
     enum Choice { case open, always, cancel }
 
-    private(set) var slot = AppLinkPromptSlot()
+    /// The one link being asked about. The alert covers the app, so a second one can only come from
+    /// another notification the person tapped: it takes the first one's place.
+    private(set) var current: AppLinkRequest?
+    /// Names the prompt that is up, so an answer or a retry of a replaced one does nothing.
+    private(set) var ticket = 0
     let memory: AppLinkMemory
     /// Off under tests: the request holds the slot until `respond` is called.
     let presents: Bool
@@ -96,21 +86,22 @@ final class AppLinkPrompter {
         self.presents = presents
     }
 
-    /// - Returns: false when another prompt is already up; this link is then dropped.
+    /// Asks about this link. A prompt left unanswered (the app was in the background, or its window
+    /// was closed) gives way, so the latest tap is always the one asked about.
+    /// - Returns: the ticket its answer must carry.
     @discardableResult
-    func ask(_ request: AppLinkRequest) -> Bool {
-        guard slot.claim(request) else {
-            Log.d("AppLinkPrompter", "A prompt is already up; dropping this link", request.url.scheme ?? "")
-            return false
-        }
-        if presents { presentWhenReady(request, attempt: 0) }
-        return true
+    func ask(_ request: AppLinkRequest) -> Int {
+        close()
+        current = request
+        ticket += 1
+        if presents { presentWhenReady(ticket, attempt: 0) }
+        return ticket
     }
 
-    /// The person's answer to the prompt that is up.
-    func respond(_ choice: Choice) {
-        guard let request = slot.current else { return }
-        slot.release()
+    /// The person's answer to the prompt with this ticket; one for a replaced prompt does nothing.
+    func respond(_ choice: Choice, ticket: Int) {
+        guard ticket == self.ticket, let request = current else { return }
+        current = nil
         switch choice {
         case .cancel: return
         case .always: memory.remember(request.url, baseUrl: request.baseUrl, topic: request.topic)
@@ -140,45 +131,50 @@ final class AppLinkPrompter {
                request.topicName, AppLink.displayed(request.url.absoluteString))
     }
 
-    static func alwaysTitle(_ url: URL) -> String {
-        String(format: String(localized: "Always open %@ links from this topic"), url.scheme?.lowercased() ?? "")
-    }
+    static func alwaysTitle() -> String { String(localized: "Always for this topic") }
 
     // MARK: Presenting
 
-    private func presentWhenReady(_ request: AppLinkRequest, attempt: Int) {
-        guard slot.current == request else { return }
+    private func presentWhenReady(_ ticket: Int, attempt: Int) {
+        guard ticket == self.ticket, let request = current else { return }
         if UIApplication.shared.applicationState == .active, let scene = Self.activeScene() {
-            present(request, in: scene)
+            present(request, ticket: ticket, in: scene)
         } else if attempt < Self.maxAttempts {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                self?.presentWhenReady(request, attempt: attempt + 1)
+                self?.presentWhenReady(ticket, attempt: attempt + 1)
             }
         } else {
             Log.w("AppLinkPrompter", "The app never came on screen; dropping the link prompt")
-            slot.release()
+            current = nil
         }
     }
 
-    private func present(_ request: AppLinkRequest, in scene: UIWindowScene) {
+    private func present(_ request: AppLinkRequest, ticket: Int, in scene: UIWindowScene) {
         let alert = UIAlertController(title: Self.title(), message: Self.message(request), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in
-            self?.close(); self?.respond(.open)
+            self?.answer(.open, ticket: ticket)
         })
         if AppLink.canRemember(request.url) {
-            alert.addAction(UIAlertAction(title: Self.alwaysTitle(request.url), style: .default) { [weak self] _ in
-                self?.close(); self?.respond(.always)
+            alert.addAction(UIAlertAction(title: Self.alwaysTitle(), style: .default) { [weak self] _ in
+                self?.answer(.always, ticket: ticket)
             })
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
-            self?.close(); self?.respond(.cancel)
+            self?.answer(.cancel, ticket: ticket)
         })
         alert.view.accessibilityIdentifier = "app-link-prompt"
         show(alert, in: scene)
     }
 
+    /// A button of a prompt: a replaced prompt's late answer must not close the one now up.
+    private func answer(_ choice: Choice, ticket: Int) {
+        guard ticket == self.ticket else { return }
+        close()
+        respond(choice, ticket: ticket)
+    }
+
     private func showUnopened(_ url: URL) {
-        guard presents, window == nil, let scene = Self.activeScene() else { return }
+        guard presents, current == nil, let scene = Self.activeScene() else { return }
         let alert = UIAlertController(
             title: String(localized: "Couldn't open this link"),
             message: String(format: String(localized: "No app on this device opens %@ links."), url.scheme?.lowercased() ?? ""),
@@ -188,6 +184,7 @@ final class AppLinkPrompter {
     }
 
     private func show(_ alert: UIAlertController, in scene: UIWindowScene) {
+        close()
         let host = UIViewController()
         host.view.backgroundColor = .clear
         let window = UIWindow(windowScene: scene)

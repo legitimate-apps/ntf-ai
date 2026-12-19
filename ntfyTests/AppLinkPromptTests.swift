@@ -3,7 +3,7 @@
 import XCTest
 @testable import ntfy
 
-/// 1.45: "Always open" is per topic and scheme, goes with the topic, and only one prompt is up at a time.
+/// 1.45: "Always open" is per topic and scheme, goes with the topic, and the latest tap is the one asked about.
 final class AppLinkPromptTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suite = ""
@@ -78,31 +78,30 @@ final class AppLinkPromptTests: XCTestCase {
         XCTAssertEqual(memory.schemes(baseUrl: "https://ntfy.example.com", topic: "home"), [])
     }
 
-    // MARK: one prompt at a time
+    // MARK: one prompt, the latest
 
-    func testOnlyOnePromptIsUpAtATime() {
+    func testTheLatestTapIsTheOneAskedAbout() {
         let memory = AppLinkMemory(defaults: defaults)
         let prompter = AppLinkPrompter(memory: memory, presents: false)
         var opened: [URL] = []
         prompter.opener = { url, done in opened.append(url); done(true) }
 
-        XCTAssertTrue(prompter.ask(request("homeassistant://navigate/a")))
-        XCTAssertFalse(prompter.ask(request("ssh://pi@10.0.0.4")), "a second link while one is asked is dropped")
-        XCTAssertEqual(prompter.slot.current?.url, url("homeassistant://navigate/a"))
-        prompter.respond(.cancel)
-        XCTAssertEqual(opened, [])
-        XCTAssertNil(prompter.slot.current)
-
-        // The answer opens the link it was asked for, never a later one.
-        XCTAssertTrue(prompter.ask(request("ssh://pi@10.0.0.4")))
-        XCTAssertFalse(prompter.ask(request("homeassistant://navigate/b")))
-        prompter.respond(.open)
+        // The first prompt was left unanswered; a later notification's button asks about its own link.
+        let first = prompter.ask(request("homeassistant://navigate/a"))
+        let second = prompter.ask(request("ssh://pi@10.0.0.4"))
+        XCTAssertEqual(prompter.current?.url, url("ssh://pi@10.0.0.4"))
+        prompter.respond(.open, ticket: first)
+        XCTAssertEqual(opened, [], "an answer to the replaced prompt opens nothing")
+        XCTAssertNotNil(prompter.current)
+        prompter.respond(.open, ticket: second)
         XCTAssertEqual(opened, [url("ssh://pi@10.0.0.4")])
         XCTAssertEqual(memory.schemes(baseUrl: "https://ntfy.example.com", topic: "home"), [], "Open is for this time only")
 
-        // A stray answer with nothing up does nothing.
-        prompter.respond(.open)
+        // A second answer does nothing, and Cancel opens nothing.
+        prompter.respond(.open, ticket: second)
+        prompter.respond(.cancel, ticket: prompter.ask(request("homeassistant://navigate/b")))
         XCTAssertEqual(opened.count, 1)
+        XCTAssertNil(prompter.current)
     }
 
     func testAlwaysOpensAndRemembersButNotForShortcuts() {
@@ -111,10 +110,10 @@ final class AppLinkPromptTests: XCTestCase {
         var opened: [URL] = []
         prompter.opener = { url, done in opened.append(url); done(true) }
         prompter.ask(request("homeassistant://navigate/a"))
-        prompter.respond(.always)
+        prompter.respond(.always, ticket: prompter.ticket)
         XCTAssertEqual(memory.schemes(baseUrl: "https://ntfy.example.com", topic: "home"), ["homeassistant"])
         prompter.ask(request("shortcuts://run-shortcut?name=Lights"))
-        prompter.respond(.always)
+        prompter.respond(.always, ticket: prompter.ticket)
         XCTAssertEqual(memory.schemes(baseUrl: "https://ntfy.example.com", topic: "home"), ["homeassistant"])
         XCTAssertEqual(opened, [url("homeassistant://navigate/a"), url("shortcuts://run-shortcut?name=Lights")])
     }
@@ -125,7 +124,7 @@ final class AppLinkPromptTests: XCTestCase {
         let reported = expectation(description: "reported")
         prompter.onUnopened = { XCTAssertEqual($0, URL(string: "nosuchapp://x")); reported.fulfill() }
         prompter.ask(request("nosuchapp://x"))
-        prompter.respond(.open)
+        prompter.respond(.open, ticket: prompter.ticket)
         wait(for: [reported], timeout: 2)
     }
 
@@ -144,14 +143,14 @@ final class AppLinkPromptTests: XCTestCase {
         XCTAssertEqual(surface, [url("https://example.com/pr/1")])
 
         XCTAssertEqual(gate.handle("homeassistant://navigate/x", baseUrl: base, topic: nil) { surface.append($0) }, .ask(url("homeassistant://navigate/x")))
-        XCTAssertEqual(prompter.slot.current?.url, url("homeassistant://navigate/x"))
+        XCTAssertEqual(prompter.current?.url, url("homeassistant://navigate/x"))
         XCTAssertEqual(launched, [])
-        prompter.respond(.cancel)
+        prompter.respond(.cancel, ticket: prompter.ticket)
 
         memory.remember(url("homeassistant://navigate/x"), baseUrl: base, topic: "home")
         XCTAssertEqual(gate.handle("homeassistant://navigate/y", baseUrl: base, topic: "home") { surface.append($0) }, .open(url("homeassistant://navigate/y")))
         XCTAssertEqual(launched, [url("homeassistant://navigate/y")], "an app link goes through UIApplication.open, so a failure is seen")
-        XCTAssertNil(prompter.slot.current)
+        XCTAssertNil(prompter.current)
 
         XCTAssertEqual(gate.handle("file:///etc/hosts", baseUrl: base, topic: "home") { surface.append($0) }, .refuse)
         XCTAssertEqual(surface.count, 1)
@@ -163,7 +162,7 @@ final class AppLinkPromptTests: XCTestCase {
         let r = request("homeassistant://navigate/lovelace/security", topic: "Front door")
         XCTAssertEqual(AppLinkPrompter.title(), "Open another app?")
         XCTAssertEqual(AppLinkPrompter.message(r), "A message in Front door wants to open this link:\n\nhomeassistant://navigate/lovelace/security")
-        XCTAssertEqual(AppLinkPrompter.alwaysTitle(url("HomeAssistant://x")), "Always open homeassistant links from this topic")
+        XCTAssertEqual(AppLinkPrompter.alwaysTitle(), "Always for this topic")
 
         let long = "homeassistant://navigate/" + String(repeating: "a", count: 300) + "/END"
         let shown = AppLink.displayed(long)

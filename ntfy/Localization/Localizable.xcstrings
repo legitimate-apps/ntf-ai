@@ -56025,49 +56025,49 @@
         }
       }
     },
-    "Always open %@ links from this topic": {
+    "Always for this topic": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Always open %@ links from this topic"
+            "value": "Always for this topic"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@-Links aus diesem Thema immer öffnen"
+            "value": "Immer für dieses Thema"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abrir siempre los enlaces %@ de este tópico"
+            "value": "Siempre para este tópico"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toujours ouvrir les liens %@ de ce sujet"
+            "value": "Toujours pour ce sujet"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri sempre i link %@ da questo argomento"
+            "value": "Sempre per questo argomento"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@-links uit dit onderwerp altijd openen"
+            "value": "Altijd voor dit onderwerp"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zawsze otwieraj linki %@ z tego tematu"
+            "value": "Zawsze dla tego tematu"
           }
         }
       }
