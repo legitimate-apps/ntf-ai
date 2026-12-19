@@ -55,10 +55,11 @@ final class QuietTopicAlerts {
     }
 
     func configure(identity: String, baseUrl: String, topic: String, title: String,
-                   interval: TimeInterval, completion: @escaping (Error?) -> Void = { _ in }) {
+                   interval: TimeInterval, paused: Bool = false, completion: @escaping (Error?) -> Void = { _ in }) {
         update(identity: identity, completion: completion) { previous in
             guard interval > 0 else { return nil }
             var state = previous ?? [:]
+            if paused { state["paused"] = true }
             if let previous, let received = previous["received"] as? Double,
                let oldInterval = previous["interval"] as? Double {
                 // An elapsed one-shot has done its job. Editing its interval does not re-arm it.
@@ -88,6 +89,29 @@ final class QuietTopicAlerts {
 
     func cancel(identity: String) {
         update(identity: identity) { _ in nil }
+    }
+
+    /// A topic kept in the app only (1.45) asks for no pushes, so silence says nothing about its
+    /// source, and an alert would be a notification it doesn't want: its alert is held, keeping the
+    /// chosen interval. Resumed, it starts a fresh window, as enabling one does.
+    func setPaused(_ paused: Bool, identity: String, completion: @escaping (Error?) -> Void = { _ in }) {
+        update(identity: identity, completion: completion) { previous in
+            guard var state = previous else { return nil }
+            if paused {
+                state["paused"] = true
+            } else {
+                guard state["paused"] as? Bool == true else { return state }
+                state.removeValue(forKey: "paused")
+                state["received"] = Date().timeIntervalSince1970
+                state["awaitingMessage"] = false
+            }
+            return state
+        }
+    }
+
+    func isPaused(identity: String) -> Bool {
+        defaults.synchronize()
+        return defaults.dictionary(forKey: Self.identifier(identity))?["paused"] as? Bool == true
     }
 
     /// Normal NSE delivery waits for its scheduling callbacks before handing execution to iOS.
@@ -181,7 +205,7 @@ final class QuietTopicAlerts {
                         else { self.defaults.removeObject(forKey: key) }
                         self.defaults.synchronize()
                     }
-                    if state["awaitingMessage"] as? Bool == true {
+                    if state["awaitingMessage"] as? Bool == true || state["paused"] as? Bool == true {
                         self.remove([key])
                         operation.clearRollback()
                         finish(nil)

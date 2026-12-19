@@ -158,7 +158,7 @@ struct NotificationListView: View {
     }
 
     private var showsTopNotice: Bool {
-        signInFailed || hasUnencryptedMessages || TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil
+        signInFailed || hasUnencryptedMessages || subscription.appOnly || TopicMute.status(until: subscription.mutedUntil, now: Date()) != nil
     }
 
     private var notificationList: some View {

@@ -400,6 +400,7 @@
 		300924C0CFF04C96AC031DE6 /* FcmTeardownLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FcmTeardownLedger.swift; sourceTree = "<group>"; };
         A124DA7E0000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 10.xcdatamodel"; sourceTree = "<group>"; };
         A144A7A10000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 11.xcdatamodel"; sourceTree = "<group>"; };
+        A145A0A10000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 12.xcdatamodel"; sourceTree = "<group>"; };
         A121A1E90000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = "Model 9.xcdatamodel"; sourceTree = "<group>"; };
 		02024E5F283D7CBB0064224A /* Extensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Extensions.swift; sourceTree = "<group>"; };
 		5A4E00010000000000000001 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
@@ -1924,8 +1925,9 @@
                 A121A1E90000000000000001 /* Model 9.xcdatamodel */,
                 A124DA7E0000000000000001 /* Model 10.xcdatamodel */,
                 A144A7A10000000000000001 /* Model 11.xcdatamodel */,
+                A145A0A10000000000000001 /* Model 12.xcdatamodel */,
 			);
-			currentVersion = A144A7A10000000000000001 /* Model 11.xcdatamodel */;
+			currentVersion = A145A0A10000000000000001 /* Model 12.xcdatamodel */;
 			path = ntfy.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;

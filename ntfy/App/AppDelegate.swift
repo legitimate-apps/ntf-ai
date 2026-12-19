@@ -671,6 +671,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
     /// wake is checked again right before the claim and the scheduler (review-130d D3). The message
     /// is saved either way and shows in the app.
     func showNotification(baseUrl: String, _ message: Message, wake: WakeContext? = nil, completionHandler: (() -> Void)? = nil) {
+        // Every notification the app posts itself comes through here (the ~poll wake, a control's
+        // catch-up). A topic kept in the app only (1.45) gets none: the message is saved and shows
+        // when the app is open.
+        if Store.shared.isTopicAppOnly(baseUrl: baseUrl, topic: message.topic) {
+            Log.d(tag, "Message \(message.id) saved without a notification: its topic is kept in the app only")
+            completionHandler?()
+            return
+        }
         // Ended (the watchdog cancelled it) or out of time even if the watchdog is late (review-130e E5).
         let stillNeeded = { wake.map { !$0.isCancelled && $0.remaining > 0 } ?? true }
         let user = Store.shared.getBasicUser(baseUrl: baseUrl)

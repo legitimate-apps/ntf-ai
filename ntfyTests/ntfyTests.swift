@@ -5200,7 +5200,7 @@ final class ntfyTests: XCTestCase {
 
     func testEveryPreviousModelVersionIsStillShipped() throws {
         let names = Set(try compiledModelVersionURLs().map { $0.deletingPathExtension().lastPathComponent })
-        for version in ["Model"] + (2...10).map({ "Model \($0)" }) {
+        for version in ["Model"] + (2...11).map({ "Model \($0)" }) {
             XCTAssertTrue(names.contains(version), "Missing shipped model \(version)")
         }
     }
@@ -9279,10 +9279,10 @@ extension AlertedTests {
             XCTAssertEqual(model.entityVersionHashesByName, store.container.managedObjectModel.entityVersionHashesByName,
                            "all three targets must ship the same current model: \(name)")
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: modelURL.appendingPathComponent("VersionInfo.plist")), format: nil) as? [String: Any])
-            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 11", name)
+            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 12", name)
             for entity in model.entityVersionHashesByName.keys.sorted() {
                 let hash = model.entityVersionHashesByName[entity]!.map { String(format: "%02x", $0) }.joined()
-                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model11 entity=\(entity) hash=\(hash)")
+                print("ALERTED_BUNDLE_MODEL_HASH target=\(name) current=Model12 entity=\(entity) hash=\(hash)")
             }
             if name == "ntfyShare" { shareModel = model }
         }

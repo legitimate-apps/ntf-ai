@@ -46,7 +46,8 @@ struct NotificationStatusView: View {
     @State private var result: String?
     @State private var repairID = UUID()
 
-    private var pendingCount: Int { subscriptions.subscriptions.filter { !$0.fcmSubscribed }.count }
+    /// A topic kept in the app only (1.45) wants no push: it isn't waiting for one.
+    private var pendingCount: Int { subscriptions.subscriptions.filter { !$0.fcmSubscribed && !$0.appOnly }.count }
 
     var body: some View {
         Section {
@@ -110,7 +111,7 @@ struct NotificationStatusView: View {
 
     private var selfHostedSubscriptions: [Subscription] {
         subscriptions.subscriptions.filter {
-            Self.offersWakeupCheck(baseUrl: $0.baseUrl ?? "", directWatched: directWatched)
+            !$0.appOnly && Self.offersWakeupCheck(baseUrl: $0.baseUrl ?? "", directWatched: directWatched)
         }
     }
 

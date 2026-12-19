@@ -218,11 +218,18 @@ final class FcmSubscriptionReconciler {
         for (id, name) in pending {
             work.append((name, { [weak self] in
                 // withCurrentFcmGeneration runs this closure on the store's context.
-                guard let store = self?.store,
-                      let row = try? store.context.existingObject(with: id) as? Subscription,
+                guard let self, let row = try? self.store.context.existingObject(with: id) as? Subscription,
                       !row.isDeleted, let baseUrl = row.baseUrl, let topic = row.topic,
                       firebaseTopic(baseUrl: baseUrl, topic: topic) == name else { return }
-                store.setFcmSubscribed(row, true)
+                if row.appOnly {
+                    // Kept in the app only (1.45) while this bind was in flight. FCM may have applied
+                    // it after the teardown, leaving a binding nobody wants: journal the teardown
+                    // again and run one more round to send it. The flag stays false.
+                    _ = self.teardownLedger.record(name)
+                    self.lock.lock(); self.rerunRequested = true; self.lock.unlock()
+                    return
+                }
+                self.store.setFcmSubscribed(row, true)
             }))
         }
 
@@ -284,11 +291,13 @@ final class FcmSubscriptionReconciler {
         let recorded = defaults.string(forKey: Self.defaultsKeyBindingsAppBaseUrl).map(normalizeBaseUrl)
         guard recorded != current else { return false }
 
-        guard let pairs = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs() else {
+        guard let pairs = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs(),
+              let pushing = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs(wantingPush: true) else {
             Log.w(tag, "Cannot read subscriptions; app base URL rebind postponed")
             return false
         }
-        let needed = Set(pairs.map { firebaseTopic(baseUrl: $0.baseUrl, topic: $0.topic) })
+        // Only rows that want push keep a name: a topic kept in the app only binds none (1.45).
+        let needed = Set(pushing.map { firebaseTopic(baseUrl: $0.baseUrl, topic: $0.topic) })
         let superseded = Set(pairs.map { pair -> String in
             let name = firebaseTopic(baseUrl: pair.baseUrl, topic: pair.topic)
             return name == pair.topic ? topicHash(baseUrl: pair.baseUrl, topic: pair.topic) : pair.topic
@@ -321,11 +330,12 @@ final class FcmSubscriptionReconciler {
     func rebindRespelledNtfyShTopicsIfNeeded() -> Bool {
         guard defaults.integer(forKey: Self.defaultsKeyPushNaming) < Self.pushNamingVersion else { return false }
         // A store that can't be read is not "no subscriptions": stamp nothing and try next time.
-        guard let pairs = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs() else {
+        guard let pairs = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs(),
+              let pushing = subscriptionSnapshot.map({ $0() }) ?? subscriptionPairs(wantingPush: true) else {
             Log.w(tag, "Cannot read subscriptions; ntfy.sh binding rename postponed")
             return false
         }
-        let needed = Set(pairs.map { firebaseTopic(baseUrl: $0.baseUrl, topic: $0.topic) })
+        let needed = Set(pushing.map { firebaseTopic(baseUrl: $0.baseUrl, topic: $0.topic) })
         let moved = pairs.filter {
             normalizeBaseUrl($0.baseUrl) != normalizeBaseUrl(Config.appBaseUrl)
                 && legacyTopicHash(baseUrl: $0.baseUrl, topic: $0.topic) != topicHash(baseUrl: $0.baseUrl, topic: $0.topic)
@@ -334,7 +344,9 @@ final class FcmSubscriptionReconciler {
         for pair in moved {
             let old = legacyTopicHash(baseUrl: pair.baseUrl, topic: pair.topic)
             if !needed.contains(old), teardownLedger.record(old, obsolete: true) == nil { complete = false }
-            if !store.markFcmSubscriptionStale(firebaseTopicName: topicHash(baseUrl: pair.baseUrl, topic: pair.topic)) { complete = false }
+            // Only a name some row wants push for is rebound; a row kept in the app only has none to mark.
+            let name = topicHash(baseUrl: pair.baseUrl, topic: pair.topic)
+            if needed.contains(name), !store.markFcmSubscriptionStale(firebaseTopicName: name) { complete = false }
         }
         if complete { defaults.set(Self.pushNamingVersion, forKey: Self.defaultsKeyPushNaming) }
         if !moved.isEmpty { Log.d(tag, "Renamed \(moved.count) ntfy.sh binding(s) to the https://ntfy.sh hash") }
@@ -342,12 +354,13 @@ final class FcmSubscriptionReconciler {
     }
 
     /// Read on the context's queue, so a save in flight elsewhere can't tear the snapshot.
-    private func subscriptionPairs() -> [(baseUrl: String, topic: String)]? {
+    /// `wantingPush`: only the rows that want push, leaving out those kept in the app only (1.45).
+    private func subscriptionPairs(wantingPush: Bool = false) -> [(baseUrl: String, topic: String)]? {
         var pairs: [(baseUrl: String, topic: String)]?
         store.context.performAndWait {
             pairs = store.getSubscriptions().map { rows in
                 rows.compactMap { row -> (baseUrl: String, topic: String)? in
-                    guard let baseUrl = row.baseUrl, let topic = row.topic else { return nil }
+                    guard !(wantingPush && row.appOnly), let baseUrl = row.baseUrl, let topic = row.topic else { return nil }
                     return (baseUrl, topic)
                 }
             }
@@ -387,7 +400,7 @@ final class FcmSubscriptionReconciler {
         guard !snapshot.isEmpty else { return }
         guard let needed = teardownLiveness.map({ $0() }) ?? namesNeededBySubscriptions() else { return }
         let retainedAliases = snapshot.contains { $0.waitsForAliasDeletion == true }
-            ? subscriptionPairs().map { Set($0.map { legacyTopicHash(baseUrl: $0.baseUrl, topic: $0.topic) }) }
+            ? subscriptionPairs(wantingPush: true).map { Set($0.map { legacyTopicHash(baseUrl: $0.baseUrl, topic: $0.topic) }) }
             : nil
 
         for entry in snapshot {
@@ -449,13 +462,14 @@ final class FcmSubscriptionReconciler {
     }
 
     /// The FCM names current subscriptions bind, or nil when the store cannot be read (then nothing
-    /// is torn down).
+    /// is torn down). A topic kept in the app only (1.45) binds none, so its name is torn down
+    /// unless another row that wants push shares it.
     private func namesNeededBySubscriptions() -> Set<String>? {
         var names: Set<String>?
         store.context.performAndWait {
             names = store.getSubscriptions().map { subscriptions in
                 Set(subscriptions.compactMap { subscription -> String? in
-                    guard let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
+                    guard !subscription.appOnly, let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
                     return firebaseTopic(baseUrl: baseUrl, topic: topic)
                 })
             }
@@ -466,15 +480,55 @@ final class FcmSubscriptionReconciler {
     /// Write the complete set before deleting the row. The caller can restore any prior
     /// retry work if the Core Data save fails.
     func prepareUnsubscribe(baseUrl: String, topic: String) -> [FcmTeardownLedger.Change]? {
+        teardownLedger.recordChanges(teardownIntents(baseUrl: baseUrl, topic: topic, aliasWaitsForDeletion: true))
+    }
+
+    /// Both names a row may be bound under: its name now, and the one a row saved before the 1.30
+    /// rename may still be bound under.
+    private func teardownIntents(baseUrl: String, topic: String,
+                                 aliasWaitsForDeletion: Bool) -> [(name: String, obsolete: Bool, waitsForAliasDeletion: Bool)] {
         let canonical = firebaseTopic(baseUrl: baseUrl, topic: topic)
         // A row deleted before the 1.30 rename ran may still be bound under its old name.
         let legacy = legacyTopicHash(baseUrl: baseUrl, topic: topic)
         var intents = [(name: canonical, obsolete: false, waitsForAliasDeletion: false)]
         if normalizeBaseUrl(baseUrl) != normalizeBaseUrl(Config.appBaseUrl), legacy != canonical {
-            intents.append((legacy, true, true))
+            intents.append((legacy, true, aliasWaitsForDeletion))
         }
-        return teardownLedger.recordChanges(intents)
+        return intents
     }
+
+    /// Keeps a topic in the app only on this device, or brings it back to push (1.45).
+    ///
+    /// On: both of its names are journalled for teardown before the flag is saved (the write-ahead
+    /// order of an unsubscribe), so a launch killed in between still finds the intent; while the row
+    /// still wants push the drain retires it and rebinds, so the doubt lands on "still bound". The
+    /// teardown is retried until FCM confirms it, and a name another row that wants push shares is
+    /// never torn down. Off: the row is saved unbound and the round below binds it at once, as for a
+    /// topic just added; a teardown still in flight is repaired when it settles
+    /// (`invalidateConfirmationsSupersededBy`). Either way the bridge drops or adds it on this round.
+    func setAppOnly(_ appOnly: Bool, subscription: Subscription) throws {
+        var identity: (baseUrl: String, topic: String)?
+        store.context.performAndWait {
+            if let baseUrl = subscription.baseUrl, let topic = subscription.topic { identity = (baseUrl, topic) }
+        }
+        var intents: [FcmTeardownLedger.Change] = []
+        if appOnly, let identity {
+            guard let recorded = teardownLedger.recordChanges(teardownIntents(baseUrl: identity.baseUrl, topic: identity.topic,
+                                                                                aliasWaitsForDeletion: false)) else {
+                throw AppOnlyError.teardownNotRecorded
+            }
+            intents = recorded
+        }
+        do {
+            try store.setTopicAppOnly(appOnly, subscription: subscription)
+        } catch {
+            teardownLedger.rollback(intents)
+            throw error
+        }
+        reconcile(reason: appOnly ? "topic kept in the app only" : "topic back on push")
+    }
+
+    enum AppOnlyError: Error { case teardownNotRecorded }
 
     /// Also used by direct callers after deleting their row.
     func unsubscribe(baseUrl: String, topic: String) {

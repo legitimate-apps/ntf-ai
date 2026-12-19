@@ -71,7 +71,8 @@ struct QuietTopicView: View {
 
     private func saveChoice(_ interval: TimeInterval) {
         alerts.configure(identity: identity, baseUrl: subscription.baseUrl ?? "", topic: subscription.topic ?? "",
-                         title: subscription.shortDisplayName(), interval: interval) { error in
+                         title: subscription.shortDisplayName(), interval: interval,
+                         paused: subscription.appOnly) { error in
             DispatchQueue.main.async {
                 saving = false
                 if error == nil { selected = interval } else { failed = true }

@@ -816,3 +816,181 @@ final class FcmReconcilerInvalidationTests: XCTestCase {
         )
     }
 }
+
+// MARK: A topic kept in the app only (from notif 1.45)
+//
+// The safe side of every doubt is "still bound": these pin both halves. On, the topic's binding
+// goes through the teardown ledger and nothing binds it again; off, or for a name another row wants,
+// the binding stays or comes back at once.
+
+extension FcmTeardownLedgerTests {
+    private func bound(_ fake: Subscriber, _ r: FcmSubscriptionReconciler, _ topic: String = "alerts") -> Subscription {
+        let row = live(topic)
+        r.reconcile(reason: "bind \(topic)")
+        drain()
+        XCTAssertTrue(row.fcmSubscribed)
+        return row
+    }
+
+    func testAppOnlyTearsTheBindingDownAndRetriesUntilFcmConfirms() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = bound(fake, r)
+        try r.setAppOnly(true, subscription: row)
+        XCTAssertEqual(fake.unsubscribes.map(\.name), ["alerts"])
+        XCTAssertFalse(row.fcmSubscribed)
+        fake.complete(0, error: Subscriber.Failure())
+        drain()
+        XCTAssertEqual(r.teardownLedger.entries.map(\.name), ["alerts"], "a failed teardown stays journalled")
+        time.addTimeInterval(30)
+        r.reconcile(reason: "later foreground")
+        XCTAssertEqual(fake.unsubscribes.count, 2, "and is sent again after its backoff")
+        fake.apply(1)
+        fake.complete(1)
+        drain()
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        XCTAssertFalse(fake.bindings.contains("alerts"))
+        XCTAssertEqual(fake.subscribes.filter { $0.name == "alerts" }.count, 1, "nothing bound it again")
+    }
+
+    func testAppOnlyTearsDownBothNamesAnNtfyShRowCanBeBoundUnder() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        defaults.set(FcmSubscriptionReconciler.pushNamingVersion, forKey: FcmSubscriptionReconciler.defaultsKeyPushNaming)
+        let row = store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")
+        try r.setAppOnly(true, subscription: row)
+        XCTAssertEqual(Set(fake.unsubscribes.map(\.name)), [topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x"),
+                                                            legacyTopicHash(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")])
+        XCTAssertTrue(fake.subscribes.isEmpty)
+    }
+
+    func testNoReconcileTokenRotationOrAppBaseUrlRebindBindsItAgain() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = bound(fake, r)
+        let other = bound(fake, r, "other")
+        try r.setAppOnly(true, subscription: row)
+        fake.apply(0)
+        fake.complete(0)
+        drain()
+        r.reconcile(reason: "foreground")
+        drain()
+        r.noteRegistrationToken("rotated-\(UUID().uuidString)")
+        drain()
+        XCTAssertEqual(fake.subscribes.filter { $0.name == "other" }.count, 2, "the rotation rebinds the rest")
+        XCTAssertTrue(other.fcmSubscribed)
+        defaults.set("https://previous.example", forKey: FcmSubscriptionReconciler.defaultsKeyBindingsAppBaseUrl)
+        r.reconcile(reason: "app base URL changed")
+        drain()
+        XCTAssertEqual(fake.subscribes.filter { $0.name == "other" }.count, 3)
+        XCTAssertEqual(fake.subscribes.filter { $0.name == "alerts" }.count, 1, "bound once, before it was kept in the app")
+        XCTAssertFalse(fake.bindings.contains("alerts"))
+        XCTAssertFalse(row.fcmSubscribed)
+        XCTAssertTrue(r.isPushSetupComplete, "a topic kept in the app waits for no push")
+    }
+
+    func testTheNtfyShRenameDoesNotBindAnAppOnlyRow() {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")
+        store.context.performAndWait { row.appOnly = true; try? store.context.save() }
+        r.reconcile(reason: "launch after the update")
+        drain()
+        XCTAssertFalse(fake.subscribes.contains { $0.name == topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x") },
+                       "\(fake.subscribes.map(\.name))")
+        XCTAssertTrue(fake.unsubscribes.contains { $0.name == legacyTopicHash(baseUrl: "http://ntfy.sh", topic: "alerts_q7x") })
+        XCTAssertEqual(defaults.integer(forKey: FcmSubscriptionReconciler.defaultsKeyPushNaming), FcmSubscriptionReconciler.pushNamingVersion,
+                       "done once: a row with no name to rebind doesn't keep the rename, and its teardown, coming back")
+    }
+
+    func testASharedNameStaysBoundWhileAnotherRowWantsItAndGoesWhenNoneDoes() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        defaults.set(FcmSubscriptionReconciler.pushNamingVersion, forKey: FcmSubscriptionReconciler.defaultsKeyPushNaming)
+        let shared = topicHash(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        let quiet = store.saveSubscription(baseUrl: "http://ntfy.sh", topic: "alerts_q7x")
+        let wanted = store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        r.reconcile(reason: "bind")
+        drain()
+        XCTAssertTrue(fake.bindings.contains(shared))
+        try r.setAppOnly(true, subscription: quiet)
+        drain()
+        XCTAssertFalse(fake.unsubscribes.contains { $0.name == shared }, "the other row still wants it")
+        XCTAssertFalse(r.teardownLedger.entries.contains { $0.name == shared })
+        XCTAssertTrue(wanted.fcmSubscribed)
+        XCTAssertTrue(fake.bindings.contains(shared))
+        // The row that wanted it leaves: the one kept in the app doesn't hold the binding up.
+        XCTAssertTrue(store.delete(subscription: wanted))
+        r.unsubscribe(baseUrl: "https://ntfy.sh", topic: "alerts_q7x")
+        let index = try XCTUnwrap(fake.unsubscribes.lastIndex { $0.name == shared })
+        fake.apply(index)
+        fake.complete(index)
+        drain()
+        XCTAssertFalse(r.teardownLedger.entries.contains { $0.name == shared }, "\(r.teardownLedger.entries.map(\.name))")
+        XCTAssertFalse(fake.bindings.contains(shared))
+        XCTAssertFalse(quiet.fcmSubscribed)
+    }
+
+    func testTurningItOffWhileTheTeardownIsInFlightEndsBound() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = bound(fake, r)
+        try r.setAppOnly(true, subscription: row)
+        XCTAssertEqual(fake.unsubscribes.count, 1, "its callback is held")
+        try r.setAppOnly(false, subscription: row)
+        drain()
+        XCTAssertTrue(row.fcmSubscribed, "bound again at once")
+        XCTAssertEqual(r.teardownLedger.entries.map(\.name), ["alerts"], "the marker stays while the teardown's outcome is unknown")
+        fake.apply(0) // the late teardown removes the fresh binding
+        fake.complete(0)
+        drain()
+        XCTAssertTrue(fake.bindings.contains("alerts"))
+        XCTAssertTrue(row.fcmSubscribed)
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+    }
+
+    func testTurningItOffBindsAtOnceAndReadsPendingUntilConfirmed() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = bound(fake, r)
+        try r.setAppOnly(true, subscription: row)
+        fake.apply(0)
+        fake.complete(0)
+        drain()
+        fake.delaySubscribe = true
+        try r.setAppOnly(false, subscription: row)
+        XCTAssertEqual(fake.subscribes.last?.name, "alerts", "bound again at once")
+        XCTAssertFalse(row.fcmSubscribed)
+        XCTAssertEqual(store.getSubscriptionsPendingFcmSubscribe().map(\.topic), ["alerts"], "waiting, as a topic just added is")
+        XCTAssertFalse(r.isPushSetupComplete)
+        fake.subscribes.last?.callback(nil)
+        drain()
+        XCTAssertTrue(row.fcmSubscribed)
+        XCTAssertTrue(r.isPushSetupComplete)
+    }
+
+    func testABindThatLandsAfterItWasTurnedOnIsTornDownAgain() throws {
+        let fake = Subscriber()
+        let r = reconciler(fake)
+        let row = live()
+        fake.delaySubscribe = true
+        r.reconcile(reason: "subscribed")
+        try r.setAppOnly(true, subscription: row)
+        XCTAssertEqual(fake.unsubscribes.count, 1)
+        fake.apply(0)                     // FCM applies the teardown first,
+        fake.bindings.insert("alerts")    // then the bind,
+        fake.subscribes[0].callback(nil)  // whose confirmation lands before the teardown's.
+        drain()
+        XCTAssertFalse(row.fcmSubscribed, "never confirmed for a row kept in the app")
+        fake.complete(0)
+        drain()
+        let next = try XCTUnwrap(fake.unsubscribes.indices.last)
+        XCTAssertEqual(next, 1, "the late binding gets a teardown of its own")
+        fake.apply(next)
+        fake.complete(next)
+        drain()
+        XCTAssertFalse(fake.bindings.contains("alerts"))
+        XCTAssertTrue(r.teardownLedger.entries.isEmpty)
+        XCTAssertFalse(row.fcmSubscribed)
+    }
+}
