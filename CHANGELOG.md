@@ -4,6 +4,13 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.47.0
+
+- In Topic settings, the Name field starts empty when you haven't named the topic, with its address as the hint, so typing a name replaces it instead of adding to the address.
+- When a server answers a send without confirming it, as a Wi-Fi login page or a proxy can, notif says the message may still have been sent and to look for it before sending again, instead of "The server refused the message (HTTP ?)".
+- The Add topic title fits on smaller iPhones in German, Spanish, French, Italian and Dutch.
+- Settings > Notifications puts the three agent switches together under Agents.
+
 ## 1.46.0
 
 - A message button whose link notif never opens, such as a `file:` link, used to be left out without a word. The message now says so where the button would be.
