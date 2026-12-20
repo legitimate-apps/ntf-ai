@@ -207,9 +207,12 @@ final class AppLinkPrompter {
 
     private func close() {
         guard let window else { return }
+        // With no window key before the alert (a cold launch), the app's own window takes key: sharing, Quick Look and
+        // sign-in find their presenter there.
+        let back = previousKey ?? window.windowScene?.windows.first { $0 !== window && !$0.isHidden && $0.windowLevel == .normal }
         window.isHidden = true
         self.window = nil
-        previousKey?.makeKey()
+        back?.makeKey()
         previousKey = nil
     }
 
