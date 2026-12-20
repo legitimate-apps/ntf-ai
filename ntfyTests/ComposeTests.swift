@@ -1029,6 +1029,19 @@ final class AttachmentMimeResolutionAuditTests: XCTestCase {
 }
 
 final class NotificationAttachmentPathAuditTests: XCTestCase {
+    func testThumbnailRequiresAnAvailableDownloadedDocument() {
+        let url = URL(fileURLWithPath: "/attachments/report.pdf")
+        var attachment = MessageAttachment(name: "report.pdf", type: "application/pdf", url: "https://example.org/report")
+        XCTAssertEqual(attachment.thumbnailURL(localFileURL: url, progress: .done, expired: false), url)
+        XCTAssertNil(attachment.thumbnailURL(localFileURL: nil, progress: .done, expired: false))
+        XCTAssertNil(attachment.thumbnailURL(localFileURL: url, progress: .done, expired: true))
+        for state in [AttachmentProgressState.none, .progress(85), .failed, .deleted, .skipped, .canceled] {
+            XCTAssertNil(attachment.thumbnailURL(localFileURL: url, progress: state, expired: false))
+        }
+        attachment.type = "image/png"
+        XCTAssertNil(attachment.thumbnailURL(localFileURL: url, progress: .done, expired: false))
+    }
+
     func testMissingLocalFileReportsDeletedStatusInsteadOfDone() {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
         let notification = ntfy.Notification(context: store.context)
