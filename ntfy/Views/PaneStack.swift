@@ -118,8 +118,41 @@ struct PanePlaceholder: View {
 extension View {
     /// The open row: a neutral grey, since the accent green under text doesn't read.
     func paneRow(selected: Bool, otherwise: Color? = nil) -> some View {
-        listRowBackground(selected ? Color(UIColor { $0.userInterfaceStyle == .dark ? .systemGray4 : .systemGray5 }) : otherwise)
+        listRowBackground(selected ? Color.openRow : otherwise)
             .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// `paneRow` for a list that can also be one column. There the page covers the row, and its grey fades once the person
+    /// is back, as the system's does (1.46). A row background is drawn once and never redrawn while it stays, so the grey
+    /// sits behind the row's content instead, out to the row's edges (`insets`: the row's own). `grey` is nil for every
+    /// other row.
+    func openedRow(selected: Bool, twoPanes: Bool, grey: OpenedRowGrey?, insets: EdgeInsets) -> some View {
+        background(twoPanes ? nil : grey?.padding(EdgeInsets(top: -insets.top, leading: -insets.leading,
+                                                               bottom: -insets.bottom, trailing: -insets.trailing)))
+            .listRowBackground(twoPanes && selected ? Color.openRow : nil)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private extension Color {
+    static let openRow = Color(UIColor { $0.userInterfaceStyle == .dark ? .systemGray4 : .systemGray5 })
+}
+
+/// The open row's grey in one column, drawn frame by frame from when its fade started (nil: lit). An animation of the
+/// list's state didn't reach it.
+struct OpenedRowGrey: View {
+    static let fade = 0.35
+    let fadeStart: Date?
+
+    var body: some View {
+        if let fadeStart {
+            TimelineView(.animation) { context in
+                let done = min(1, max(0, context.date.timeIntervalSince(fadeStart) / Self.fade))
+                Color.openRow.opacity(1 - done * (2 - done)) // ease out
+            }
+        } else {
+            Color.openRow
+        }
     }
 }
 

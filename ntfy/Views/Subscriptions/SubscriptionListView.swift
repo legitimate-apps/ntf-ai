@@ -38,6 +38,10 @@ struct SubscriptionListView: View {
     @State private var showingAddDialog = false
     @State private var handledTopicLink = false
     @State private var openedSubscription: Subscription?
+    /// The row that is grey in one column: the open topic's, and for a moment after Back the one just left.
+    @State private var greyTopic: Subscription?
+    /// When the grey began to fade: the person went back. Nil while the topic is open.
+    @State private var greyFadeStart: Date?
     /// The topic a link opened was left again, so its message doesn't open a second time.
     @State private var leftLinkedTopic = false
     @State private var columns = ColumnCount()
@@ -71,7 +75,10 @@ struct SubscriptionListView: View {
         .sheet(item: $newGroupTopic) { NewTopicGroupView(topic: $0) }
         .sheet(item: $settingsTopic) { TopicSettingsView(subscription: $0).asSheet().environmentObject(store) }
         .sheet(item: $muteTopic) { TopicMuteView(subscription: $0).asSheet() }
-        .onChange(of: openedSubscription) { if !isLinked($0) { leftLinkedTopic = true } }
+        .onChange(of: openedSubscription) {
+            if !isLinked($0) { leftLinkedTopic = true }
+            tintRow(of: $0)
+        }
         .onChange(of: subscriptionsModel.subscriptions) { topics in
             if let openedSubscription, !topics.contains(openedSubscription) { self.openedSubscription = nil }
             if let settingsTopic, !topics.contains(settingsTopic) { self.settingsTopic = nil }
@@ -90,6 +97,16 @@ struct SubscriptionListView: View {
     /// The message a tapped notification asks for, on its own topic only: another can have one with the same id.
     private func linkedMessage(in subscription: Subscription) -> String? {
         isLinked(subscription) && !leftLinkedTopic ? openMessageSequence : nil
+    }
+
+    private func tintRow(of opened: Subscription?) {
+        if let opened { greyTopic = opened; greyFadeStart = nil; return }
+        guard greyTopic != nil else { return }
+        let start = Date()
+        greyFadeStart = start
+        DispatchQueue.main.asyncAfter(deadline: .now() + OpenedRowGrey.fade + 0.05) {
+            if greyFadeStart == start { greyTopic = nil; greyFadeStart = nil }
+        }
     }
 
     /// Beside its list a topic stays open, so a tap on its row says "read" for what came in since.
@@ -151,6 +168,7 @@ struct SubscriptionListView: View {
     }
 
     private static let chipsRow = "topic-group-chips"
+    private static let rowInsets = EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
     private var showsChips: Bool { groups.book.display == .chips && !groups.book.groups.isEmpty }
 
     private var rowsList: some View {
@@ -255,10 +273,11 @@ struct SubscriptionListView: View {
                                         onMute: { muteTopic = subscription },
                                         onUnsubscribe: { askToUnsubscribe(subscription) },
                                         askingToUnsubscribe: asking(subscription))
-                    .paneRow(selected: openedSubscription == subscription)
+                    .openedRow(selected: openedSubscription == subscription, twoPanes: twoPanes,
+                               grey: greyTopic == subscription ? OpenedRowGrey(fadeStart: greyFadeStart) : nil, insets: Self.rowInsets)
                     // A rule above the first row read as an underline on the large title, or on a group's header.
                     .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    .listRowInsets(Self.rowInsets)
             }
         }
     }
