@@ -15,6 +15,8 @@ struct SubscriptionAddView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @StateObject private var session = SubscriptionAddSession()
     @State private var topic: String = ""
+    @FocusState private var naming: Bool
+    @State private var offeredKeyboard = false
     /// The server picked, linked or pasted; nil for the default.
     @State private var server: String?
     @State private var addingServer = false
@@ -93,7 +95,16 @@ struct SubscriptionAddView: View {
                 })
         }
         .brandSwitchStyle()
-        .onAppear { if isShowing { session.reopen() } }
+        .onAppear {
+            if isShowing { session.reopen() }
+            guard !offeredKeyboard else { return }
+            offeredKeyboard = true
+            // A name filled in by a link, a QR code or Connect an AI is there to be read, not typed. At accessibility text
+            // sizes a phone's keyboard would cover the server and the note on public names: the field waits for a tap.
+            guard topic.isEmpty, !(sizeCategory.isAccessibilityCategory && UIDevice.current.userInterfaceIdiom == .phone) else { return }
+            // A focus asked for while the sheet is still coming up is dropped.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if topic.isEmpty, !showScanner, !addingServer { naming = true } }
+        }
         .onChange(of: isShowing) { if $0 { session.reopen() } else { session.dismissed() } }
         .onChange(of: showLogin) { if !$0, loginTarget != nil { session.cancelCheck(); loading = false; loginTarget = nil } }
         // A login typed for one server is never offered to another.
@@ -103,6 +114,7 @@ struct SubscriptionAddView: View {
     
     private var topicField: some View {
         TextField(String(localized: "Topic name"), text: $topic)
+            .focused($naming)
             .disableAutocapitalization()
             .disableAutocorrection(true)
             // Return never subscribes: the server is chosen below, and on a public server the topic name is the
