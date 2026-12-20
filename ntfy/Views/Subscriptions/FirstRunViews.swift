@@ -456,7 +456,7 @@ final class FirstRunTest: ObservableObject {
             guard let self, self.run == run, let subscription = topic.subscription(in: store) else { return }
             self.sequence = SampleQuestion.send(to: subscription, store: store, delay: Self.delay) { [weak self] error in
                 guard let self, self.run == run else { return }
-                if let error { self.phase = .failed(error.userMessage); return }
+                if let error { self.phase = .failed(error.userMessage, unconfirmed: error == .http(nil)); return }
                 self.due = Date().addingTimeInterval(Self.delay)
                 self.phase = .coming
             }
@@ -531,7 +531,7 @@ struct FirstRunTestView: View {
         case preparing, coming
         /// It arrived; the answer once there is one.
         case done(SampleQuestion.Answer?)
-        case missed, off, failed(String)
+        case missed, off, failed(String, unconfirmed: Bool = false)
 
         /// Still worth looking for an arrival or an answer: a missed test can come late.
         var isWaiting: Bool {
@@ -579,8 +579,9 @@ struct FirstRunTestView: View {
                     .answerButtonStyle(.primary)
                     .accessibilityIdentifier("first-run-settings")
             }
-        case .failed(let reason):
-            AccountScreen(title: String(localized: "The test wasn't sent"), subtitle: reason, onClose: onClose) {
+        case .failed(let reason, let unconfirmed):
+            let title = unconfirmed ? String(localized: "Test notification") : String(localized: "The test wasn't sent")
+            AccountScreen(title: title, subtitle: reason, onClose: onClose) {
                 AccountLockTile(mark: .bell)
             } content: { EmptyView() } buttons: {
                 Button(action: onAgain) { Text(String(localized: "Try again")).frame(maxWidth: .infinity) }

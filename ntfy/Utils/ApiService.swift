@@ -407,7 +407,8 @@ class ApiService {
             case .http(413): return String(localized: "The server says this message or attachment is too large. Shorten the message or choose a smaller file.")
             case .http(429): return String(localized: "The server is limiting publishes. Your draft is saved here.")
             case .http(400): return String(localized: "The server could not accept these fields. Check the URLs, title, tags and delay, then try again.")
-            case .http(let status): return String(localized: "The server refused the message (HTTP \(status.map(String.init) ?? "?")).")
+            case .http(let status?): return String(localized: "The server refused the message (HTTP \(String(status))).")
+            case .http(nil): return String(localized: "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again.")
             }
         }
     }

@@ -54170,6 +54170,18 @@
         }
       }
     },
+    "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Keine Bestätigung von ntfy. Die Nachricht wurde möglicherweise gesendet. Prüfe die Serveradresse und sieh im Thema nach, bevor du erneut sendest."}},
+        "es": {"stringUnit": {"state": "translated", "value": "Sin confirmación de ntfy. Es posible que el mensaje se haya enviado. Revisa la dirección del servidor y busca el mensaje en el tópico antes de volver a enviarlo."}},
+        "it": {"stringUnit": {"state": "translated", "value": "Nessuna conferma da ntfy. Il messaggio potrebbe essere stato inviato. Verifica l’indirizzo del server e cerca il messaggio nell’argomento prima di inviarlo di nuovo."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Brak potwierdzenia z ntfy. Wiadomość mogła zostać wysłana. Sprawdź adres serwera i poszukaj wiadomości w temacie przed ponownym wysłaniem."}},
+        "nl": {"stringUnit": {"state": "translated", "value": "Geen bevestiging van ntfy. Het bericht is mogelijk verzonden. Controleer het serveradres en kijk in het onderwerp voordat je het bericht opnieuw verstuurt."}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Aucune confirmation de ntfy. Le message a peut-être été envoyé. Vérifiez l’adresse du serveur et cherchez le message dans le sujet avant de le renvoyer."}}
+      }
+    },
     "No recent forwarding confirmed for this topic. Tap Check again to check the next eligible message.": {
       "extractionState": "manual",
       "localizations": {
