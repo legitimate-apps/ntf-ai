@@ -115,7 +115,7 @@ struct TopicSettingsView: View {
         }
     }
 
-    /// Starts with the name in use, to edit or replace. Left empty, the topic's own name shows through.
+    /// The topic itself is the placeholder. Clearing a custom name restores that default.
     private var nameRow: some View {
         let field = TextField(subscription.topicName(), text: $name)
             .autocapitalization(.none)
@@ -231,7 +231,8 @@ struct TopicSettingsView: View {
     /// Also on the way back from a page, so each row shows what was just chosen there.
     private func load() {
         if !loaded {
-            name = subscription.shortDisplayName()
+            let displayName = subscription.shortDisplayName()
+            name = displayName == subscription.topicName() ? "" : displayName
             savedName = name
             loaded = true
         }
