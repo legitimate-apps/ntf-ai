@@ -3668,6 +3668,18 @@
         }
       }
     },
+    "Agents": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Agents"}},
+        "de": {"stringUnit": {"state": "translated", "value": "Agenten"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Agentes"}},
+        "it": {"stringUnit": {"state": "translated", "value": "Agenti"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Agenci"}},
+        "nl": {"stringUnit": {"state": "translated", "value": "Agents"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Agents"}}
+      }
+    },
     "Agents can remind you of an unanswered question up to three times. With this off, reminders arrive silently. Confirmations show that an agent got your answer, and are always silent.": {
       "extractionState": "manual",
       "localizations": {

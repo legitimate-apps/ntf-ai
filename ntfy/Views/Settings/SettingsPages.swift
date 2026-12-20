@@ -150,13 +150,14 @@ struct NotificationSettingsView: View {
                         NtfyShBridge.shared.sync(reason: on ? "setting turned on" : "setting turned off", userInitiated: true)
                     }
             }
-            Section(footer: Text(String(localized: "Agents can remind you of an unanswered question up to three times. With this off, reminders arrive silently. Confirmations show that an agent got your answer, and are always silent."))) {
+            Section(header: Text(String(localized: "Agents")), footer: VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Agents can remind you of an unanswered question up to three times. With this off, reminders arrive silently. Confirmations show that an agent got your answer, and are always silent."))
+                Text(String(localized: "Only when the agent asks. It learns when its message reached this device, not whether you saw it."))
+            }) {
                 Toggle(String(localized: "Agent reminders"), isOn: $agentReminders)
                     .accessibilityIdentifier("settings-agent-reminders")
                 Toggle(String(localized: "Show agent confirmations"), isOn: $showAgentConfirmations)
                     .accessibilityIdentifier("settings-agent-confirmations")
-            }
-            Section(footer: Text(String(localized: "Only when the agent asks. It learns when its message reached this device, not whether you saw it."))) {
                 Toggle(String(localized: "Tell agents a message arrived"), isOn: $confirmsDelivery)
                     .accessibilityIdentifier("settings-delivery-confirmations")
             }
