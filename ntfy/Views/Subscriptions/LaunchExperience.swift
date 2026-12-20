@@ -30,6 +30,14 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.46.0", notes: [
+            Note(symbol: "bell.slash", title: String(localized: "Deleted topics stay quiet"),
+                 text: String(localized: "A topic you delete right after adding it no longer keeps sending notifications.")),
+            Note(symbol: "link", title: String(localized: "Buttons notif can’t open"),
+                 text: String(localized: "When a message has a button notif can’t open, like a file: link, the message now says so instead of leaving it out.")),
+            Note(symbol: "keyboard", title: String(localized: "Smoother with a keyboard and on iPad"),
+                 text: String(localized: "Return chooses Open and OK. Widening an iPad window keeps your topic open, and the Unsubscribe question stays put while messages arrive."))
+        ]),
         ReleaseNotes(version: "1.45.0", notes: [
             Note(symbol: "folder", title: String(localized: "Group your topics"),
                  text: String(localized: "Show groups as sections that fold or chips that filter, or keep the plain list. Touch and hold a topic, or right-click it on a Mac, then choose Move to group.")),

@@ -1,6 +1,288 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Deleted topics stay quiet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelöschte Themen bleiben still"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted topics stay quiet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los tópicos eliminados se quedan en silencio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sujets supprimés restent muets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli argomenti eliminati restano muti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijderde onderwerpen blijven stil"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięte tematy milkną"
+          }
+        }
+      }
+    },
+    "A topic you delete right after adding it no longer keeps sending notifications.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Thema, das du gleich nach dem Hinzufügen löschst, schickt keine Benachrichtigungen mehr."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A topic you delete right after adding it no longer keeps sending notifications."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un tópico que eliminas justo después de añadirlo ya no sigue enviando notificaciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un sujet supprimé juste après son ajout n’envoie plus de notifications."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un argomento eliminato subito dopo averlo aggiunto non invia più notifiche."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een onderwerp dat je meteen na het toevoegen verwijdert, stuurt geen meldingen meer."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temat usunięty zaraz po dodaniu nie wysyła już powiadomień."
+          }
+        }
+      }
+    },
+    "Buttons notif can’t open": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten, die notif nicht öffnet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons notif can’t open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botones que notif no abre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les boutons que notif n’ouvre pas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsanti che notif non apre"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Knoppen die notif niet opent"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przyciski, których notif nie otwiera"
+          }
+        }
+      }
+    },
+    "When a message has a button notif can’t open, like a file: link, the message now says so instead of leaving it out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat eine Nachricht eine Taste, die notif nicht öffnet, etwa einen file:-Link, steht das jetzt in der Nachricht, statt dass sie einfach fehlt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a message has a button notif can’t open, like a file: link, the message now says so instead of leaving it out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si un mensaje tiene un botón que notif no abre, como un enlace file:, ahora el mensaje lo indica en lugar de omitirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand un message contient un bouton que notif n’ouvre pas, comme un lien file:, le message le signale au lieu de l’omettre."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se un messaggio ha un pulsante che notif non apre, come un link file:, ora il messaggio lo dice invece di ometterlo."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heeft een bericht een knop die notif niet opent, zoals een file:-link, dan staat dat nu in het bericht in plaats van dat de knop ontbreekt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy wiadomość ma przycisk, którego notif nie otwiera, na przykład link file:, wiadomość teraz o tym mówi, zamiast go pomijać."
+          }
+        }
+      }
+    },
+    "Smoother with a keyboard and on iPad": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Besser mit Tastatur und auf dem iPad"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smoother with a keyboard and on iPad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejor con teclado y en iPad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus fluide au clavier et sur iPad"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meglio con la tastiera e su iPad"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beter met een toetsenbord en op de iPad"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wygodniej z klawiaturą i na iPadzie"
+          }
+        }
+      }
+    },
+    "Return chooses Open and OK. Widening an iPad window keeps your topic open, and the Unsubscribe question stays put while messages arrive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Eingabetaste wählt „Öffnen“ und „OK“. Wird ein iPad-Fenster breiter, bleibt dein Thema offen, und die Frage zum Abbestellen bleibt stehen, wenn Nachrichten eintreffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return chooses Open and OK. Widening an iPad window keeps your topic open, and the Unsubscribe question stays put while messages arrive."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tecla Retorno elige Abrir y Aceptar. Al ensanchar una ventana del iPad, tu tópico sigue abierto, y la pregunta para cancelar la suscripción no se mueve cuando llegan mensajes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La touche Retour choisit « Ouvrir » et « OK ». Élargir une fenêtre sur iPad garde votre sujet ouvert, et la question de désabonnement reste en place quand des messages arrivent."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tasto A capo sceglie Apri e OK. Allargando una finestra su iPad l’argomento resta aperto, e la domanda per annullare l’iscrizione resta al suo posto quando arrivano messaggi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De Return-toets kiest Openen en OK. Maak je een iPad-venster breder, dan blijft je onderwerp open, en de vraag om je af te melden blijft staan als er berichten binnenkomen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klawisz Return wybiera Otwórz i OK. Poszerzenie okna na iPadzie nie zamyka tematu, a pytanie o anulowanie subskrypcji zostaje na miejscu, gdy przychodzą wiadomości."
+          }
+        }
+      }
+    },
     "Group your topics": {
       "extractionState": "manual",
       "localizations": {

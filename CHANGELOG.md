@@ -4,7 +4,7 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
-## Unreleased
+## 1.46.0
 
 - A message button whose link notif never opens, such as a `file:` link, used to be left out without a word. The message now says so where the button would be.
 - A topic you delete right after adding it can't keep sending notifications any more, even if its push subscription was still on its way.
