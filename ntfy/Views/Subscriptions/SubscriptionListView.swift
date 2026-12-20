@@ -116,6 +116,20 @@ struct SubscriptionListView: View {
     }
 
     private var topicList: some View {
+        ScrollViewReader { proxy in
+            rowsList
+                // The chips are the list's first row: chosen further down, they would appear out of sight.
+                .onChange(of: showsChips) { shows in
+                    guard shows else { return }
+                    DispatchQueue.main.async { withAnimation { proxy.scrollTo(Self.chipsRow, anchor: .top) } }
+                }
+        }
+    }
+
+    private static let chipsRow = "topic-group-chips"
+    private var showsChips: Bool { groups.book.display == .chips && !groups.book.groups.isEmpty }
+
+    private var rowsList: some View {
         List {
             // Invitations (topic-v1, 1.40) sit on top while any wait.
             TopicInvitationsSection()
@@ -196,6 +210,7 @@ struct SubscriptionListView: View {
             TopicGroupChips<Subscription>(chips: chips, selected: selected) { group in withAnimation { groups.filter = group } }
                 .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 8, trailing: 0))
                 .listRowSeparator(.hidden)
+                .id(Self.chipsRow)
         }
         ForEach(layout.rows(isFolded: fold.isCollapsed)) { row in
             switch row {
