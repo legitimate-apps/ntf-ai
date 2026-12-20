@@ -36,6 +36,7 @@ struct SubscriptionListView: View {
     @State private var openedSubscription: Subscription?
     /// The topic a link opened was left again, so its message doesn't open a second time.
     @State private var leftLinkedTopic = false
+    @State private var columns = ColumnCount()
     
     private var subscriptionManager: SubscriptionManager {
         return SubscriptionManager(store: store)
@@ -44,6 +45,7 @@ struct SubscriptionListView: View {
     @ObservedObject private var invites = TopicInviteCenter.shared
 
     var body: some View {
+        let _ = columns.two = twoPanes
         PaneStack(two: twoPanes, showing: openedSubscription?.objectID) {
             subscriptionList
                 .refreshable {
@@ -128,7 +130,8 @@ struct SubscriptionListView: View {
             if !twoPanes {
                 NavigationLink(isActive: Binding(
                     get: { openedSubscription != nil },
-                    set: { if !$0 { openedSubscription = nil } }
+                    // One column turning into two takes this link away, which is not the person going back.
+                    set: { if !$0, !columns.two { openedSubscription = nil } }
                 )) {
                     if let subscription = openedSubscription {
                         NotificationListView(subscription: subscription, openMessageSequence: linkedMessage(in: subscription))
@@ -228,6 +231,11 @@ struct SubscriptionListView: View {
     private func pollSubscriptions(manual: Bool) async {
         await subscriptionManager.pollAll(store.getSubscriptions() ?? [], manual: manual)
     }
+}
+
+/// Whether the list shows two panes right now, for a closure made while it showed one.
+private final class ColumnCount {
+    var two = false
 }
 
 struct SubscriptionItemNavView: View {
