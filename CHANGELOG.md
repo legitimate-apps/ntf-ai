@@ -10,6 +10,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - When a server answers a send without confirming it, as a Wi-Fi login page or a proxy can, notif says the message may still have been sent and to look for it before sending again, instead of "The server refused the message (HTTP ?)".
 - The Add topic title fits on smaller iPhones in German, Spanish, French, Italian and Dutch.
 - Settings > Notifications puts the three agent switches together under Agents.
+- A downloaded file shows a small preview of itself in the message, such as the first page of a PDF, so a report and a log look different at a glance.
 
 ## 1.46.0
 
