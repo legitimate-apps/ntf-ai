@@ -38480,6 +38480,18 @@
         }
       }
     },
+    "topic.add.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Add topic"}},
+        "de": {"stringUnit": {"state": "translated", "value": "Thema"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Tópico"}},
+        "it": {"stringUnit": {"state": "translated", "value": "Argomento"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Dodaj temat"}},
+        "nl": {"stringUnit": {"state": "translated", "value": "Onderwerp"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Sujet"}}
+      }
+    },
     "topic.mute.title": {
       "extractionState": "manual",
       "comment": "Short mute navigation title; the topic action keeps its full label.",

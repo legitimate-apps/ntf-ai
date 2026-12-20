@@ -210,7 +210,7 @@ struct SubscriptionAddView: View {
                 ErrorView(error: error)
             }
         }
-        .navigationTitle(String(localized: "Add topic"))
+        .navigationTitle(String(localized: "topic.add.title", defaultValue: "Add topic"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showScanner) {
             TopicQRScannerView(isShowing: $showScanner, onCode: handleScannedCode)
