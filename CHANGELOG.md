@@ -8,6 +8,12 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 - A message button whose link notif never opens, such as a `file:` link, used to be left out without a word. The message now says so where the button would be.
 - A topic you delete right after adding it can't keep sending notifications any more, even if its push subscription was still on its way.
+- With topics sorted by recent activity, a message arriving no longer closes or moves the Unsubscribe question you have open. The topics keep their places until you answer it.
+- On an iPad, making notif's window wide enough for two columns keeps the topic you had open, now in the right-hand pane.
+- With a keyboard, Return answers Open on "Open another app?" and OK on "Couldn't open this link", and cancels "Delete group?".
+- Switching the Topics screen to Chips while scrolled down brings the chips into view.
+- Add topic puts the cursor in the topic name field, unless a link or QR code already filled it in.
+- After you go back from a topic, its row's grey fades out the way other lists do.
 
 ## 1.45.0
 
