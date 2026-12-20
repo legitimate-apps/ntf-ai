@@ -580,7 +580,7 @@ struct FirstRunTestView: View {
                     .accessibilityIdentifier("first-run-settings")
             }
         case .failed(let reason, let unconfirmed):
-            let title = unconfirmed ? String(localized: "Test notification") : String(localized: "The test wasn't sent")
+            let title = unconfirmed ? String(localized: "The test wasn't confirmed") : String(localized: "The test wasn't sent")
             AccountScreen(title: title, subtitle: reason, onClose: onClose) {
                 AccountLockTile(mark: .bell)
             } content: { EmptyView() } buttons: {

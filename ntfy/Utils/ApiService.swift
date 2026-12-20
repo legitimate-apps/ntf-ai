@@ -408,7 +408,7 @@ class ApiService {
             case .http(429): return String(localized: "The server is limiting publishes. Your draft is saved here.")
             case .http(400): return String(localized: "The server could not accept these fields. Check the URLs, title, tags and delay, then try again.")
             case .http(let status?): return String(localized: "The server refused the message (HTTP \(String(status))).")
-            case .http(nil): return String(localized: "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again.")
+            case .http(nil): return String(localized: "The server didn't confirm the message. It may still have been sent, so look for it in the topic and check the server address before sending again.")
             }
         }
     }

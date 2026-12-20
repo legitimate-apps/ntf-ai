@@ -54194,16 +54194,28 @@
         }
       }
     },
-    "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again.": {
+    "The server didn't confirm the message. It may still have been sent, so look for it in the topic and check the server address before sending again.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "No ntfy confirmation. Your message may have been sent. Check the server address and look for the message in the topic before sending again."}},
-        "de": {"stringUnit": {"state": "translated", "value": "Keine Bestätigung von ntfy. Die Nachricht wurde möglicherweise gesendet. Prüfe die Serveradresse und sieh im Thema nach, bevor du erneut sendest."}},
-        "es": {"stringUnit": {"state": "translated", "value": "Sin confirmación de ntfy. Es posible que el mensaje se haya enviado. Revisa la dirección del servidor y busca el mensaje en el tópico antes de volver a enviarlo."}},
-        "it": {"stringUnit": {"state": "translated", "value": "Nessuna conferma da ntfy. Il messaggio potrebbe essere stato inviato. Verifica l’indirizzo del server e cerca il messaggio nell’argomento prima di inviarlo di nuovo."}},
-        "pl": {"stringUnit": {"state": "translated", "value": "Brak potwierdzenia z ntfy. Wiadomość mogła zostać wysłana. Sprawdź adres serwera i poszukaj wiadomości w temacie przed ponownym wysłaniem."}},
-        "nl": {"stringUnit": {"state": "translated", "value": "Geen bevestiging van ntfy. Het bericht is mogelijk verzonden. Controleer het serveradres en kijk in het onderwerp voordat je het bericht opnieuw verstuurt."}},
-        "fr": {"stringUnit": {"state": "translated", "value": "Aucune confirmation de ntfy. Le message a peut-être été envoyé. Vérifiez l’adresse du serveur et cherchez le message dans le sujet avant de le renvoyer."}}
+        "en": {"stringUnit": {"state": "translated", "value": "The server didn't confirm the message. It may still have been sent, so look for it in the topic and check the server address before sending again."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Der Server hat die Nachricht nicht bestätigt. Vielleicht wurde sie trotzdem gesendet. Sieh im Thema nach und prüfe die Serveradresse, bevor du erneut sendest."}},
+        "es": {"stringUnit": {"state": "translated", "value": "El servidor no confirmó el mensaje. Puede que se haya enviado igualmente, así que búscalo en el tópico y revisa la dirección del servidor antes de volver a enviarlo."}},
+        "it": {"stringUnit": {"state": "translated", "value": "Il server non ha confermato il messaggio. Potrebbe essere stato inviato comunque: cercalo nell’argomento e verifica l’indirizzo del server prima di inviarlo di nuovo."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Serwer nie potwierdził wiadomości. Mogła mimo to zostać wysłana, więc poszukaj jej w temacie i sprawdź adres serwera przed ponownym wysłaniem."}},
+        "nl": {"stringUnit": {"state": "translated", "value": "De server heeft het bericht niet bevestigd. Het is misschien toch verzonden, dus zoek het in het onderwerp en controleer het serveradres voordat je het opnieuw verstuurt."}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Le serveur n’a pas confirmé le message. Il a peut-être quand même été envoyé : cherchez-le dans le sujet et vérifiez l’adresse du serveur avant de le renvoyer."}}
+      }
+    },
+    "The test wasn't confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "The test wasn't confirmed"}},
+        "de": {"stringUnit": {"state": "translated", "value": "Der Test wurde nicht bestätigt"}},
+        "es": {"stringUnit": {"state": "translated", "value": "La prueba no se confirmó"}},
+        "it": {"stringUnit": {"state": "translated", "value": "Il test non è stato confermato"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Test nie został potwierdzony"}},
+        "nl": {"stringUnit": {"state": "translated", "value": "De test is niet bevestigd"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Le test n’a pas été confirmé"}}
       }
     },
     "No recent forwarding confirmed for this topic. Tap Check again to check the next eligible message.": {
