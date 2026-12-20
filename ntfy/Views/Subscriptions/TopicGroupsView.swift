@@ -484,7 +484,8 @@ private extension View {
                 TopicGroupStore.shared.delete(chosen)
                 then()
             }
-            Button(String(localized: "Cancel"), role: .cancel) {}
+            // Return cancels; it must never delete.
+            Button(String(localized: "Cancel"), role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: { _ in
             Text(String(localized: "Its topics stay, and aren't in a group any more. Nothing is unsubscribed."))
         }

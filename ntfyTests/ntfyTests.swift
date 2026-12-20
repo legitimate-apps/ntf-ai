@@ -12372,6 +12372,13 @@ final class MacKeyboardTests: XCTestCase {
         XCTAssertEqual(store.totalUnreadCount(), 0)
     }
 
+    /// Return on "Delete group?" cancels (1.46): the group goes only on a tap of Delete group.
+    func testReturnOnDeleteGroupCancels() throws {
+        let text = try source("ntfy/Views/Subscriptions/TopicGroupsView.swift")
+        XCTAssertTrue(text.contains("Button(String(localized: \"Cancel\"), role: .cancel) {}.keyboardShortcut(.defaultAction)"))
+        XCTAssertEqual(count(".keyboardShortcut(.defaultAction)", in: text), 1, "nothing else in the groups screen answers Return")
+    }
+
     /// Return in Add topic's topic field never subscribes: the server choice sits below it, and a
     /// private topic name subscribed on the public server is leaked. It puts the keyboard away; Cmd-Return subscribes.
     func testReturnInAddTopicSubscribesOnlyAfterTheServerChoice() throws {

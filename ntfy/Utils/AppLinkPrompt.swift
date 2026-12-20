@@ -57,8 +57,9 @@ final class AppLinkGate {
 
 /// Shows the "Open another app?" alert in its own window above the app, so it shows over any
 /// sheet, survives the navigation a notification tap starts, and waits on a cold launch until the
-/// app is on screen. The window is never made key: the app's own views keep finding their
-/// presenter in the key window.
+/// app is on screen. The window is key only while its alert is up, so a keyboard's Return reaches
+/// the alert (1.46); closing hands key back to the window that had it, where the app's own views
+/// find their presenter.
 final class AppLinkPrompter {
     static let shared = AppLinkPrompter(memory: .shared, presents: NSClassFromString("XCTestCase") == nil)
 
@@ -78,6 +79,8 @@ final class AppLinkPrompter {
     /// Told when nothing on the device opened a link; tests read it.
     var onUnopened: (URL) -> Void = { _ in }
     private var window: UIWindow?
+    /// The window that was key before the alert's took over.
+    private weak var previousKey: UIWindow?
     /// About 15 seconds of retries for the UI to come up on a cold launch.
     private static let maxAttempts = 60
 
@@ -151,9 +154,12 @@ final class AppLinkPrompter {
 
     private func present(_ request: AppLinkRequest, ticket: Int, in scene: UIWindowScene) {
         let alert = UIAlertController(title: Self.title(), message: Self.message(request), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in
+        let open = UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in
             self?.answer(.open, ticket: ticket)
-        })
+        }
+        alert.addAction(open)
+        // Return on a Mac or a keyboard opens: the person tapped the button to open this link.
+        alert.preferredAction = open
         if AppLink.canRemember(request.url) {
             alert.addAction(UIAlertAction(title: Self.alwaysTitle(), style: .default) { [weak self] _ in
                 self?.answer(.always, ticket: ticket)
@@ -179,7 +185,9 @@ final class AppLinkPrompter {
             title: String(localized: "Couldn't open this link"),
             message: String(format: String(localized: "No app on this device opens %@ links."), url.scheme?.lowercased() ?? ""),
             preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in self?.close() })
+        let ok = UIAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in self?.close() }
+        alert.addAction(ok)
+        alert.preferredAction = ok
         show(alert, in: scene)
     }
 
@@ -191,14 +199,18 @@ final class AppLinkPrompter {
         window.windowLevel = .alert
         window.backgroundColor = .clear
         window.rootViewController = host
-        window.isHidden = false
+        previousKey = scene.windows.first(where: \.isKeyWindow)
+        window.makeKeyAndVisible()
         self.window = window
         host.present(alert, animated: true)
     }
 
     private func close() {
-        window?.isHidden = true
-        window = nil
+        guard let window else { return }
+        window.isHidden = true
+        self.window = nil
+        previousKey?.makeKey()
+        previousKey = nil
     }
 
     private static func activeScene() -> UIWindowScene? {
