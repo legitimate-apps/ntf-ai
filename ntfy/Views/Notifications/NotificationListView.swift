@@ -345,7 +345,7 @@ struct NotificationListView: View {
                     // black in light mode, bright mint behind white in dark mode). Supplying the
                     // neutral selection gray for selected rows restores iPhone-level contrast while
                     // leaving unselected rows, action buttons, and the accent checkmark untouched.
-                    .listRowBackground(editMode == .active && selection.contains(notification.objectID) ? Color(UIColor.systemGray4) : nil)
+                    .listRowBackground(editMode == .active && selection.contains(notification.objectID) ? RowFill(.systemGray4) : nil)
             }
         }
         if notificationsModel.hasOlder {

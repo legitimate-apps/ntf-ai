@@ -117,8 +117,8 @@ struct PanePlaceholder: View {
 
 extension View {
     /// The open row: a neutral grey, since the accent green under text doesn't read.
-    func paneRow(selected: Bool, otherwise: Color? = nil) -> some View {
-        listRowBackground(selected ? Color.openRow : otherwise)
+    func paneRow(selected: Bool) -> some View {
+        listRowBackground(selected ? RowFill(.openRow) : nil)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -129,13 +129,31 @@ extension View {
     func openedRow(selected: Bool, twoPanes: Bool, grey: OpenedRowGrey?, insets: EdgeInsets) -> some View {
         background(twoPanes ? nil : grey?.padding(EdgeInsets(top: -insets.top, leading: -insets.leading,
                                                                bottom: -insets.bottom, trailing: -insets.trailing)))
-            .listRowBackground(twoPanes && selected ? Color.openRow : nil)
+            .listRowBackground(twoPanes && selected ? RowFill(.openRow) : nil)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-private extension Color {
-    static let openRow = Color(UIColor { $0.userInterfaceStyle == .dark ? .systemGray4 : .systemGray5 })
+/// List can retain the original rendering of a SwiftUI row background across
+/// appearance changes. Let UIKit update the fill with the cell's traits.
+struct RowFill: UIViewRepresentable {
+    let color: UIColor
+
+    init(_ color: UIColor) { self.color = color }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        view.backgroundColor = color
+    }
+}
+
+private extension UIColor {
+    static let openRow = UIColor { $0.userInterfaceStyle == .dark ? .systemGray4 : .systemGray5 }
 }
 
 /// The open row's grey in one column, drawn frame by frame from when its fade started (nil: lit). An animation of the
@@ -148,10 +166,10 @@ struct OpenedRowGrey: View {
         if let fadeStart {
             TimelineView(.animation) { context in
                 let done = min(1, max(0, context.date.timeIntervalSince(fadeStart) / Self.fade))
-                Color.openRow.opacity(1 - done * (2 - done)) // ease out
+                Color(.openRow).opacity(1 - done * (2 - done)) // ease out
             }
         } else {
-            Color.openRow
+            Color(.openRow)
         }
     }
 }
@@ -162,7 +180,18 @@ struct PaneCard: ViewModifier {
     @Environment(\.isListPane) private var isListPane
 
     func body(content: Content) -> some View {
-        content.paneRow(selected: selected, otherwise: isListPane ? Color(.secondarySystemGroupedBackground) : nil)
+        content
+            .listRowBackground(isListPane ? fill : nil)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var fill: some View {
+        if selected {
+            RowFill(.openRow)
+        } else {
+            // SwiftUI supplies the page's grouped colour here. UIKit uses the sidebar's tint.
+            Color(.secondarySystemGroupedBackground)
+        }
     }
 }
 
