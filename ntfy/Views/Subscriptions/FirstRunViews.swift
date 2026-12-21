@@ -486,7 +486,7 @@ struct StatusTestSheet: View {
     var body: some View {
         FirstRunTestView(phase: test.phase, onAgain: { test.start(store: store, delegate: delegate) },
                          onSettings: delegate.openNotificationSettings, onClose: { dismiss() }, nextStep: nextStep,
-                         onNext: { followUp(); dismiss() })
+                         onNext: { followUp(); dismiss() }, quiet: test.quiet)
             .modifier(FirstRunTestWatch(test: test, store: store, delegate: delegate))
             .onAppear { test.start(store: store, delegate: delegate) }
             .onDisappear { test.close(store: store) }
@@ -506,6 +506,18 @@ final class FirstRunTest: ObservableObject {
     private(set) var topic: FirstRunTopic?
     private(set) var sequence: String?
     private var due: Date?
+    private(set) var quiet = false
+
+    static func isQuiet(_ topic: FirstRunTopic, at time: Date, hours: QuietHours = .load()) -> Bool {
+        hours.isQuiet(baseUrl: topic.baseUrl, topic: topic.topic, priority: SampleQuestion.priority, now: time)
+    }
+
+    private func sent(_ target: FirstRunTopic) {
+        let expected = Date().addingTimeInterval(Self.delay)
+        due = expected
+        quiet = temporary && Self.isQuiet(target, at: expected)
+        phase = .coming
+    }
     /// Counts the sends, so an answer that comes late from an earlier one changes nothing.
     private var run = 0
 
@@ -527,7 +539,7 @@ final class FirstRunTest: ObservableObject {
         guard !closed else { return }
         run += 1
         let run = run
-        sequence = nil; due = nil
+        sequence = nil; due = nil; quiet = false
         phase = .preparing
         delegate.askToNotify { [weak self] allowed in
             guard let self, self.run == run else { return }
@@ -577,8 +589,7 @@ final class FirstRunTest: ObservableObject {
         // No publish on the simulator. Only a matching simctl push can complete this run.
         if temporary && UserDefaults.standard.bool(forKey: "notifStatusPush") {
             sequence = "status-test-\(run)"
-            due = Date().addingTimeInterval(Self.delay)
-            phase = .coming
+            sent(topic)
             return
         }
         #endif
@@ -591,8 +602,7 @@ final class FirstRunTest: ObservableObject {
             self.sequence = SampleQuestion.send(to: subscription, store: store, delay: Self.delay, acknowledge: !self.temporary) { [weak self] error in
                 guard let self, self.run == run else { return }
                 if let error { self.phase = .failed(error.userMessage, unconfirmed: error == .http(nil)); return }
-                self.due = Date().addingTimeInterval(Self.delay)
-                self.phase = .coming
+                self.sent(topic)
             }
             if self.sequence == nil { self.phase = .failed(String(localized: "Try again in a moment.")) }
         }
@@ -604,11 +614,17 @@ final class FirstRunTest: ObservableObject {
         let entry = log.entry(for: AnswerKey(baseUrl: topic.baseUrl, topic: topic.topic, sequence: sequence))
         let run = run
         UNUserNotificationCenter.current().getDeliveredNotifications { [weak self] delivered in
-            let arrived = Self.contains(delivered.map(\.request.content.userInfo), topic: topic.topic, sequence: sequence)
+            // A passive delivery remains in Notification Center. Match the same evidence
+            // as for a banner and use the receipt time, even after Quiet hours end.
+            let received = delivered.first {
+                Self.contains([$0.request.content.userInfo], topic: topic.topic, sequence: sequence)
+            }?.date
             DispatchQueue.main.async {
                 guard let self, self.run == run, self.phase.isWaiting else { return }
-                let next = Self.verdict(self.phase, entry: entry, arrived: arrived, due: due, now: now)
-                if next != self.phase { self.phase = next }
+                let next = Self.verdict(self.phase, entry: entry, arrived: received != nil, due: due, now: now)
+                guard next != self.phase else { return }
+                if self.temporary, let received { self.quiet = Self.isQuiet(topic, at: received) }
+                self.phase = next
             }
         }
     }
@@ -683,19 +699,35 @@ struct FirstRunTestView: View {
     let onClose: () -> Void
     var nextStep: String? = nil
     var onNext: () -> Void = {}
+    var quiet = false
+
+    static func missDetail(nextStep: String?) -> String {
+        guard let nextStep else { return String(localized: "Check your connection, then send another.") }
+        return nextStep == DeliveryHealthCopy.openSettings
+            ? String(localized: "Check notif's notification settings, then send another.")
+            : String(localized: "If this device is online, re-register it and send another.")
+    }
+
+    private func arrivalDetail(_ answer: SampleQuestion.Answer?) -> String {
+        guard nextStep != nil else { return Self.doneDetail(answer) }
+        return quiet ? String(localized: "Your test arrived quietly, because Quiet hours are on.")
+                     : String(localized: "Your test arrived.")
+    }
 
     var body: some View {
         switch phase {
         case .preparing:
             AccountScreen(title: String(localized: "Getting your test ready"), onClose: onClose) {
-                LockScreenPicture(test: true)
+                if nextStep != nil { AccountLockTile(mark: .bell) } else { LockScreenPicture(test: true) }
             } content: { ProgressView() } buttons: { EmptyView() }
         case .coming:
-            AccountScreen(title: Self.lockTitle, subtitle: Self.lockDetail, onClose: onClose) {
-                LockScreenPicture(test: true)
+            AccountScreen(title: quiet ? String(localized: "Quiet hours are on") : Self.lockTitle,
+                          subtitle: quiet ? String(localized: "Your test will arrive quietly in Notification Center.") : Self.lockDetail,
+                          onClose: onClose) {
+                if quiet { AccountLockTile(mark: .bell) } else { LockScreenPicture(test: true) }
             } content: { EmptyView() } buttons: { again(.secondary) }
         case .done(let answer):
-            AccountScreen(title: String(localized: "It works"), subtitle: nextStep == nil ? Self.doneDetail(answer) : String(localized: "Your test arrived."), onClose: onClose) {
+            AccountScreen(title: String(localized: "It works"), subtitle: arrivalDetail(answer), onClose: onClose) {
                 AccountLockTile(mark: .check)
             } content: {
                 if nextStep == nil { FirstRunChoices(choices: [.topics, .connect], onChoose: onChoose) }
@@ -707,7 +739,7 @@ struct FirstRunTestView: View {
             }
         case .missed:
             AccountScreen(title: String(localized: "It hasn't arrived"),
-                          subtitle: nextStep == nil ? String(localized: "Check your connection, then send another.") : nil, onClose: onClose) {
+                          subtitle: Self.missDetail(nextStep: nextStep), onClose: onClose) {
                 AccountLockTile(mark: .bell)
             } content: { EmptyView() } buttons: {
                 if let nextStep {

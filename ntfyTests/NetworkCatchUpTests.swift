@@ -28,6 +28,16 @@ final class NetworkCatchUpTests: XCTestCase {
         policy.pathChanged(path); policy.activate()
         XCTAssertEqual(polls, [false]); completeFirst()
     }
+    func testStatusDistinguishesUnreadOfflineAndRecoveredPaths() {
+        XCTAssertNil(policy.online)
+        policy.pathChanged(nil)
+        XCTAssertEqual(policy.online, false)
+        policy.pathChanged("wifi")
+        XCTAssertEqual(policy.online, true)
+        policy.pathChanged(nil)
+        XCTAssertEqual(policy.online, false)
+    }
+
     func testUnavailableToUsableDebouncesAndDeduplicatesUpdates() {
         activate(path: nil)
         policy.pathChanged("wifi"); policy.pathChanged("wifi")

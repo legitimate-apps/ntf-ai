@@ -1,6 +1,825 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "This device is offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät ist offline"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device is offline"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo no tiene conexión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil est hors ligne"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo dispositivo è offline"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit apparaat is offline"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To urządzenie jest offline"
+          }
+        }
+      }
+    },
+    "Messages arrive when it's back online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobald es wieder online ist, kommen die Nachrichten an."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages arrive when it's back online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes llegarán cuando vuelva a conectarse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages arriveront dès qu’il sera de nouveau en ligne."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi arriveranno quando il dispositivo tornerà online."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je ontvangt berichten zodra het apparaat weer online is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości dotrą po przywróceniu połączenia."
+          }
+        }
+      }
+    },
+    "Couldn't check your topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Themen konnten nicht überprüft werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check your topics"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se han podido comprobar tus tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier vos sujets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile verificare i tuoi argomenti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je onderwerpen konden niet worden gecontroleerd"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się sprawdzić tematów"
+          }
+        }
+      }
+    },
+    "Some topics are still being set up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Themen werden noch eingerichtet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some topics are still being set up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún se están configurando algunos tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuration de certains sujets est en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configurazione di alcuni argomenti è ancora in corso"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommige onderwerpen worden nog ingesteld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trwa jeszcze konfiguracja niektórych tematów"
+          }
+        }
+      }
+    },
+    "Affected topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betroffene Themen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affected topics"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tópicos afectados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sujets concernés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Argomenti interessati"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betrokken onderwerpen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tematy, których to dotyczy"
+          }
+        }
+      }
+    },
+    "Quiet hours are on until %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ruhezeit endet um %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet hours are on until %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El horario de silencio termina a las %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures calmes se terminent à %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’orario silenzioso termina alle %@."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De stille uren eindigen om %@."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Godziny ciszy trwają do %@."
+          }
+        }
+      }
+    },
+    "%lld of %lld topics are muted or kept in the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Thema von %lld ist stummgeschaltet oder auf „Nur in der App“ gestellt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld von %lld Themen sind stummgeschaltet oder auf „Nur in der App“ gestellt."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld topic out of %lld is muted or kept in the app."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld of %lld topics are muted or kept in the app."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tópico de %lld está silenciado o configurado como «Solo en la app»."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de %lld tópicos están silenciados o configurados como «Solo en la app»."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de %lld tópicos están silenciados o configurados como «Solo en la app»."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sujet sur %lld est en mode silencieux ou « Dans l’app seulement »."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sujets sur %lld sont en mode silencieux ou « Dans l’app seulement »."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sujets sur %lld sont en mode silencieux ou « Dans l’app seulement »."
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld argomento su %lld è silenziato o impostato su “Solo nell’app”."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld argomenti su %lld sono silenziati o impostati su “Solo nell’app”."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld argomenti su %lld sono silenziati o impostati su “Solo nell’app”."
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld van de %lld onderwerpen is gedempt of staat op ‘Alleen in de app’."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld van de %lld onderwerpen zijn gedempt of staan op ‘Alleen in de app’."
+                }
+              }
+            }
+          }
+        },
+        "pl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tematy wyciszone lub z opcją „Tylko w aplikacji”: %lld z %lld."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tematy wyciszone lub z opcją „Tylko w aplikacji”: %lld z %lld."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tematy wyciszone lub z opcją „Tylko w aplikacji”: %lld z %lld."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tematy wyciszone lub z opcją „Tylko w aplikacji”: %lld z %lld."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Urgent messages (priority 5) can still notify you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dringende Nachrichten (Priorität 5) können dich weiterhin benachrichtigen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urgent messages (priority 5) can still notify you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún puedes recibir avisos de mensajes urgentes (prioridad 5)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages urgents (priorité 5) peuvent toujours déclencher une alerte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puoi comunque ricevere avvisi per i messaggi urgenti (priorità 5)."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt nog meldingen krijgen voor dringende berichten (prioriteit 5)."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadal możesz dostawać powiadomienia o pilnych wiadomościach (priorytet 5)."
+          }
+        }
+      }
+    },
+    "Allowed topics can still notify you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für erlaubte Themen kannst du weiterhin Mitteilungen erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed topics can still notify you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes seguir recibiendo notificaciones de los tópicos permitidos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous pouvez toujours recevoir des notifications pour les sujets autorisés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puoi comunque ricevere notifiche per gli argomenti consentiti."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt nog steeds meldingen krijgen voor toegestane onderwerpen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadal możesz otrzymywać powiadomienia z dozwolonych tematów."
+          }
+        }
+      }
+    },
+    "Quiet hours are on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ruhezeit ist aktiv."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet hours are on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El horario de silencio está activo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures calmes sont activées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È attivo l’orario silenzioso."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stille uren zijn actief."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trwają godziny ciszy."
+          }
+        }
+      }
+    },
+    "Your test arrived quietly, because Quiet hours are on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Test wurde wegen der Ruhezeit still zugestellt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your test arrived quietly, because Quiet hours are on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La prueba ha llegado en silencio porque el horario de silencio está activo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre test est arrivé en silence, car les heures calmes sont activées."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La notifica di prova è arrivata in silenzio perché è attivo l’orario silenzioso."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je test is stil afgeleverd omdat de stille uren actief zijn."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienie testowe dotarło po cichu, bo trwają godziny ciszy."
+          }
+        }
+      }
+    },
+    "If this device is online, re-register it and send another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn dieses Gerät online ist, registriere es neu und sende noch einen Test."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If this device is online, re-register it and send another."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si este dispositivo tiene conexión, vuelve a registrarlo y envía otra prueba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si cet appareil est en ligne, réenregistrez-le et envoyez un autre test."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se il dispositivo è online, registralo di nuovo e invia un’altra prova."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als dit apparaat online is, registreer het dan opnieuw en stuur nog een test."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli urządzenie jest online, zarejestruj je ponownie i wyślij kolejny test."
+          }
+        }
+      }
+    },
+    "Check notif's notification settings, then send another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Mitteilungseinstellungen für notif und sende dann noch einen Test."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check notif's notification settings, then send another."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa los ajustes de notificaciones de notif y envía otra prueba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez les réglages de notification de notif, puis envoyez un autre test."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla le impostazioni delle notifiche di notif, poi invia un’altra prova."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer de meldingsinstellingen van notif en stuur dan nog een test."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdź ustawienia powiadomień aplikacji notif, a następnie wyślij kolejny test."
+          }
+        }
+      }
+    },
+    "Quiet hours are on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ruhezeit ist aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet hours are on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El horario de silencio está activo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures calmes sont activées"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È attivo l’orario silenzioso"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stille uren zijn actief"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trwają godziny ciszy"
+          }
+        }
+      }
+    },
+    "Your test will arrive quietly in Notification Center.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Test wird still in der Mitteilungszentrale zugestellt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your test will arrive quietly in Notification Center."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La prueba llegará en silencio al centro de notificaciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre test arrivera en silence dans le centre de notifications."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La notifica di prova arriverà in silenzio nel Centro Notifiche."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je test wordt stil afgeleverd in het meldingencentrum."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienie testowe trafi po cichu do centrum powiadomień."
+          }
+        }
+      }
+    },
     "Notifications aren't allowed yet": {
       "extractionState": "manual",
       "localizations": {
@@ -53440,49 +54259,49 @@
         }
       }
     },
-    "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.": {
+    "%@ couldn't watch this ntfy.sh topic. notif checks again when it next runs, about once a day. Until then, open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte dieses ntfy.sh-Thema nicht überwachen. notif prüft es bei Nutzung etwa einmal täglich. Öffne bis dahin die App, um Nachrichten zu sehen."
+            "value": "%@ konnte dieses ntfy.sh-Thema nicht überwachen. notif prüft es beim nächsten Start erneut, etwa einmal am Tag. Öffne bis dahin die App, um Nachrichten zu sehen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages."
+            "value": "%@ couldn't watch this ntfy.sh topic. notif checks again when it next runs, about once a day. Until then, open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo seguir este tópico de ntfy.sh. notif lo comprueba aproximadamente una vez al día si está en ejecución. Mientras tanto, abre la app para ver los mensajes."
+            "value": "%@ no pudo seguir este tópico de ntfy.sh. notif volverá a comprobarlo la próxima vez que se ejecute, aproximadamente una vez al día. Mientras tanto, abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu suivre ce sujet ntfy.sh. Quand notif est en cours d’exécution, la vérification a lieu environ une fois par jour. En attendant, ouvrez l’app pour voir les messages."
+            "value": "%@ n’a pas pu suivre ce sujet ntfy.sh. notif le vérifiera à nouveau à sa prochaine exécution, environ une fois par jour. En attendant, ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non ha potuto seguire questo argomento di ntfy.sh. Quando è in esecuzione, notif ricontrolla circa una volta al giorno. Nel frattempo, apri l’app per vedere i messaggi."
+            "value": "%@ non ha potuto seguire questo argomento di ntfy.sh. notif ricontrollerà alla prossima esecuzione, circa una volta al giorno. Nel frattempo, apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon dit ntfy.sh-onderwerp niet volgen. Als notif actief is, controleert de app dit ongeveer eens per dag. Open tot die tijd de app om berichten te zien."
+            "value": "%@ kon dit ntfy.sh-onderwerp niet volgen. De volgende keer dat notif actief is, ongeveer eenmaal per dag, controleert de app dit opnieuw. Open tot die tijd de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer %@ nie mógł obserwować tego tematu na ntfy.sh. Gdy notif działa, sprawdza to mniej więcej raz dziennie. Do tego czasu otwórz aplikację, aby zobaczyć wiadomości."
+            "value": "Serwer %@ nie mógł obserwować tego tematu na ntfy.sh. notif sprawdzi to przy następnym uruchomieniu, mniej więcej raz dziennie. Do tego czasu otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }

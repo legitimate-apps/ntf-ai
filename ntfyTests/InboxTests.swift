@@ -589,6 +589,29 @@ final class FirstRunTests: XCTestCase {
         func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) { XCTFail() }
     }
 
+    func testQuietTestStillRequiresDeliveryAndHonorsExceptions() {
+        let target = FirstRunTopic(baseUrl: "https://example.org", topic: "test")
+        var hours = QuietHours(enabled: true, start: 0, end: 0, allowUrgent: true)
+        XCTAssertTrue(FirstRunTest.isQuiet(target, at: due, hours: hours), "The test is priority 3")
+        XCTAssertEqual(verdict(.coming, after: 21), .missed)
+        XCTAssertEqual(verdict(.missed, arrived: true, after: 22), .done(nil))
+        hours.exceptions = [topicUrl(baseUrl: target.baseUrl, topic: target.topic)]
+        XCTAssertFalse(FirstRunTest.isQuiet(target, at: due, hours: hours))
+        hours.exceptions = []
+        hours.days = []
+        XCTAssertFalse(FirstRunTest.isQuiet(target, at: due, hours: hours))
+    }
+
+    @MainActor
+    func testMissExplainsTheActionWithoutChangingFirstRun() {
+        XCTAssertEqual(FirstRunTestView.missDetail(nextStep: DeliveryHealthCopy.repair),
+                       String(localized: "If this device is online, re-register it and send another."))
+        XCTAssertEqual(FirstRunTestView.missDetail(nextStep: DeliveryHealthCopy.openSettings),
+                       String(localized: "Check notif's notification settings, then send another."))
+        XCTAssertEqual(FirstRunTestView.missDetail(nextStep: nil),
+                       String(localized: "Check your connection, then send another."))
+    }
+
     func testClosingRemovesOnlyTheTestAndItsAnswers() throws { try checkCleanup(relaunch: false) }
     func testInterruptedTestIsRemovedOnRelaunch() throws { try checkCleanup(relaunch: true) }
 

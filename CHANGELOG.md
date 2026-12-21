@@ -6,7 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.47.0
 
-- Notification status shows what may be stopping alerts and which topics are affected. Send a test to check whether a notification reaches this device.
+- Notification status shows when you’re offline, which topics are still being set up and what’s keeping alerts quiet. Send a test to check whether a notification reaches this device.
 
 - Cancelling a swipe to unsubscribe, sign out or revoke a key keeps the row in place.
 - Cancel is easier to read when you delete a topic group. Pressing Return on a keyboard still cancels.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Combine
 import SwiftUI
 import UIKit
 import CoreData
@@ -41,16 +42,26 @@ struct NotificationStatusRow: View {
 }
 
 enum NotificationVerdict: Equatable {
-    case checking, off, ask, unreachable, held, warnings, ready
+    case checking, off, ask, offline, unreachable, held, settingUp, unchecked, warnings, ready
 
     static func evaluate(permission: UNAuthorizationStatus?, registered: Bool, graceExpired: Bool,
-                         readingBridge: Bool, affected: Int, warnings: Bool) -> Self {
+                         online: Bool?, reliesOnBridge: Bool, status: NtfyShBridge.Status?,
+                         faults: Int, pending: Int, warnings: Bool) -> Self {
         guard let permission else { return .checking }
         if permission == .denied { return .off }
         if permission == .notDetermined { return .ask }
+        guard let online else { return .checking }
+        if !online { return .offline }
         guard registered else { return graceExpired ? .unreachable : .checking }
-        if readingBridge { return .checking }
-        if affected > 0 { return .held }
+        if reliesOnBridge && status == nil { return .checking }
+        if faults > 0 { return .held }
+        if pending > 0 { return .settingUp }
+        if reliesOnBridge {
+            switch status {
+            case .unavailable, .waiting: return .unchecked
+            default: break
+            }
+        }
         return warnings ? .warnings : .ready
     }
 
@@ -59,6 +70,9 @@ enum NotificationVerdict: Equatable {
         case .checking: return String(localized: "Checking notifications…")
         case .off: return String(localized: "Notifications are off")
         case .ask: return String(localized: "Notifications aren't allowed yet")
+        case .offline: return String(localized: "This device is offline")
+        case .unchecked: return String(localized: "Couldn't check your topics")
+        case .settingUp: return String(localized: "Some topics are still being set up")
         case .unreachable: return String(localized: "This device can't be reached yet")
         case .held: return String(localized: "Some topics can't notify you")
         case .warnings:
@@ -68,12 +82,81 @@ enum NotificationVerdict: Equatable {
         }
     }
 
-    var nextStep: String {
+    var opensSettings: Bool { self == .warnings || self == .off }
+    var nextStep: String { opensSettings ? DeliveryHealthCopy.openSettings : DeliveryHealthCopy.repair }
+
+    var icon: Image {
         switch self {
-        case .off, .warnings: return DeliveryHealthCopy.openSettings
-        case .held: return DeliveryHealthCopy.pendingTopics
-        case .checking, .ask, .unreachable, .ready: return DeliveryHealthCopy.repair
+        case .ready: return Image(systemName: "checkmark.circle.fill")
+        case .settingUp: return Image(systemName: "clock")
+        case .offline: return Image(systemName: "wifi.slash")
+        default: return Image(systemName: "exclamationmark.triangle.fill")
         }
+    }
+
+    var showsChoices: Bool {
+        switch self {
+        case .checking, .ask, .off, .offline, .unreachable: return false
+        default: return true
+        }
+    }
+}
+
+struct NotificationChoices {
+    let muted: Int
+    let quiet: String?
+
+    init(_ rows: [Subscription], hours: QuietHours, now: Date) {
+        let audible = rows.filter { !TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly, now: now) }
+        muted = rows.count - audible.count
+        guard hours.contains(now) else { quiet = nil; return }
+        let silenced = audible.filter {
+            hours.isQuiet(baseUrl: $0.baseUrl ?? "", topic: $0.topic ?? "", priority: nil, now: now)
+        }
+        guard rows.isEmpty || !silenced.isEmpty else { quiet = nil; return }
+        var line = hours.start == hours.end ? String(localized: "Quiet hours are on.")
+            : String(localized: "Quiet hours are on until \(QuietHours.clock(hours.end)).")
+        if hours.allowUrgent { line += " " + String(localized: "Urgent messages (priority 5) can still notify you.") }
+        if silenced.count < audible.count { line += " " + String(localized: "Allowed topics can still notify you.") }
+        quiet = line
+    }
+}
+
+struct AffectedTopics {
+    struct Group: Identifiable {
+        let id: String
+        let rows: [HeldTopic]
+    }
+    let faults: Int
+    let pending: Int
+    let groups: [Group]
+    var count: Int { faults > 0 ? faults : pending }
+
+    init(_ rows: [HeldTopic]) {
+        let grouped = Dictionary(grouping: rows, by: \.explanation)
+        let failures = rows.filter { !$0.reason.isPending }
+        faults = failures.count
+        pending = rows.count - failures.count
+        var seen = Set<String>()
+        groups = (failures + rows.filter { $0.reason.isPending }).compactMap { row in
+            let key = row.explanation
+            guard seen.insert(key).inserted else { return nil }
+            return Group(id: key, rows: grouped[key] ?? [])
+        }
+    }
+
+    var page: some View {
+        List {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.rows) { $0.detail }
+                } footer: {
+                    Text(group.id).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .navigationTitle(String(localized: "Affected topics"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -97,13 +180,16 @@ struct HeldTopic: Identifiable {
         }
     }
 
+    var explanation: String {
+        let server = subscription.baseUrl ?? ""
+        return NtfyShBridgeCopy.reason(reason, selfHosted: !NtfyShAddress.isNtfySh(server) && !HostedServer.isOwnHost(server))
+    }
+
     var detail: some View {
         let server = subscription.baseUrl ?? ""
         return VStack(alignment: .leading, spacing: 5) {
             Text(subscription.displayName()).font(.headline)
             Text(shortUrl(url: server)).font(.caption).foregroundColor(.secondary)
-            Text(NtfyShBridgeCopy.reason(reason, selfHosted: !NtfyShAddress.isNtfySh(server) && !HostedServer.isOwnHost(server)))
-                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -137,10 +223,14 @@ struct NotificationStatusView: View {
     @State private var testing = false
     @State private var testVerdict = NotificationVerdict.checking
     @State private var followUp = false
-    @State private var showingTopics = false
+    @ObservedObject private var network = NetworkCatchUp.shared
+    @State private var now = Date()
+    @State private var hours = QuietHours.load()
     @State private var refreshID = UUID()
 
     private func refresh() {
+        now = Date()
+        hours = QuietHours.load()
         let id = UUID()
         refreshID = id
         settingsRead = false
@@ -154,12 +244,37 @@ struct NotificationStatusView: View {
         }
     }
 
-    @ViewBuilder private func overview(_ held: [HeldTopic], reading: Bool) -> some View {
+    // Keep simulator fixtures at the input boundary so counts, grouping and priority
+    // use the same code as the live report.
+    private func summary(_ report: NtfyShBridge.Report, needsRead: Bool) -> some View {
+        let rows = subscriptions.subscriptions
+        var topics = HeldTopic.list(rows, report: report)
+        var current = status
+        var relies = needsRead
+        #if DEBUG && targetEnvironment(simulator)
+        if let state = UserDefaults.standard.string(forKey: "NTFYStatusBridge") {
+            relies = true
+            current = state == "unavailable" ? .unavailable : .connected(watching: rows.count)
+            topics = rows.compactMap { row in
+                guard !TopicMute.isQuiet(until: row.mutedUntil, appOnly: row.appOnly) else { return nil }
+                switch state {
+                case "pending": return HeldTopic(subscription: row, reason: .pushNotReady)
+                case "denied": return HeldTopic(subscription: row, reason: .refused)
+                case "refused": return HeldTopic(subscription: row, reason: .bridgeUnavailable)
+                default: return nil
+                }
+            }
+        }
+        #endif
+        return overview(AffectedTopics(topics), needsRead: relies, current: current)
+    }
+
+    @ViewBuilder private func overview(_ held: AffectedTopics, needsRead: Bool, current: NtfyShBridge.Status?) -> some View {
         let verdict = NotificationVerdict.evaluate(
             permission: settingsRead ? delegate.notificationAuthorizationStatus : nil,
             registered: delegate.hasPhoneRegistration && delegate.hasPushRegistration,
-            graceExpired: graceExpired && !repairing, readingBridge: reading,
-            affected: held.count, warnings: !delegate.notificationSwitches.warnings().isEmpty)
+            graceExpired: graceExpired && !repairing, online: network.online,
+            reliesOnBridge: needsRead, status: current, faults: held.faults, pending: held.pending, warnings: !delegate.notificationSwitches.warnings().isEmpty)
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 if verdict == .checking {
@@ -169,13 +284,23 @@ struct NotificationStatusView: View {
                     }
                 } else {
                     // Inline so subsequent lines have the full row width at accessibility sizes.
-                    let icon = Image(systemName: verdict == .ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    (Text(icon).foregroundColor(verdict == .ready ? Color("BrandControlFill") : .orange)
+                    let icon = verdict.icon
+                    (Text(icon).foregroundColor(verdict == .ready ? Color("BrandControlFill") : verdict == .settingUp ? .secondary : .orange)
                         + Text(" ") + Text(verdict.title))
                         .font(.headline).fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(verdict.title)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("notification-verdict")
+                }
+                if verdict.showsChoices {
+                    let choices = NotificationChoices(subscriptions.subscriptions, hours: hours, now: now)
+                    if let quiet = choices.quiet {
+                        Text(quiet).font(.subheadline).foregroundColor(.secondary)
+                    }
+                    if choices.muted > 0 {
+                        Text(String(localized: "\(choices.muted) of \(subscriptions.subscriptions.count) topics are muted or kept in the app."))
+                            .font(.subheadline).foregroundColor(.secondary)
+                    }
                 }
                 switch verdict {
                 case .off, .warnings:
@@ -186,11 +311,15 @@ struct NotificationStatusView: View {
                     }
                 case .unreachable:
                     Button(String(localized: "Try again"), action: repair)
-                case .held:
-                    NavigationLink(isActive: $showingTopics) {
-                        List(held) { $0.detail }
-                            .navigationTitle(DeliveryHealthCopy.pendingTopics)
-                            .navigationBarTitleDisplayMode(.inline)
+                case .offline, .unchecked:
+                    if verdict == .offline {
+                        Text(String(localized: "Messages arrive when it's back online."))
+                            .font(.subheadline).foregroundColor(.secondary)
+                    }
+                    Button(String(localized: "Try again")) { retryStatus(needsRead) }
+                case .held, .settingUp:
+                    NavigationLink {
+                        held.page
                     } label: {
                         Text(String(localized: "\(held.count) of \(subscriptions.subscriptions.count) topics"))
                             .foregroundColor(.accentColor)
@@ -214,7 +343,7 @@ struct NotificationStatusView: View {
         let report = bridge.report()
         let needsRead = enabled && report.reliesOnBridge && !bridge.subscribedSet().isEmpty
         Form {
-            overview(HeldTopic.list(subscriptions.subscriptions, report: report), reading: needsRead && status == nil)
+            summary(report, needsRead: needsRead)
             details(report)
             UrgentAlertsSettingView()
         }
@@ -226,6 +355,10 @@ struct NotificationStatusView: View {
             if needsRead { appeared("page") }
         }
         .onDisappear { disappeared("page") }
+        .onReceive(Timer.publish(every: 15, on: .main, in: .common).autoconnect()) { now = $0 }
+        .onChange(of: network.online) { online in
+            if online == true { retryStatus(needsRead) }
+        }
         .onChange(of: needsRead) { if $0 { appeared("page") } else { disappeared("page") } }
         .onReceive(NotificationCenter.default.publisher(for: .ntfyShBridgeStateChanged)) { _ in
             bridge.reload(); revision += 1
@@ -261,10 +394,15 @@ struct NotificationStatusView: View {
     private func finishTest() {
         guard followUp else { return }
         followUp = false
-        switch testVerdict {
-        case .held: showingTopics = true
-        case .warnings, .off: delegate.openNotificationSettings()
-        default: repair()
+        if testVerdict.opensSettings { delegate.openNotificationSettings() }
+        else { repair() }
+    }
+
+    private func retryStatus(_ needsRead: Bool) {
+        refresh()
+        if needsRead && network.online == true {
+            stopReading()
+            check()
         }
     }
 

@@ -1091,7 +1091,7 @@ final class NtfyShBridgeTests: XCTestCase {
         "This ntfy.sh topic needs a login, so there are no banners. With your login saved, open or refresh the app to see messages.",
         "Checking whether this topic is public on ntfy.sh. Until then, new messages show when you open the app.",
         "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages.",
-        "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.",
+        "%@ couldn't watch this ntfy.sh topic. notif checks again when it next runs, about once a day. Until then, open the app to see messages.",
         "This address or topic name can't be watched on ntfy.sh. Open the app to see messages.",
         "This list is over the 100-topic limit. Open the app to see messages.",
         "Instant banners through ntfy.sh are off in Settings. Open the app to see messages via ntfy.sh.",
@@ -1157,6 +1157,7 @@ final class NtfyShBridgeTests: XCTestCase {
         XCTAssertFalse(keys.contains { $0.hasPrefix("For instant delivery from your own server, add") })
         XCTAssertFalse(keys.contains { $0.contains("Topics that need a login on ntfy.sh aren't watched.") })
         XCTAssertFalse(keys.contains("ntfy.sh topics watched"))
+        XCTAssertFalse(keys.contains("%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages."))
         // Retired in the 1.30 fix round (review-130 #4, #7, #12).
         for retired in ["And %lld more", "Needs a login on ntfy.sh, so new messages show when you open the app.",
                         "Checking whether anyone can read this topic on ntfy.sh. Until then, new messages show when you open the app.",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import Foundation
+import Combine
 import Network
 import UIKit
 
@@ -8,7 +9,10 @@ import UIKit
 /// While the app is in front and a topic's server can't be reached, it also retries on its own,
 /// backing off from 30 s to 5 min: a server that is down (not the network) changes no path, so
 /// before 1.39 nothing polled after it came back until the next foreground or pull (L1 F4).
-final class NetworkCatchUp {
+final class NetworkCatchUp: ObservableObject {
+    /// nil until the first monitor callback. A path doesn't prove a server is reachable.
+    @Published private(set) var online: Bool?
+
     static let firstRetry: TimeInterval = 30
     static let maxRetry: TimeInterval = 300
 
@@ -81,6 +85,7 @@ final class NetworkCatchUp {
         let first = !seenPath
         let changed = seenPath && signature != path
         seenPath = true; path = signature
+        if online != (signature != nil) { online = signature != nil }
         // The first path can land after the launch poll already failed; that poll's drain saw no path.
         guard changed else { if first { drain() }; return }
         generation += 1

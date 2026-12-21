@@ -2866,7 +2866,7 @@ enum NtfyShBridgeCopy {
         case .waitingToCheck:
             text = String(localized: "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages.")
         case .refused:
-            text = String(localized: "\(serverName) couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.")
+            text = String(localized: "\(serverName) couldn't watch this ntfy.sh topic. notif checks again when it next runs, about once a day. Until then, open the app to see messages.")
         case .invalidName:
             text = String(localized: "This address or topic name can't be watched on ntfy.sh. Open the app to see messages.")
         case .overCap:
