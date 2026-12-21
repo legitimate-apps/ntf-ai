@@ -41,13 +41,31 @@ final class NavigationPilotUITests: XCTestCase {
         // 60 earlier rows make the target absent from the rendered viewport.
         XCTAssertFalse(app.staticTexts[target].firstMatch.exists && app.staticTexts[target].firstMatch.isHittable, "fixture target must start off screen")
     }
+    // A wide iPad keeps the list beside the topic. In a stack, one Back must reach that list.
+    private var hasTopicSidebar: Bool {
+        let list = app.navigationBars["Topics"].firstMatch
+        return list.exists && list.frame.width < app.frame.width * 0.75
+    }
+
+    private func returnToTopics() {
+        if hasTopicSidebar {
+            XCTAssertTrue(app.navigationBars["Topics"].buttons["Add topic"].isHittable)
+        } else {
+            app.navigationBars.buttons["Topics"].tap()
+        }
+    }
+
     func assertTarget() {
         XCTAssertTrue(app.navigationBars.staticTexts[target].waitForExistence(timeout: 8), "off-screen target must open without scrolling")
         // The title is the bar's own title and shows as the push starts; on iOS 26 the back button and
         // the trailing items fade in when it settles, about a second later. Wait for them instead of
         // reading them in the same instant. A target pushed on top of another topic would read that
         // topic's name here and still fail.
-        XCTAssertTrue(app.navigationBars.buttons["Topics"].waitForExistence(timeout: 5))
+        if hasTopicSidebar {
+            XCTAssertTrue(app.navigationBars["Topics"].buttons["Add topic"].isHittable)
+        } else {
+            XCTAssertTrue(app.navigationBars.buttons["Topics"].waitForExistence(timeout: 5))
+        }
         XCTAssertTrue(app.buttons["Topic actions"].waitForExistence(timeout: 5))
     }
     func testURLNewCold() {
@@ -92,11 +110,11 @@ final class NavigationPilotUITests: XCTestCase {
     }
     func testNotificationFromSettingsAndSheet() {
         launchList()
-        app.buttons["Settings"].tap()
+        tab("Settings")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ntfy.navigation.fixture.response" as CFString), nil, nil, true)
         assertTarget()
-        app.navigationBars.buttons["Topics"].tap()
+        returnToTopics()
         app.buttons["Add topic"].tap()
         XCTAssertTrue(app.navigationBars["Add topic"].waitForExistence(timeout: 5))
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ntfy.navigation.fixture.response" as CFString), nil, nil, true)
@@ -109,7 +127,7 @@ final class NavigationPilotUITests: XCTestCase {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ntfy.navigation.fixture.response" as CFString), nil, nil, true)
         assertTarget()
         // The target replaces the open topic: one Back returns to the list, not to aaa-nav-000.
-        app.navigationBars.buttons["Topics"].tap()
+        returnToTopics()
         XCTAssertTrue(app.navigationBars["Topics"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars.staticTexts["aaa-nav-000"].exists)
     }
@@ -133,16 +151,28 @@ final class NavigationPilotUITests: XCTestCase {
         launchList()
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ntfy.navigation.fixture.response" as CFString), nil, nil, true)
         assertTarget()
-        app.navigationBars.buttons["Topics"].tap()
+        returnToTopics()
         XCTAssertTrue(app.navigationBars["Topics"].waitForExistence(timeout: 5))
-        for _ in 0..<20 {
-            if app.staticTexts[target].firstMatch.exists && app.staticTexts[target].firstMatch.isHittable { break }
-            app.swipeUp()
+        let split = hasTopicSidebar
+        if split {
+            app.staticTexts["aaa-nav-000"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["aaa-nav-000"].waitForExistence(timeout: 5))
         }
-        XCTAssertTrue(app.staticTexts[target].firstMatch.isHittable)
+        let row = app.staticTexts[target].firstMatch
+        for _ in 0..<20 {
+            if row.exists && row.isHittable && (!split || row.frame.minX < app.navigationBars["Topics"].frame.width) { break }
+            if split {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.78))
+                start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)))
+            } else {
+                app.swipeUp()
+            }
+        }
+        XCTAssertTrue(row.isHittable)
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(app.navigationBars["Topics"].exists, "scrolling must not replay the consumed notification")
-        app.staticTexts[target].firstMatch.tap()
+        if split { XCTAssertTrue(app.navigationBars["aaa-nav-000"].exists) }
+        row.tap()
         assertTarget()
     }
     func testURLFollowedOffscreen() {
@@ -305,7 +335,8 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1", "on by default")
         captureAX("bridge-setting")
-        back()
+        // The wide settings list stays visible beside Notifications.
+        if !app.navigationBars["Settings"].exists { back() }
         tab("Topics")
         // A whole address typed as the name picks its server.
         for (address, capture) in [("https://ntfy.sh/front-door", "add-footer-ntfysh"), ("https://ntfy.example.com/front-door", "add-footer-selfhosted")] {
@@ -436,7 +467,7 @@ final class NavigationPilotUITests: XCTestCase {
         tapEither("Topic actions", "More")
         captureAX("topic-menu")
         app.tapCoordinateOutsideMenu()
-        app.navigationBars.buttons["Topics"].tap()
+        returnToTopics()
         app.buttons["Settings"].tap()
         captureAX("settings-top")
         openSettings("settings-servers", "servers-add")
@@ -473,8 +504,9 @@ final class NavigationPilotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Share"].exists)
         captureAX("topic-qr-code")
         closeTopicSettings()
-        app.navigationBars.buttons["Topics"].tap()
+        returnToTopics()
         app.buttons["Add topic"].tap()
+        app.dismissTopicKeyboard()
         let scan = app.buttons["Scan QR code"]
         for _ in 0..<6 { if scan.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(scan.isHittable)
@@ -600,7 +632,7 @@ extension NavigationPilotUITests {
         closeSheet()
         let topics = app.navigationBars.buttons["Topics"].firstMatch
         if topics.exists && topics.isHittable { topics.tap(); pause() }
-        let row = app.staticTexts["aaa-nav-000"].firstMatch
+        let row = app.cells.containing(.staticText, identifier: "aaa-nav-000").firstMatch
         if row.waitForExistence(timeout: 2) && row.isHittable { row.tap(); pause(1.2) }
     }
     func scrollUntilHittable(_ element: XCUIElement, max: Int = 16) {
@@ -732,7 +764,17 @@ extension NavigationPilotUITests {
     }
 }
 
+private extension CGRect {
+    var centerPointForPilot: CGPoint { CGPoint(x: midX, y: midY) }
+}
+
 private extension XCUIApplication {
+    // On compact phones the keyboard can cover the scanner row and intercept swipes.
+    func dismissTopicKeyboard() {
+        let done = keyboards.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 1), done.isHittable { done.tap() }
+    }
+
     func tapCoordinateOutsideMenu() {
         coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.50)).tap()
     }
@@ -832,16 +874,17 @@ final class GermanLocalizationUITests: XCTestCase {
         app.navigationBars.buttons["Themen"].tap()
         capture("muted-list")
         app.buttons["Neues Thema"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Neues Thema"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Thema"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Zufälliger Themenname"].exists)
         capture("add-top")
+        app.dismissTopicKeyboard()
         reveal(app.buttons["QR-Code scannen"])
         app.buttons["QR-Code scannen"].tap()
         XCTAssertTrue(app.navigationBars["Scannen"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["Dieses Gerät hat keine Kamera. Gib Thema und Server von Hand ein."].exists)
         capture("qr-scan-no-camera")
         app.navigationBars["Scannen"].buttons["Abbrechen"].tap()
-        app.navigationBars["Neues Thema"].buttons["Abbrechen"].tap()
+        app.navigationBars["Thema"].buttons["Abbrechen"].tap()
         app.buttons["Einstellungen"].tap()
         XCTAssertTrue(app.navigationBars["Einstellungen"].waitForExistence(timeout: 4))
         capture("settings-top")
@@ -890,9 +933,10 @@ final class GermanLocalizationUITests: XCTestCase {
         defer { app.launchEnvironment.removeValue(forKey: "NTFY_SIMULATED_QR_SCAN") }
         launch()
         app.buttons["Neues Thema"].firstMatch.tap()
+        app.dismissTopicKeyboard()
         reveal(app.buttons["QR-Code scannen"])
         app.buttons["QR-Code scannen"].tap()
-        XCTAssertTrue(app.navigationBars["Neues Thema"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["Thema"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["subscription-server"].label.contains("127.0.0.1:18091"))
         capture("add-server-filled")
         app.navigationBars.buttons["Abonnieren"].tap()
@@ -1063,8 +1107,9 @@ extension NavigationPilotUITests {
     }
     func openRow(_ id: String) {
         let row = app.descendants(matching: .any)[id].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5), id)
+        // Settings builds rows lazily. A short screen can start with About outside the tree.
         scrollUntilHittable(row, max: 6)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), id)
         row.tap(); pause(0.7)
     }
     func tab(_ name: String) {
@@ -1077,7 +1122,7 @@ extension NavigationPilotUITests {
         }
         // On iPad the tabs sit in the top bar, outside any tab bar element; Search shows as an image.
         if !button.exists { button = app.buttons.matching(label).firstMatch }
-        if !button.exists { button = app.images.matching(label).firstMatch }
+        if !button.exists || button.frame.isEmpty { button = app.images.matching(label).firstMatch }
         button.tap()
         pause(1)
     }
@@ -1132,9 +1177,12 @@ extension NavigationPilotUITests {
         if showAll.exists { showAll.tap(); pause(1.2); shot("waiting-all"); back(); toTop() }
 
         // Receipts: a request that can't connect, one the hook holds, one it answers.
-        if tapScrolling("Retry") { pause(0.3); shot("receipt-failed-sending") }
+        // The offline banner also has a Retry button. Open the question before answering it.
+        openText("Retry the flaky job?")
+        XCTAssertTrue(tapScrolling("Retry"))
+        pause(0.3); shot("receipt-failed-sending")
         XCTAssertTrue(app.staticTexts["Retry didn't reach the agent. Try again."].waitForExistence(timeout: 5), "a failure says so, never a check")
-        pause(0.5); shot("receipt-failed")
+        pause(0.5); shot("receipt-failed"); back()
         if tapScrolling("Roll back") { pause(0.3); shot("receipt-sending") }
         if tapScrolling("Approve") { pause(0.7); shot("receipt-answered") }
         pause(3); shot("inbox-after-answers")
@@ -1144,7 +1192,10 @@ extension NavigationPilotUITests {
         scrollUntilHittable(more, max: 8)
         if more.exists { more.tap(); pause(1.2); captureAX("page-report"); app.swipeUp(); pause(); shot("page-report-2"); back() }
         app.swipeDown(); app.swipeDown(); pause()
+        // Compact Inbox only shows the first three waiting questions.
+        tab("Topics"); openText("Home")
         openText("Front door is unlocked"); captureAX("page-question"); back()
+        back(); openText("claude-code")
         openText("Which branch should I release from?")
         let field = app.textFields["reply-field"].firstMatch.exists ? app.textFields["reply-field"].firstMatch : app.textViews["reply-field"].firstMatch
         if field.waitForExistence(timeout: 3) {
@@ -1153,7 +1204,7 @@ extension NavigationPilotUITests {
         }
         back()
 
-        tab("Topics"); captureAX("topics")
+        back(); captureAX("topics")
         openText("claude-code"); shot("topic-claude-code")
         app.swipeUp(); pause(); shot("topic-claude-code-2")
         if openTopicMenu() {
@@ -1325,6 +1376,7 @@ extension NavigationPilotUITests {
         launchInbox()
         let header = app.buttons["waiting-header"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 8), "the fixture has questions waiting")
+        let originalWaitingLabel = header.label
         // The fold is kept across launches; start with the section open.
         if (header.value as? String) == "Collapsed" { header.tap(); pause() }
         let alert = app.descendants(matching: .any)["waiting-clear-ask"].firstMatch
@@ -1360,27 +1412,46 @@ extension NavigationPilotUITests {
         XCTAssertTrue(header.exists, "a second Clear all clears nothing")
         cancel()
 
-        // 2. Show all's Clear all asks the same.
+        // On iOS 27 the second long press can also fold the section. Cancel must
+        // preserve the count even if the list needs to be expanded again.
+        XCTAssertEqual(header.label, originalWaitingLabel)
+        if (header.value as? String) == "Collapsed" { header.tap(); pause() }
+
+        // Show all pushes a page on phones and expands the list in place on wide iPads.
+        let split = app.navigationBars["Inbox"].frame.width < app.frame.width * 0.75
+        let columnX: CGFloat = split ? 0.2 : 0.5
         let showAll = app.buttons["waiting-show-all"].firstMatch
-        scrollUntilHittable(showAll, max: 4)
-        XCTAssertTrue(showAll.exists, "more than three are waiting")
+        for _ in 0..<8 where !(showAll.exists && showAll.isHittable) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: columnX, dy: 0.70))
+            start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: columnX, dy: 0.38)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(showAll.exists, "more questions than the inline limit")
         showAll.tap()
-        let pageClear = app.buttons["waiting-clear-all"].firstMatch
-        XCTAssertTrue(pageClear.waitForExistence(timeout: 5))
-        pageClear.tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: 3), "Show all's Clear all asks first")
-        app.buttons["waiting-clear-cancel"].firstMatch.tap(); pause()
-        XCTAssertFalse(alert.exists, "Cancel closes the question")
-        XCTAssertTrue(pageClear.exists, "Cancel keeps Show all's questions")
-        app.navigationBars.buttons.firstMatch.tap(); pause()
+        if split {
+            XCTAssertTrue(app.staticTexts["Probe question 5?"].firstMatch.waitForExistence(timeout: 5),
+                          "Show all reveals the sixth question in the Inbox column")
+            XCTAssertFalse(showAll.exists)
+        } else {
+            let pageClear = app.buttons["waiting-clear-all"].firstMatch
+            XCTAssertTrue(pageClear.waitForExistence(timeout: 5))
+            pageClear.tap()
+            XCTAssertTrue(alert.waitForExistence(timeout: 3), "Show all's Clear all asks first")
+            app.buttons["waiting-clear-cancel"].firstMatch.tap(); pause()
+            XCTAssertFalse(alert.exists, "Cancel closes the question")
+            XCTAssertTrue(pageClear.exists, "Cancel keeps Show all's questions")
+            app.navigationBars.buttons.firstMatch.tap(); pause()
+        }
 
         // 3. The "…" opens the same menu; confirm this time.
         let more = app.buttons["waiting-more"].firstMatch
         XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 5))
         // Back from Show all can leave the Inbox scrolled past its header; scroll up as a person would.
         for _ in 0..<4 where !(more.exists && more.isHittable) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+            // Start in the list margin, away from the Approve and Reject controls.
+            let margin: CGFloat = split ? 0.02 : 0.04
+            app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.32))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.78)))
             pause(0.8)
         }
         XCTAssertTrue(more.waitForExistence(timeout: 5))
@@ -1469,6 +1540,8 @@ extension NavigationPilotUITests {
     func testAgentReplyCapture() {
         continueAfterFailure = true
         launchInbox()
+        // Compact Inbox only shows the first three waiting questions.
+        tab("Topics"); openText("Home")
         openText("Front door is unlocked")
         let field = app.textFields["reply-field"].firstMatch.exists ? app.textFields["reply-field"].firstMatch : app.textViews["reply-field"].firstMatch
         if !field.exists { app.swipeUp(); pause() }
@@ -1535,7 +1608,24 @@ extension NavigationPilotUITests {
             ("Porch lights are still on", "ack-page-old-settle"),
         ]
         for (title, name) in pages {
-            openText(title)
+            // A full fling can jump past a short receipt between lazy-list snapshots.
+            toTop()
+            let card = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            // XCTest can reject a SwiftUI text activation point even when the
+            // card is visible. Tap inside its visible title and verify the page.
+            let viewport = app.frame.insetBy(dx: 0, dy: 92)
+            for _ in 0..<24 {
+                if card.exists && viewport.contains(card.frame.centerPointForPilot) { break }
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -165)),
+                            withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            XCTAssertTrue(card.waitForExistence(timeout: 2), title)
+            let point = card.frame.centerPointForPilot
+            XCTAssertTrue(viewport.contains(point), title)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+            pause(1.2)
+            XCTAssertTrue(app.navigationBars.buttons["Home"].exists || hasTopicSidebar, title)
             pause(1)
             shot(name)
             let receipt = any.matching(NSPredicate(format: "identifier BEGINSWITH 'receipt-'")).firstMatch
@@ -1633,11 +1723,12 @@ extension NavigationPilotUITests {
         let compact = app.switches["topic-compact-layout"].firstMatch
         func flip(_ place: String) {
             XCTAssertTrue(compact.waitForExistence(timeout: 4), "Compact layout in Topic settings from \(place)")
-            scrollUntilHittable(compact, max: 4)
+            // A switch with only its top edge above the sheet boundary reports hittable.
+            smallScrollUntilHittable(compact, max: 4)
             XCTAssertTrue(compact.isEnabled, "#115: enabled from \(place)")
             let before = compact.value as? String
             for expected in [before == "1" ? "0" : "1", before] {
-                compact.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); pause(0.6)
+                compact.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -48, dy: 0)).tap(); pause(0.8)
                 XCTAssertEqual(compact.value as? String, expected, "#115: flips from \(place)")
             }
             shot("115-\(place)")
@@ -1796,6 +1887,8 @@ extension NavigationPilotUITests {
                 guard seen.insert(key).inserted else { continue }
                 // Skip empty / system chrome controls (keyboard keys, scroll bars, tab bar spacers).
                 if (label.isEmpty && id.isEmpty) || id == "dictation" { continue }
+                // iPad exposes the keyboard assistant alongside the app's buttons.
+                if ["assistantUndo", "assistantRedo", "assistantPaste:forEvent:"].contains(id) { continue }
                 if !el.isEnabled {
                     if let reason = expectedDisabled[id] ?? expectedDisabled[label] {
                         print("SWEEP_EXPECTED_DISABLED screen=\(screen) kind=\(kind) label='\(label)' id='\(id)' reason='\(reason)'")
@@ -1989,7 +2082,9 @@ extension NavigationPilotUITests {
                               "Encrypted topic with plain message shows unencrypted notice")
             }
             XCTAssertTrue(openTopicMenu(), "Topic actions menu opens on \(state.name)")
-            auditDisabledControls(screen: "topic-menu-\(state.name)")
+            auditDisabledControls(screen: "topic-menu-\(state.name)", expectedDisabled: [
+                "reply-send": "The underlying question has no draft reply",
+            ])
             XCTAssertTrue(app.buttons["Topic settings"].firstMatch.isEnabled, "Topic settings in Topic actions on \(state.name)")
             if state.isEmpty {
                 XCTAssertFalse(app.buttons["Select messages"].exists, "Empty topic hides Select messages (expected)")
@@ -2091,6 +2186,7 @@ extension NavigationPilotUITests {
             XCTAssertTrue(subBtn.isEnabled, "Subscribe enables after Random fills a topic name")
         }
         requireControl(app.buttons["subscription-server"].firstMatch, name: "subscription-server", screen: "sheet-add")
+        app.dismissTopicKeyboard()
         let scanBtn = app.buttons["Scan QR code"].firstMatch
         if requireControl(scanBtn, name: "Scan QR code", screen: "sheet-add") {
             scanBtn.tap(); pause(0.6)
