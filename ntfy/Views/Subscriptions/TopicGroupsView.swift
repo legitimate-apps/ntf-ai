@@ -205,6 +205,14 @@ struct TopicGroupsView: View {
                         NameAndDetail(name: group.name, detail: String(localized: "\(count(group)) topics"))
                             .accessibilityElement(children: .combine)
                     }
+                    // A destructive swipe optimistically removes the row even if
+                    // the alert is cancelled. Only confirmation changes the list.
+                    .swipeActions {
+                        Button { deleting = group } label: {
+                            Label(String(localized: "Delete group"), systemImage: AppSymbol.delete())
+                        }
+                        .tint(.red)
+                    }
                     .contextMenu {
                         Section {
                             moveButton(group, by: -1, title: String(localized: "Move up"), symbol: "arrow.up")
@@ -478,17 +486,43 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
     @Binding var group: TopicGroup?
     let then: () -> Void
 
-    func makeUIViewController(context: Context) -> UIViewController {
-        UIViewController()
+    final class Host: UIViewController {
+        var pending: String?
     }
 
-    func updateUIViewController(_ host: UIViewController, context: Context) {
-        guard let chosen = group, host.presentedViewController == nil else { return }
-        host.present(Self.alert(for: chosen, cancel: { group = nil }, delete: {
+    func makeUIViewController(context: Context) -> Host { Host() }
+
+    func updateUIViewController(_ host: Host, context: Context) {
+        guard let chosen = group else { host.pending = nil; return }
+        guard host.pending != chosen.id else { return }
+        host.pending = chosen.id
+        // A context menu may still be dismissing when its action runs.
+        DispatchQueue.main.async { [weak host] in
+            if let host { present(chosen, from: host, attemptsLeft: 20) }
+        }
+    }
+
+    private func present(_ chosen: TopicGroup, from host: Host, attemptsLeft: Int) {
+        guard host.pending == chosen.id, group?.id == chosen.id else { return }
+        if host.viewIfLoaded?.window != nil, host.presentedViewController == nil,
+           host.transitionCoordinator == nil, !host.isBeingDismissed {
+            let alert = Self.alert(for: chosen, cancel: { group = nil }, delete: {
+                group = nil
+                TopicGroupStore.shared.delete(chosen)
+                then()
+            })
+            host.present(alert, animated: true)
+            if alert.presentingViewController != nil { return }
+        }
+
+        guard attemptsLeft > 1 else {
+            host.pending = nil
             group = nil
-            TopicGroupStore.shared.delete(chosen)
-            then()
-        }), animated: true)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak host] in
+            if let host { present(chosen, from: host, attemptsLeft: attemptsLeft - 1) }
+        }
     }
 
     static func alert(for group: TopicGroup, cancel: @escaping () -> Void, delete: @escaping () -> Void) -> UIAlertController {
@@ -498,6 +532,10 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
         let safe = UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in cancel() }
         alert.addAction(safe)
         alert.addAction(UIAlertAction(title: String(localized: "Delete group"), style: .destructive) { _ in delete() })
+        // The filled preferred action uses white type even in dark mode.
+        if #available(iOS 26, *) {
+            alert.view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        }
         alert.preferredAction = safe
         return alert
     }
