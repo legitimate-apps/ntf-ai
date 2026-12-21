@@ -151,49 +151,8 @@ class SubscriptionsObservable: NSObject, ObservableObject {
     /// Pinned topics first, then everything else; the user's chosen sort order applies within each
     /// group, so pinning never scrambles the order they picked — it only lifts a topic above it.
     private func computeOrder() -> [Subscription] {
-        let sorted = sortedBySortOrder(fetchedResultsController.fetchedObjects ?? [])
-        return sorted.filter { $0.pinned } + sorted.filter { !$0.pinned }
-    }
-
-    private func sortedBySortOrder(_ fetched: [Subscription]) -> [Subscription] {
-        switch Store.shared.getTopicSortOrder() {
-        case .name:
-            // Sorted here rather than by the fetch request, which orders on the raw `topic`. After
-            // a rename that bears no relation to the label the row actually shows, so the list
-            // looked arbitrarily ordered to anyone who had renamed a topic.
-            return fetched.sorted { byDisplayName($0, $1) }
-        case .recentActivity:
-            // Reuses the summaries computed for the rows — see Store.subscriptionSummaries. A topic
-            // with no messages yet has no entry and sorts last, but keeps a stable alphabetical
-            // order among its peers rather than jittering on every re-render.
-            let times = summaries.mapValues { $0.lastTime }
-            return fetched.sorted { lhs, rhs in
-                let lhsTime = times[lhs.objectID] ?? nil
-                let rhsTime = times[rhs.objectID] ?? nil
-                if let lhsTime = lhsTime, let rhsTime = rhsTime, lhsTime != rhsTime {
-                    return lhsTime > rhsTime
-                }
-                if (lhsTime == nil) != (rhsTime == nil) {
-                    return lhsTime != nil
-                }
-                return byDisplayName(lhs, rhs)
-            }
-        }
-    }
-
-    /// Alphabetical by visible name, with the object ID as a final tie-breaker.
-    ///
-    /// Swift's sort is not guaranteed stable, so two topics sharing a display name — easy to do,
-    /// since custom names are free text — would otherwise have no defined order and could swap
-    /// between renders. The URI is arbitrary but permanent, which is all this needs.
-    private func byDisplayName(_ lhs: Subscription, _ rhs: Subscription) -> Bool {
-        switch lhs.shortDisplayName().localizedCaseInsensitiveCompare(rhs.shortDisplayName()) {
-        case .orderedAscending: return true
-        case .orderedDescending: return false
-        case .orderedSame:
-            return lhs.objectID.uriRepresentation().absoluteString
-                < rhs.objectID.uriRepresentation().absoluteString
-        }
+        let activity = Store.shared.getTopicSortOrder() == .recentActivity ? summaries.compactMapValues { $0.lastTime } : [:]
+        return Store.orderedTopics(fetchedResultsController.fetchedObjects ?? [], activity: activity)
     }
 
 }

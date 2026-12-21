@@ -155,44 +155,7 @@ struct ComposeSheetView: View {
     @ViewBuilder
     private var attachmentRow: some View {
         if let fileURL = model.fileURL {
-            HStack(spacing: 10) {
-                if let image = UIImage(contentsOfFile: fileURL.path) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 64, height: 64)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                        .accessibilityLabel(model.fileName)
-                    Spacer(minLength: 0)
-                } else {
-                    HStack(spacing: 10) {
-                        Image(systemName: "doc")
-                            .font(.body)
-                            .foregroundColor(.secondary)
-                            .frame(width: 24, height: 24)
-                            .accessibilityHidden(true)
-                        Text(model.fileName)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(10)
-                    .frame(minHeight: 44)
-                    .background(Color(.secondarySystemFill))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                Button { model.removeFile() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundColor(.secondary)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(String(localized: "Remove attachment"))
-            }
+            AttachmentChip(url: fileURL, name: model.fileName, remove: model.removeFile)
         } else {
             HStack(spacing: 4) {
                 Button { attach { showPhotos = true } } label: {

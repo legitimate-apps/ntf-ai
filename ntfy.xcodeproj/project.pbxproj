@@ -206,6 +206,7 @@
 		94CD196B283E666900973B93 /* EmojiManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CD1969283E666900973B93 /* EmojiManager.swift */; };
 		94E9196C28353E0100F30170 /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9474F216283531A200CDE4DD /* Log.swift */; };
 		97574EADD31E979DF9C120CB /* ShareItemLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A525327394C98DA833E141 /* ShareItemLoader.swift */; };
+		A7574EADD31E979DF9C120CB /* AttachmentChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A525327394C98DA833E141 /* AttachmentChip.swift */; };
 		9B84D8DCA80BE0722286AFD4 /* ntfyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB072E4CE7885C446A0546C /* ntfyTests.swift */; };
         A18000010000000000000001 /* RetentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A18000010000000000000002 /* RetentionTests.swift */; };
         A18000110000000000000001 /* Retention.swift in Sources */ = {isa = PBXBuildFile; fileRef = A18000110000000000000002 /* Retention.swift */; };
@@ -236,6 +237,7 @@
 		D1A6EA92FC79BA9A41A41774 /* DeliveryHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = F576A27EB64E4AB483082C5F /* DeliveryHealth.swift */; };
 		FE141000000000000000B009 /* DeliveryConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE141000000000000000F007 /* DeliveryConfirmation.swift */; };
 		DD0F22698F581086E7B82B31 /* ShareItemLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A525327394C98DA833E141 /* ShareItemLoader.swift */; };
+		AD0F22698F581086E7B82B31 /* AttachmentChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A525327394C98DA833E141 /* AttachmentChip.swift */; };
         DE1190000000000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DE1190000000000000000011; };
         DE1190000000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DE1190000000000000000011; };
         DE1190000000000000000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DE1190000000000000000012; };
@@ -531,6 +533,7 @@
 		C66C8F6A6B9A4307967D1B47 /* TopicSortOrderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicSortOrderView.swift; sourceTree = "<group>"; };
 		C8C21EC8EF14BA1005CF4A4F /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		D8A525327394C98DA833E141 /* ShareItemLoader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareItemLoader.swift; sourceTree = "<group>"; };
+		A8A525327394C98DA833E141 /* AttachmentChip.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AttachmentChip.swift; sourceTree = "<group>"; };
         DE1190000000000000000011 = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ntfy/Localization/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
         DE1190000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ntfy/Localization/InfoPlist.xcstrings; sourceTree = SOURCE_ROOT; };
         DE1190000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
@@ -891,6 +894,7 @@
                 C12400000000000000000011 /* ReadMessagesIntent.swift */,
                 C12200000000000000000014 /* AppShortcuts.strings */,
 				D8A525327394C98DA833E141 /* ShareItemLoader.swift */,
+				A8A525327394C98DA833E141 /* AttachmentChip.swift */,
 			);
 			path = Utils;
 			sourceTree = "<group>";
@@ -1306,6 +1310,7 @@
                 C12200000000000000000003 /* SendMessageIntent.swift in Sources */,
                 C12400000000000000000001 /* ReadMessagesIntent.swift in Sources */,
 				DD0F22698F581086E7B82B31 /* ShareItemLoader.swift in Sources */,
+				AD0F22698F581086E7B82B31 /* AttachmentChip.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1397,6 +1402,7 @@
 				CB83D4441E50671CE8691B9B /* ComposeModel.swift in Sources */,
                 C12200000000000000000002 /* TopicPublisher.swift in Sources */,
 				97574EADD31E979DF9C120CB /* ShareItemLoader.swift in Sources */,
+				A7574EADD31E979DF9C120CB /* AttachmentChip.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

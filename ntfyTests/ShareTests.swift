@@ -13,6 +13,39 @@ final class ShareTests: XCTestCase {
     private func topic(_ name: String = "share-tests", base: String = "https://example.org") -> Subscription {
         store.saveSubscription(baseUrl: base, topic: name)
     }
+    func testDiscardOnlyForChangesToSharedContent() {
+        let file = URL(fileURLWithPath: "/tmp/photo.jpg")
+        let original = ShareItemLoader.Content(message: "https://example.org", fileURL: file)
+        XCTAssertFalse(original.hasEdits(title: "", message: original.message, fileURL: file))
+        XCTAssertTrue(original.hasEdits(title: "Title", message: original.message, fileURL: file))
+        XCTAssertTrue(original.hasEdits(title: "", message: "", fileURL: file))
+        XCTAssertTrue(original.hasEdits(title: "", message: original.message, fileURL: nil))
+    }
+
+    func testShareOrderUsesPinsVisibleNamesAndActivityWithoutChangingSelection() {
+        let early = topic("z"), late = topic("a"), pin = topic("p")
+        early.customDisplayName = "Alpha"
+        late.customDisplayName = "Zulu"
+        pin.pinned = true
+        let topics = [late, early, pin]
+        XCTAssertEqual(ShareTopicSelection.ordered(topics, store: store), [pin, early, late])
+        store.save(notificationsFromMessages: [
+            Message(id: "recent", time: 1_800_000_000, event: "message", topic: "a", message: "New")
+        ], withSubscription: late)
+        store.saveTopicSortOrder(.recentActivity)
+        let ordered = ShareTopicSelection.ordered(topics, store: store)
+        XCTAssertEqual(ordered, [pin, late, early])
+        XCTAssertEqual(ShareTopicSelection.choose(ordered, lastURL: early.urlString()), early)
+    }
+
+    func testShareLabelsIdentifyServersOnlyForDuplicateNames() {
+        let first = topic(), second = topic(base: "https://other.example"), unique = topic("unique")
+        let labels = ShareTopicSelection.labels([first, second, unique])
+        XCTAssertEqual(labels[first.urlString()], "share-tests — example.org")
+        XCTAssertTrue(labels[second.urlString()]?.contains("other.example") == true)
+        XCTAssertEqual(labels[unique.urlString()], "unique")
+    }
+
     func testWebURLProviderBecomesMessageBody() async throws {
         let url = URL(string: "https://example.org/story?q=one#two")!
         let provider = NSItemProvider(object: url as NSURL)

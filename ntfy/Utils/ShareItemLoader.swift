@@ -9,6 +9,10 @@ enum ShareItemLoader {
     struct Content {
         var message = ""
         var fileURL: URL?
+
+        func hasEdits(title: String, message: String, fileURL: URL?) -> Bool {
+            !title.isEmpty || message != self.message || fileURL != self.fileURL
+        }
     }
     enum Failure: Error {
         case unsupported, multipleAttachments, unreadable
@@ -116,6 +120,25 @@ enum ShareItemLoader {
 /// Stable across Core Data reloads and unambiguous for the same topic on different servers.
 enum ShareTopicSelection {
     static let preferenceKey = "lastShareTopic121"
+    static func ordered(_ topics: [Subscription], store: Store) -> [Subscription] {
+        let activity = store.getTopicSortOrder() == .recentActivity ? store.topicActivityTimes() : [:]
+        return Store.orderedTopics(topics, activity: activity)
+    }
+
+    static func labels(_ topics: [Subscription]) -> [String: String] {
+        let groups = Dictionary(grouping: topics) { $0.shortDisplayName() }
+        var labels: [String: String] = [:]
+        for (name, matches) in groups {
+            let servers = Dictionary(grouping: matches) { $0.serverHost() }
+            for topic in matches {
+                let server = topic.serverHost()
+                let address = servers[server]?.count == 1 ? server : topic.urlString()
+                labels[topic.urlString()] = matches.count == 1 ? name : "\(name) — \(address)"
+            }
+        }
+        return labels
+    }
+
     static func choose(_ topics: [Subscription], lastURL: String?) -> Subscription? {
         topics.first { $0.urlString() == lastURL } ?? topics.sorted {
             let left = $0.shortDisplayName(), right = $1.shortDisplayName()

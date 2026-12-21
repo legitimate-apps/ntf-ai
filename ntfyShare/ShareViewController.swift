@@ -33,6 +33,8 @@ final class ShareModel: ObservableObject {
     let store: Store
     let compose = ComposeModel()
     let topics: [Subscription]
+    let labels: [String: String]
+    private(set) var original = ShareItemLoader.Content()
     @Published var selectedURL = ""
     @Published var loading = true
     @Published var inputError = ""
@@ -40,7 +42,8 @@ final class ShareModel: ObservableObject {
     private let defaults = UserDefaults(suiteName: Store.appGroup)!
     init(store: Store) {
         self.store = store
-        topics = (store.getSubscriptions() ?? []).sorted { $0.urlString() < $1.urlString() }
+        topics = ShareTopicSelection.ordered(store.getSubscriptions() ?? [], store: store)
+        labels = ShareTopicSelection.labels(topics)
         selectedURL = ShareTopicSelection.choose(topics, lastURL: defaults.string(forKey: ShareTopicSelection.preferenceKey))?.urlString() ?? ""
     }
     var selected: Subscription? { topics.first { $0.urlString() == selectedURL } }
@@ -62,6 +65,7 @@ final class ShareModel: ObservableObject {
                 let content = try await ShareItemLoader.load(providers)
                 if let file = content.fileURL { compose.acceptFile(file) }
                 guard !closed else { return }
+                original = content
                 compose.message = content.message
                 loading = false
             } catch {
@@ -97,11 +101,10 @@ private struct ShareView: View {
                 if model.topics.isEmpty {
                     Section { Text(String(localized: "Open notif and subscribe to a topic first. Then share this item again.")) }
                 } else {
-                    // Names only in the picker; the chosen topic's address once, as the footer.
                     Section(footer: model.selected.map { Text($0.shortUrlString()) }) {
                         Picker(String(localized: "Topic"), selection: $model.selectedURL) {
                             ForEach(model.topics, id: \.objectID) { topic in
-                                Text(topic.shortDisplayName()).tag(topic.urlString())
+                                Text(model.labels[topic.urlString()] ?? topic.shortDisplayName()).tag(topic.urlString())
                             }
                         }.accessibilityIdentifier("share-topic")
                         if let topic = model.selected, sizeCategory.isAccessibilityCategory {
@@ -116,9 +119,9 @@ private struct ShareView: View {
                         messageEditor
                             .accessibilityLabel(String(localized: "Message")).accessibilityIdentifier("share-message")
                     }
-                    if compose.fileURL != nil {
+                    if let fileURL = compose.fileURL {
                         Section(header: Text(String(localized: "Attachment"))) {
-                            fileChip
+                            AttachmentChip(url: fileURL, name: compose.fileName, remove: compose.removeFile)
                             if model.encrypted {
                                 Text(String(localized: "Attachments are unavailable for encrypted topics. Remove the attachment to send text or a link."))
                             } else if let limit = compose.attachmentLimit {
@@ -136,13 +139,13 @@ private struct ShareView: View {
                 if !compose.error.isEmpty { errorLabel(compose.error).accessibilityIdentifier("share-error") }
                 if compose.busy { ProgressView(String(localized: "Sending…")) }
             }
-            .disabled(compose.busy)
+            .disabled(compose.busy || model.loading)
             .navigationTitle(String(localized: "Share to notif"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "Cancel")) {
-                        if compose.dirty { discard = true } else { close() }
+                        if model.original.hasEdits(title: compose.title, message: compose.message, fileURL: compose.fileURL) { discard = true } else { close() }
                     }.disabled(compose.busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -170,37 +173,6 @@ private struct ShareView: View {
                 .lineLimit(5...12)
         } else {
             TextEditor(text: $compose.message).frame(minHeight: 100)
-        }
-    }
-
-    /// Compose's file chip, with its remove control on the chip itself.
-    private var fileChip: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "doc")
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-                Text(compose.fileName)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-            }
-            .padding(10)
-            .frame(minHeight: 44)
-            .background(Color(.secondarySystemFill))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            Button(action: compose.removeFile) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(String(localized: "Remove attachment"))
-            .accessibilityIdentifier("share-remove-attachment")
         }
     }
 

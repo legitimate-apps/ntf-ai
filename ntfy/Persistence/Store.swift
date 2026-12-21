@@ -2868,6 +2868,66 @@ class Store: ObservableObject {
         static let `default` = TopicSortOrder.name
     }
 
+    /// The extension needs only dates, never unread counts or the latest message bodies.
+    func topicActivityTimes() -> [NSManagedObjectID: Int64] {
+        var times: [NSManagedObjectID: Int64] = [:]
+        context.performAndWait {
+            for row in groupedFetch(predicate: nil, includeMaxTime: true) ?? [] {
+                if let id = row["subscription"] as? NSManagedObjectID {
+                    times[id] = row["maxTime"] as? Int64
+                }
+            }
+        }
+        return times
+    }
+
+    private func groupedFetch(predicate: NSPredicate?, includeMaxTime: Bool) -> [NSDictionary]? {
+        let request = NSFetchRequest<NSDictionary>(entityName: "Notification")
+        request.resultType = .dictionaryResultType
+        request.predicate = predicate
+        request.propertiesToGroupBy = ["subscription"]
+
+        let count = NSExpressionDescription()
+        count.name = "rowCount"
+        count.expression = NSExpression(forFunction: "count:",
+                                        arguments: [NSExpression(forKeyPath: "time")])
+        count.expressionResultType = .integer64AttributeType
+
+        var properties: [Any] = ["subscription", count]
+        if includeMaxTime {
+            let maxTime = NSExpressionDescription()
+            maxTime.name = "maxTime"
+            maxTime.expression = NSExpression(forFunction: "max:",
+                                              arguments: [NSExpression(forKeyPath: "time")])
+            maxTime.expressionResultType = .integer64AttributeType
+            properties.append(maxTime)
+        }
+        request.propertiesToFetch = properties
+
+        do {
+            return try context.fetch(request)
+        } catch let error {
+            Log.w(Store.tag, "Cannot aggregate subscription rows", error)
+            return nil
+        }
+    }
+
+    /// Pins come first. A missing timestamp sorts after all activity within its group.
+    static func orderedTopics(_ topics: [Subscription], activity: [NSManagedObjectID: Int64]) -> [Subscription] {
+        topics.sorted { lhs, rhs in
+            if lhs.pinned != rhs.pinned { return lhs.pinned }
+            let left = activity[lhs.objectID], right = activity[rhs.objectID]
+            if let left, let right, left != right { return left > right }
+            if (left == nil) != (right == nil) { return left != nil }
+            switch lhs.shortDisplayName().localizedCaseInsensitiveCompare(rhs.shortDisplayName()) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            case .orderedSame:
+                return lhs.objectID.uriRepresentation().absoluteString < rhs.objectID.uriRepresentation().absoluteString
+            }
+        }
+    }
+
     func getTopicSortOrder() -> TopicSortOrder {
         guard let raw = preferenceValue(key: Store.prefKeyTopicSortOrder),
               let order = TopicSortOrder(rawValue: raw) else {
@@ -2929,37 +2989,6 @@ class Store: ObservableObject {
         var failed = false
 
         context.performAndWait {
-            func groupedFetch(predicate: NSPredicate?, includeMaxTime: Bool) -> [NSDictionary]? {
-                let request = NSFetchRequest<NSDictionary>(entityName: "Notification")
-                request.resultType = .dictionaryResultType
-                request.predicate = predicate
-                request.propertiesToGroupBy = ["subscription"]
-
-                let count = NSExpressionDescription()
-                count.name = "rowCount"
-                count.expression = NSExpression(forFunction: "count:",
-                                                arguments: [NSExpression(forKeyPath: "time")])
-                count.expressionResultType = .integer64AttributeType
-
-                var properties: [Any] = ["subscription", count]
-                if includeMaxTime {
-                    let maxTime = NSExpressionDescription()
-                    maxTime.name = "maxTime"
-                    maxTime.expression = NSExpression(forFunction: "max:",
-                                                      arguments: [NSExpression(forKeyPath: "time")])
-                    maxTime.expressionResultType = .integer64AttributeType
-                    properties.append(maxTime)
-                }
-                request.propertiesToFetch = properties
-
-                do {
-                    return try context.fetch(request)
-                } catch let error {
-                    Log.w(Store.tag, "Cannot aggregate subscription rows", error)
-                    return nil
-                }
-            }
-
             // A failed query must not read as "every topic is empty" — that would blank the whole
             // list's counts and badges. Report failure and let the caller fall back to the slow but
             // correct per-object path instead.
