@@ -105,7 +105,8 @@ final class PollFallbackSoundTests: XCTestCase {
     }
 
     func testRefusedAndFailedPollsHaveDefaultSound() throws {
-        for topic in ["status401", "status403", "status429", "status500"] { try check(topic: topic) }
+        for topic in ["status401", "status403", "status500"] { try check(topic: topic) }
+        try check(topic: "status429", deliveryTimeout: 12) // asked again for up to 8 s
     }
     func testExpiryAndUnknownTopicHaveDefaultSound() throws {
         try check(topic: "pending", expire: true)
