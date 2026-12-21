@@ -535,10 +535,7 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
         let safe = UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in cancel() }
         alert.addAction(safe)
         alert.addAction(UIAlertAction(title: String(localized: "Delete group"), style: .destructive) { _ in delete() })
-        // The filled preferred action uses white type even in dark mode.
-        if #available(iOS 26, *) {
-            alert.view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
-        }
+        alert.fillPreferredActionDarkGreen()
         if !onMac { alert.preferredAction = safe }
         return alert
     }

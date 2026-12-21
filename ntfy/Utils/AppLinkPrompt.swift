@@ -160,6 +160,7 @@ final class AppLinkPrompter {
         alert.addAction(open)
         // Return on a Mac or a keyboard opens: the person tapped the button to open this link.
         alert.preferredAction = open
+        alert.fillPreferredActionDarkGreen()
         if AppLink.canRemember(request.url) {
             alert.addAction(UIAlertAction(title: Self.alwaysTitle(), style: .default) { [weak self] _ in
                 self?.answer(.always, ticket: ticket)
@@ -188,6 +189,7 @@ final class AppLinkPrompter {
         let ok = UIAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in self?.close() }
         alert.addAction(ok)
         alert.preferredAction = ok
+        alert.fillPreferredActionDarkGreen()
         show(alert, in: scene)
     }
 

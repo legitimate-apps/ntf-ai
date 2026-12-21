@@ -665,6 +665,16 @@ extension View {
     }
 }
 
+// MARK: Questions
+
+extension UIAlertController {
+    /// The preferred button is filled with the tint and has white type, in dark mode too: always the dark green, never mint.
+    func fillPreferredActionDarkGreen() {
+        guard #available(iOS 26, *) else { return }
+        view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+    }
+}
+
 // MARK: Chrome vocabulary (1.26 small-elements pass)
 
 /// One symbol per concept. Menus and context menus use the outline form, swipe actions the filled
