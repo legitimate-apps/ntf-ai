@@ -326,7 +326,15 @@ final class NavigationPilotUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if springboard.buttons["Allow"].waitForExistence(timeout: 1) { springboard.buttons["Allow"].tap() }
         openTopics()
-        openSettings("settings-help", "settings-notification-status")
+        tab("Settings")
+        // The SE loads the lower Settings rows only after scrolling.
+        for id in ["settings-help", "settings-notification-status"] {
+            let row = app.descendants(matching: .any)[id].firstMatch
+            scrollUntilHittable(row, max: 6)
+            XCTAssertTrue(row.isHittable, id)
+            row.tap()
+            pause(0.7)
+        }
         let first = app.staticTexts["ntfy.sh"].firstMatch
         for _ in 0..<10 { if first.exists && first.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(first.exists, "the ntfy.sh group row")
