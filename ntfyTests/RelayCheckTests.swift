@@ -556,11 +556,15 @@ final class NotificationVerdictTests: XCTestCase {
         XCTAssertTrue(choices().quiet?.contains(QuietHours.clock(hours.end)) == true)
         XCTAssertTrue(choices().quiet?.contains(String(localized: "Urgent messages (priority 5) can still notify you.")) == true)
         XCTAssertTrue(choices().quiet?.contains(String(localized: "Allowed topics can still notify you.")) == true)
+        XCTAssertEqual(choices().quietTitle, String(localized: "Quiet hours are on until \(QuietHours.clock(hours.end))"))
+        XCTAssertEqual(choices().exceptions?.contains(QuietHours.clock(hours.end)), false, "the title already says until when")
         hours.days = []
         XCTAssertNil(choices().quiet)
+        XCTAssertNil(choices().quietTitle)
         hours.days = [previous]
         hours.allowUrgent = false
         hours.exceptions = []
+        XCTAssertNil(choices().exceptions)
         XCTAssertEqual(choices().quiet, String(localized: "Quiet hours are on until \(QuietHours.clock(hours.end))."))
         hours.exceptions = ["first", "allowed"].map { topicUrl(baseUrl: base, topic: $0) }
         XCTAssertNil(choices().quiet)

@@ -87,6 +87,28 @@ final class ManagedConfigurationTests: XCTestCase {
         XCTAssertTrue(row.appOnly)
         XCTAssertEqual(subscriber.calls.count, binds, "nothing binds it")
     }
+    /// Firebase writes its pending topics to defaults inside its own lock, on a background thread. If that write waited
+    /// for the main thread while the main thread waited for the lock, the app froze for good (up to 1.46).
+    func testADefaultsWriteInsideALockNeverWaitsForTheMainThread() {
+        subject.start()
+        drain()
+        let lock = NSLock()
+        let locked = DispatchSemaphore(value: 0)
+        let written = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { [defaults] in
+            lock.lock()
+            locked.signal()
+            defaults?.set(UUID().uuidString, forKey: "pendingTopics")
+            lock.unlock()
+            written.signal()
+        }
+        locked.wait()
+        let taken = lock.lock(before: Date().addingTimeInterval(5))
+        if taken { lock.unlock() }
+        XCTAssertTrue(taken, "the main thread can take the lock")
+        XCTAssertEqual(written.wait(timeout: .now() + 5), .success)
+    }
+
     func testReapplyAndNewReaderDoNotDuplicateOrRepeatFCMOrPoll() throws {
         let configuration: [String: Any] = ["defaultServer": server, "topics": [topic("alerts")]]
         apply(configuration)

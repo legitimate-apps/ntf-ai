@@ -165,6 +165,11 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         Form {
+            // Where people look first when alerts stop. It stays in Help and feedback too.
+            Section {
+                NavigationLink(DeliveryHealthCopy.status) { NotificationStatusPage() }
+                    .accessibilityIdentifier("notifications-status")
+            }
             Section(footer: VStack(alignment: .leading, spacing: 4) {
                 Text(NtfyShBridgeCopy.settingFooter)
                 if let url = URL(string: Config.privacyUrl) {

@@ -421,10 +421,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         }
     }
 
+    /// A screen waits for this (Add topic closes on it), so it always answers: with what was last read, if the system
+    /// is too slow to say.
     func notificationAuthorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            DispatchQueue.main.async { completion(settings.authorizationStatus) }
+        Self.answer(within: 3, otherwise: { self.notificationAuthorizationStatus }, from: { reply in
+            UNUserNotificationCenter.current().getNotificationSettings { reply($0.authorizationStatus) }
+        }, completion: completion)
+    }
+
+    /// Calls `completion` once, on the main queue: with what `ask` replies, or `fallback` when it takes too long.
+    static func answer<Value>(within seconds: TimeInterval, otherwise fallback: @escaping () -> Value,
+                              from ask: (@escaping (Value) -> Void) -> Void, completion: @escaping (Value) -> Void) {
+        var answered = false // main queue only
+        func finish(_ value: Value) {
+            guard !answered else { return }
+            answered = true
+            completion(value)
         }
+        ask { value in DispatchQueue.main.async { finish(value) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if !answered { finish(fallback()) } }
     }
 
     /// The system's question, asked by something the person just did that needs it (a test, a new topic, a copied

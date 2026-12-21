@@ -33,11 +33,15 @@ final class ManagedConfiguration: NSObject {
         observers.append(NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.refresh() })
+        // Never `queue: .main` here: the thread that writes a default would wait for the main thread, and it can hold a
+        // lock the main thread wants. Firebase saves its pending topics inside one, which froze the app for good (1.47).
         observers.append(NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: defaults, queue: .main
+            forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
         ) { [weak self] _ in
-            guard let self, self.snapshot() != self.lastRead else { return }
-            self.refresh()
+            DispatchQueue.main.async {
+                guard let self, self.snapshot() != self.lastRead else { return }
+                self.refresh()
+            }
         })
         refresh()
     }

@@ -2671,6 +2671,7 @@ struct FoldHeader: View {
     @ObservedObject var fold: SectionFold = .shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.foldHeaderAction) private var headerAction
+    @Environment(\.dynamicTypeSize) private var typeSize
     let id: String
     let title: String
     var symbol: String? = nil
@@ -2681,42 +2682,60 @@ struct FoldHeader: View {
     var body: some View {
         let collapsed = fold.isCollapsed(id)
         let a11y = FoldHeaderAccessibility(title: title, count: count, collapsed: collapsed)
-        HStack(spacing: 0) {
-            Button(action: toggle) {
-                HStack(spacing: 8) {
-                    if let symbol {
-                        Image(systemName: symbol).foregroundColor(InboxColor.ink)
-                    }
-                    Text(title).foregroundColor(.primary)
-                    Spacer(minLength: 8)
+        Group {
+            if typeSize.isAccessibilitySize, count != nil, accessory != nil {
+                // Beside the menu and the count the title had so little room that its words broke in the middle.
+                VStack(alignment: .trailing, spacing: 0) {
+                    titleButton(a11y)
+                    HStack(spacing: 0) { controls(collapsed: collapsed) }
                 }
-                .frame(maxWidth: .infinity, minHeight: FoldHeaderAccessibility.minimumHitHeight, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(a11y.label)
-            .accessibilityValue(a11y.value)
-            .accessibilityAddTraits(a11y.traits)
-            .accessibilityIdentifier(identifier ?? id)
-            .modifier(FoldHeaderActionModifier(action: headerAction))
-            if let accessory { accessory }
-            Button(action: toggle) {
-                HStack(spacing: 8) {
-                    if let count {
-                        Text(count.formatted()).foregroundColor(.secondary)
-                    }
-                    chevron(collapsed: collapsed)
+            } else {
+                HStack(spacing: 0) {
+                    titleButton(a11y)
+                    controls(collapsed: collapsed)
                 }
-                .padding(.leading, 8)
-                .frame(minHeight: FoldHeaderAccessibility.minimumHitHeight)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityHidden(true)
         }
         .font(.headline)
         .textCase(nil)
+    }
+
+    private func titleButton(_ a11y: FoldHeaderAccessibility) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                if let symbol {
+                    Image(systemName: symbol).foregroundColor(InboxColor.ink)
+                }
+                Text(title).foregroundColor(.primary)
+                Spacer(minLength: 8)
+            }
+            .frame(maxWidth: .infinity, minHeight: FoldHeaderAccessibility.minimumHitHeight, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11y.label)
+        .accessibilityValue(a11y.value)
+        .accessibilityAddTraits(a11y.traits)
+        .accessibilityIdentifier(identifier ?? id)
+        .modifier(FoldHeaderActionModifier(action: headerAction))
+    }
+
+    @ViewBuilder private func controls(collapsed: Bool) -> some View {
+        if let accessory { accessory }
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                if let count {
+                    Text(count.formatted()).foregroundColor(.secondary)
+                }
+                chevron(collapsed: collapsed)
+            }
+            .padding(.leading, 8)
+            .frame(minHeight: FoldHeaderAccessibility.minimumHitHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
     }
 
     private func toggle() {

@@ -284,10 +284,15 @@ struct SubscriptionAddView: View {
         if !isValidTopicName(sanitizedTopic) {
             return String(localized: "Topic names can only use letters, numbers, dashes and underscores, up to 64 characters.")
         }
-        if store.getSubscription(baseUrl: selectedBaseUrl, topic: sanitizedTopic) != nil {
+        if alreadySubscribed {
             return String(localized: "You're already subscribed to \(topicShortUrl(baseUrl: selectedBaseUrl, topic: sanitizedTopic)).")
         }
         return defaultText
+    }
+
+    /// Not while this sheet is adding the topic: it is saved a moment before the sheet closes.
+    private var alreadySubscribed: Bool {
+        !loading && store.getSubscription(baseUrl: selectedBaseUrl, topic: sanitizedTopic) != nil
     }
 
     /// Where messages go, shown before subscribing so the address isn't a surprise afterwards.
@@ -302,7 +307,7 @@ struct SubscriptionAddView: View {
             return false
         } else if selectedBaseUrl.range(of: "^https?://.+", options: .regularExpression, range: nil, locale: nil) == nil {
             return false
-        } else if store.getSubscription(baseUrl: selectedBaseUrl, topic: sanitizedTopic) != nil {
+        } else if alreadySubscribed {
             return false
         }
         return true

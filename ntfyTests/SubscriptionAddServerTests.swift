@@ -270,6 +270,24 @@ final class SubscriptionAddServerTests: XCTestCase {
         wait(for: [opened], timeout: 5)
     }
 
+    /// Add topic closes on this answer, so one the system never gives must not hold the sheet open.
+    @MainActor
+    func testAQuestionTheSystemNeverAnswersFallsBackOnce() {
+        var answers: [String] = []
+        var late: ((String) -> Void)?
+        let answered = expectation(description: "fell back")
+        AppDelegate.answer(within: 0.2, otherwise: { "last known" }, from: { late = $0 }) { answers.append($0); answered.fulfill() }
+        wait(for: [answered], timeout: 5)
+        late?("too late")
+        let prompt = expectation(description: "answered")
+        AppDelegate.answer(within: 0.2, otherwise: { "last known" }, from: { $0("now") }) { answers.append($0); prompt.fulfill() }
+        wait(for: [prompt], timeout: 5)
+        let settled = expectation(description: "nothing else arrives")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+        XCTAssertEqual(answers, ["last known", "now"])
+    }
+
     /// 1.45: "Connect an AI or app" opens only when asked for. A name typed on the default server used to open it after
     /// Subscribe; only the first-run choice still does.
     @MainActor

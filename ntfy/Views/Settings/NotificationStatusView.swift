@@ -104,21 +104,29 @@ enum NotificationVerdict: Equatable {
 
 struct NotificationChoices {
     let muted: Int
+    /// Quiet hours in force now, as a title, and what still gets through them.
+    let quietTitle: String?
+    let exceptions: String?
+    /// Both as sentences, for under another title.
     let quiet: String?
 
     init(_ rows: [Subscription], hours: QuietHours, now: Date) {
         let audible = rows.filter { !TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly, now: now) }
         muted = rows.count - audible.count
-        guard hours.contains(now) else { quiet = nil; return }
+        guard hours.contains(now) else { quietTitle = nil; exceptions = nil; quiet = nil; return }
         let silenced = audible.filter {
             hours.isQuiet(baseUrl: $0.baseUrl ?? "", topic: $0.topic ?? "", priority: nil, now: now)
         }
-        guard rows.isEmpty || !silenced.isEmpty else { quiet = nil; return }
-        var line = hours.start == hours.end ? String(localized: "Quiet hours are on.")
-            : String(localized: "Quiet hours are on until \(QuietHours.clock(hours.end)).")
-        if hours.allowUrgent { line += " " + String(localized: "Urgent messages (priority 5) can still notify you.") }
-        if silenced.count < audible.count { line += " " + String(localized: "Allowed topics can still notify you.") }
-        quiet = line
+        guard rows.isEmpty || !silenced.isEmpty else { quietTitle = nil; exceptions = nil; quiet = nil; return }
+        let allDay = hours.start == hours.end
+        let end = QuietHours.clock(hours.end)
+        quietTitle = allDay ? String(localized: "Quiet hours are on") : String(localized: "Quiet hours are on until \(end)")
+        var through: [String] = []
+        if hours.allowUrgent { through.append(String(localized: "Urgent messages (priority 5) can still notify you.")) }
+        if silenced.count < audible.count { through.append(String(localized: "Allowed topics can still notify you.")) }
+        exceptions = through.isEmpty ? nil : through.joined(separator: " ")
+        let sentence = allDay ? String(localized: "Quiet hours are on.") : String(localized: "Quiet hours are on until \(end).")
+        quiet = ([sentence] + through).joined(separator: " ")
     }
 }
 
@@ -275,6 +283,10 @@ struct NotificationStatusView: View {
             registered: delegate.hasPhoneRegistration && delegate.hasPushRegistration,
             graceExpired: graceExpired && !repairing, online: network.online,
             reliesOnBridge: needsRead, status: current, faults: held.faults, pending: held.pending, warnings: !delegate.notificationSwitches.warnings().isEmpty)
+        let choices = NotificationChoices(subscriptions.subscriptions, hours: hours, now: now)
+        // "Ready" would be the wrong headline while quiet hours hold most messages back.
+        let quietTitle = verdict == .ready ? choices.quietTitle : nil
+        let title = quietTitle ?? verdict.title
         Section {
             VStack(alignment: .leading, spacing: 10) {
                 if verdict == .checking {
@@ -284,17 +296,17 @@ struct NotificationStatusView: View {
                     }
                 } else {
                     // Inline so subsequent lines have the full row width at accessibility sizes.
-                    let icon = verdict.icon
-                    (Text(icon).foregroundColor(verdict == .ready ? Color("BrandControlFill") : verdict == .settingUp ? .secondary : .orange)
-                        + Text(" ") + Text(verdict.title))
+                    let icon = quietTitle == nil ? verdict.icon : Image(systemName: "moon.fill")
+                    (Text(icon).foregroundColor(quietTitle != nil || verdict == .settingUp ? .secondary
+                                                : verdict == .ready ? Color("BrandControlFill") : .orange)
+                        + Text(" ") + Text(title))
                         .font(.headline).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(verdict.title)
+                        .accessibilityLabel(title)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("notification-verdict")
                 }
                 if verdict.showsChoices {
-                    let choices = NotificationChoices(subscriptions.subscriptions, hours: hours, now: now)
-                    if let quiet = choices.quiet {
+                    if let quiet = quietTitle == nil ? choices.quiet : choices.exceptions {
                         Text(quiet).font(.subheadline).foregroundColor(.secondary)
                     }
                     if choices.muted > 0 {
