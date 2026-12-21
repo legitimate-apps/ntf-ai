@@ -96,18 +96,10 @@ struct TopicSectionHeader: View {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.3, dampingFraction: 0.9)) { SectionFold.shared.toggle(id) }
         } label: {
             HStack(spacing: 8) {
-                if typeSize.isAccessibilitySize {
-                    // On one line, the marks leave a name so little room that it breaks inside a word.
-                    VStack(alignment: .leading, spacing: 4) {
-                        name
-                        if unread > 0 || (collapsed && waiting) { HStack(spacing: 8) { marks } }
-                    }
-                    Spacer(minLength: 8)
-                } else {
-                    name
-                    Spacer(minLength: 8)
-                    marks
-                }
+                name
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                marks
+                if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundColor(.secondary)
                     .frame(minWidth: 16)
                     .rotationEffect(.degrees(collapsed ? -90 : 0))
@@ -133,7 +125,7 @@ struct TopicSectionHeader: View {
         if collapsed && waiting {
             Image(systemName: "hand.raised.fill").font(.subheadline).foregroundColor(InboxColor.ink)
         }
-        if unread > 0 { UnreadBadge(count: unread) }
+        if unread > 0 { UnreadBadge(count: unread).fixedSize() }
     }
 }
 
@@ -477,17 +469,36 @@ private struct TopicTicksSection: View {
 private extension View {
     /// Says that nothing is unsubscribed before a group goes.
     func deleteGroupAlert(_ group: Binding<TopicGroup?>, then: @escaping () -> Void = {}) -> some View {
-        alert(String(localized: "Delete \(group.wrappedValue?.name ?? "")?"),
-              isPresented: Binding(get: { group.wrappedValue != nil }, set: { if !$0 { group.wrappedValue = nil } }),
-              presenting: group.wrappedValue) { chosen in
-            Button(String(localized: "Delete group"), role: .destructive) {
-                TopicGroupStore.shared.delete(chosen)
-                then()
-            }
-            // Return cancels; it must never delete.
-            Button(String(localized: "Cancel"), role: .cancel) {}.keyboardShortcut(.defaultAction)
-        } message: { _ in
-            Text(String(localized: "Its topics stay, and aren't in a group any more. Nothing is unsubscribed."))
-        }
+        background(GroupDeletionPrompt(group: group, then: then))
+    }
+}
+
+/// Set the preferred action on the actual Cancel action. Without one, Return can delete.
+struct GroupDeletionPrompt: UIViewControllerRepresentable {
+    @Binding var group: TopicGroup?
+    let then: () -> Void
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        UIViewController()
+    }
+
+    func updateUIViewController(_ host: UIViewController, context: Context) {
+        guard let chosen = group, host.presentedViewController == nil else { return }
+        host.present(Self.alert(for: chosen, cancel: { group = nil }, delete: {
+            group = nil
+            TopicGroupStore.shared.delete(chosen)
+            then()
+        }), animated: true)
+    }
+
+    static func alert(for group: TopicGroup, cancel: @escaping () -> Void, delete: @escaping () -> Void) -> UIAlertController {
+        let alert = UIAlertController(title: String(localized: "Delete \(group.name)?"),
+                                      message: String(localized: "Its topics stay, and aren't in a group any more. Nothing is unsubscribed."),
+                                      preferredStyle: .alert)
+        let safe = UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in cancel() }
+        alert.addAction(safe)
+        alert.addAction(UIAlertAction(title: String(localized: "Delete group"), style: .destructive) { _ in delete() })
+        alert.preferredAction = safe
+        return alert
     }
 }

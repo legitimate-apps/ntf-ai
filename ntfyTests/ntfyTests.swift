@@ -12373,10 +12373,12 @@ final class MacKeyboardTests: XCTestCase {
     }
 
     /// Return on "Delete group?" cancels (1.46): the group goes only on a tap of Delete group.
+    @MainActor
     func testReturnOnDeleteGroupCancels() throws {
-        let text = try source("ntfy/Views/Subscriptions/TopicGroupsView.swift")
-        XCTAssertTrue(text.contains("Button(String(localized: \"Cancel\"), role: .cancel) {}.keyboardShortcut(.defaultAction)"))
-        XCTAssertEqual(count(".keyboardShortcut(.defaultAction)", in: text), 1, "nothing else in the groups screen answers Return")
+        let alert = GroupDeletionPrompt.alert(for: TopicGroup(id: "a", name: "Home"), cancel: {}, delete: {})
+        let preferred = try XCTUnwrap(alert.preferredAction)
+        XCTAssertEqual(preferred.style, .cancel)
+        XCTAssertTrue(alert.actions.contains { $0.style == .destructive })
     }
 
     /// Return in Add topic's topic field never subscribes: the server choice sits below it, and a
