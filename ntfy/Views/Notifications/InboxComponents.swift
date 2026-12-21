@@ -2686,7 +2686,7 @@ struct FoldHeader: View {
             if typeSize.isAccessibilitySize, count != nil, accessory != nil {
                 // Beside the menu and the count the title had so little room that its words broke in the middle.
                 VStack(alignment: .trailing, spacing: 0) {
-                    titleButton(a11y)
+                    titleButton(a11y, inlineSymbol: true)
                     HStack(spacing: 0) { controls(collapsed: collapsed) }
                 }
             } else {
@@ -2700,13 +2700,19 @@ struct FoldHeader: View {
         .textCase(nil)
     }
 
-    private func titleButton(_ a11y: FoldHeaderAccessibility) -> some View {
+    /// `inlineSymbol`: the symbol is part of the first line, so the lines after it have the full width.
+    private func titleButton(_ a11y: FoldHeaderAccessibility, inlineSymbol: Bool = false) -> some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
-                if let symbol {
-                    Image(systemName: symbol).foregroundColor(InboxColor.ink)
+                if let symbol, inlineSymbol {
+                    (Text(Image(systemName: symbol)).foregroundColor(InboxColor.ink) + Text(" ") + Text(title))
+                        .foregroundColor(.primary)
+                } else {
+                    if let symbol {
+                        Image(systemName: symbol).foregroundColor(InboxColor.ink)
+                    }
+                    Text(title).foregroundColor(.primary)
                 }
-                Text(title).foregroundColor(.primary)
                 Spacer(minLength: 8)
             }
             .frame(maxWidth: .infinity, minHeight: FoldHeaderAccessibility.minimumHitHeight, alignment: .leading)
