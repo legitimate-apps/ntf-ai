@@ -1272,6 +1272,27 @@ final class SingleMessagePollTests: XCTestCase {
         }
     }
 
+    /// A request limit frees up in seconds. Giving up at once put "Open the app to load it" on the Lock
+    /// Screen while the server had the message (Test iPhone, 2026-12-21).
+    func testALimitedReadIsAskedAgainInsideTheDeadline() {
+        func limited(_ retryAfter: String? = nil, _ condition: String? = nil) -> (Message?, Error?) {
+            (nil, PollHTTPError(status: 429, retryAfter: retryAfter, retryCondition: condition))
+        }
+        let (message, error, attempts, time) = run([limited(), limited("3"), (nil, PollEmptyResult()), (self.message(), nil)])
+        XCTAssertEqual(message?.message, "real text")
+        XCTAssertNil(error)
+        XCTAssertEqual(attempts, 4)
+        XCTAssertEqual(time.delays, [2, 4, 0.4])
+        let (_, stillLimited, tries, end) = run([limited(), limited(), limited(), (self.message(), nil)])
+        XCTAssertEqual(PollFailure.classify(stillLimited), .rateLimited)
+        XCTAssertEqual(tries, 3)
+        XCTAssertLessThanOrEqual(end.now, NotificationServiceTiming.pollTimeout)
+        // A server that names a longer wait, or says waiting won't help, is believed.
+        for answer in [limited("60"), limited("60", "time"), limited(nil, "state-change")] {
+            XCTAssertEqual(run([answer, (self.message(), nil)]).2, 1)
+        }
+    }
+
     /// Every retry empty: the server consistently says it doesn't have the message (review-130 #11).
     func testRetriesStayInsideTheDeadlineAndAConsistentEmptyIsMissing() {
         let (message, error, attempts, time) = run([], answerTakes: 0.3)

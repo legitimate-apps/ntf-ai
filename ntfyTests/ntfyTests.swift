@@ -10166,7 +10166,7 @@ final class NSEAuthFallbackTests: XCTestCase {
             delivered.fulfill()
         }
         if expire { service.serviceExtensionTimeWillExpire() }
-        wait(for: [delivered], timeout: 5)
+        wait(for: [delivered], timeout: 12) // a 429 is asked again for up to 8 s
         withExtendedLifetime(service) {}
     }
 

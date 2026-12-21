@@ -317,7 +317,7 @@ enum InboxUnreachable {
     static func title(_ subscriptions: [Subscription], health: [String: TopicDeliveryHealth]) -> String? {
         let hosts = Set(subscriptions.compactMap { subscription -> String? in
             guard health[subscription.objectID.uriRepresentation().absoluteString]?.failure == .unreachable,
-                  let baseUrl = subscription.baseUrl else { return nil }
+                  let baseUrl = subscription.baseUrl.map(HostedServer.publicURL) else { return nil }
             guard let url = URL(string: baseUrl), let host = url.host else { return baseUrl }
             return url.port.map { "\(host):\($0)" } ?? host
         })

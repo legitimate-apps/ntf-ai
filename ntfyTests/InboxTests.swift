@@ -3350,6 +3350,29 @@ final class InboxRedrawTests: XCTestCase {
 
     private func settle(_ seconds: TimeInterval = 0.1) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Messages the app loads itself reach the view context by a merge, not a save, so the Inbox tab said 9
+    /// while its topics added up to 11 (Test iPhone, 2026-12-21).
+    func testMessagesTheAppLoadedMoveTheUnreadNumber() throws {
+        XCTAssertTrue(AppDelegate.badgeSignals.contains(Store.didStorePoll))
+        let store = Store(inMemory: true)
+        let topic = store.saveSubscription(baseUrl: "https://home.example", topic: "garden")
+        let request = try XCTUnwrap(store.pollRequest(for: topic))
+        let told = expectation(forNotification: Store.didStorePoll, object: nil) { _ in store.totalUnreadCount() == 2 }
+        _ = store.save(notificationsFromMessages: (1...2).map {
+            Message(id: "p\($0)", time: 1_800_000_000 + Int64($0), event: "message", topic: "garden", message: "water")
+        }, polledWith: request)
+        wait(for: [told], timeout: 5)
+    }
+
+    func testTheUnreachableLineNamesOurServerByItsCurrentName() {
+        let store = Store(inMemory: true)
+        let topic = store.saveSubscription(baseUrl: "https://ntf-ai.app", topic: "garden")
+        var down = TopicDeliveryHealth()
+        down.record(.unreachable)
+        XCTAssertEqual(InboxUnreachable.title([topic], health: [topic.objectID.uriRepresentation().absoluteString: down]),
+                       String(localized: "Can't reach \("ntf-ai.app")"))
+    }
+
     func testAPollThatBringsNothingNewRedrawsNothing() {
         let monitor = DeliveryHealthMonitor(defaults: nil)
         let topics = (0..<12).map { "topic-\($0)" }

@@ -7,9 +7,12 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 ## 1.47.0
 
 - Fixed: the Inbox didn't scroll when your swipe started on an answer button such as Approve or Reject.
+- Fixed: the number on the Inbox and on the app icon didn't count messages the app loaded itself, for example when you opened it, until something else changed.
 - Fixed: notif could stop responding while it set up notifications for many topics at once.
 - Notification status is also under Settings > Notifications, and its headline says when quiet hours are on.
 - Add topic no longer says you're already subscribed to the topic it is adding, and it closes even if the system is slow to say whether notifications are allowed.
+- When a server says it has too many requests, a notification tries again for a few seconds before it says to open the app.
+- The line that says a server can't be reached calls our server ntf-ai.app.
 - At the largest text sizes, Waiting on you has a line to itself, so its words don't break in the middle.
 - Notification status shows when you’re offline, which topics are still being set up and what’s keeping alerts quiet. Send a test to check whether a notification reaches this device.
 - Cancelling a swipe to unsubscribe, sign out or revoke a key keeps the row in place.

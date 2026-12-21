@@ -366,6 +366,10 @@ class Store: ObservableObject {
     static let didResetHistory = Foundation.Notification.Name("ntfy.storeDidResetHistory")
     /// A batch read or merged extension history changed rows outside a view-context save.
     static let didChangeRemotely = Foundation.Notification.Name("ntfy.storeDidChangeRemotely")
+    /// A poll's rows are in the view context. They get there by a merge, which is neither a save of that
+    /// context nor another process's change, so the unread number listens for this too: without it, messages
+    /// loaded on opening the app left the Inbox tab, the app icon and Mark all read as they were (1.39 to 1.46).
+    static let didStorePoll = Foundation.Notification.Name("ntfy.storeDidStorePoll")
     /// UserInfo key carrying `Set<NSManagedObjectID>` of Notification rows updated in another process
     /// (e.g. NSE sequence updates / agent reminders) that may not yet be registered in `viewContext`.
     static let remoteUpdatedNotificationIDsKey = "remoteUpdatedNotificationIDs"
@@ -2005,6 +2009,8 @@ class Store: ObservableObject {
         viewContext.performAndWait {
             NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [viewContext])
         }
+        // Later, not here: a poll's thread must not wait for main (the topic setup freeze, #219).
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didStorePoll, object: nil) }
     }
     /// Tests put an invalid row here to make the poll context's save fail for real.
     var pollContextFaultForTesting: ((NSManagedObjectContext) -> Void)?

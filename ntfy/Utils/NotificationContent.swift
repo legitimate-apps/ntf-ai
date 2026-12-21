@@ -35,13 +35,16 @@ struct PollMissingResult: Error, Equatable {}
 /// yet". ntfy.sh writes its message cache in batches, so for about 0.6 to 1.9 s after a publish its
 /// `?poll=1&id=` answers 200 with an empty body, and the bridge's wake-up often lands inside that
 /// window (device repro 2026-11-21: 2 of 11 showed the fallback). Any server with batched cache
-/// writes can do the same. Real errors (network, HTTP status, a timeout) are not retried.
+/// writes can do the same. "Too many requests" is asked again too: everyone on one network shares
+/// that limit, and a place frees up every few seconds (Test iPhone, 2026-12-21: an alert said "Open the
+/// app to load it" within 0.3 s). Other errors (network, HTTP status, a timeout) are not retried.
 ///
 /// Everything happens before `deadline`, a point on `clock` (monotonic uptime): a retry that
 /// dequeues too late doesn't start, an answer after it is dropped, and at the cutoff the read in
 /// flight is cancelled and the completion runs (once) with a timeout.
 enum SingleMessagePoll {
     static let emptyRetryDelays: [TimeInterval] = [0.4, 0.8, 1.6, 3.2]
+    static let limitedRetryDelays: [TimeInterval] = [2, 4]
     /// A wake-up for a message older than this isn't racing the server's cache write: one read.
     static let oldWakeAge: TimeInterval = 60
     /// Least time worth starting a read with.
@@ -53,6 +56,17 @@ enum SingleMessagePoll {
     static func delays(messageAge: TimeInterval?) -> [TimeInterval] {
         guard let messageAge, messageAge > oldWakeAge else { return emptyRetryDelays }
         return []
+    }
+
+    /// How long to wait after a 429, or nil to give up: the server's own Retry-After counts when it's longer.
+    static func limitedDelay(_ error: Error?, tries: Int, now: Date = Date()) -> TimeInterval? {
+        guard tries < limitedRetryDelays.count, let http = error as? PollHTTPError, http.status == 429 else { return nil }
+        let own = limitedRetryDelays[tries]
+        switch RetryDirective.parse(condition: http.retryCondition, retryAfter: http.retryAfter, now: now) {
+        case .time(let delay): return max(own, delay)
+        case .stateChange, .requestChange: return nil
+        case nil: return max(own, PollTiming.retryDelay(http.retryAfter, now: now) ?? 0)
+        }
     }
 
     static func run(deadline: TimeInterval,
@@ -68,6 +82,7 @@ enum SingleMessagePoll {
         var done = false
         var cancel: (() -> Void)?
         var attempts = 0
+        var limited = 0
         func complete(_ message: Message?, _ error: Error?) {
             lock.lock()
             guard !done else { lock.unlock(); return }
@@ -88,10 +103,15 @@ enum SingleMessagePoll {
             guard !done else { return }
             let left = deadline - clock()
             guard left >= minimumRead else { complete(nil, index == 0 ? URLError(.timedOut) : PollEmptyResult()); return }
-            attempts = index + 1
+            attempts += 1
             let handle = fetch(left) { message, error in
                 guard clock() <= deadline else { complete(nil, URLError(.timedOut)); return }
                 if let message { complete(message, nil); return }
+                if let wait = limitedDelay(error, tries: limited), clock() + wait + minimumRead <= deadline {
+                    limited += 1
+                    schedule(wait) { attempt(index) }
+                    return
+                }
                 guard error is PollEmptyResult else { complete(nil, error); return }
                 guard index < delays.count else { complete(nil, PollMissingResult()); return }
                 // Leave time for the next answer, or give up with an inconclusive empty read.

@@ -274,6 +274,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
     @Published private(set) var unreadCount = 0
     private var badgeObservers: [NSObjectProtocol] = []
 
+    /// What moves the unread number besides the view context's own saves.
+    static let badgeSignals: [Foundation.Notification.Name] = [
+        // Retention, extension history, and batch reads that bypass a view-context save.
+        Store.didChangeRemotely,
+        // Messages the app loaded itself.
+        Store.didStorePoll,
+        // Returning to the foreground, where neither of the above is guaranteed to have reached us.
+        UIApplication.didBecomeActiveNotification,
+    ]
+
     /// Keeps the app icon badge in step with the number of unread notifications (ntfy#1462).
     ///
     /// Delivery pushes the badge *up* from the notification payload itself
@@ -289,13 +299,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             // Every in-app mutation: read/unread toggles, opening a topic, deletes, unsubscribes.
             center.addObserver(forName: .NSManagedObjectContextDidSave, object: Store.shared.context,
                                queue: .main, using: refresh),
-            // Retention, extension history, and batch reads that bypass a view-context save.
-            center.addObserver(forName: Store.didChangeRemotely, object: nil,
-                               queue: .main, using: refresh),
-            // Returning to the foreground, where neither of the above is guaranteed to have reached us.
-            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
-                               queue: .main, using: refresh),
-        ]
+        ] + Self.badgeSignals.map { center.addObserver(forName: $0, object: nil, queue: .main, using: refresh) }
         refreshAppIconBadge()
     }
 
