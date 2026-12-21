@@ -140,7 +140,7 @@ struct InboxView: View {
     private var rowsList: some View {
         List {
             if let unreachable = InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) {
-                InboxUnreachableRow(title: unreachable)
+                InboxUnreachableRow(title: unreachable, refresh: refreshInbox)
                 if waiting.notifications.isEmpty && activity.notifications.isEmpty {
                     emptyInbox.contents
                         .listRowInsets(EdgeInsets())
@@ -213,9 +213,7 @@ struct InboxView: View {
         .listStyle(.plain)
         .modifier(ReadableCardWidth())
         .animation(.default, value: waiting.notifications.map(\.objectID))
-        .refreshable {
-            await SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: true)
-        }
+        .refreshable { await refreshInbox() }
         .overlay(Group {
             if showCopied {
                 CopiedToast()
@@ -224,6 +222,10 @@ struct InboxView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         })
+    }
+
+    private func refreshInbox() async {
+        await SubscriptionManager(store: store).pollAll(store.getSubscriptions() ?? [], manual: true)
     }
 
     private var activityMore: some View {
@@ -329,7 +331,7 @@ enum InboxUnreachable {
 
 struct InboxUnreachableRow: View {
     let title: String
-    @Environment(\.refresh) private var refresh
+    let refresh: () async -> Void
     @Environment(\.dynamicTypeSize) private var size
     @State private var retrying = false
 
@@ -348,7 +350,7 @@ struct InboxUnreachableRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("inbox-unreachable")
             Button {
-                guard let refresh, !retrying else { return }
+                guard !retrying else { return }
                 retrying = true
                 Task {
                     await refresh()
