@@ -1475,17 +1475,21 @@ extension NavigationPilotUITests {
     func testDraggingFromAnAnswerButtonScrollsTheInbox() {
         launchInbox()
         let waiting = waitingCount()
+        // On an iPad the open message has the same title and buttons beside the list: take the list's.
+        let title = app.staticTexts.matching(NSPredicate(format: "label == 'Probe question 0?'")).allElementsBoundByIndex
+            .min { $0.frame.minX < $1.frame.minX }!
         for name in ["Approve", "Reject"] {
-            let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 5))
-            let title = app.staticTexts["Probe question 1?"].firstMatch
+            let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.min {
+                hypot($0.frame.minX - title.frame.minX, $0.frame.minY - title.frame.minY)
+                    < hypot($1.frame.minX - title.frame.minX, $1.frame.minY - title.frame.minY)
+            }!
             let from = title.frame.minY
             let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.3)
             pause()
             XCTAssertLessThan(title.frame.minY, from - 60, "a drag from \(name) scrolls the list")
             XCTAssertTrue(app.navigationBars["Inbox"].exists)
-            let back = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45))
+            let back = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.45))
             back.press(forDuration: 0.05, thenDragTo: back.withOffset(CGVector(dx: 0, dy: 320)))
             pause(1)
         }
