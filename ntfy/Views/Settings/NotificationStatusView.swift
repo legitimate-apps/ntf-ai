@@ -2,6 +2,8 @@
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
 import SwiftUI
 import UIKit
+import CoreData
+import UserNotifications
 
 struct NotificationPermissionBanner: View {
     @EnvironmentObject private var delegate: AppDelegate
@@ -38,6 +40,74 @@ struct NotificationStatusRow: View {
     }
 }
 
+enum NotificationVerdict: Equatable {
+    case checking, off, ask, unreachable, held, warnings, ready
+
+    static func evaluate(permission: UNAuthorizationStatus?, registered: Bool, graceExpired: Bool,
+                         readingBridge: Bool, affected: Int, warnings: Bool) -> Self {
+        guard let permission else { return .checking }
+        if permission == .denied { return .off }
+        if permission == .notDetermined { return .ask }
+        guard registered else { return graceExpired ? .unreachable : .checking }
+        if readingBridge { return .checking }
+        if affected > 0 { return .held }
+        return warnings ? .warnings : .ready
+    }
+
+    var title: String {
+        switch self {
+        case .checking: return String(localized: "Checking notifications…")
+        case .off: return String(localized: "Notifications are off")
+        case .ask: return String(localized: "Notifications aren't allowed yet")
+        case .unreachable: return String(localized: "This device can't be reached yet")
+        case .held: return String(localized: "Some topics can't notify you")
+        case .warnings:
+            let system = FirstRunDevice.onMac ? "macOS" : UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"
+            return String(localized: "\(system) may hide some notifications")
+        case .ready: return String(localized: "Ready for notifications")
+        }
+    }
+
+    var nextStep: String {
+        switch self {
+        case .off, .warnings: return DeliveryHealthCopy.openSettings
+        case .held: return DeliveryHealthCopy.pendingTopics
+        case .checking, .ask, .unreachable, .ready: return DeliveryHealthCopy.repair
+        }
+    }
+}
+
+struct HeldTopic: Identifiable {
+    let subscription: Subscription
+    let reason: NtfyShBridge.TopicHold
+    var id: NSManagedObjectID { subscription.objectID }
+
+    static func list(_ subscriptions: [Subscription], report: NtfyShBridge.Report) -> [Self] {
+        var holds: [String: [String: NtfyShBridge.TopicHold]] = [:]
+        for group in report.groups {
+            for row in group.held { holds[group.server, default: [:]][row.topic] = row.hold }
+        }
+        return subscriptions.compactMap { row in
+            guard !TopicMute.isQuiet(until: row.mutedUntil, appOnly: row.appOnly),
+                  let base = row.baseUrl, let name = row.topic else { return nil }
+            let server = NtfyShAddress.canonicalize(base) ?? normalizeBaseUrl(base)
+            let hold = holds[server]?[name] ?? (row.fcmSubscribed ? nil : .pushNotReady)
+            guard let hold, hold != .bridgeOff, hold != .removalPending else { return nil }
+            return Self(subscription: row, reason: hold)
+        }
+    }
+
+    var detail: some View {
+        let server = subscription.baseUrl ?? ""
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(subscription.displayName()).font(.headline)
+            Text(shortUrl(url: server)).font(.caption).foregroundColor(.secondary)
+            Text(NtfyShBridgeCopy.reason(reason, selfHosted: !NtfyShAddress.isNtfySh(server) && !HostedServer.isOwnHost(server)))
+                .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct NotificationStatusView: View {
     @EnvironmentObject private var delegate: AppDelegate
     @StateObject private var subscriptions = SubscriptionsObservable()
@@ -49,8 +119,157 @@ struct NotificationStatusView: View {
     /// A topic kept in the app only (1.45) wants no push: it isn't waiting for one.
     private var pendingCount: Int { subscriptions.subscriptions.filter { !$0.fcmSubscribed && !$0.appOnly }.count }
 
-    var body: some View {
+    @ObservedObject var bridge: NtfyShBridge = .shared
+    @AppStorage(Config.ntfyShBridgeKey, store: NtfyShBridge.defaults) private var enabled = true
+    @State private var status: NtfyShBridge.Status?
+    @State private var checked = false
+    /// Bumped when the bridge, the access cache or a wake check changes in any process.
+    @State private var revision = 0
+    @State private var expanded = Set<String>()
+    @State private var visible = false
+    /// Start from the summary even when Details is offscreen. A newly enabled direct watch also triggers a read.
+    @State private var onScreen = Set<String>()
+    /// The read scheduled for when the server's pause ends; cancelled when the screen leaves,
+    /// the app goes inactive or the setting changes (review-130c C7).
+    @State private var retry: DispatchWorkItem?
+    @State private var settingsRead = false
+    @State private var graceExpired = false
+    @State private var testing = false
+    @State private var testVerdict = NotificationVerdict.checking
+    @State private var followUp = false
+    @State private var showingTopics = false
+    @State private var refreshID = UUID()
+
+    private func refresh() {
+        let id = UUID()
+        refreshID = id
+        settingsRead = false
+        graceExpired = false
+        delegate.refreshNotificationSettings {
+            guard refreshID == id else { return }
+            settingsRead = true
+            RegistrationRepair.wait(isReady: { delegate.hasPhoneRegistration && delegate.hasPushRegistration }) {
+                if refreshID == id { graceExpired = true }
+            }
+        }
+    }
+
+    @ViewBuilder private func overview(_ held: [HeldTopic], reading: Bool) -> some View {
+        let verdict = NotificationVerdict.evaluate(
+            permission: settingsRead ? delegate.notificationAuthorizationStatus : nil,
+            registered: delegate.hasPhoneRegistration && delegate.hasPushRegistration,
+            graceExpired: graceExpired && !repairing, readingBridge: reading,
+            affected: held.count, warnings: !delegate.notificationSwitches.warnings().isEmpty)
         Section {
+            VStack(alignment: .leading, spacing: 10) {
+                if verdict == .checking {
+                    HStack {
+                        ProgressView()
+                        Text(verdict.title).font(.headline)
+                    }
+                } else {
+                    // Inline so subsequent lines have the full row width at accessibility sizes.
+                    let icon = Image(systemName: verdict == .ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    (Text(icon).foregroundColor(verdict == .ready ? Color("BrandControlFill") : .orange)
+                        + Text(" ") + Text(verdict.title))
+                        .font(.headline).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(verdict.title)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("notification-verdict")
+                }
+                switch verdict {
+                case .off, .warnings:
+                    Button(DeliveryHealthCopy.openSettings, action: delegate.openNotificationSettings)
+                case .ask:
+                    Button(DeliveryHealthCopy.allowNotifications) {
+                        delegate.requestStandardNotificationAuthorization { refresh() }
+                    }
+                case .unreachable:
+                    Button(String(localized: "Try again"), action: repair)
+                case .held:
+                    NavigationLink(isActive: $showingTopics) {
+                        List(held) { $0.detail }
+                            .navigationTitle(DeliveryHealthCopy.pendingTopics)
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Text(String(localized: "\(held.count) of \(subscriptions.subscriptions.count) topics"))
+                            .foregroundColor(.accentColor)
+                    }
+                case .checking, .ready: EmptyView()
+                }
+            }
+            .padding(.vertical, 5)
+            Button {
+                testVerdict = verdict
+                testing = true
+            } label: {
+                Label(String(localized: "Send a test"), systemImage: "paperplane")
+            }
+            .accessibilityIdentifier("status-send-test")
+        }
+    }
+
+    var body: some View {
+        let _ = revision
+        let report = bridge.report()
+        let needsRead = enabled && report.reliesOnBridge && !bridge.subscribedSet().isEmpty
+        Form {
+            overview(HeldTopic.list(subscriptions.subscriptions, report: report), reading: needsRead && status == nil)
+            details(report)
+            UrgentAlertsSettingView()
+        }
+        .sheet(isPresented: $testing, onDismiss: finishTest) {
+            StatusTestSheet(nextStep: testVerdict.nextStep) { followUp = true }
+        }
+        .onAppear {
+            refresh()
+            if needsRead { appeared("page") }
+        }
+        .onDisappear { disappeared("page") }
+        .onChange(of: needsRead) { if $0 { appeared("page") } else { disappeared("page") } }
+        .onReceive(NotificationCenter.default.publisher(for: .ntfyShBridgeStateChanged)) { _ in
+            bridge.reload(); revision += 1
+        }
+        // Evidence another process wrote while the app was away is read again on return.
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { stopReading(); return }
+            refresh()
+            result = nil
+            bridge.reload(); revision += 1
+            // Going inactive cancelled the waiting retry and any read in flight: start them
+            // again while the row is still on screen (review-130d D6).
+            switch Self.onActive(status: status, visible: visible, enabled: enabled, stale: bridge.directStatusUnsettled) {
+            case .reschedule: status.map(show)
+            case .read: check()
+            case .none: break
+            }
+        }
+        .onChange(of: enabled) { on in
+            if !on { stopReading(); status = nil }
+        }
+        .onChange(of: bridge.record.acceptedRevision) { _ in
+            // An automatic retry may replace the empty registration while its 404 is on screen.
+            guard visible, enabled, scenePhase == .active, status == .unknownDevice else { return }
+            bridge.followDirectStatus { show($0) }
+        }
+        // Low Power Mode and Background App Refresh can change from Control Center or Settings while this screen is open.
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in delegate.refreshNotificationSettings() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in delegate.refreshNotificationSettings() }
+    }
+
+    // Act after the sheet has removed its topic, so repair never registers the throwaway.
+    private func finishTest() {
+        guard followUp else { return }
+        followUp = false
+        switch testVerdict {
+        case .held: showingTopics = true
+        case .warnings, .off: delegate.openNotificationSettings()
+        default: repair()
+        }
+    }
+
+    @ViewBuilder private func details(_ report: NtfyShBridge.Report) -> some View {
+        Section(String(localized: "Details")) {
             NotificationStatusRow(title: DeliveryHealthCopy.permission, value:
                       DeliveryHealthCopy.permissionLabel(delegate.notificationAuthorizationStatus))
             NotificationStatusRow(title: DeliveryHealthCopy.phoneRegistration, value:
@@ -58,7 +277,7 @@ struct NotificationStatusView: View {
             NotificationStatusRow(title: DeliveryHealthCopy.pushRegistration, value:
                       delegate.hasPushRegistration ? DeliveryHealthCopy.registered : DeliveryHealthCopy.waiting)
             NotificationStatusRow(title: DeliveryHealthCopy.pendingTopics, value: String(pendingCount))
-            NtfyShBridgeStatusRows(bridge: NtfyShBridge.shared, subscriptionCount: subscriptions.subscriptions.count)
+            bridgeRows(report)
             ForEach(delegate.notificationSwitches.warnings(), id: \.self, content: warningRow)
             if delegate.notificationAuthorizationStatus == .notDetermined {
                 Button(DeliveryHealthCopy.allowNotifications) {
@@ -92,16 +311,6 @@ struct NotificationStatusView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear { delegate.refreshNotificationSettings() }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                result = nil
-                delegate.refreshNotificationSettings()
-            }
-        }
-        // Low Power Mode and Background App Refresh can change from Control Center or Settings while this screen is open.
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in delegate.refreshNotificationSettings() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in delegate.refreshNotificationSettings() }
     }
 
     static var wakeupCheckTitle: String { String(localized: "Check self-hosted wake-ups") }
@@ -164,56 +373,10 @@ struct NotificationStatusView: View {
             repairID = UUID() // A late callback must not overwrite the timeout or a later attempt.
         }
     }
-}
 
-
-/// What the ntfy.sh bridge watches for this device and whether it is live, so a user (or a
-/// feedback report's reader) can see why ntfy.sh and upstream-ntfy.sh banners do or don't come.
-struct NtfyShBridgeStatusRows: View {
-    @ObservedObject var bridge: NtfyShBridge
-    /// Re-reads the watch set when topics are added or removed while the screen is open.
-    let subscriptionCount: Int
-    @AppStorage(Config.ntfyShBridgeKey, store: NtfyShBridge.defaults) private var enabled = true
-    @State private var status: NtfyShBridge.Status?
-    @State private var checked = false
-    /// Bumped when the bridge, the access cache or a wake check changes in any process.
-    @State private var revision = 0
-    @State private var expanded = Set<String>()
-    @State private var visible = false
-    /// Rows that start the status read when they come on screen: the connection row, and each
-    /// directly watched server's state (it can be on screen while the connection row isn't).
-    @State private var onScreen = Set<String>()
-    /// The read scheduled for when the server's pause ends; cancelled when the screen leaves,
-    /// the app goes inactive or the setting changes (review-130c C7).
-    @State private var retry: DispatchWorkItem?
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some View {
-        let _ = revision
+    @ViewBuilder private func bridgeRows(_ report: NtfyShBridge.Report) -> some View {
         let set = bridge.subscribedSet()
-        let report = bridge.report()
         NotificationStatusRow(title: NtfyShBridgeCopy.settingTitle, value: enabled ? NtfyShBridgeCopy.on : NtfyShBridgeCopy.off)
-            .onReceive(NotificationCenter.default.publisher(for: .ntfyShBridgeStateChanged)) { _ in
-                bridge.reload(); revision += 1
-            }
-            // Evidence another process wrote while the app was away is read again on return.
-            .onChange(of: scenePhase) { phase in
-                guard phase == .active else { stopReading(); return }
-                bridge.reload(); revision += 1
-                // Going inactive cancelled the waiting retry and any read in flight: start them
-                // again while the row is still on screen (review-130d D6).
-                switch Self.onActive(status: status, visible: visible, enabled: enabled, stale: bridge.directStatusUnsettled) {
-                case .reschedule: status.map(show)
-                case .read: check()
-                case .none: break
-                }
-            }
-            .onChange(of: enabled) { _ in stopReading(); checked = false; status = nil }
-            .onChange(of: bridge.record.acceptedRevision) { _ in
-                // An automatic retry may replace the empty registration while its 404 is on screen.
-                guard visible, enabled, scenePhase == .active, status == .unknownDevice else { return }
-                bridge.followDirectStatus { show($0) }
-            }
         // Removals the server hasn't confirmed, even with no topic left to show them (review-130c C2).
         // Off with topics left, their server rows already say the list is being removed.
         if report.removing > 0 && !report.optOutPending || report.optOutPending && report.groups.isEmpty {
@@ -268,8 +431,6 @@ struct NtfyShBridgeStatusRows: View {
             if !set.isEmpty {
                 NotificationStatusRow(title: NtfyShBridgeCopy.connection,
                                       value: status.map(NtfyShBridgeCopy.status) ?? NtfyShBridgeCopy.checking)
-                    .onAppear { appeared("connection") }
-                    .onDisappear { disappeared("connection") }
             }
         }
         // About the topics listed above: nothing listed, no note (device check of build 62).
@@ -352,6 +513,7 @@ struct NtfyShBridgeStatusRows: View {
     private func check() {
         guard !checked else { return }
         checked = true
+        status = nil
         bridge.sync(reason: "status screen opened") {
             bridge.followDirectStatus { show($0) }
         }
@@ -397,7 +559,7 @@ struct WakeupCheckTopicsView: View {
 
     /// By server, so each row shows only what tells topics apart.
     private var servers: [(server: String, topics: [Subscription])] {
-        Dictionary(grouping: subscriptions) { NtfyShBridgeStatusRows.serverLabel(normalizeBaseUrl($0.baseUrl ?? "")) }
+        Dictionary(grouping: subscriptions) { NotificationStatusView.serverLabel(normalizeBaseUrl($0.baseUrl ?? "")) }
             .map { ($0.key, $0.value.sorted { ($0.topic ?? "") < ($1.topic ?? "") }) }
             .sorted { $0.server < $1.server }
     }

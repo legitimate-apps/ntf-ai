@@ -1330,6 +1330,7 @@ final class AccountSession: ObservableObject {
         for subscription in store.getSubscriptions() ?? [] {
             guard let stored = subscription.baseUrl, let topic = subscription.topic, isValidTopicName(topic),
                   let server = AccountSyncKey.server(stored) else { continue }
+            guard !StatusTestTopics.shared.topics.contains(FirstRunTopic(baseUrl: server, topic: topic)) else { continue }
             let key = AccountSyncKey.make(server: server, topic: topic)
             // Two rows for one topic (http://ntfy.sh and https://ntfy.sh): the canonical one speaks for both.
             if rows[key] != nil, normalizeBaseUrl(stored) != server { continue }
@@ -1351,6 +1352,7 @@ final class AccountSession: ObservableObject {
         for subscription in store.getSubscriptions() ?? [] {
             guard let base = subscription.baseUrl, let topic = subscription.topic,
                   normalizeBaseUrl(base) == baseURL, isValidTopicName(topic) else { continue }
+            guard !StatusTestTopics.shared.topics.contains(FirstRunTopic(baseUrl: baseURL, topic: topic)) else { continue }
             rows[topic] = subscription
         }
         return rows

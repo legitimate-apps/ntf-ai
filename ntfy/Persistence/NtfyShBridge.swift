@@ -2851,7 +2851,7 @@ enum NtfyShBridgeCopy {
 
     /// A self-hosted server can wake this device without the bridge when its upstream is ntfy-me.com.
     static var directUpstreamNote: String {
-        String(localized: "A server whose upstream is \(serverName) can still wake this device directly, if that server is set up for it and push works on this device.")
+        String(localized: "With push working, servers set to forward directly to \(serverName) can still wake this device.")
     }
 
     /// Why one topic gets no instant banners, in the words the user sees on the topic and in
@@ -2860,36 +2860,36 @@ enum NtfyShBridgeCopy {
         let text: String
         switch hold {
         case .needsLogin:
-            text = String(localized: "This topic on ntfy.sh can't be read without a login, so it gets no instant banners. With your login saved, its messages show when you open the app or refresh.")
+            text = String(localized: "This ntfy.sh topic needs a login, so there are no banners. With your login saved, open or refresh the app to see messages.")
         case .checkingAccess:
             text = String(localized: "Checking whether this topic is public on ntfy.sh. Until then, new messages show when you open the app.")
         case .waitingToCheck:
-            text = String(localized: "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait.")
+            text = String(localized: "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages.")
         case .refused:
-            text = String(localized: "\(serverName) couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.")
+            text = String(localized: "\(serverName) couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.")
         case .invalidName:
-            text = String(localized: "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app.")
+            text = String(localized: "This address or topic name can't be watched on ntfy.sh. Open the app to see messages.")
         case .overCap:
-            text = String(localized: "Over the limit of 100 topics per list, so new messages show when you open the app.")
+            text = String(localized: "This list is over the 100-topic limit. Open the app to see messages.")
         case .bridgeOff:
-            text = String(localized: "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app.")
+            text = String(localized: "Instant banners through ntfy.sh are off in Settings. Open the app to see messages via ntfy.sh.")
         case .removalPending:
-            text = String(localized: "Asking \(serverName) to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.")
+            text = String(localized: "Waiting for \(serverName) to stop watching this device's topics. Without confirmation, notif asks again when it next runs.")
         case .bridgeUnavailable:
-            text = String(localized: "\(serverName) couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.")
+            text = String(localized: "\(serverName) couldn't take this device's topic list. notif tries again when it next runs. Until then, messages through ntfy.sh show when you open the app.")
         case .admissionLimited(let until):
             text = "\(outcome(.admissionLimited)) · \(until.formatted(date: .abbreviated, time: .shortened))"
         case .registering:
-            text = String(localized: "Being added to what \(serverName) watches. Once it accepts the list, a message to this topic can wake this device.")
+            text = String(localized: "Waiting for \(serverName) to accept the list. Then messages can wake this device.")
         case .notRegistered:
-            text = String(localized: "\(serverName) no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.")
+            text = String(localized: "\(serverName) no longer has this device's list. notif resends it when it next runs. If banners don't return, open notif.")
         case .upstreamPending where selfHosted:
             // Its topics reach the bridge as hashes on ntfy.sh; the user never named an ntfy.sh topic.
-            text = String(localized: "\(serverName) may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.")
+            text = String(localized: "\(serverName) may miss wake-ups from this server via ntfy.sh while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app.")
         case .upstreamPending:
-            text = String(localized: "\(serverName) may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.")
+            text = String(localized: "\(serverName) may not be watching all ntfy.sh topics while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app.")
         case .pushNotReady:
-            text = String(localized: "This device hasn't finished push setup for this topic yet. Until then, new messages show when you open the app.")
+            text = String(localized: "Push setup for this topic isn't complete. For now, open the app to see messages.")
         case .checkMissed:
             text = String(localized: "The relay didn’t confirm a wake-up for the last checked message. If this keeps happening, ask your server admin to check the forwarding settings.")
         case .noForwardingConfirmed:
@@ -2897,9 +2897,9 @@ enum NtfyShBridgeCopy {
         case .directWatch(let why):
             text = directReason(why)
         case .directWatchUnreachable:
-            text = String(localized: "\(serverName) can't reach this server from the internet. Check that the server is online and reachable from outside your network. Until then, new messages show when you open the app.")
+            text = String(localized: "\(serverName) can't reach this server. Check that it's online and accessible over the internet. For now, open the app to see messages.")
         case .directWatchConnecting:
-            text = String(localized: "\(serverName) is connecting to this server. Once it is listening, a message to these topics can wake this device.")
+            text = String(localized: "\(serverName) is connecting to this server. Once connected, messages can wake this device.")
         }
         guard selfHosted, hold.isAboutBridgeList || hold == .removalPending else { return text }
         // A limit's text ends in a time, not a full stop.

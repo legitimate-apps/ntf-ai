@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import UserNotifications
 import XCTest
 import CryptoKit
 import SwiftUI
@@ -453,5 +454,46 @@ final class HealthAndCapabilitiesAuditTests: XCTestCase {
         XCTAssertEqual(check.state, .idle)
         check.cancel()
         XCTAssertEqual(check.state, .idle, "cancel() from .idle must not flip state to .cancelled")
+    }
+}
+
+final class NotificationVerdictTests: XCTestCase {
+    private func verdict(_ permission: UNAuthorizationStatus? = .authorized, registered: Bool = true,
+                         elapsed: Bool = true, reading: Bool = false, count: Int = 0, warning: Bool = false) -> NotificationVerdict {
+        NotificationVerdict.evaluate(permission: permission, registered: registered, graceExpired: elapsed,
+                                     readingBridge: reading, affected: count, warnings: warning)
+    }
+
+    func testWaitsForSettings() { XCTAssertEqual(verdict(nil, registered: false), .checking) }
+    func testDeniedBeforeEverything() {
+        XCTAssertEqual(verdict(.denied, registered: false, reading: true, count: 2, warning: true), .off)
+    }
+    func testUnaskedBeforeRegistration() {
+        XCTAssertEqual(verdict(.notDetermined, registered: false, count: 2, warning: true), .ask)
+    }
+    func testRegistrationHasTimeToFinish() {
+        XCTAssertEqual(verdict(registered: false, elapsed: false, count: 1), .checking)
+        XCTAssertEqual(verdict(elapsed: false), .ready)
+    }
+    func testUnregisteredBeforeTopics() {
+        XCTAssertEqual(verdict(registered: false, count: 2, warning: true), .unreachable)
+    }
+    func testReadingBeforeStaleTopics() { XCTAssertEqual(verdict(reading: true, count: 1), .checking) }
+    func testHeldBeforeWarnings() { XCTAssertEqual(verdict(count: 2, warning: true), .held) }
+    func testWarningsBeforeReady() { XCTAssertEqual(verdict(warning: true), .warnings) }
+    func testReady() { XCTAssertEqual(verdict(), .ready) }
+
+    func testHeldTopicsCountEachSubscriptionOnceAndRespectChoices() {
+        let store = Store(inMemory: true)
+        let names = ["login", "pending", "muted", "local", "off", "removing", "direct"]
+        let rows = names.map { store.saveSubscription(baseUrl: "https://server.invalid", topic: $0) }
+        rows[2].mutedUntil = .distantFuture
+        rows[3].appOnly = true
+        let holds: [NtfyShBridge.TopicHold] = [.needsLogin, .pushNotReady, .refused, .refused,
+                                               .bridgeOff, .removalPending, .directWatchUnreachable]
+        let held = zip(names, holds).map { NtfyShBridge.Report.Held(topic: $0, hold: $1) }
+        let report = NtfyShBridge.Report(groups: [.init(server: "https://server.invalid", watching: 0, held: held)])
+        XCTAssertEqual(HeldTopic.list(rows, report: report).map(\.reason), [.needsLogin, .pushNotReady, .directWatchUnreachable])
+        XCTAssertTrue(HeldTopic.list(Array(rows[2...5]), report: report).isEmpty)
     }
 }

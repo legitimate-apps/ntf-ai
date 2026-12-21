@@ -114,6 +114,17 @@ final class AnswerLog: ObservableObject {
         key.flatMap { sending[$0.id] }
     }
 
+    // A banner action can complete after the sheet has already closed.
+    private var retiredTests = Set<String>()
+
+    func forgetTest(baseUrl: String, topic: String) {
+        let prefix = AnswerKey(baseUrl: baseUrl, topic: topic, sequence: "").id
+        retiredTests.insert(prefix)
+        sending = sending.filter { !$0.key.hasPrefix(prefix) }
+        let kept = entries.filter { !$0.key.hasPrefix(prefix) }
+        if entries.count != kept.count { entries = kept; save() }
+    }
+
     func begin(_ key: AnswerKey, actionId: String) {
         onMain { self.sending[key.id] = actionId }
     }
@@ -127,6 +138,7 @@ final class AnswerLog: ObservableObject {
         if entry.messageId == nil { entry.messageId = key.version }
         onMain {
             self.sending[key.id] = nil
+            guard !self.retiredTests.contains(where: { key.id.hasPrefix($0) }) else { return }
             if !repeatable, let existing = self.entries[key.id], existing.ok, !entry.ok, existing.applies(to: key) { return }
             self.entries[key.id] = entry
             self.save()

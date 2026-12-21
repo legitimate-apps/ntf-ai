@@ -136,6 +136,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             reconciler: FcmSubscriptionReconciler.shared
         )
 
+        for target in StatusTestTopics.shared.topics {
+            StatusTestTopics.shared.remove(target, store: .shared)
+        }
         ManagedConfiguration.shared.start()
 
         // Register app permissions for push notifications
@@ -345,6 +348,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
                     // Keep token mode: FID registration opts out of tokens used by the reconciler.
                     self.update(\.hasPushRegistration, to: !(Messaging.messaging().fcmToken ?? "").isEmpty)
                 }
+                #if DEBUG && targetEnvironment(simulator)
+                if let value = UserDefaults.standard.string(forKey: "NTFYStatusRegistered") {
+                    self.update(\.hasPhoneRegistration, to: value == "yes")
+                    self.update(\.hasPushRegistration, to: value == "yes")
+                }
+                #endif
                 if #available(iOS 15.0, *) {
                     self.update(\.timeSensitiveSetting, to: settings.timeSensitiveSetting)
                 }

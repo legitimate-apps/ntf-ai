@@ -104,6 +104,8 @@ extension NotificationSwitches {
         s.scheduledDelivery = .disabled; s.backgroundRefresh = .available; s.lowPowerMode = false
         for token in spec.lowercased().split(separator: ",") {
             switch token {
+            case "denied": s.authorization = .denied
+            case "unasked": s.authorization = .notDetermined
             case "banners": s.alertStyle = .none
             case "lockscreen": s.lockScreen = .disabled
             case "center": s.notificationCenter = .disabled

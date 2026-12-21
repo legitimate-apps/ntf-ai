@@ -1086,21 +1086,21 @@ final class NtfyShBridgeTests: XCTestCase {
         "Instant banners for ntfy.sh and other servers",
         "notif sends %@ this installation's ID, your ntfy.sh topic names and a hash of each topic on your other servers, so it can wake this device. It keeps no message text.", "Privacy details",
         "For these topics, opening the app lets it set up or repair banners. notif also keeps this device's list current in the background when the system allows it, which isn't guaranteed.",
-        "A server whose upstream is %@ can still wake this device directly, if that server is set up for it and push works on this device.",
+        "With push working, servers set to forward directly to %@ can still wake this device.",
         "Instant banners", "No topics watched yet", "%lld topics watched", "Show %lld more",
-        "This topic on ntfy.sh can't be read without a login, so it gets no instant banners. With your login saved, its messages show when you open the app or refresh.",
+        "This ntfy.sh topic needs a login, so there are no banners. With your login saved, open or refresh the app to see messages.",
         "Checking whether this topic is public on ntfy.sh. Until then, new messages show when you open the app.",
-        "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait.",
-        "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.",
-        "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app.",
-        "Over the limit of 100 topics per list, so new messages show when you open the app.",
-        "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app.",
-        "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.",
-        "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.",
-        "Being added to what %@ watches. Once it accepts the list, a message to this topic can wake this device.",
-        "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.",
-        "%@ may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.",
-        "This device hasn't finished push setup for this topic yet. Until then, new messages show when you open the app.",
+        "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages.",
+        "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.",
+        "This address or topic name can't be watched on ntfy.sh. Open the app to see messages.",
+        "This list is over the 100-topic limit. Open the app to see messages.",
+        "Instant banners through ntfy.sh are off in Settings. Open the app to see messages via ntfy.sh.",
+        "Waiting for %@ to stop watching this device's topics. Without confirmation, notif asks again when it next runs.",
+        "%@ couldn't take this device's topic list. notif tries again when it next runs. Until then, messages through ntfy.sh show when you open the app.",
+        "Waiting for %@ to accept the list. Then messages can wake this device.",
+        "%@ no longer has this device's list. notif resends it when it next runs. If banners don't return, open notif.",
+        "%@ may not be watching all ntfy.sh topics while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app.",
+        "Push setup for this topic isn't complete. For now, open the app to see messages.",
         "No recent forwarding confirmed for this topic. Tap Check again to check the next eligible message.",
         "Check again", "notif will try to check the next eligible message it fetches for this topic within 24 hours.", "Pending", "Unavailable, will retry",
         "This message isn't available from %@ right now. It may have expired, the server may not keep messages, or it may not have arrived there yet.",
@@ -1114,6 +1114,15 @@ final class NtfyShBridgeTests: XCTestCase {
         "No newer forwarded wake-up was observed during this check (about 10 seconds). Check upstream-base-url (https://ntfy.sh with instant banners on in Settings, or https://ntf-ai.app), the canonical base-url, outbound HTTPS, and the relay's status. Network or FCM trouble, delays, or evicted history can give the same result.",
         "Your server's upstream-base-url must be https://ntfy.sh, with instant banners on in Settings, or %@. Its configured base-url must exactly match the server address used for this subscription, including scheme, port, path and spelling. The relay keeps only recent acceptance times (up to 2 minutes); it does not report device delivery.",
     ]
+
+    func testRefusedListOnlyMentionsDirectForwardingForSelfHostedServers() {
+        let reason = NtfyShBridgeCopy.reason(.bridgeUnavailable)
+        XCTAssertFalse(reason.contains(NtfyShBridgeCopy.directUpstreamNote))
+        XCTAssertEqual(NtfyShBridgeCopy.reason(.bridgeUnavailable, selfHosted: true),
+                       reason + " " + NtfyShBridgeCopy.directUpstreamNote)
+        XCTAssertFalse(NtfyShBridgeCopy.reason(.directWatchUnreachable, selfHosted: true)
+            .contains(NtfyShBridgeCopy.directUpstreamNote))
+    }
 
     func testEveryNewStringResolvesInEveryLanguage() throws {
         for language in ["en", "de", "es", "fr", "it", "nl", "pl"] {
@@ -1629,7 +1638,7 @@ extension NtfyShBridgeTests {
     func testTheHostedStatusScreenSurvivesAChangeAndShowsIt() {
         save("https://ntfy.sh", "a")
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.rootViewController = UIHostingController(rootView: List { NtfyShBridgeStatusRows(bridge: bridge, subscriptionCount: 1) })
+        window.rootViewController = UIHostingController(rootView: NotificationStatusView(bridge: bridge).environmentObject(AppDelegate()).environmentObject(Store.shared))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         spin(0.3)
@@ -2915,7 +2924,7 @@ extension SelfHostedWakeCheckTests {
     /// Red on 1050490 (review-130d D6): going inactive cancelled a waiting status read, and
     /// returning left it idle.
     func testReturningToTheAppRestartsAWaitingStatusRead() {
-        typealias Rows = NtfyShBridgeStatusRows
+        typealias Rows = NotificationStatusView
         XCTAssertEqual(Rows.onActive(status: .waiting(until: clock), visible: true, enabled: true), .reschedule)
         XCTAssertEqual(Rows.onActive(status: nil, visible: true, enabled: true), .read)
         XCTAssertEqual(Rows.onActive(status: .waiting(until: clock), visible: false, enabled: true), .none)
@@ -3029,10 +3038,10 @@ extension NtfyShBridgeTests {
 
     /// The quiet fallback isn't drawn as a fault; reasons of a topic's own still are.
     func testAQuietSelfHostedTopicIsNotShownAsAFault() {
-        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.notRegistered, selfHosted: true), "info.circle")
-        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.notRegistered, selfHosted: false), "exclamationmark.triangle.fill")
-        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.needsLogin, selfHosted: true), "exclamationmark.triangle.fill")
-        XCTAssertEqual(NtfyShBridgeStatusRows.heldSymbol(.registering, selfHosted: true), "clock")
+        XCTAssertEqual(NotificationStatusView.heldSymbol(.notRegistered, selfHosted: true), "info.circle")
+        XCTAssertEqual(NotificationStatusView.heldSymbol(.notRegistered, selfHosted: false), "exclamationmark.triangle.fill")
+        XCTAssertEqual(NotificationStatusView.heldSymbol(.needsLogin, selfHosted: true), "exclamationmark.triangle.fill")
+        XCTAssertEqual(NotificationStatusView.heldSymbol(.registering, selfHosted: true), "clock")
     }
 }
 
@@ -4009,7 +4018,7 @@ extension NtfyShBridgeTests {
 
     /// Back in the app with a direct watch the last read doesn't settle: read again.
     func testReturningToTheAppReadsAgainWhenTheDirectWatchIsUnsettled() {
-        typealias Rows = NtfyShBridgeStatusRows
+        typealias Rows = NotificationStatusView
         XCTAssertEqual(Rows.onActive(status: .connected(watching: 1), visible: true, enabled: true), .none)
         XCTAssertEqual(Rows.onActive(status: .connected(watching: 1), visible: true, enabled: true, stale: true), .read)
         XCTAssertEqual(Rows.onActive(status: .waiting(until: clock), visible: true, enabled: true, stale: true), .reschedule)

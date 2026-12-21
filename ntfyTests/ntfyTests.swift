@@ -10673,9 +10673,10 @@ final class UrgentAlertsPresentationTests: XCTestCase {
         let refreshed = expectation(description: "Read the stubbed system authorization")
         delegate.refreshNotificationSettings { refreshed.fulfill() }
         wait(for: [refreshed], timeout: 5)
-        let root = Form {
-            if banner { NotificationPermissionBanner() }
-            else if urgent { UrgentAlertsSettingView() } else { NotificationStatusView() }
+        let root = Group {
+            if banner { Form { NotificationPermissionBanner() } }
+            else if urgent { Form { UrgentAlertsSettingView() } }
+            else { NotificationStatusView() }
         }.environmentObject(delegate).environmentObject(store)
             .environment(\.managedObjectContext, store.context)
             .environment(\.sizeCategory, .large).environment(\.colorScheme, .light)
@@ -10688,11 +10689,22 @@ final class UrgentAlertsPresentationTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        capture?(image)
+        // Vision sometimes groups the row title and value into a single line.
+        // For the type comparison recognize only the trailing value column, and
+        // measure the original pixels from that same crop without rescaling.
+        var sample = image
+        if let capture {
+            let width = min(image.size.width / 2, 180)
+            let column = CGRect(x: image.size.width - width, y: 0, width: width, height: image.size.height)
+            let pixels = column.applying(CGAffineTransform(scaleX: image.scale, y: image.scale))
+            let crop = try XCTUnwrap(image.cgImage?.cropping(to: pixels))
+            sample = UIImage(cgImage: crop, scale: image.scale, orientation: .up)
+            capture(sample)
+        }
         let request = VNRecognizeTextRequest()
         request.recognitionLanguages = ["en-US"]
         request.recognitionLevel = .accurate
-        try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
+        try VNImageRequestHandler(cgImage: XCTUnwrap(sample.cgImage)).perform([request])
         return (request.results ?? []).compactMap { result in
             result.topCandidates(1).first.map { ($0.string, result.boundingBox) }
         }

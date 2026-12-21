@@ -1,6 +1,429 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Notifications aren't allowed yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen sind noch nicht erlaubt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications aren't allowed yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones aún no están permitidas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications ne sont pas encore autorisées"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le notifiche non sono ancora consentite"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen zijn nog niet toegestaan"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia nie są jeszcze dozwolone"
+          }
+        }
+      }
+    },
+    "This device can't be reached yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät ist noch nicht erreichbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device can't be reached yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no se puede contactar con este dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil n’est pas encore joignable"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il dispositivo non è ancora raggiungibile"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit apparaat is nog niet bereikbaar"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To urządzenie jest jeszcze niedostępne"
+          }
+        }
+      }
+    },
+    "Some topics can't notify you": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für manche Themen erhältst du keine Mitteilungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some topics can't notify you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No puedes recibir notificaciones de algunos tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains sujets ne peuvent pas vous envoyer de notifications"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non puoi ricevere notifiche per alcuni argomenti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je krijgt voor sommige onderwerpen geen meldingen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie możesz otrzymywać powiadomień z niektórych tematów"
+          }
+        }
+      }
+    },
+    "%lld of %lld topics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Themen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld topics"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld tópicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sujets sur %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld argomenti su %lld"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld van %lld onderwerpen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tematy: %lld z %lld"
+          }
+        }
+      }
+    },
+    "%@ may hide some notifications": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kann Mitteilungen ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ may hide some notifications"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ podría ocultar algunas notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ peut masquer certaines notifications"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ potrebbe nascondere alcune notifiche"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verbergt mogelijk sommige meldingen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ może ukrywać część powiadomień"
+          }
+        }
+      }
+    },
+    "Ready for notifications": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit für Mitteilungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for notifications"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo listo para recibir notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout est prêt pour les notifications"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto pronto per le notifiche"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar voor meldingen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Możesz odbierać powiadomienia"
+          }
+        }
+      }
+    },
+    "Checking notifications…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen werden überprüft …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking notifications…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando las notificaciones…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification des notifications…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica delle notifiche…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen controleren…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprawdzanie powiadomień…"
+          }
+        }
+      }
+    },
+    "Details": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dettagli"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szczegóły"
+          }
+        }
+      }
+    },
+    "Your test arrived.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Test ist angekommen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your test arrived."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha llegado la prueba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre test est arrivé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La notifica di prova è arrivata."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je test is aangekomen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienie testowe dotarło."
+          }
+        }
+      }
+    },
     "Deleted topics stay quiet": {
       "extractionState": "manual",
       "localizations": {
@@ -17030,49 +17453,49 @@
         }
       }
     },
-    "%@ can't reach this server from the internet. Check that the server is online and reachable from outside your network. Until then, new messages show when you open the app.": {
+    "%@ can't reach this server. Check that it's online and accessible over the internet. For now, open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ can't reach this server from the internet. Check that the server is online and reachable from outside your network. Until then, new messages show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kann diesen Server nicht aus dem Internet erreichen. Prüfe, ob der Server online und von außerhalb deines Netzwerks erreichbar ist. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "%@ erreicht diesen Server nicht. Prüfe, ob er online und über das Internet erreichbar ist. Öffne vorerst die App für Nachrichten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can't reach this server. Check that it's online and accessible over the internet. For now, open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no puede conectar con este servidor desde internet. Comprueba que el servidor esté en línea y sea accesible desde fuera de tu red. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
+            "value": "%@ no puede contactar con este servidor. Comprueba que esté conectado y sea accesible desde internet. De momento, abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ne peut pas joindre ce serveur depuis internet. Vérifiez que le serveur est en ligne et accessible depuis l’extérieur de votre réseau. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "%@ ne peut pas joindre ce serveur. Vérifiez qu’il est en ligne et accessible depuis Internet. En attendant, ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non riesce a raggiungere questo server da internet. Controlla che il server sia online e raggiungibile dall’esterno della tua rete. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
+            "value": "%@ non riesce a raggiungere il server. Verifica che sia online e accessibile da internet. Per ora, apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kan deze server niet bereiken vanaf internet. Controleer of de server online is en van buiten je netwerk bereikbaar is. Tot dan verschijnen nieuwe berichten als je de app opent."
+            "value": "%@ kan deze server niet bereiken. Controleer of die online en via internet bereikbaar is. Open voorlopig de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie może połączyć się z tym serwerem przez internet. Sprawdź, czy serwer działa i jest dostępny spoza Twojej sieci. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "Serwer %@ nie może połączyć się z tym serwerem. Sprawdź, czy jest włączony i dostępny z internetu. Na razie otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }
@@ -17171,49 +17594,49 @@
         }
       }
     },
-    "%@ is connecting to this server. Once it is listening, a message to these topics can wake this device.": {
+    "%@ is connecting to this server. Once connected, messages can wake this device.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is connecting to this server. Once it is listening, a message to these topics can wake this device."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ verbindet sich mit diesem Server. Sobald die Verbindung steht, kann eine Nachricht an diese Themen dieses Gerät wecken."
+            "value": "%@ verbindet sich mit diesem Server. Danach können Nachrichten dieses Gerät aufwecken."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is connecting to this server. Once connected, messages can wake this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ se está conectando a este servidor. Cuando esté escuchando, un mensaje a estos tópicos podrá despertar este dispositivo."
+            "value": "%@ se está conectando a este servidor. Una vez conectado, los mensajes podrán activar el dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ se connecte à ce serveur. Une fois à l’écoute, un message sur ces sujets pourra réveiller cet appareil."
+            "value": "%@ se connecte à ce serveur. Les messages pourront ensuite réveiller cet appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ si sta collegando a questo server. Quando sarà in ascolto, un messaggio a questi argomenti potrà riattivare questo dispositivo."
+            "value": "%@ si sta connettendo al server. Una volta stabilita la connessione, i messaggi potranno riattivare il dispositivo."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ maakt verbinding met deze server. Zodra het luistert, kan een bericht naar deze onderwerpen dit apparaat wekken."
+            "value": "%@ maakt verbinding met deze server. Daarna kunnen berichten dit apparaat activeren."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ łączy się z tym serwerem. Gdy zacznie nasłuchiwać, wiadomość do tych tematów będzie mogła wybudzić to urządzenie."
+            "value": "Trwa łączenie %@ z tym serwerem. Po połączeniu wiadomości będą mogły wybudzać urządzenie."
           }
         }
       }
@@ -52104,190 +52527,190 @@
         }
       }
     },
-    "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app.": {
+    "This address or topic name can't be watched on ntfy.sh. Open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This address or topic name can't be watched on ntfy.sh, so new messages show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Adresse oder dieser Themenname kann auf ntfy.sh nicht beobachtet werden, daher erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "ntfy.sh kann diese Adresse oder diesen Themennamen nicht überwachen. Öffne die App, um Nachrichten zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This address or topic name can't be watched on ntfy.sh. Open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta dirección o nombre de tópico no se puede vigilar en ntfy.sh, así que los mensajes nuevos aparecen al abrir la app."
+            "value": "ntfy.sh no puede seguir esta dirección o nombre de tópico. Abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette adresse ou ce nom de sujet ne peut pas être surveillé sur ntfy.sh : les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "ntfy.sh ne peut pas suivre cette adresse ou ce nom de sujet. Ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo indirizzo o nome di argomento non può essere osservato su ntfy.sh, quindi i nuovi messaggi compaiono quando apri l’app."
+            "value": "ntfy.sh non può seguire questo indirizzo o nome di argomento. Apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit adres of deze onderwerpnaam kan op ntfy.sh niet in de gaten worden gehouden, dus nieuwe berichten verschijnen als je de app opent."
+            "value": "ntfy.sh kan dit adres of deze onderwerpnaam niet volgen. Open de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tego adresu lub nazwy tematu nie da się obserwować na ntfy.sh, więc nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "ntfy.sh nie może obserwować tego adresu lub nazwy tematu. Otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }
     },
-    "Over the limit of 100 topics per list, so new messages show when you open the app.": {
+    "This list is over the 100-topic limit. Open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Over the limit of 100 topics per list, so new messages show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Über dem Limit von 100 Themen pro Liste, daher erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "Diese Liste enthält mehr als 100 Themen. Öffne die App, um Nachrichten zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This list is over the 100-topic limit. Open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supera el límite de 100 tópicos por lista, así que los mensajes nuevos aparecen al abrir la app."
+            "value": "Esta lista supera los 100 tópicos. Abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Au-delà de la limite de 100 sujets par liste : les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "Cette liste dépasse 100 sujets. Ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oltre il limite di 100 argomenti per elenco, quindi i nuovi messaggi compaiono quando apri l’app."
+            "value": "Questo elenco supera i 100 argomenti. Apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Boven de limiet van 100 onderwerpen per lijst, dus nieuwe berichten verschijnen als je de app opent."
+            "value": "Deze lijst bevat meer dan 100 onderwerpen. Open de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Powyżej limitu 100 tematów na listę, więc nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "Ta lista przekracza limit 100 tematów. Otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }
     },
-    "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app.": {
+    "%@ couldn't take this device's topic list. notif tries again when it next runs. Until then, messages through ntfy.sh show when you open the app.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ couldn't take this device's list. notif tries again the next time it runs. Until then, messages that would come through ntfy.sh show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte die Liste dieses Geräts nicht annehmen. notif versucht es erneut, wenn es das nächste Mal läuft. Bis dahin erscheinen Nachrichten, die über ntfy.sh kämen, wenn du die App öffnest."
+            "value": "%@ konnte die Themenliste dieses Geräts nicht annehmen. notif versucht es beim nächsten Start erneut. Bis dahin siehst du Nachrichten über ntfy.sh beim Öffnen der App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ couldn't take this device's topic list. notif tries again when it next runs. Until then, messages through ntfy.sh show when you open the app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo aceptar la lista de este dispositivo. notif lo vuelve a intentar la próxima vez que se ejecute. Hasta entonces, los mensajes que llegarían por ntfy.sh aparecen al abrir la app."
+            "value": "%@ no pudo aceptar la lista de tópicos de este dispositivo. notif lo intentará de nuevo la próxima vez que se ejecute. Hasta entonces, verás los mensajes de ntfy.sh al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu accepter la liste de cet appareil. notif réessaie à sa prochaine exécution. En attendant, les messages qui passeraient par ntfy.sh s’affichent à l’ouverture de l’app."
+            "value": "%@ n’a pas pu accepter la liste des sujets de cet appareil. notif réessaiera à sa prochaine exécution. En attendant, les messages transmis par ntfy.sh s’affichent à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non ha potuto accettare l’elenco di questo dispositivo. notif riprova alla prossima esecuzione. Fino ad allora i messaggi che arriverebbero tramite ntfy.sh compaiono quando apri l’app."
+            "value": "%@ non ha potuto accettare l’elenco degli argomenti di questo dispositivo. notif riproverà alla prossima esecuzione. Nel frattempo, vedrai i messaggi inviati tramite ntfy.sh quando apri l’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon de lijst van dit apparaat niet aannemen. notif probeert het opnieuw wanneer het weer draait. Tot dan verschijnen berichten die via ntfy.sh zouden komen als je de app opent."
+            "value": "%@ kon de lijst met onderwerpen van dit apparaat niet accepteren. De volgende keer dat notif actief is, probeert de app het opnieuw. Tot die tijd zie je berichten via ntfy.sh als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie mógł przyjąć listy tego urządzenia. notif spróbuje ponownie przy najbliższej okazji, gdy aplikacja będzie działać. Do tego czasu wiadomości, które przyszłyby przez ntfy.sh, pojawią się po otwarciu aplikacji."
+            "value": "Serwer %@ nie przyjął listy tematów tego urządzenia. notif spróbuje ponownie przy następnym uruchomieniu. Do tego czasu wiadomości przekazywane przez ntfy.sh zobaczysz po otwarciu aplikacji."
           }
         }
       }
     },
-    "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif.": {
+    "%@ no longer has this device's list. notif resends it when it next runs. If banners don't return, open notif.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ no longer has this device's list. notif sends it again the next time it runs; if banners don't return, open notif."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat die Liste dieses Geräts nicht mehr. notif sendet sie erneut, wenn es das nächste Mal läuft; falls keine Banner zurückkommen, öffne notif."
+            "value": "%@ hat die Liste dieses Geräts nicht mehr. notif sendet sie beim nächsten Start erneut. Bleiben Banner aus, öffne notif."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no longer has this device's list. notif resends it when it next runs. If banners don't return, open notif."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ya no tiene la lista de este dispositivo. notif la vuelve a enviar la próxima vez que se ejecute; si los avisos no vuelven, abre notif."
+            "value": "%@ ya no tiene la lista de este dispositivo. notif la reenviará la próxima vez que se ejecute. Si siguen faltando los avisos, abre notif."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a plus la liste de cet appareil. notif la renvoie à sa prochaine exécution ; si les bannières ne reviennent pas, ouvrez notif."
+            "value": "%@ n’a plus la liste de cet appareil. notif la renverra à sa prochaine exécution. Si les bannières ne reviennent pas, ouvrez notif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non ha più l’elenco di questo dispositivo. notif lo invia di nuovo alla prossima esecuzione; se i banner non tornano, apri notif."
+            "value": "%@ non ha più l’elenco del dispositivo. notif lo invierà di nuovo alla prossima esecuzione. Se i banner non tornano, apri notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ heeft de lijst van dit apparaat niet meer. notif stuurt hem opnieuw wanneer het weer draait; komen de meldingen niet terug, open dan notif."
+            "value": "%@ heeft de lijst van dit apparaat niet meer. notif stuurt die opnieuw zodra de app weer actief is. Blijven de stroken weg, open dan notif."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie ma już listy tego urządzenia. notif wyśle ją ponownie przy najbliższej okazji, gdy aplikacja będzie działać; jeśli banery nie wrócą, otwórz notif."
+            "value": "Serwer %@ nie ma już listy tego urządzenia. notif wyśle ją przy następnym uruchomieniu. Jeśli banery nie wrócą, otwórz notif."
           }
         }
       }
@@ -52339,49 +52762,49 @@
         }
       }
     },
-    "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app.": {
+    "Instant banners through ntfy.sh are off in Settings. Open the app to see messages via ntfy.sh.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instant banners through ntfy.sh are off in Settings. Messages that would come through ntfy.sh show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sofortige Banner über ntfy.sh sind in den Einstellungen aus. Nachrichten, die über ntfy.sh kämen, erscheinen, wenn du die App öffnest."
+            "value": "Sofortige Banner über ntfy.sh sind in den Einstellungen aus. Öffne die App für Nachrichten über ntfy.sh."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instant banners through ntfy.sh are off in Settings. Open the app to see messages via ntfy.sh."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los avisos instantáneos a través de ntfy.sh están desactivados en Ajustes. Los mensajes que llegarían por ntfy.sh aparecen al abrir la app."
+            "value": "Los avisos instantáneos de ntfy.sh están desactivados en Ajustes. Abre la app para ver los mensajes vía ntfy.sh."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les bannières instantanées via ntfy.sh sont désactivées dans Réglages. Les messages qui passeraient par ntfy.sh s’affichent à l’ouverture de l’app."
+            "value": "Les bannières instantanées via ntfy.sh sont désactivées dans Réglages. Ouvrez l’app pour voir les messages transmis par ntfy.sh."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I banner immediati tramite ntfy.sh sono disattivati in Impostazioni. I messaggi che arriverebbero tramite ntfy.sh compaiono quando apri l’app."
+            "value": "I banner immediati tramite ntfy.sh sono disattivati in Impostazioni. Apri l’app per vedere i messaggi tramite ntfy.sh."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Directe meldingen via ntfy.sh staan uit in Instellingen. Berichten die via ntfy.sh zouden komen, verschijnen als je de app opent."
+            "value": "Directe meldingen via ntfy.sh staan uit in Instellingen. Open de app om berichten via ntfy.sh te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Natychmiastowe banery przez ntfy.sh są wyłączone w Ustawieniach. Wiadomości, które przyszłyby przez ntfy.sh, pojawią się po otwarciu aplikacji."
+            "value": "Banery natychmiastowe przez ntfy.sh są wyłączone w Ustawieniach. Otwórz aplikację, aby zobaczyć wiadomości przesłane przez ntfy.sh."
           }
         }
       }
@@ -52433,49 +52856,49 @@
         }
       }
     },
-    "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs.": {
+    "Waiting for %@ to stop watching this device's topics. Without confirmation, notif asks again when it next runs.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asking %@ to stop watching this device's topics. If it hasn't confirmed yet, notif asks again the next time it runs."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif bittet %@, die Themen dieses Geräts nicht mehr zu beobachten. Hat der Dienst das noch nicht bestätigt, fragt notif erneut, wenn es das nächste Mal läuft."
+            "value": "Wir warten, bis %@ die Themen dieses Geräts nicht mehr überwacht. Ohne Bestätigung fragt notif beim nächsten Start erneut nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for %@ to stop watching this device's topics. Without confirmation, notif asks again when it next runs."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pidiendo a %@ que deje de vigilar los tópicos de este dispositivo. Si aún no lo ha confirmado, notif lo vuelve a pedir la próxima vez que se ejecute."
+            "value": "Esperando a que %@ deje de seguir los tópicos de este dispositivo. Sin confirmación, notif volverá a solicitarlo la próxima vez que se ejecute."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demande à %@ de cesser de surveiller les sujets de cet appareil. S’il ne l’a pas encore confirmé, notif redemande à sa prochaine exécution."
+            "value": "En attente de l’arrêt du suivi des sujets de cet appareil par %@. Sans confirmation, notif renouvellera la demande à sa prochaine exécution."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richiesta a %@ di smettere di osservare gli argomenti di questo dispositivo. Se non l’ha ancora confermato, notif lo chiede di nuovo alla prossima esecuzione."
+            "value": "In attesa che %@ smetta di seguire gli argomenti del dispositivo. Senza conferma, notif ripeterà la richiesta alla prossima esecuzione."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif vraagt %@ om de onderwerpen van dit apparaat niet langer in de gaten te houden. Als dat nog niet is bevestigd, vraagt notif het opnieuw wanneer het weer draait."
+            "value": "Wachten tot %@ de onderwerpen van dit apparaat niet meer volgt. Zonder bevestiging vraagt notif dit opnieuw zodra de app weer actief is."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif prosi %@ o zaprzestanie obserwowania tematów tego urządzenia. Jeśli jeszcze tego nie potwierdził, notif poprosi ponownie przy najbliższej okazji, gdy aplikacja będzie działać."
+            "value": "Czekamy, aż %@ przestanie obserwować tematy tego urządzenia. Bez potwierdzenia notif ponowi prośbę przy następnym uruchomieniu."
           }
         }
       }
@@ -52735,96 +53158,96 @@
         }
       }
     },
-    "This device hasn't finished push setup for this topic yet. Until then, new messages show when you open the app.": {
+    "Push setup for this topic isn't complete. For now, open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This device hasn't finished push setup for this topic yet. Until then, new messages show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Gerät hat die Push-Einrichtung für dieses Thema noch nicht abgeschlossen. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "Push ist für dieses Thema noch nicht eingerichtet. Öffne vorerst die App, um Nachrichten zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push setup for this topic isn't complete. For now, open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este dispositivo aún no ha terminado de configurar las notificaciones push para este tópico. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
+            "value": "La configuración push del tópico está incompleta. De momento, abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cet appareil n’a pas encore terminé la configuration push de ce sujet. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "La configuration des notifications push de ce sujet est incomplète. En attendant, ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo dispositivo non ha ancora completato la configurazione push per questo argomento. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
+            "value": "La configurazione push per questo argomento è incompleta. Per ora, apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit apparaat heeft de pushinstelling voor dit onderwerp nog niet afgerond. Tot dan verschijnen nieuwe berichten als je de app opent."
+            "value": "Push voor dit onderwerp is nog niet ingesteld. Open voorlopig de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To urządzenie nie zakończyło jeszcze konfiguracji push dla tego tematu. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "Konfiguracja push dla tego tematu nie jest zakończona. Na razie otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }
     },
-    "This topic on ntfy.sh can't be read without a login, so it gets no instant banners. With your login saved, its messages show when you open the app or refresh.": {
+    "This ntfy.sh topic needs a login, so there are no banners. With your login saved, open or refresh the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This topic on ntfy.sh can't be read without a login, so it gets no instant banners. With your login saved, its messages show when you open the app or refresh."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Thema auf ntfy.sh ist ohne Login nicht lesbar und bekommt daher keine sofortigen Banner. Mit gespeichertem Login erscheinen seine Nachrichten, wenn du die App öffnest oder aktualisierst."
+            "value": "Für dieses ntfy.sh-Thema ist eine Anmeldung nötig, daher gibt es keine Banner. Speichere deine Zugangsdaten, um Nachrichten beim Öffnen oder Aktualisieren der App zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This ntfy.sh topic needs a login, so there are no banners. With your login saved, open or refresh the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este tópico de ntfy.sh no se puede leer sin credenciales, así que no recibe avisos instantáneos. Con tus credenciales guardadas, sus mensajes aparecen al abrir la app o actualizar."
+            "value": "Este tópico de ntfy.sh requiere iniciar sesión y no admite tiras. Guarda tus credenciales para ver los mensajes al abrir o actualizar la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce sujet sur ntfy.sh ne peut pas être lu sans identifiants de connexion : il ne reçoit donc pas de bannières instantanées. Avec vos identifiants de connexion enregistrés, ses messages s’affichent à l’ouverture de l’app ou à l’actualisation."
+            "value": "Ce sujet ntfy.sh exige une connexion et ne permet pas les bannières. Enregistrez vos identifiants pour voir les messages à l’ouverture ou à l’actualisation de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo argomento su ntfy.sh non si può leggere senza credenziali, quindi non riceve banner immediati. Con le tue credenziali salvate, i suoi messaggi compaiono quando apri l’app o aggiorni."
+            "value": "Questo argomento di ntfy.sh richiede l’accesso e non supporta i banner. Salva le credenziali per vedere i messaggi quando apri o aggiorni l’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit onderwerp op ntfy.sh is niet te lezen zonder login en krijgt daarom geen directe meldingen. Met je login opgeslagen verschijnen de berichten als je de app opent of vernieuwt."
+            "value": "Voor dit ntfy.sh-onderwerp is inloggen nodig, dus krijg je geen stroken. Bewaar je inloggegevens om berichten te zien als je de app opent of vernieuwt."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tego tematu na ntfy.sh nie da się czytać bez danych logowania, więc nie dostaje natychmiastowych banerów. Przy zapisanych danych logowania jego wiadomości pojawią się po otwarciu aplikacji lub odświeżeniu."
+            "value": "Ten temat na ntfy.sh wymaga logowania, więc banery są niedostępne. Zapisz dane logowania, aby widzieć wiadomości po otwarciu lub odświeżeniu aplikacji."
           }
         }
       }
@@ -52923,49 +53346,49 @@
         }
       }
     },
-    "A server whose upstream is %@ can still wake this device directly, if that server is set up for it and push works on this device.": {
+    "With push working, servers set to forward directly to %@ can still wake this device.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A server whose upstream is %@ can still wake this device directly, if that server is set up for it and push works on this device."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Server mit %@ als Upstream kann dieses Gerät weiterhin direkt wecken, wenn er dafür eingerichtet ist und Push auf diesem Gerät funktioniert."
+            "value": "Bei funktionierendem Push können Server mit direkter Weiterleitung an %@ dieses Gerät weiter aufwecken."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With push working, servers set to forward directly to %@ can still wake this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un servidor cuyo upstream es %@ puede seguir despertando este dispositivo directamente, si ese servidor está configurado para ello y las notificaciones push funcionan en este dispositivo."
+            "value": "Si funcionan las notificaciones push, los servidores que reenvían directamente a %@ aún pueden activar este dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur dont l’amont est %@ peut encore envoyer des notifications à cet appareil directement, s’il est configuré pour cela et si les notifications push fonctionnent sur cet appareil."
+            "value": "Si les notifications push fonctionnent, les serveurs qui transmettent directement à %@ peuvent toujours réveiller cet appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un server con upstream %@ può ancora riattivare direttamente questo dispositivo, se quel server è configurato per farlo e le notifiche push funzionano su questo dispositivo."
+            "value": "Se le notifiche push funzionano, i server che inoltrano direttamente a %@ possono ancora riattivare il dispositivo."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Een server met %@ als upstream kan dit apparaat nog steeds rechtstreeks wekken, als die server daarvoor is ingesteld en pushmeldingen op dit apparaat werken."
+            "value": "Als push werkt, kunnen servers die rechtstreeks doorsturen naar %@ dit apparaat nog steeds activeren."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serwer z %@ jako serwerem nadrzędnym może nadal bezpośrednio wybudzać to urządzenie, jeśli jest do tego skonfigurowany, a powiadomienia push działają na tym urządzeniu."
+            "value": "Jeśli powiadomienia push działają, serwery przekazujące sygnały bezpośrednio do %@ nadal mogą wybudzić to urządzenie."
           }
         }
       }
@@ -53017,190 +53440,190 @@
         }
       }
     },
-    "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app.": {
+    "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ couldn't watch this topic on ntfy.sh, so it gets no instant banners for now. notif checks again when it next runs, about once a day. Until then, new messages show when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ konnte dieses Thema auf ntfy.sh nicht beobachten, daher bekommt es vorerst keine sofortigen Banner. notif prüft erneut, wenn es das nächste Mal läuft, etwa einmal am Tag. Bis dahin erscheinen neue Nachrichten, wenn du die App öffnest."
+            "value": "%@ konnte dieses ntfy.sh-Thema nicht überwachen. notif prüft es bei Nutzung etwa einmal täglich. Öffne bis dahin die App, um Nachrichten zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ couldn't watch this ntfy.sh topic. When active, notif checks again about once a day. Until then, open the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no pudo vigilar este tópico en ntfy.sh, así que por ahora no recibe avisos instantáneos. notif vuelve a comprobarlo la próxima vez que se ejecute, más o menos una vez al día. Hasta entonces, los mensajes nuevos aparecen al abrir la app."
+            "value": "%@ no pudo seguir este tópico de ntfy.sh. notif lo comprueba aproximadamente una vez al día si está en ejecución. Mientras tanto, abre la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ n’a pas pu surveiller ce sujet sur ntfy.sh : il ne reçoit donc pas de bannières instantanées pour l’instant. notif vérifie de nouveau à sa prochaine exécution, environ une fois par jour. En attendant, les nouveaux messages s’affichent à l’ouverture de l’app."
+            "value": "%@ n’a pas pu suivre ce sujet ntfy.sh. Quand notif est en cours d’exécution, la vérification a lieu environ une fois par jour. En attendant, ouvrez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ non è riuscito a osservare questo argomento su ntfy.sh, quindi per ora non riceve banner immediati. notif verifica di nuovo alla prossima esecuzione, circa una volta al giorno. Fino ad allora i nuovi messaggi compaiono quando apri l’app."
+            "value": "%@ non ha potuto seguire questo argomento di ntfy.sh. Quando è in esecuzione, notif ricontrolla circa una volta al giorno. Nel frattempo, apri l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kon dit onderwerp op ntfy.sh niet in de gaten houden, dus het krijgt voorlopig geen directe meldingen. notif controleert opnieuw wanneer het weer draait, ongeveer eens per dag. Tot dan verschijnen nieuwe berichten als je de app opent."
+            "value": "%@ kon dit ntfy.sh-onderwerp niet volgen. Als notif actief is, controleert de app dit ongeveer eens per dag. Open tot die tijd de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nie mógł obserwować tego tematu na ntfy.sh, więc na razie nie dostaje natychmiastowych banerów. notif sprawdzi ponownie przy najbliższej okazji, gdy aplikacja będzie działać, mniej więcej raz na dobę. Do tego czasu nowe wiadomości pojawią się po otwarciu aplikacji."
+            "value": "Serwer %@ nie mógł obserwować tego tematu na ntfy.sh. Gdy notif działa, sprawdza to mniej więcej raz dziennie. Do tego czasu otwórz aplikację, aby zobaczyć wiadomości."
           }
         }
       }
     },
-    "Being added to what %@ watches. Once it accepts the list, a message to this topic can wake this device.": {
+    "Waiting for %@ to accept the list. Then messages can wake this device.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Being added to what %@ watches. Once it accepts the list, a message to this topic can wake this device."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird zu dem hinzugefügt, was %@ beobachtet. Sobald die Liste angenommen ist, kann eine Nachricht an dieses Thema dieses Gerät wecken."
+            "value": "Wir warten, bis %@ die Liste annimmt. Dann können Nachrichten dieses Gerät aufwecken."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for %@ to accept the list. Then messages can wake this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadiéndose a lo que vigila %@. Cuando acepte la lista, un mensaje a este tópico podrá despertar este dispositivo."
+            "value": "Esperando a que %@ acepte la lista. Entonces los mensajes podrán activar el dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En cours d’ajout à ce que surveille %@. Une fois la liste acceptée, un message sur ce sujet pourra réveiller cet appareil."
+            "value": "En attente de l’acceptation de la liste par %@. Les messages pourront alors réveiller cet appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "In aggiunta a ciò che %@ osserva. Quando accetta l’elenco, un messaggio a questo argomento potrà riattivare questo dispositivo."
+            "value": "In attesa che %@ accetti l’elenco. Poi i messaggi potranno riattivare il dispositivo."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wordt toegevoegd aan wat %@ in de gaten houdt. Zodra de lijst is aangenomen, kan een bericht aan dit onderwerp dit apparaat wekken."
+            "value": "Wachten tot %@ de lijst accepteert. Daarna kunnen berichten dit apparaat activeren."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dodawanie do tego, co obserwuje %@. Gdy lista zostanie przyjęta, wiadomość w tym temacie będzie mogła wybudzić to urządzenie."
+            "value": "Czekamy, aż %@ przyjmie listę. Wtedy wiadomości będą mogły wybudzać urządzenie."
           }
         }
       }
     },
-    "%@ may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.": {
+    "%@ may miss wake-ups from this server via ntfy.sh while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ may not be receiving this server's wake-ups through ntfy.sh right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ empfängt die Weckrufe dieses Servers über ntfy.sh gerade eventuell nicht. Möglicherweise verbindet sich der Dienst neu oder wartet, bis ntfy.sh wieder Anfragen annimmt. Bis dahin erscheinen manche neuen Nachrichten vielleicht erst, wenn du die App öffnest."
+            "value": "Während %@ die Verbindung erneuert oder auf die Freigabe weiterer Anfragen wartet, können Wecksignale dieses Servers über ntfy.sh ausbleiben. Manche Nachrichten siehst du dann erst beim Öffnen der App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ may miss wake-ups from this server via ntfy.sh while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede que %@ no esté recibiendo ahora las señales de activación de este servidor a través de ntfy.sh. Puede que se esté reconectando o que espere a que ntfy.sh acepte más solicitudes. Hasta entonces, algunos mensajes nuevos pueden aparecer solo al abrir la app."
+            "value": "Es posible que %@ no reciba algunos avisos de activación de este servidor vía ntfy.sh al reconectar o esperar a que se restablezca el límite de solicitudes. Puede que solo veas algunos mensajes al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ne reçoit peut-être pas en ce moment les signaux de réveil de ce serveur via ntfy.sh. Il se reconnecte peut-être, ou attend que ntfy.sh accepte davantage de requêtes. En attendant, certains nouveaux messages peuvent ne s’afficher qu’à l’ouverture de l’app."
+            "value": "Pendant la reconnexion ou en attendant la levée de la limite de requêtes, %@ risque de manquer des réveils de ce serveur via ntfy.sh. Certains messages peuvent n’apparaître qu’à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ al momento potrebbe non ricevere tramite ntfy.sh i segnali di riattivazione di questo server. Potrebbe essere in riconnessione o in attesa che ntfy.sh accetti altre richieste. Fino ad allora alcuni nuovi messaggi potrebbero comparire solo quando apri l’app."
+            "value": "Durante la riconnessione o in attesa del ripristino del limite di richieste, %@ potrebbe perdere segnali di risveglio da questo server tramite ntfy.sh. Alcuni messaggi potrebbero apparire solo all’apertura dell’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ontvangt nu mogelijk geen wekberichten van deze server via ntfy.sh. Het maakt misschien opnieuw verbinding, of wacht tot ntfy.sh weer meer verzoeken aanneemt. Tot dan verschijnen sommige nieuwe berichten mogelijk pas als je de app opent."
+            "value": "Tijdens het herstellen van de verbinding of het wachten op ruimte voor nieuwe verzoeken kan %@ activeringen van deze server via ntfy.sh missen. Sommige berichten zie je mogelijk pas als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ może teraz nie odbierać sygnałów wybudzenia z tego serwera przez ntfy.sh. Może ponownie się łączyć lub czekać, aż ntfy.sh przyjmie więcej żądań. Do tego czasu niektóre nowe wiadomości mogą pojawić się dopiero po otwarciu aplikacji."
+            "value": "Podczas ponownego łączenia lub oczekiwania na odnowienie limitu żądań %@ może pomijać sygnały wybudzenia z tego serwera przez ntfy.sh. Niektóre wiadomości mogą się pojawić dopiero po otwarciu aplikacji."
           }
         }
       }
     },
-    "%@ may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app.": {
+    "%@ may not be watching all ntfy.sh topics while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ may not be watching all of this device's ntfy.sh topics right now. It may be reconnecting, or waiting until ntfy.sh accepts more requests. Until then, some new messages may show only when you open the app."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ beobachtet gerade eventuell nicht alle ntfy.sh-Themen dieses Geräts. Möglicherweise verbindet sich der Dienst neu oder wartet, bis ntfy.sh wieder Anfragen annimmt. Bis dahin erscheinen manche neuen Nachrichten vielleicht erst, wenn du die App öffnest."
+            "value": "Während %@ die Verbindung erneuert oder auf die Freigabe weiterer Anfragen wartet, bleiben manche ntfy.sh-Themen eventuell unbeobachtet. Manche Nachrichten siehst du dann erst beim Öffnen der App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ may not be watching all ntfy.sh topics while reconnecting or waiting for request limits to reset. Some messages may only appear when you open the app."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede que %@ no esté vigilando ahora todos los tópicos de ntfy.sh de este dispositivo. Puede que se esté reconectando o que espere a que ntfy.sh acepte más solicitudes. Hasta entonces, algunos mensajes nuevos pueden aparecer solo al abrir la app."
+            "value": "Es posible que %@ no siga todos los tópicos de ntfy.sh al reconectar o esperar a que se restablezca el límite de solicitudes. Puede que solo veas algunos mensajes al abrir la app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ne surveille peut-être pas tous les sujets ntfy.sh de cet appareil en ce moment. Il se reconnecte peut-être, ou attend que ntfy.sh accepte davantage de requêtes. En attendant, certains nouveaux messages peuvent ne s’afficher qu’à l’ouverture de l’app."
+            "value": "Pendant la reconnexion ou en attendant la levée de la limite de requêtes, %@ risque de ne pas suivre tous les sujets ntfy.sh. Certains messages peuvent n’apparaître qu’à l’ouverture de l’app."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ al momento potrebbe non osservare tutti gli argomenti ntfy.sh di questo dispositivo. Potrebbe essere in riconnessione o in attesa che ntfy.sh accetti altre richieste. Fino ad allora alcuni nuovi messaggi potrebbero comparire solo quando apri l’app."
+            "value": "Durante la riconnessione o in attesa del ripristino del limite di richieste, %@ potrebbe non seguire tutti gli argomenti di ntfy.sh. Alcuni messaggi potrebbero apparire solo all’apertura dell’app."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ houdt nu mogelijk niet alle ntfy.sh-onderwerpen van dit apparaat in de gaten. Het maakt misschien opnieuw verbinding, of wacht tot ntfy.sh weer meer verzoeken aanneemt. Tot dan verschijnen sommige nieuwe berichten mogelijk pas als je de app opent."
+            "value": "Tijdens het herstellen van de verbinding of het wachten op ruimte voor nieuwe verzoeken volgt %@ mogelijk niet alle ntfy.sh-onderwerpen. Sommige berichten zie je mogelijk pas als je de app opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ może teraz nie obserwować wszystkich tematów ntfy.sh tego urządzenia. Może ponownie się łączyć lub czekać, aż ntfy.sh przyjmie więcej żądań. Do tego czasu niektóre nowe wiadomości mogą pojawić się dopiero po otwarciu aplikacji."
+            "value": "Podczas ponownego łączenia lub oczekiwania na odnowienie limitu żądań %@ może nie obserwować wszystkich tematów na ntfy.sh. Niektóre wiadomości mogą się pojawić dopiero po otwarciu aplikacji."
           }
         }
       }
@@ -53632,49 +54055,49 @@
         }
       }
     },
-    "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait.": {
+    "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages.": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting to check whether anyone can read this topic on ntfy.sh. Open the app or refresh to see new messages while you wait."
-          }
-        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Prüfung steht noch aus, ob dieses Thema auf ntfy.sh für alle lesbar ist. Öffne oder aktualisiere die App, um in der Zwischenzeit neue Nachrichten zu sehen."
+            "value": "Die Prüfung, ob dieses ntfy.sh-Thema öffentlich ist, steht noch aus. Öffne oder aktualisiere die App, um Nachrichten zu sehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to check if this ntfy.sh topic is public. Open or refresh the app to see messages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Está pendiente la comprobación de si cualquiera puede leer este tópico en ntfy.sh. Mientras tanto, abre o actualiza la app para ver los mensajes nuevos."
+            "value": "Falta comprobar si este tópico de ntfy.sh es público. Abre o actualiza la app para ver los mensajes."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La vérification de l’accès public à ce sujet sur ntfy.sh est en attente. En attendant, ouvrez ou actualisez l’app pour voir les nouveaux messages."
+            "value": "En attente de vérification de l’accès public à ce sujet ntfy.sh. Ouvrez ou actualisez l’app pour voir les messages."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La verifica dell’accesso pubblico a questo argomento su ntfy.sh è in attesa. Nel frattempo, apri o aggiorna l’app per vedere i nuovi messaggi."
+            "value": "In attesa di verificare se questo argomento di ntfy.sh è pubblico. Apri o aggiorna l’app per vedere i messaggi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De controle of iedereen dit onderwerp op ntfy.sh kan lezen staat nog open. Open of vernieuw de app om ondertussen nieuwe berichten te zien."
+            "value": "Er moet nog worden gecontroleerd of dit ntfy.sh-onderwerp openbaar is. Open of vernieuw de app om berichten te zien."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprawdzenie, czy każdy może czytać ten temat na ntfy.sh, jeszcze się nie odbyło. W tym czasie otwórz lub odśwież aplikację, aby zobaczyć nowe wiadomości."
+            "value": "Temat na ntfy.sh czeka na sprawdzenie, czy jest publiczny. Otwórz lub odśwież aplikację, aby zobaczyć wiadomości."
           }
         }
       }

@@ -287,10 +287,7 @@ struct HelpSettingsView: View {
 /// How alerts reach this device, in full: permission, registrations, each server's topics, and Time Sensitive.
 struct NotificationStatusPage: View {
     var body: some View {
-        Form {
-            NotificationStatusView()
-            UrgentAlertsSettingView()
-        }
+        NotificationStatusView()
         .navigationTitle(DeliveryHealthCopy.status)
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import Combine
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -383,7 +384,7 @@ private struct FirstRunFlow: View {
 }
 
 /// A topic the app makes by itself: a hard-to-guess name on the default server.
-struct FirstRunTopic: Equatable {
+struct FirstRunTopic: Equatable, Codable {
     let baseUrl: String
     let topic: String
 
@@ -414,6 +415,84 @@ struct FirstRunTopic: Equatable {
 
 // MARK: - Send myself a test
 
+/// Write ownership before inserting a real subscription. A process killed at any
+/// point can replay the deletion on launch. Never infer ownership from a name.
+final class StatusTestTopics {
+    static let shared = StatusTestTopics(file: FileManager.default.urls(for: .applicationSupportDirectory,
+        in: .userDomainMask)[0].appendingPathComponent("notification-tests.json"))
+
+    private let file: URL
+    private(set) var topics: [FirstRunTopic]
+
+    init(file: URL) {
+        self.file = file
+        topics = (try? JSONDecoder().decode([FirstRunTopic].self, from: Data(contentsOf: file))) ?? []
+    }
+
+    private func write(_ next: [FirstRunTopic]) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(next).write(to: file, options: .atomic)
+        topics = next
+    }
+
+    func add(_ target: FirstRunTopic, store: Store, reconciler: FcmSubscriptionReconciler = .shared) -> Bool {
+        guard let rows = store.getSubscriptions(),
+              !rows.contains(where: { $0.topic == target.topic }), !topics.contains(target) else { return false }
+        do { try write(topics + [target]) } catch { return false }
+        // No initial history poll and no account change announcement for this temporary topic.
+        let row = store.saveSubscription(baseUrl: target.baseUrl, topic: target.topic)
+        guard !row.isInserted else {
+            store.context.delete(row)
+            try? write(topics.filter { $0 != target })
+            return false
+        }
+        reconciler.reconcile(reason: "notification test")
+        return true
+    }
+
+    func remove(_ target: FirstRunTopic, store: Store, reconciler: FcmSubscriptionReconciler = .shared,
+                owned: Subscription? = nil, log: AnswerLog = .shared) {
+        guard topics.contains(target), let rows = store.getSubscriptions() else { return }
+        if let row = rows.first(where: { $0.baseUrl == target.baseUrl && $0.topic == target.topic }),
+           owned == nil || owned === row {
+            // Same write-ahead teardown as SubscriptionManager.unsubscribe, synchronously before
+            // the app resumes account sync or the first foreground refresh.
+            guard let changes = reconciler.prepareUnsubscribe(baseUrl: target.baseUrl, topic: target.topic) else { return }
+            guard store.delete(subscription: row) else {
+                reconciler.teardownLedger.rollback(changes)
+                return
+            }
+            reconciler.reconcile(reason: "notification test closed")
+        }
+        log.forgetTest(baseUrl: target.baseUrl, topic: target.topic)
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let ids = delivered.filter { Message.from(userInfo: $0.request.content.userInfo)?.topic == target.topic }
+                .map(\.request.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+        try? write(topics.filter { $0 != target })
+    }
+}
+
+struct StatusTestSheet: View {
+    let nextStep: String
+    let followUp: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var delegate: AppDelegate
+    @StateObject private var test = FirstRunTest(temporary: true)
+
+    var body: some View {
+        FirstRunTestView(phase: test.phase, onAgain: { test.start(store: store, delegate: delegate) },
+                         onSettings: delegate.openNotificationSettings, onClose: { dismiss() }, nextStep: nextStep,
+                         onNext: { followUp(); dismiss() })
+            .modifier(FirstRunTestWatch(test: test, store: store, delegate: delegate))
+            .onAppear { test.start(store: store, delegate: delegate) }
+            .onDisappear { test.close(store: store) }
+    }
+}
+
 /// Sends the test question as a push that arrives ten seconds later, so the phone can be locked by then, and works out
 /// what came of it. It says "It works" only for a notification iOS showed or an answer the person gave, never for a
 /// message the app fetched itself.
@@ -430,7 +509,22 @@ final class FirstRunTest: ObservableObject {
     /// Counts the sends, so an answer that comes late from an earlier one changes nothing.
     private var run = 0
 
+    private let temporary: Bool
+    private var closed = false
+    private var temporaryRow: Subscription?
+
+    init(temporary: Bool = false) { self.temporary = temporary }
+
+    func close(store: Store) {
+        closed = true
+        run += 1
+        if temporary, let topic {
+            StatusTestTopics.shared.remove(topic, store: store, owned: temporaryRow)
+        }
+    }
+
     func start(store: Store, delegate: AppDelegate) {
+        guard !closed else { return }
         run += 1
         let run = run
         sequence = nil; due = nil
@@ -443,23 +537,58 @@ final class FirstRunTest: ObservableObject {
     }
 
     private func prepareTopic(store: Store, run: Int) {
-        if let topic, topic.subscription(in: store) != nil { waitForPush(topic, store: store, run: run); return }
-        let new = FirstRunTopic.new(store: store)
-        new.check(store: store) { [weak self] error in
+        if let topic {
+            if let row = topic.subscription(in: store), !temporary || row === temporaryRow {
+                waitForPush(topic, store: store, run: run)
+                return
+            }
+            if temporary { StatusTestTopics.shared.remove(topic, store: store, owned: temporaryRow) }
+            self.topic = nil
+            temporaryRow = nil
+        }
+        let new = temporary
+            ? FirstRunTopic(baseUrl: normalizeBaseUrl(Config.appBaseUrl), topic: TopicNameGenerator.random())
+            : FirstRunTopic.new(store: store)
+        let checked: (String?) -> Void = { [weak self] error in
             guard let self, self.run == run else { return }
             if let error { self.phase = .failed(error); return }
+            if self.temporary {
+                guard StatusTestTopics.shared.add(new, store: store) else {
+                    self.phase = .failed(String(localized: "Try again in a moment."))
+                    return
+                }
+                self.temporaryRow = new.subscription(in: store)
+            } else {
+                new.add(store: store)
+            }
             self.topic = new
-            new.add(store: store)
             self.waitForPush(new, store: store, run: run)
         }
+        #if DEBUG && targetEnvironment(simulator)
+        if temporary && UserDefaults.standard.bool(forKey: "notifStatusPush") { checked(nil); return }
+        #endif
+        new.check(store: store, completion: checked)
     }
 
     /// A push sent before Firebase has tied this device to the topic reaches nobody, so wait for that, ten seconds
     /// at most: past it the test goes anyway, and a miss is reported as a miss.
     private func waitForPush(_ topic: FirstRunTopic, store: Store, run: Int) {
+        #if DEBUG && targetEnvironment(simulator)
+        // No publish on the simulator. Only a matching simctl push can complete this run.
+        if temporary && UserDefaults.standard.bool(forKey: "notifStatusPush") {
+            sequence = "status-test-\(run)"
+            due = Date().addingTimeInterval(Self.delay)
+            phase = .coming
+            return
+        }
+        #endif
         RegistrationRepair.wait(isReady: { topic.subscription(in: store)?.fcmSubscribed ?? false }, remaining: 20) { [weak self] in
-            guard let self, self.run == run, let subscription = topic.subscription(in: store) else { return }
-            self.sequence = SampleQuestion.send(to: subscription, store: store, delay: Self.delay) { [weak self] error in
+            guard let self, self.run == run else { return }
+            guard let subscription = topic.subscription(in: store), !self.temporary || subscription === self.temporaryRow else {
+                self.phase = .failed(String(localized: "Try again in a moment."))
+                return
+            }
+            self.sequence = SampleQuestion.send(to: subscription, store: store, delay: Self.delay, acknowledge: !self.temporary) { [weak self] error in
                 guard let self, self.run == run else { return }
                 if let error { self.phase = .failed(error.userMessage, unconfirmed: error == .http(nil)); return }
                 self.due = Date().addingTimeInterval(Self.delay)
@@ -552,6 +681,8 @@ struct FirstRunTestView: View {
     var onSettings: () -> Void = {}
     var onChoose: (FirstRunView.Choice) -> Void = { _ in }
     let onClose: () -> Void
+    var nextStep: String? = nil
+    var onNext: () -> Void = {}
 
     var body: some View {
         switch phase {
@@ -564,16 +695,31 @@ struct FirstRunTestView: View {
                 LockScreenPicture(test: true)
             } content: { EmptyView() } buttons: { again(.secondary) }
         case .done(let answer):
-            AccountScreen(title: String(localized: "It works"), subtitle: Self.doneDetail(answer), onClose: onClose) {
+            AccountScreen(title: String(localized: "It works"), subtitle: nextStep == nil ? Self.doneDetail(answer) : String(localized: "Your test arrived."), onClose: onClose) {
                 AccountLockTile(mark: .check)
             } content: {
-                FirstRunChoices(choices: [.topics, .connect], onChoose: onChoose)
-            } buttons: { EmptyView() }
+                if nextStep == nil { FirstRunChoices(choices: [.topics, .connect], onChoose: onChoose) }
+            } buttons: {
+                if nextStep != nil {
+                    Button(action: onClose) { Text(String(localized: "Done")).frame(maxWidth: .infinity) }
+                        .answerButtonStyle(.primary)
+                }
+            }
         case .missed:
             AccountScreen(title: String(localized: "It hasn't arrived"),
-                          subtitle: String(localized: "Check your connection, then send another."), onClose: onClose) {
+                          subtitle: nextStep == nil ? String(localized: "Check your connection, then send another.") : nil, onClose: onClose) {
                 AccountLockTile(mark: .bell)
-            } content: { EmptyView() } buttons: { again(.primary) }
+            } content: { EmptyView() } buttons: {
+                if let nextStep {
+                    VStack(spacing: 12) {
+                        Button(action: onNext) { Text(nextStep).frame(maxWidth: .infinity) }
+                            .answerButtonStyle(.primary)
+                        again(.secondary)
+                    }
+                } else {
+                    again(.primary)
+                }
+            }
         case .off:
             AccountScreen(title: String(localized: "Notifications are off"),
                           subtitle: String(localized: "Turn them on in Settings and the test is sent when you come back."),

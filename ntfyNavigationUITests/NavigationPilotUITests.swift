@@ -335,6 +335,7 @@ final class NavigationPilotUITests: XCTestCase {
             row.tap()
             pause(0.7)
         }
+        XCTAssertTrue(app.descendants(matching: .any)["status-send-test"].firstMatch.waitForExistence(timeout: 5))
         let first = app.staticTexts["ntfy.sh"].firstMatch
         for _ in 0..<10 { if first.exists && first.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(first.exists, "the ntfy.sh group row")

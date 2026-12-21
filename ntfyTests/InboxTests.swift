@@ -583,6 +583,59 @@ final class FirstRunTests: XCTestCase {
         AnswerEntry(kind: kind, label: label, text: nil, at: due, ok: ok)
     }
 
+    private struct OfflineSubscriber: FcmTopicSubscriber {
+        var hasApnsToken: Bool { false }
+        func subscribe(toTopic topic: String, completion: @escaping (Error?) -> Void) { XCTFail() }
+        func unsubscribe(fromTopic topic: String, completion: @escaping (Error?) -> Void) { XCTFail() }
+    }
+
+    func testClosingRemovesOnlyTheTestAndItsAnswers() throws { try checkCleanup(relaunch: false) }
+    func testInterruptedTestIsRemovedOnRelaunch() throws { try checkCleanup(relaunch: true) }
+
+    private func checkCleanup(relaunch: Bool) throws {
+        let id = UUID().uuidString
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer {
+            defaults.removePersistentDomain(forName: id)
+            try? FileManager.default.removeItem(at: file)
+        }
+        let store = Store(inMemory: true)
+        let reconciler = FcmSubscriptionReconciler(store: store, subscriber: OfflineSubscriber(), defaults: defaults)
+        let journal = StatusTestTopics(file: file)
+        let log = AnswerLog(defaults: defaults)
+        let target = FirstRunTopic(baseUrl: normalizeBaseUrl(Config.appBaseUrl), topic: TopicNameGenerator.random())
+        let existing = FirstRunTopic(baseUrl: target.baseUrl, topic: target.topic + "-keep")
+        let kept = store.saveSubscription(baseUrl: existing.baseUrl, topic: existing.topic)
+        store.save(notificationFromMessage: Message(id: "kept", time: 1, event: "message", topic: existing.topic, message: "keep"), withSubscription: kept)
+        let before = store.totalUnreadCount()
+        let old = AnswerKey(baseUrl: existing.baseUrl, topic: existing.topic, sequence: "same")
+        log.dismiss(old)
+        let answers = log.entries
+        XCTAssertFalse(journal.add(existing, store: store, reconciler: reconciler))
+        XCTAssertTrue(journal.add(target, store: store, reconciler: reconciler))
+        let row = try XCTUnwrap(target.subscription(in: store))
+        store.save(notificationFromMessage: Message(id: "test", time: 2, event: "message", topic: target.topic, message: "test"), withSubscription: row)
+        XCTAssertEqual(row.notificationCount(), 1)
+        let key = AnswerKey(baseUrl: target.baseUrl, topic: target.topic, sequence: "same")
+        log.dismiss(key)
+        log.dismiss(AnswerKey(baseUrl: target.baseUrl, topic: target.topic, sequence: "retry"))
+
+        let recovered = relaunch ? StatusTestTopics(file: file) : journal
+        let recoveredLog = relaunch ? AnswerLog(defaults: defaults) : log
+        XCTAssertEqual(recovered.topics, [target])
+        for temporary in recovered.topics {
+            recovered.remove(temporary, store: store, reconciler: reconciler, log: recoveredLog)
+        }
+        recoveredLog.dismiss(key) // Late banner callback.
+        XCTAssertEqual(AnswerLog(defaults: defaults).entries, answers)
+        XCTAssertTrue(StatusTestTopics(file: file).topics.isEmpty)
+        XCTAssertNil(target.subscription(in: store))
+        XCTAssertEqual(existing.subscription(in: store), kept)
+        XCTAssertEqual(store.totalUnreadCount(), before)
+        XCTAssertEqual(try store.context.count(for: ntfy.Notification.fetchRequest()), 1)
+    }
+
     func testTheTestIsDoneOnlyWhenItArrivedOrWasAnswered() {
         XCTAssertEqual(verdict(.coming, after: 6), .coming, "late, not missed: one measured came 6 s after it was due")
         XCTAssertEqual(verdict(.coming, after: 21), .missed)
