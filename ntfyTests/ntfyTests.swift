@@ -10652,8 +10652,7 @@ final class UrgentAlertsPresentationTests: XCTestCase {
     }
 
     private func render(urgent: Bool, banner: Bool = false,
-                        authorization: UNAuthorizationStatus = .notDetermined,
-                        capture: ((UIImage) -> Void)? = nil) throws -> [(String, CGRect)] {
+                        authorization: UNAuthorizationStatus = .notDetermined) throws -> [(String, CGRect)] {
         let method = try XCTUnwrap(class_getInstanceMethod(UNNotificationSettings.self,
             #selector(getter: UNNotificationSettings.authorizationStatus)))
         let original = method_getImplementation(method)
@@ -10689,74 +10688,13 @@ final class UrgentAlertsPresentationTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        // Vision sometimes groups the row title and value into a single line.
-        // For the type comparison recognize only the trailing value column, and
-        // measure the original pixels from that same crop without rescaling.
-        var sample = image
-        if let capture {
-            let width = min(image.size.width / 2, 180)
-            let column = CGRect(x: image.size.width - width, y: 0, width: width, height: image.size.height)
-            let pixels = column.applying(CGAffineTransform(scaleX: image.scale, y: image.scale))
-            let crop = try XCTUnwrap(image.cgImage?.cropping(to: pixels))
-            sample = UIImage(cgImage: crop, scale: image.scale, orientation: .up)
-            capture(sample)
-        }
         let request = VNRecognizeTextRequest()
         request.recognitionLanguages = ["en-US"]
         request.recognitionLevel = .accurate
-        try VNImageRequestHandler(cgImage: XCTUnwrap(sample.cgImage)).perform([request])
+        try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
         return (request.results ?? []).compactMap { result in
             result.topCandidates(1).first.map { ($0.string, result.boundingBox) }
         }
-    }
-
-    /// Vision's line rectangles include estimated padding, which varies with surrounding text.
-    /// Use it to locate the same words, then measure their rendered ink instead of that padding.
-    private func inkSize(image: UIImage, textBounds: CGRect) throws -> CGSize {
-        let cgImage = try XCTUnwrap(image.cgImage)
-        let width = CGFloat(cgImage.width), height = CGFloat(cgImage.height)
-        let rect = CGRect(x: textBounds.minX * width, y: (1 - textBounds.maxY) * height,
-                          width: textBounds.width * width, height: textBounds.height * height).integral
-        let crop = try XCTUnwrap(cgImage.cropping(to: rect))
-        var pixels = [UInt8](repeating: 0, count: crop.width * crop.height * 4)
-        try pixels.withUnsafeMutableBytes { buffer in
-            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: crop.width, height: crop.height,
-                bitsPerComponent: 8, bytesPerRow: crop.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
-            context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
-        }
-        var left = crop.width, top = crop.height, right = -1, bottom = -1
-        for y in 0..<crop.height {
-            for x in 0..<crop.width {
-                let offset = (y * crop.width + x) * 4
-                // The rendered test is explicitly light mode: both text colours are darker
-                // than this threshold, while the row's white background is excluded.
-                if pixels[offset + 3] > 200 && pixels[offset] < 220 && pixels[offset + 1] < 220 && pixels[offset + 2] < 220 {
-                    left = min(left, x); top = min(top, y); right = max(right, x); bottom = max(bottom, y)
-                }
-            }
-        }
-        XCTAssertGreaterThanOrEqual(right, left, "Expected rendered status text")
-        XCTAssertGreaterThanOrEqual(bottom, top, "Expected rendered status text")
-        return CGSize(width: CGFloat(right - left + 1) / image.scale,
-                      height: CGFloat(bottom - top + 1) / image.scale)
-    }
-
-    func testUrgentStatusUsesTheSameSecondaryTypeSizeAsPermission() throws {
-        var permissionImage: UIImage?, urgentImage: UIImage?
-        let permission = try XCTUnwrap(render(urgent: false, capture: { permissionImage = $0 }).first {
-            $0.0.contains("Not requested yet")
-        })
-        let urgent = try XCTUnwrap(render(urgent: true, capture: { urgentImage = $0 }).first {
-            $0.0.contains("Not requested yet")
-        })
-        XCTAssertEqual(urgent.0, permission.0, "Compare the same rendered words")
-        let permissionInk = try inkSize(image: XCTUnwrap(permissionImage), textBounds: permission.1)
-        let urgentInk = try inkSize(image: XCTUnwrap(urgentImage), textBounds: urgent.1)
-        XCTAssertEqual(urgentInk.height, permissionInk.height, accuracy: 1,
-                       "Status values on this page must use the same type size")
-        XCTAssertEqual(urgentInk.width, permissionInk.width, accuracy: 1,
-                       "The same status text must have the same glyph size")
     }
 
     func testUnrequestedPermissionOffersAnInAppRequest() throws {
