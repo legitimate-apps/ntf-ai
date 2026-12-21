@@ -347,10 +347,12 @@ struct AccountPageView: View {
         }
         .swipeActions(edge: .trailing) {
             if canRevoke {
-                Button(role: .destructive) { revoking = token.token } label: {
+                // Only the confirmation removes the row.
+                Button { revoking = token.token } label: {
                     isDevice ? Label(String(localized: "Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
                              : Label(String(localized: "Revoke"), systemImage: "trash")
                 }
+                .tint(.red)
             }
         }
         .modifier(RevokeDialog(token: token, isDevice: isDevice,

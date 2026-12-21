@@ -6,6 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.47.0
 
+- Cancelling a swipe to unsubscribe, sign out or revoke a key keeps the row in place.
 - Cancel is easier to read when you delete a topic group. Pressing Return on a keyboard still cancels.
 - If a server is unreachable, click or tap Retry at the top of the Inbox to check again.
 - When a question expires, the answer field and buttons go away, even if you're halfway through an answer. Links still work.

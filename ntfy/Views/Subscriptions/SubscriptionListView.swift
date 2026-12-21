@@ -348,10 +348,10 @@ struct SubscriptionItemNavView: View {
                     .tint(.indigo)
                     // Named for what it does: the confirmation is "Unsubscribe", and a swipe that
                     // said "Delete" read as deleting messages, not leaving the topic.
-                    Button(role: .destructive, action: onUnsubscribe) {
+                    Button(action: onUnsubscribe) {
                         Label(String(localized: "Unsubscribe"), systemImage: AppSymbol.unsubscribe(swipe: true))
                     }
-                    // The app-wide tint overrides the destructive role in swipe actions; keep it red.
+                    // Keep the row until the person confirms the unsubscribe.
                     .tint(.red)
                 }
                 // Long-press offers the same actions for anyone who never tries a swipe. A blind
