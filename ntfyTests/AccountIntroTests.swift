@@ -3,7 +3,7 @@
 import XCTest
 @testable import ntfy
 
-/// When the account intro opens by itself, and that Not now is remembered (DESIGN-account-sheet.md).
+/// When the account intro opens by itself, and what stops it (DESIGN-account-sheet.md).
 final class AccountIntroTests: XCTestCase {
     private let day: TimeInterval = 24 * 60 * 60
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -26,10 +26,10 @@ final class AccountIntroTests: XCTestCase {
     }
 
     private func inputs(launches: Int = 5, installedDaysAgo: Double? = 10, topics: Int = 3, notifications: Int = 20,
-                        declined: Bool = false, lastAutoShown: Date? = nil) -> AccountIntroPolicy.Inputs {
+                        declined: Bool = false, lastAutoShown: Date? = nil, autoShows: Int = 0) -> AccountIntroPolicy.Inputs {
         .init(launchCount: launches, firstLaunch: installedDaysAgo.map { now.addingTimeInterval(-$0 * day) },
               topicCount: topics, notificationCount: notifications, declined: declined, lastAutoShown: lastAutoShown,
-              signedIn: false, whatsNewShownThisLaunch: false, openedForNotification: false, now: now)
+              autoShows: autoShows, signedIn: false, whatsNewShownThisLaunch: false, openedForNotification: false, now: now)
     }
 
     func testNeverOnFirstLaunch() {
@@ -60,9 +60,12 @@ final class AccountIntroTests: XCTestCase {
         XCTAssertFalse(AccountIntroPolicy.shouldAutoShow(i))
     }
 
-    func testNeverTwiceADay() {
+    /// Operator, 2026-12-21: it kept coming back. Twice on a device at most, a month apart.
+    func testAMonthApartAndTwiceAtMost() {
         XCTAssertFalse(AccountIntroPolicy.shouldAutoShow(inputs(lastAutoShown: now.addingTimeInterval(-60))))
-        XCTAssertTrue(AccountIntroPolicy.shouldAutoShow(inputs(lastAutoShown: now.addingTimeInterval(-2 * day))))
+        XCTAssertFalse(AccountIntroPolicy.shouldAutoShow(inputs(lastAutoShown: now.addingTimeInterval(-29 * day), autoShows: 1)))
+        XCTAssertTrue(AccountIntroPolicy.shouldAutoShow(inputs(lastAutoShown: now.addingTimeInterval(-31 * day), autoShows: 1)))
+        XCTAssertFalse(AccountIntroPolicy.shouldAutoShow(inputs(lastAutoShown: now.addingTimeInterval(-300 * day), autoShows: 2)))
     }
 
     private func usedApp() -> AccountIntro {
@@ -71,20 +74,51 @@ final class AccountIntroTests: XCTestCase {
         return AccountIntro(defaults: defaults, topicCount: { 3 }, notificationCount: { 25 })
     }
 
-    func testNotNowMeansNeverAutomaticallyButTheButtonStillOpensIt() {
+    /// One launch, `days` on, closed the way `close` does. True when the sheet opened by itself.
+    private func launch(_ days: Double, close: (AccountIntro) -> Void = { $0.choose(.notNow) }) -> Bool {
         let intro = usedApp()
-        XCTAssertTrue(intro.autoShowIfDue(openedForNotification: false, now: now))
-        XCTAssertTrue(intro.showing)
-        intro.choose(.notNow)
+        guard intro.autoShowIfDue(openedForNotification: false, now: now.addingTimeInterval(days * day)) else { return false }
+        XCTAssertFalse(intro.dontShowAgain, "never ticked for the person")
+        close(intro)
         intro.sheetDismissed()
-        XCTAssertTrue(defaults.bool(forKey: AccountIntro.declinedKey))
+        return true
+    }
 
-        // A later launch, days on: still never by itself.
-        let next = usedApp()
-        XCTAssertFalse(next.autoShowIfDue(openedForNotification: false, now: now.addingTimeInterval(5 * day)))
-        XCTAssertFalse(next.showing)
-        next.accountButtonTapped()
-        XCTAssertTrue(next.showing)
+    func testDontShowAgainStopsItAndTheButtonStillOpensIt() {
+        XCTAssertTrue(launch(0) { $0.dontShowAgain = true; $0.choose(.notNow) })
+        XCTAssertTrue(defaults.bool(forKey: AccountIntro.declinedKey))
+        for days in [1.0, 31, 400] { XCTAssertFalse(launch(days)) }
+        let intro = usedApp()
+        intro.accountButtonTapped()
+        XCTAssertTrue(intro.showing)
+    }
+
+    func testNotNowWithoutTheTickBringsItBackOnceAMonthLater() {
+        XCTAssertTrue(launch(0))
+        for days in [1.0, 5, 29] { XCTAssertFalse(launch(days)) }
+        XCTAssertTrue(launch(31))
+        for days in [32.0, 62, 400] { XCTAssertFalse(launch(days)) }
+    }
+
+    func testTheTickCountsHoweverTheSheetCloses() {
+        XCTAssertTrue(launch(0) { $0.dontShowAgain = true; $0.showing = false })
+        XCTAssertFalse(launch(31), "a swipe")
+        defaults.removePersistentDomain(forName: suite)
+        XCTAssertTrue(launch(0) { $0.dontShowAgain = true; $0.closeForNavigation() })
+        XCTAssertFalse(launch(31), "a notification tapped over it")
+    }
+
+    /// Before 1.48 each of these brought it back the next day.
+    func testASignUpLeftHalfwayOrAnAppThatQuitWaitsTheMonthToo() {
+        let original = AccountIntro.createAccount
+        defer { AccountIntro.createAccount = original }
+        AccountIntro.createAccount = {}
+        XCTAssertTrue(launch(0) { $0.choose(.create) })
+        XCTAssertFalse(launch(1))
+        defaults.removePersistentDomain(forName: suite)
+        XCTAssertTrue(usedApp().autoShowIfDue(openedForNotification: false, now: now)) // and the app quits under it
+        XCTAssertFalse(launch(1))
+        XCTAssertTrue(launch(31))
     }
 
     func testSwipeDownCountsAsNotNowButAppNavigationDoesNot() {

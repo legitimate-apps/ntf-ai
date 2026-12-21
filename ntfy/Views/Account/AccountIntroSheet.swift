@@ -10,12 +10,18 @@ struct AccountIntroSheet: View {
     let onCreate: () -> Void
     let onSignIn: () -> Void
     let onNotNow: () -> Void
+    /// The Don't show again tick, for a sheet that opened by itself; nil when the person opened it.
+    var dontShowAgain: Binding<Bool>? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// iPad and the Mac: the text and buttons stop at a readable width instead of spanning the form sheet.
+    /// iPad and the Mac: a readable width for the text and buttons. The sheet itself is this plus the margins
+    /// (`SheetChrome`), so nothing floats in a wider card (operator, 2026-12-21: "that weird horizontal padding").
     static let maxContentWidth: CGFloat = 480
+    /// One margin on all four sides. An iPhone's top and bottom have the grabber and the home bar's own room.
+    static let margin: CGFloat = onPhone ? 28 : 32
+    static let onPhone = UIDevice.current.userInterfaceIdiom == .phone
 
     private struct Benefit: Identifiable {
         let symbol: String
@@ -76,11 +82,11 @@ struct AccountIntroSheet: View {
             // On the content column, so the X lines up with the buttons' right edge on iPad too.
             .overlay(alignment: .topTrailing) { closeButton }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 28)
-            .padding(.top, short ? 16 : 24)
+            .padding(.horizontal, Self.margin)
+            .padding(.top, !Self.onPhone ? Self.margin : short ? 16 : 24)
             .padding(.bottom, 16)
         }
-        .modifier(PinnedButtons(pinned: !accessibilitySize) { buttons })
+        .modifier(PinnedButtons(pinned: !accessibilitySize, endsInText: true) { buttons })
         .modifier(SheetChrome(fitsContent: true))
     }
 
@@ -113,8 +119,8 @@ struct AccountIntroSheet: View {
         .help(String(localized: "Close"))
         .accessibilityLabel(String(localized: "Close"))
         .accessibilityIdentifier("account-intro-close")
-        // The 30 pt circle's top sits on the tile's top edge and its right edge on the content edge (28 pt from
-        // the sheet edge on iPhone, the 480 pt column's edge on iPad), the same line as the buttons' right edges.
+        // The 30 pt circle's top sits on the tile's top edge and its right edge on the content edge, the same line
+        // as the buttons' right edges.
         .padding(.top, -7)
         .padding(.trailing, -7)
     }
@@ -131,16 +137,23 @@ struct AccountIntroSheet: View {
             }
             .answerButtonStyle(.secondary)
             .accessibilityIdentifier("account-intro-sign-in")
-            Button(action: onNotNow) {
-                Text(String(localized: "Not now"))
-                    .font(.body.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+            VStack(spacing: 0) {
+                if let dontShowAgain {
+                    Toggle(String(localized: "Don't show again"), isOn: dontShowAgain)
+                        .toggleStyle(CheckboxToggleStyle())
+                        .accessibilityIdentifier("account-intro-dont-show")
+                }
+                Button(action: onNotNow) {
+                    Text(String(localized: "Not now"))
+                        .font(.body.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(InboxColor.ink)
+                .textButtonHover()
+                .accessibilityIdentifier("account-intro-not-now")
             }
-            .buttonStyle(.plain)
-            .foregroundColor(InboxColor.ink)
-            .textButtonHover()
-            .accessibilityIdentifier("account-intro-not-now")
         }
         .frame(maxWidth: Self.maxContentWidth)
         .frame(maxWidth: .infinity)
@@ -191,13 +204,36 @@ private struct BenefitRow: View {
     }
 }
 
+/// iOS draws a toggle as a switch. This is a tick box with its label, centred over the sheet's last button; to
+/// VoiceOver it stays a toggle.
+struct CheckboxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.system(.title3).weight(configuration.isOn ? .semibold : .regular))
+                    .foregroundColor(configuration.isOn ? InboxColor.ink : .secondary)
+                configuration.label.font(.subheadline).foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .textButtonHover()
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
 /// The three buttons pinned to the bottom safe area, or nothing when they scroll with the text.
 struct PinnedButtons<Buttons: View>: ViewModifier {
     let pinned: Bool
+    /// The last one is a text button, whose 44 pt target already leaves 11 pt under its words.
+    let endsInText: Bool
     let buttons: Buttons
 
-    init(pinned: Bool, @ViewBuilder _ buttons: () -> Buttons) {
+    init(pinned: Bool, endsInText: Bool = false, @ViewBuilder _ buttons: () -> Buttons) {
         self.pinned = pinned
+        self.endsInText = endsInText
         self.buttons = buttons()
     }
 
@@ -205,7 +241,8 @@ struct PinnedButtons<Buttons: View>: ViewModifier {
         if pinned {
             content.modifier(BottomBar {
                 // An iPhone's home bar adds its own room below; an iPad's or the Mac's sheet ends right here.
-                buttons.padding(.horizontal, 28).padding(.bottom, UIDevice.current.userInterfaceIdiom == .phone ? 8 : 28)
+                buttons.padding(.horizontal, AccountIntroSheet.margin)
+                    .padding(.bottom, AccountIntroSheet.onPhone ? 8 : AccountIntroSheet.margin - (endsInText ? 11 : 0))
             })
         } else {
             content
@@ -218,14 +255,20 @@ struct SheetChrome: ViewModifier {
     /// iPad and the Mac, iOS 18 and later: the form sheet grows with its text, so large text doesn't push the last
     /// rows behind the buttons. Off for the account's steps, which would change height from one to the next.
     var fitsContent = false
+    /// The intro and the sign-up steps: one column, so the form sheet is as wide as the column and its margins. Off for
+    /// the account page, a list that keeps the system's form width.
+    var fitsColumn = true
 
     func body(content: Content) -> some View {
         if #available(iOS 16.0, *) {
             if #available(iOS 18.0, *) {
+                // The system's own form width differs between systems (about 620 pt on macOS 27).
                 content
+                    .frame(idealWidth: fitsColumn ? AccountIntroSheet.maxContentWidth + 2 * AccountIntroSheet.margin : nil,
+                           maxWidth: .infinity)
                     .presentationDetents([.large])
                     .presentationDragIndicator(UIDevice.current.userInterfaceIdiom == .phone ? .visible : .hidden)
-                    .presentationSizing(.form.fitted(horizontal: false, vertical: fitsContent))
+                    .presentationSizing(.form.fitted(horizontal: fitsColumn, vertical: fitsContent))
             } else {
                 content
                     .presentationDetents([.large])

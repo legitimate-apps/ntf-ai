@@ -18,27 +18,30 @@ enum AccountBadgeState: Equatable {
 }
 
 /// When the account intro sheet opens by itself (DESIGN-account-sheet.md, "When it shows"): once, after
-/// real use, never at first launch, never straight after What's new, never over a notification someone
-/// opened, at most once a day, and never again after Not now or a swipe-down.
+/// real use, never at first launch, never straight after What's new and never over a notification someone
+/// opened. If it closed without Don't show again (operator, 2026-12-21), it opens by itself once more, a month
+/// later, and then never again.
 enum AccountIntroPolicy {
     static let minimumTopics = 3
     static let minimumDaysOfUse: TimeInterval = 7 * 24 * 60 * 60
     static let minimumNotifications = 20
+    static let daysBetween: TimeInterval = 30 * 24 * 60 * 60
+    static let mostAutoShows = 2
 
     struct Inputs {
         var launchCount: Int
         var firstLaunch: Date?
         var topicCount: Int
         var notificationCount: Int
-        /// Not now, the close button or a swipe-down, from any opening of the sheet.
+        /// Don't show again was ticked, or the person opened the sheet themselves and closed it.
         var declined: Bool
         var lastAutoShown: Date?
+        var autoShows = 0
         var signedIn: Bool
         var whatsNewShownThisLaunch: Bool
         /// The app came forward for a notification (a banner tap or a topic link).
         var openedForNotification: Bool
         var now: Date
-        var calendar: Calendar = .current
     }
 
     /// Real use: three topics, or a week since the first launch, and twenty notifications either way.
@@ -50,7 +53,8 @@ enum AccountIntroPolicy {
     static func shouldAutoShow(_ i: Inputs) -> Bool {
         guard i.launchCount > 1, i.firstLaunch != nil else { return false }
         guard !i.declined, !i.signedIn, !i.whatsNewShownThisLaunch, !i.openedForNotification else { return false }
-        if let last = i.lastAutoShown, i.calendar.isDate(last, inSameDayAs: i.now) { return false }
+        guard i.autoShows < mostAutoShows else { return false }
+        if let last = i.lastAutoShown, i.now.timeIntervalSince(last) < daysBetween { return false }
         return hasRealUse(i)
     }
 }
@@ -60,10 +64,12 @@ enum AccountIntroPolicy {
 final class AccountIntro: ObservableObject {
     static let shared = AccountIntro()
 
-    /// Set once Not now, the close button or a swipe-down closes the sheet: it never opens by itself again.
+    /// Set by Don't show again, and by closing a sheet the person opened: it never opens by itself again.
     static let declinedKey = "accountIntroDeclinedAutoShow"
-    /// The day it last opened by itself, so it never opens by itself twice in a day.
+    /// When it last opened by itself, and how often it has. Counted when it opens, so an app that quits under it,
+    /// a notification tapped over it or a sign-up left halfway can't bring it back the next day.
     static let lastAutoShownKey = "accountIntroLastAutoShownDate"
+    static let autoShowsKey = "accountIntroAutoShows"
 
     /// On from 1.40, once the account engine, the flows and the device check landed. Turning it off hides the account
     /// button, the intro and every account screen again; accounts already signed in keep syncing.
@@ -78,6 +84,8 @@ final class AccountIntro: ObservableObject {
     enum Source { case button, automatic, privateTopic }
 
     @Published var showing = false
+    /// The tick above Not now, offered when the sheet opened by itself.
+    @Published var dontShowAgain = false
     @Published var badge: AccountBadgeState = .signedOut
     /// The server stopped taking this device's sign-in: the button's VoiceOver value says so.
     @Published var needsSignIn = false
@@ -106,7 +114,9 @@ final class AccountIntro: ObservableObject {
         if value("-notifDebugAccounts") == "1" { Self.isAvailable = true }
         if let name = value("-notifDebugAccountName"), !name.isEmpty { badge = .signedIn(name: name) }
         if value("-notifDebugAccountIntro") == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.present(from: .button) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                self.present(from: value("-notifDebugAccountIntroSource") == "automatic" ? .automatic : .button)
+            }
         }
         #endif
     }
@@ -126,6 +136,7 @@ final class AccountIntro: ObservableObject {
         guard Self.isAvailable, !showing else { return }
         self.source = source
         choice = nil
+        dontShowAgain = false
         showing = true
     }
 
@@ -146,11 +157,13 @@ final class AccountIntro: ObservableObject {
     /// The sheet's onDismiss: a swipe-down counts as Not now.
     func sheetDismissed() {
         defer { interrupted = false }
+        // Ticked counts however the sheet closed.
+        if dontShowAgain { defaults.set(true, forKey: Self.declinedKey) }
         if interrupted, choice == nil { return }
         let choice = self.choice ?? .notNow
         self.choice = nil
         switch choice {
-        case .notNow: defaults.set(true, forKey: Self.declinedKey)
+        case .notNow: if source != .automatic { defaults.set(true, forKey: Self.declinedKey) }
         case .create: Self.createAccount()
         case .signIn: Self.signIn()
         }
@@ -168,6 +181,7 @@ final class AccountIntro: ObservableObject {
                      notificationCount: cheapNo ? 0 : notificationCount(),
                      declined: declined,
                      lastAutoShown: defaults.object(forKey: Self.lastAutoShownKey) as? Date,
+                     autoShows: defaults.integer(forKey: Self.autoShowsKey),
                      signedIn: signedIn,
                      whatsNewShownThisLaunch: whatsNewShownThisLaunch,
                      openedForNotification: openedForNotification,
@@ -183,6 +197,7 @@ final class AccountIntro: ObservableObject {
             return false
         }
         defaults.set(now, forKey: Self.lastAutoShownKey)
+        defaults.set(defaults.integer(forKey: Self.autoShowsKey) + 1, forKey: Self.autoShowsKey)
         present(from: .automatic)
         return true
     }

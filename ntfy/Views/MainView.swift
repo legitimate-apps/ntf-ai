@@ -58,7 +58,8 @@ struct MainView: View {
             .sheet(isPresented: $accountIntro.showing, onDismiss: accountIntro.sheetDismissed) {
                 AccountIntroSheet(onCreate: { accountIntro.choose(.create) },
                                   onSignIn: { accountIntro.choose(.signIn) },
-                                  onNotNow: { accountIntro.choose(.notNow) })
+                                  onNotNow: { accountIntro.choose(.notNow) },
+                                  dontShowAgain: accountIntro.source == .automatic ? $accountIntro.dontShowAgain : nil)
             }
             // Sign up, sign in, the recovery code and the account page (the intro's buttons and the avatar).
             .sheet(item: $accountFlow.route, onDismiss: {

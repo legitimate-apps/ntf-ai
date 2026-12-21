@@ -100,7 +100,7 @@ struct AccountPageView: View {
         .navigationViewStyle(.stack)
         .task { await flow.engine.refresh(); flow.reload() }
         .sheet(item: $sheet) { which in pageSheet(which) }
-        .modifier(SheetChrome())
+        .modifier(SheetChrome(fitsColumn: false))
     }
 
     // MARK: Header
