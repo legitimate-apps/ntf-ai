@@ -94,7 +94,7 @@ struct TopicEncryptionView: View {
             } footer: {
                 Text(keptInAccount
                      ? String(localized: "This topic is private. Its password is kept in your notif account, so your other devices have it too.")
-                     : String(localized: "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up."))
+                     : String(localized: "Senders need the same password. It's only on this device and isn't backed up."))
             }
             Section {
                 if let currentPassword, !isEditing {

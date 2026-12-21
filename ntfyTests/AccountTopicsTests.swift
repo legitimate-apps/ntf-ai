@@ -189,12 +189,11 @@ final class AccountTopicsTests: XCTestCase {
         XCTAssertTrue(model.selected.isEmpty, "Removed account topics must not remain importable")
     }
 
-    func testPrimerUsesBatchCopyAndKeepsTheSingleTopicAddress() {
+    func testPrimerUsesSameCopyForSingleAndBatchImports() {
         let url = server + "/first"
         let single = SubscriptionPermissionCopy.message(baseUrl: server, topicURL: url, topicCount: 1)
-        XCTAssertTrue(single.contains("account.invalid/ntfy/first"), single)
         let batch = SubscriptionPermissionCopy.message(baseUrl: server, topicURL: url, topicCount: 2)
-        XCTAssertTrue(batch.contains("topics you added"), "A batch must describe all imported topics: \(batch)")
+        XCTAssertEqual(single, batch)
         XCTAssertFalse(batch.contains("account.invalid/ntfy/first"), batch)
     }
 
@@ -251,9 +250,9 @@ final class AccountTopicsTests: XCTestCase {
     }
 
     @MainActor
-    func testEmptyAccountExplainsWebAppSourceWithoutChooseInstruction() async throws {
+    func testEmptyAccountShowsNoNewSavedTopicsWithoutChooseInstruction() async throws {
         let text = try await renderedPickerText([])
-        XCTAssertTrue(text.localizedCaseInsensitiveContains("ntfy web app"), text)
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("No new saved topics"), text)
         XCTAssertFalse(text.localizedCaseInsensitiveContains("Choose topics"), text)
     }
 

@@ -6,6 +6,12 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.47.0
 
+- Cancel is easier to read when you delete a topic group. Pressing Return on a keyboard still cancels.
+- If a server is unreachable, click or tap Retry at the top of the Inbox to check again.
+- When a question expires, the answer field and buttons go away, even if you're halfway through an answer. Links still work.
+- Low and minimum priority messages have one or two downward arrows. Answer choices are easier to see in dark mode.
+- Tap Instant banners in Topic settings to open Notifications. When you write a message, the names of the options stay visible as you type.
+- A checkmark shows which server new topics use. Choose Use for new topics on another server to change it.
 - In Topic settings, the Name field starts empty when you haven't named the topic, with its address as the hint, so typing a name replaces it instead of adding to the address.
 - When a server answers a send without confirming it, as a Wi-Fi login page or a proxy can, notif says the message may still have been sent and to look for it before sending again, instead of "The server refused the message (HTTP ?)".
 - The Add topic title fits on smaller iPhones in German, Spanish, French, Italian and Dutch.

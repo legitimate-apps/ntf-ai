@@ -35,7 +35,7 @@ struct TopicMuteView: View {
             // Muting isn't what happens while the topic is kept in the app only. The words keep their room, so the switch
             // below doesn't move under a finger.
             Section(header: Text(subscription.shortDisplayName()), footer:
-                Text(String(localized: "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."))
+                Text(String(localized: "Messages still arrive, without sound or a banner."))
                     .opacity(appOnly ? 0 : 1)
                     .accessibilityHidden(appOnly)
             ) {
@@ -51,7 +51,7 @@ struct TopicMuteView: View {
                         .disabled(appOnly)
                 }
             }
-            Section(footer: Text(String(localized: "No notifications at all, not even in Notification Center. Messages show when you open notif."))) {
+            Section(footer: Text(String(localized: "No notifications at all. Messages show when you open notif."))) {
                 Toggle(String(localized: "Keep in the app only"), isOn: Binding(get: { subscription.appOnly }, set: setAppOnly))
                     .accessibilityIdentifier("topic-app-only")
             }

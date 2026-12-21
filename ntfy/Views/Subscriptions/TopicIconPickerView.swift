@@ -202,10 +202,7 @@ struct TopicIconPickerView: View {
     }
 
     private var urlSection: some View {
-        Section(
-            header: Text(String(localized: "Image web address")),
-            footer: Text(String(localized: "Downloaded once and saved on this device. Supports PNG, JPEG, GIF, WebP and HEIC up to 5 MB."))
-        ) {
+        Section(header: Text(String(localized: "Image web address"))) {
             HStack(spacing: 8) {
                 TextField(text: $urlInput, prompt: Text(verbatim: "https://example.com/icon.png")) {
                     Text(String(localized: "Image web address"))

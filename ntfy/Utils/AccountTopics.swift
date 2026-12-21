@@ -237,7 +237,7 @@ struct AccountTopicsView: View {
 
     var body: some View {
         Form {
-            Section(footer: Text(footerText)) {
+            Section {
                 Text(shortUrl(url: model.baseURL)).font(.subheadline).foregroundColor(.secondary)
                 if model.loading && model.topics.isEmpty {
                     ProgressView().accessibilityLabel(String(localized: "In progress"))
@@ -288,13 +288,6 @@ struct AccountTopicsView: View {
             // Back after a partial import still offers notification permission for topics added.
             if !model.importedURLs.isEmpty { finish() }
         }
-    }
-
-    private var footerText: String {
-        if model.topics.isEmpty && !model.loading {
-            return String(localized: "Topics saved in this account in the ntfy web app appear here. Topics already subscribed and topics on other servers are not listed.")
-        }
-        return String(localized: "Choose topics to subscribe to on this device. Topics already subscribed and topics on other servers are not listed.")
     }
 
     private func finish() {

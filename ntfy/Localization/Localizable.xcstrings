@@ -1177,53 +1177,6 @@
         }
       }
     },
-    "From any topic, by its title or text.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "From any topic, by its title or text."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus jedem Thema, über Titel oder Text."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De cualquier tópico, por su título o su texto."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In qualsiasi argomento, dal titolo o dal testo."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Z dowolnego tematu, po tytule lub treści."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uit elk onderwerp, op titel of tekst."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dans tous vos sujets, par titre ou par texte."
-          }
-        }
-      }
-    },
     "Recent searches": {
       "extractionState": "manual",
       "localizations": {
@@ -1694,49 +1647,49 @@
         }
       }
     },
-    "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up.": {
+    "Senders need the same password. It's only on this device and isn't backed up.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messages are encrypted before they're sent, so the server, Google and Apple can't read them. Senders need the same password. It's only on this device and isn't backed up."
+            "value": "Senders need the same password. It's only on this device and isn't backed up."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachrichten werden vor dem Senden verschlüsselt, sodass der Server, Google und Apple sie nicht lesen können. Absender brauchen dasselbe Passwort. Es liegt nur auf diesem Gerät und wird nicht gesichert."
+            "value": "Absender brauchen dasselbe Passwort. Es wird nur auf diesem Gerät gespeichert und ist nicht im Backup enthalten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los mensajes se cifran antes de enviarse, así que el servidor, Google y Apple no pueden leerlos. Quien los envía necesita la misma contraseña. Solo está en este dispositivo y no se incluye en las copias de seguridad."
+            "value": "Quienes envíen mensajes necesitan la misma contraseña. Solo se guarda en este dispositivo y no se incluye en las copias de seguridad."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I messaggi vengono cifrati prima dell’invio, quindi il server, Google e Apple non possono leggerli. Chi li invia ha bisogno della stessa password. Si trova solo su questo dispositivo e non viene inclusa nei backup."
+            "value": "Chi invia messaggi deve usare la stessa password. Viene salvata solo su questo dispositivo ed è esclusa dal backup."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiadomości są szyfrowane przed wysłaniem, więc serwer, Google i Apple nie mogą ich odczytać. Nadawcy potrzebują tego samego hasła. Jest ono tylko na tym urządzeniu i nie trafia do kopii zapasowych."
+            "value": "Nadawcy potrzebują tego samego hasła. Jest zapisane tylko na tym urządzeniu i nie trafia do backupu."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Berichten worden versleuteld voordat ze worden verstuurd, dus de server, Google en Apple kunnen ze niet lezen. Afzenders hebben hetzelfde wachtwoord nodig. Het staat alleen op dit apparaat en zit niet in de back-up."
+            "value": "Afzenders hebben hetzelfde wachtwoord nodig. Het staat alleen op dit apparaat en wordt niet opgenomen in reservekopieën."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les messages sont chiffrés avant l’envoi : le serveur, Google et Apple ne peuvent pas les lire. Les expéditeurs ont besoin du même mot de passe. Il n’est que sur cet appareil et n’est pas sauvegardé."
+            "value": "Les expéditeurs ont besoin du même mot de passe. Il reste sur cet appareil et n’est pas inclus dans les sauvegardes."
           }
         }
       }
@@ -3727,49 +3680,49 @@
         }
       }
     },
-    "Older notifications are deleted from this device, read or unread, with their attachments and banners. Other devices aren't affected.": {
+    "Older notifications are deleted from this device, read or unread.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Older notifications are deleted from this device, read or unread, with their attachments and banners. Other devices aren't affected."
+            "value": "Older notifications are deleted from this device, read or unread."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ältere Benachrichtigungen werden von diesem Gerät gelöscht, gelesen oder ungelesen, samt Anhängen und Bannern. Andere Geräte sind nicht betroffen."
+            "value": "Ältere Mitteilungen werden von diesem Gerät gelöscht, ob gelesen oder ungelesen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las notificaciones más antiguas se eliminan de este dispositivo, leídas o no, con sus adjuntos y avisos. No afecta a otros dispositivos."
+            "value": "Las notificaciones más antiguas se eliminan de este dispositivo, se hayan leído o no."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le notifiche più vecchie vengono eliminate da questo dispositivo, lette o no, con allegati e banner. Gli altri dispositivi non cambiano."
+            "value": "Le notifiche meno recenti vengono eliminate da questo dispositivo, anche se non sono state lette."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starsze powiadomienia są usuwane z tego urządzenia, przeczytane i nieprzeczytane, razem z załącznikami i banerami. Nie dotyczy to innych urządzeń."
+            "value": "Starsze powiadomienia są usuwane z tego urządzenia, także te nieprzeczytane."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oudere meldingen worden van dit apparaat verwijderd, gelezen of ongelezen, met hun bijlagen en banners. Andere apparaten veranderen niet."
+            "value": "Oudere meldingen worden van dit apparaat verwijderd, gelezen of ongelezen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les notifications plus anciennes sont supprimées de cet appareil, lues ou non, avec leurs pièces jointes et leurs bannières. Les autres appareils ne changent pas."
+            "value": "Les notifications plus anciennes sont supprimées de cet appareil, qu’elles aient été lues ou non."
           }
         }
       }
@@ -4996,49 +4949,49 @@
         }
       }
     },
-    "To use another server, turn this on for that server.": {
+    "Used for new topics": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To use another server, turn this on for that server."
+            "value": "Used for new topics"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um einen anderen Server zu verwenden, schalte das bei diesem Server ein."
+            "value": "Wird für neue Themen verwendet"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para usar otro servidor, activa esto en ese servidor."
+            "value": "Se usa para tópicos nuevos"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per usare un altro server, attiva questa opzione su quel server."
+            "value": "In uso per i nuovi argomenti"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aby używać innego serwera, włącz tę opcję na jego stronie."
+            "value": "Używany do nowych tematów"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wil je een andere server gebruiken, zet dit dan bij die server aan."
+            "value": "In gebruik voor nieuwe onderwerpen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour utiliser un autre serveur, activez cette option sur sa page."
+            "value": "Utilisé pour les nouveaux sujets"
           }
         }
       }
@@ -7397,54 +7350,6 @@
         }
       }
     },
-    "Resetting also revokes every agent key. Agents stop until you give them new keys." : {
-      "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resetting also revokes every agent key. Agents stop until you give them new keys."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Zurücksetzen widerruft auch alle Agent-Schlüssel. Agenten stoppen, bis du ihnen neue Schlüssel gibst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restablecerla también revoca todas las claves de agente. Los agentes se detienen hasta que les des claves nuevas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La réinitialisation révoque aussi toutes les clés d’agent. Les agents s’arrêtent jusqu’à ce que vous leur donniez de nouvelles clés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il ripristino revoca anche tutte le chiavi agente. Gli agenti si fermano finché non dai loro chiavi nuove."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resetten trekt ook alle agentsleutels in. Agents stoppen tot je ze nieuwe sleutels geeft."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resetowanie odwołuje też wszystkie klucze agentów. Agenci zatrzymają się, dopóki nie dasz im nowych kluczy."
-          }
-        }
-      }
-    },
     "Sign out of this device" : {
       "comment" : "Accounts: device-gate fixes (deleted account, sign in again, reset warning)",
       "extractionState" : "manual",
@@ -9557,50 +9462,50 @@
         }
       }
     },
-    "Your other devices will need the new password.": {
+    "Your other devices will need the new password, and your agents new keys.": {
       "comment": "Account sign-up, sign-in and account page (accounts flows)",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine anderen Geräte brauchen dann das neue Passwort."
+            "value": "Deine anderen Geräte brauchen das neue Passwort und deine Agenten neue Schlüssel."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your other devices will need the new password."
+            "value": "Your other devices will need the new password, and your agents new keys."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus otros dispositivos necesitarán la contraseña nueva."
+            "value": "Tus otros dispositivos necesitarán la nueva contraseña y tus agentes, claves nuevas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos autres appareils auront besoin du nouveau mot de passe."
+            "value": "Vos autres appareils auront besoin du nouveau mot de passe et vos agents de nouvelles clés."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gli altri dispositivi avranno bisogno della nuova password."
+            "value": "Sugli altri dispositivi servirà la nuova password e agli agenti serviranno nuove chiavi."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je andere apparaten hebben dan het nieuwe wachtwoord nodig."
+            "value": "Je andere apparaten hebben het nieuwe wachtwoord nodig en je agents nieuwe sleutels."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje inne urządzenia będą potrzebować nowego hasła."
+            "value": "Pozostałe urządzenia będą wymagać nowego hasła, a agenci nowych kluczy."
           }
         }
       }
@@ -15982,7 +15887,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nicht erreichbar"
+            "value": "Kein Kontakt zu %@"
           }
         },
         "es": {
@@ -16030,7 +15935,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Server nicht erreichbar"
+            "value": "%lld Server offline"
           }
         },
         "es": {
@@ -16065,49 +15970,49 @@
         }
       }
     },
-    "notif keeps trying while it's open. Pull down to try now.": {
+    "Retry": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif keeps trying while it's open. Pull down to try now."
+            "value": "Retry"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif versucht es weiter, solange die App offen ist. Zum erneuten Versuch nach unten ziehen."
+            "value": "Erneut versuchen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif sigue intentándolo mientras está abierta. Desliza hacia abajo para intentarlo ahora."
+            "value": "Reintentar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif réessaie tant qu'elle est ouverte. Tirez vers le bas pour réessayer maintenant."
+            "value": "Réessayer"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif continua a riprovare finché è aperta. Trascina verso il basso per riprovare ora."
+            "value": "Riprova"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif blijft het proberen zolang de app open is. Trek omlaag om het nu te proberen."
+            "value": "Opnieuw"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif próbuje dalej, dopóki jest otwarta. Przeciągnij w dół, aby spróbować teraz."
+            "value": "Ponów"
           }
         }
       }
@@ -16204,94 +16109,48 @@
         }
       }
     },
-    "Allow notifications so each message sent to %@ shows up on your Mac, even when the app is closed. You'll be asked for permission next." : {
+    "Allow notifications so messages show up on your Mac, even when notif is closed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erlaube Benachrichtigungen, damit Nachrichten an %@ auch bei geschlossener App auf deinem Mac erscheinen. Als Nächstes wirst du um Erlaubnis gebeten."
+            "value" : "Erlaube Mitteilungen, damit Nachrichten auch bei geschlossener App auf deinem Mac erscheinen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow notifications so each message sent to %@ shows up on your Mac, even when the app is closed. You'll be asked for permission next."
+            "value" : "Allow notifications so messages show up on your Mac, even when notif is closed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permite las notificaciones para que cada mensaje enviado a %@ aparezca en tu Mac, incluso con la app cerrada. A continuación se te pedirá permiso."
+            "value" : "Permite las notificaciones para ver los mensajes en tu Mac aunque notif esté cerrada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autorisez les notifications pour voir chaque message envoyé à %@ sur votre Mac, même quand l’app est fermée. Une demande d’autorisation s’affichera ensuite."
+            "value" : "Autorisez les notifications pour voir les messages sur votre Mac, même quand notif est fermée."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Consenti le notifiche per vedere ogni messaggio inviato a %@ sul tuo Mac, anche quando l'app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
+            "value" : "Consenti le notifiche per vedere i messaggi sul Mac anche quando notif è chiusa."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sta meldingen toe zodat elk bericht aan %@ op je Mac verschijnt, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
+            "value" : "Sta meldingen toe om berichten op je Mac te zien, ook als notif gesloten is."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zezwól na powiadomienia, aby każda wiadomość wysłana do %@ pojawiała się na Twoim Macu, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
-          }
-        }
-      }
-    },
-    "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erlaube Mitteilungen, damit Nachrichten an die hinzugefügten Themen auf deinem Mac erscheinen, auch wenn die App geschlossen ist. Als Nächstes wirst du um Erlaubnis gebeten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite las notificaciones para que los mensajes enviados a los tópicos que has añadido aparezcan en tu Mac, incluso con la app cerrada. A continuación se te pedirá permiso."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisez les notifications pour que les messages envoyés aux sujets ajoutés s’affichent sur votre Mac, même lorsque l’app est fermée. Une demande d’autorisation s’affichera ensuite."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consenti le notifiche per mostrare sul tuo Mac i messaggi inviati agli argomenti aggiunti, anche quando l’app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sta meldingen toe zodat berichten aan de toegevoegde onderwerpen op je Mac verschijnen, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zezwól na powiadomienia, aby wiadomości wysyłane do dodanych tematów pojawiały się na Twoim Macu, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
+            "value" : "Zezwól na powiadomienia, aby widzieć wiadomości na Macu nawet po zamknięciu aplikacji notif."
           }
         }
       }
@@ -18904,53 +18763,6 @@
         }
       }
     },
-    "Allow notifications so each message sent to %@ shows up on your lock screen, even when the app is closed. You'll be asked for permission next.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow notifications so each message sent to %@ shows up on your lock screen, even when the app is closed. You'll be asked for permission next."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erlaube Benachrichtigungen, damit Nachrichten an %@ auch bei geschlossener App auf dem Sperrbildschirm erscheinen. Als Nächstes wirst du um Erlaubnis gebeten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permite las notificaciones para que cada mensaje enviado a %@ aparezca en la pantalla bloqueada, incluso con la app cerrada. A continuación se te pedirá permiso."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Consenti le notifiche per vedere ogni messaggio inviato a %@ sulla schermata di blocco, anche quando l'app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zezwól na powiadomienia, aby każda wiadomość wysłana do %@ pojawiała się na ekranie blokady, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sta meldingen toe zodat elk bericht aan %@ op je toegangsscherm verschijnt, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Autorisez les notifications pour voir chaque message envoyé à %@ sur l’écran verrouillé, même quand l’app est fermée. Une demande d’autorisation s’affichera ensuite."
-          }
-        }
-      }
-    },
     "Allow notifications to receive alerts.": {
       "extractionState": "manual",
       "localizations": {
@@ -19329,49 +19141,49 @@
         }
       }
     },
-    "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust.": {
+    "Anyone with this code can read and send messages here.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust."
+            "value": "Anyone with this code can read and send messages here."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wer diesen Code scannt, kann das Thema abonnieren und Nachrichten lesen, sofern der Server keine Anmeldung verlangt. Teile ihn nur mit Personen, denen du vertraust."
+            "value": "Wer diesen Code hat, kann hier Nachrichten lesen und senden."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quien escanee este código podrá suscribirse al tópico y leer sus mensajes, salvo que el servidor exija iniciar sesión. Compártelo solo con personas de confianza."
+            "value": "Quien tenga este código podrá leer y enviar mensajes aquí."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chi scansiona questo codice può iscriversi all'argomento e leggerne i messaggi, a meno che il server richieda l'accesso. Condividilo solo con persone fidate."
+            "value": "Chi ha questo codice può leggere e inviare messaggi qui."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Każdy, kto zeskanuje ten kod, może subskrybować temat i czytać jego wiadomości, chyba że serwer wymaga logowania. Udostępniaj go tylko zaufanym osobom."
+            "value": "Każdy, kto ma ten kod, może tu czytać i wysyłać wiadomości."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iedereen die deze code scant, kan zich op dit onderwerp abonneren en berichten lezen, tenzij de server inloggen vereist. Deel de code alleen met mensen die je vertrouwt."
+            "value": "Iedereen met deze code kan hier berichten lezen en sturen."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toute personne qui scanne ce code peut s’abonner à ce sujet et lire ses messages, sauf si le serveur exige une connexion. Ne le partagez qu’avec des personnes de confiance."
+            "value": "Toute personne disposant de ce code peut lire et envoyer des messages ici."
           }
         }
       }
@@ -19566,49 +19378,49 @@
         }
       }
     },
-    "Attachment URL (optional)": {
+    "Attachment URL": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attachment URL (optional)"
+            "value": "Attachment URL"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anhang-URL (optional)"
+            "value": "Anhang-URL"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL del adjunto (opcional)"
+            "value": "URL del adjunto"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL dell'allegato (facoltativo)"
+            "value": "URL allegato"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL załącznika (opcjonalnie)"
+            "value": "URL załącznika"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bijlage-URL (optioneel)"
+            "value": "URL van bijlage"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL de la pièce jointe (facultative)"
+            "value": "URL de la pièce jointe"
           }
         }
       }
@@ -21026,53 +20838,6 @@
         }
       }
     },
-    "Click URL (optional)": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click URL (optional)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL beim Antippen (optional)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL al tocar (opcional)"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL al tocco (facoltativo)"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL po stuknięciu (opcjonalnie)"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL bij tikken (optioneel)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "URL au toucher (facultative)"
-          }
-        }
-      }
-    },
     "Close": {
       "extractionState": "manual",
       "localizations": {
@@ -22251,49 +22016,49 @@
         }
       }
     },
-    "Delay, for example 30m or 3h": {
+    "Delay": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delay, for example 30m or 3h"
+            "value": "Delay"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verzögerung, z. B. 30m oder 3h"
+            "value": "Verzögerung"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retraso, por ejemplo 30m o 3h"
+            "value": "Retraso"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ritardo, ad esempio 30m o 3h"
+            "value": "Ritardo"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opóźnienie, np. 30m lub 3h"
+            "value": "Opóźnienie"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vertraging, bijvoorbeeld 30m of 3h"
+            "value": "Vertraging"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Délai, par exemple 30m ou 3h"
+            "value": "Délai"
           }
         }
       }
@@ -26622,49 +26387,49 @@
         }
       }
     },
-    "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update.": {
+    "Messages still arrive, without sound or a banner.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messages will still arrive and stay in your history. Notifications will appear quietly in Notification Center, with no sound or banner. Unread counts and the app badge will still update."
+            "value": "Messages still arrive, without sound or a banner."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachrichten kommen weiterhin an und bleiben im Verlauf. Benachrichtigungen erscheinen still in der Mitteilungszentrale, ohne Ton oder Banner. Ungelesen-Zähler und App-Kennzeichen werden weiter aktualisiert."
+            "value": "Nachrichten kommen weiter an, ohne Ton oder Banner."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los mensajes seguirán llegando y quedarán en el historial. Las notificaciones aparecerán silenciosamente en el centro de notificaciones, sin sonido ni aviso en pantalla. El recuento de no leídos y la insignia de la app se seguirán actualizando."
+            "value": "Seguirás recibiendo mensajes sin sonido ni tiras."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I messaggi continuano ad arrivare e restano nella cronologia. Le notifiche compaiono silenziosamente nel Centro Notifiche, senza suoni o banner. Il conteggio dei messaggi da leggere e il badge dell'app continuano ad aggiornarsi."
+            "value": "Continuerai a ricevere i messaggi senza suoni né banner."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiadomości nadal będą docierać i pozostaną w historii. Powiadomienia pojawią się cicho w centrum powiadomień, bez dźwięku i banera. Liczba nieprzeczytanych wiadomości i plakietka aplikacji nadal będą aktualizowane."
+            "value": "Wiadomości nadal będą przychodzić, bez dźwięku i banera."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Berichten blijven aankomen en in je geschiedenis staan. Meldingen verschijnen stil in het meldingencentrum, zonder geluid of strook. Ongelezen aantallen en de appbadge blijven bijgewerkt."
+            "value": "Je ontvangt nog steeds berichten, zonder geluid of strook."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les messages continuent d’arriver et restent dans l’historique. Les notifications apparaissent discrètement dans le centre de notifications, sans son ni bannière. Les nombres de messages non lus et la pastille de l’app restent à jour."
+            "value": "Vous recevrez toujours les messages, sans son ni bannière."
           }
         }
       }
@@ -32500,53 +32265,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Balayez un message pour le marquer comme lu ou non lu. Maintenez un sujet appuyé pour l’épingler, le marquer comme lu ou vous désabonner."
-          }
-        }
-      }
-    },
-    "Tags, separated by commas": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags, separated by commas"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags, durch Kommas getrennt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etiquetas, separadas por comas"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etichette separate da virgole"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tagi oddzielone przecinkami"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags, gescheiden door komma's"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Étiquettes séparées par des virgules"
           }
         }
       }
@@ -40385,96 +40103,96 @@
         }
       }
     },
-    "Tap a sound to select and preview it. Muted topics stay quiet. Critical alerts use the system critical sound.": {
+    "Critical alerts use the system's own sound.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap a sound to select and preview it. Muted topics stay quiet. Critical alerts use the system critical sound."
+            "value": "Critical alerts use the system's own sound."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe auf einen Ton, um ihn auszuwählen und anzuhören. Stummgeschaltete Themen bleiben still. Kritische Hinweise verwenden den kritischen Systemton."
+            "value": "Kritische Hinweise verwenden den Systemton."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toca un sonido para seleccionarlo y escucharlo. Los tópicos silenciados siguen en silencio. Las alertas críticas usan el sonido crítico del sistema."
+            "value": "Los avisos críticos usan el sonido del sistema."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tocca un suono per selezionarlo e ascoltarlo. Gli argomenti silenziati restano silenziosi. Gli avvisi critici usano il suono critico di sistema."
+            "value": "Gli avvisi critici usano il suono di sistema."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stuknij dźwięk, aby go wybrać i odsłuchać. Wyciszone tematy pozostają ciche. Alerty krytyczne używają krytycznego dźwięku systemowego."
+            "value": "Alerty krytyczne używają dźwięku systemowego."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tik op een geluid om het te kiezen en te beluisteren. Gedempte onderwerpen blijven stil. Kritieke meldingen gebruiken het kritieke systeemgeluid."
+            "value": "Kritieke meldingen gebruiken het systeemgeluid."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touchez un son pour le sélectionner et l’écouter. Les sujets en sourdine restent silencieux. Les alertes critiques utilisent le son critique du système."
+            "value": "Les alertes critiques utilisent le son du système."
           }
         }
       }
     },
-    "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps.": {
+    "The first 29 seconds are used.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps."
+            "value": "The first 29 seconds are used."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importiere Audio aus Dateien mit bis zu 50 MB. Die ersten 29 Sekunden werden verwendet. Systemklingeltöne sind für Apps nicht verfügbar."
+            "value": "Die ersten 29 Sekunden werden verwendet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa audio desde Archivos, hasta 50 MB. Se usan los primeros 29 segundos. Las apps no tienen acceso a los tonos del sistema."
+            "value": "Se usan los primeros 29 segundos."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa audio da File, fino a 50 MB. Vengono usati i primi 29 secondi. Le suonerie di sistema non sono disponibili per le app."
+            "value": "Vengono usati i primi 29 secondi."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importuj plik audio z Plików, do 50 MB. Używane jest pierwsze 29 sekund. Dzwonki systemowe nie są dostępne dla aplikacji."
+            "value": "Używane jest pierwsze 29 sekund."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importeer audio uit Bestanden, tot 50 MB. De eerste 29 seconden worden gebruikt. Systeembeltonen zijn niet beschikbaar voor apps."
+            "value": "Alleen de eerste 29 seconden worden gebruikt."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importez un fichier audio depuis Fichiers, jusqu’à 50 Mo. Les 29 premières secondes sont utilisées. Les sonneries système ne sont pas accessibles aux apps."
+            "value": "Seules les 29 premières secondes sont utilisées."
           }
         }
       }
@@ -41971,48 +41689,48 @@
         }
       }
     },
-    "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline.": {
+    "One alert when no message arrives in that time, even if the topic is muted.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get one alert when no message arrives within the chosen time, even if this topic is muted. A new message starts the timer again. A quiet alert can also mean this device isn't receiving messages, including when it is offline."
+            "value": "One alert when no message arrives in that time, even if the topic is muted."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erhalte eine einmalige Benachrichtigung, wenn innerhalb der gewählten Zeit keine Nachricht eintrifft, auch bei stummgeschaltetem Thema. Eine neue Nachricht startet den Timer erneut. Die Benachrichtigung kann auch bedeuten, dass dieses Gerät keine Nachrichten empfängt, etwa weil es offline ist."
+            "value": "Du wirst einmal benachrichtigt, wenn in dieser Zeit keine Nachricht ankommt, auch bei stummgeschaltetem Thema."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recibe un único aviso si no llega ningún mensaje en el tiempo elegido, incluso si el tópico está silenciado. Un nuevo mensaje reinicia el temporizador. El aviso también puede indicar que este dispositivo no recibe mensajes, por ejemplo, cuando está sin conexión."
+            "value": "Recibirás un solo aviso si no llega ningún mensaje en ese plazo, aunque el tópico esté silenciado."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ricevi un solo avviso se non arriva alcun messaggio nel tempo scelto, anche se il canale è silenziato. Un nuovo messaggio riavvia il timer. L’avviso può anche indicare che questo dispositivo non riceve messaggi, ad esempio quando è offline."
+            "value": "Riceverai un solo avviso se non arriva alcun messaggio entro questo intervallo, anche se l’argomento è silenziato."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otrzymasz jedno powiadomienie, gdy w wybranym czasie nie nadejdzie żadna wiadomość, nawet jeśli temat jest wyciszony. Nowa wiadomość uruchamia licznik ponownie. Powiadomienie może też oznaczać, że urządzenie nie odbiera wiadomości, na przykład gdy jest offline."
+            "value": "Jeśli w tym czasie nie przyjdzie żadna wiadomość, otrzymasz jeden alert, nawet gdy temat jest wyciszony."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ontvang één melding als er binnen de gekozen tijd geen bericht aankomt, ook als het onderwerp is gedempt. Een nieuw bericht start de timer opnieuw. De melding kan ook betekenen dat dit apparaat geen berichten ontvangt, bijvoorbeeld wanneer het offline is."
+            "value": "Je krijgt één waarschuwing als er binnen die tijd geen bericht binnenkomt, ook als het onderwerp is gedempt."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recevez une seule alerte si aucun message n’arrive dans le délai choisi, même si ce sujet est en sourdine. Un nouveau message relance le minuteur. L’alerte peut aussi signifier que cet appareil ne reçoit pas de messages, notamment lorsqu’il est hors ligne."
+            "value": "Vous recevrez une seule alerte si aucun message n’arrive dans ce délai, même si le sujet est en sourdine."
           }
         }
       }
@@ -43565,53 +43283,6 @@
         }
       }
     },
-    "Downloaded once and saved on this device. Supports PNG, JPEG, GIF, WebP and HEIC up to 5 MB.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird einmal geladen und auf diesem Gerät gespeichert. Unterstützt PNG, JPEG, GIF, WebP und HEIC bis 5 MB."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloaded once and saved on this device. Supports PNG, JPEG, GIF, WebP and HEIC up to 5 MB."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se descarga una sola vez y se guarda en este dispositivo. Admite PNG, JPEG, GIF, WebP y HEIC de hasta 5 MB."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Téléchargée une seule fois et enregistrée sur cet appareil. Prend en charge PNG, JPEG, GIF, WebP et HEIC jusqu’à 5 Mo."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scaricata una sola volta e salvata su questo dispositivo. Supporta PNG, JPEG, GIF, WebP e HEIC fino a 5 MB."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wordt één keer gedownload en op dit apparaat bewaard. Ondersteunt PNG, JPEG, GIF, WebP en HEIC tot 5 MB."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pobierana raz i zapisywana na tym urządzeniu. Obsługuje PNG, JPEG, GIF, WebP i HEIC do 5 MB."
-          }
-        }
-      }
-    },
     "Emoji": {
       "extractionState": "manual",
       "localizations": {
@@ -44082,52 +43753,6 @@
         }
       }
     },
-    "Choose topics to subscribe to on this device. Topics already subscribed and topics on other servers are not listed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose topics to subscribe to on this device. Topics already subscribed and topics on other servers are not listed."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle die Themen aus, die du auf diesem Gerät abonnieren möchtest. Bereits abonnierte Themen und Themen auf anderen Servern werden nicht angezeigt."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige los tópicos a los que suscribirte en este dispositivo. No se muestran los tópicos ya suscritos ni los de otros servidores."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scegli gli argomenti a cui iscriverti su questo dispositivo. Gli argomenti già sottoscritti e quelli su altri server non sono elencati."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wybierz tematy do subskrybowania na tym urządzeniu. Tematy już subskrybowane i tematy na innych serwerach nie są wyświetlane."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies de onderwerpen waarop je je op dit apparaat wilt abonneren. Reeds geabonneerde onderwerpen en onderwerpen op andere servers worden niet getoond."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez les sujets auxquels vous abonner sur cet appareil. Les sujets déjà suivis et ceux des autres serveurs ne sont pas affichés."
-          }
-        }
-      }
-    },
     "No new saved topics are available for this server account.": {
       "localizations": {
         "en": {
@@ -44312,94 +43937,48 @@
         }
       }
     },
-    "Topics saved in this account in the ntfy web app appear here. Topics already subscribed and topics on other servers are not listed.": {
+    "Allow notifications so messages show up on your lock screen, even when notif is closed.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Topics saved in this account in the ntfy web app appear here. Topics already subscribed and topics on other servers are not listed."
+            "value": "Allow notifications so messages show up on your lock screen, even when notif is closed."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier erscheinen Themen, die in diesem Konto in der ntfy-Web-App gespeichert sind. Bereits abonnierte Themen und Themen auf anderen Servern werden nicht angezeigt."
+            "value": "Erlaube Mitteilungen, damit Nachrichten auch bei geschlossener App auf deinem Sperrbildschirm erscheinen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aquí aparecen los tópicos guardados en esta cuenta en la aplicación web de ntfy. No se muestran los tópicos ya suscritos ni los de otros servidores."
+            "value": "Permite las notificaciones para ver los mensajes en la pantalla de bloqueo aunque notif esté cerrada."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qui vengono mostrati gli argomenti salvati in questo account nell’app web di ntfy. Gli argomenti già sottoscritti e quelli su altri server non sono elencati."
+            "value": "Consenti le notifiche per vedere i messaggi sulla schermata di blocco anche quando notif è chiusa."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tutaj pojawiają się tematy zapisane na tym koncie w aplikacji internetowej ntfy. Tematy już subskrybowane i tematy na innych serwerach nie są wyświetlane."
+            "value": "Zezwól na powiadomienia, aby widzieć wiadomości na ekranie blokady nawet po zamknięciu aplikacji notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier verschijnen onderwerpen die in dit account in de ntfy-webapp zijn opgeslagen. Reeds geabonneerde onderwerpen en onderwerpen op andere servers worden niet getoond."
+            "value": "Sta meldingen toe om berichten op je toegangsscherm te zien, ook als notif gesloten is."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les sujets enregistrés dans ce compte dans l’application web ntfy apparaissent ici. Les sujets déjà suivis et ceux des autres serveurs ne sont pas affichés."
-          }
-        }
-      }
-    },
-    "Allow notifications so messages sent to the topics you added show up on your lock screen, even when the app is closed. You'll be asked for permission next.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow notifications so messages sent to the topics you added show up on your lock screen, even when the app is closed. You'll be asked for permission next."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erlaube Mitteilungen, damit Nachrichten an die hinzugefügten Themen auf deinem Sperrbildschirm erscheinen, auch wenn die App geschlossen ist. Als Nächstes wirst du um Erlaubnis gebeten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permite las notificaciones para que los mensajes enviados a los tópicos que has añadido aparezcan en la pantalla de bloqueo, incluso con la app cerrada. A continuación se te pedirá permiso."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Consenti le notifiche per mostrare sulla schermata di blocco i messaggi inviati agli argomenti aggiunti, anche quando l’app è chiusa. Al passaggio successivo ti verrà chiesto il permesso."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zezwól na powiadomienia, aby wiadomości wysyłane do dodanych tematów pojawiały się na ekranie blokady, nawet gdy aplikacja jest zamknięta. W następnym kroku pojawi się prośba o zgodę."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sta meldingen toe zodat berichten aan de toegevoegde onderwerpen op je toegangsscherm verschijnen, ook als de app gesloten is. Hierna wordt om toestemming gevraagd."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Autorisez les notifications pour que les messages envoyés aux sujets ajoutés s’affichent sur votre écran verrouillé, même lorsque l’app est fermée. Une demande d’autorisation s’affichera ensuite."
+            "value": "Autorisez les notifications pour voir les messages sur l’écran verrouillé, même quand notif est fermée."
           }
         }
       }
@@ -45947,49 +45526,49 @@
         }
       }
     },
-    "Messages marked Not encrypted were sent without this topic's password. Anyone who knows the topic name could have sent them.": {
+    "Messages marked Not encrypted could be from anyone who knows the topic name.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messages marked Not encrypted were sent without this topic's password. Anyone who knows the topic name could have sent them."
+            "value": "Messages marked Not encrypted could be from anyone who knows the topic name."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nachrichten mit „Nicht verschlüsselt“ wurden ohne Passwort dieses Themas gesendet. Jeder mit Kenntnis des Themennamens könnte sie gesendet haben."
+            "value": "Nachrichten mit „Nicht verschlüsselt“ können von allen stammen, die den Themennamen kennen."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los mensajes marcados como «Sin cifrar» se enviaron sin la contraseña de este tópico. Cualquiera que conozca su nombre podría haberlos enviado."
+            "value": "Cualquiera que conozca el nombre del tópico podría haber enviado los mensajes marcados como «Sin cifrar»."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "I messaggi contrassegnati come 'Non cifrato' sono stati inviati senza la password di questo argomento. Chiunque ne conosca il nome potrebbe averli inviati."
+            "value": "Chiunque conosca il nome dell’argomento potrebbe aver inviato i messaggi contrassegnati come “Non cifrato”."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiadomości oznaczone jako „Niezaszyfrowane” wysłano bez hasła tego tematu. Mógł je wysłać każdy, kto zna jego nazwę."
+            "value": "Wiadomości oznaczone jako „Niezaszyfrowane” mógł wysłać każdy, kto zna nazwę tematu."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Berichten met 'Niet versleuteld' zijn verstuurd zonder het wachtwoord van dit onderwerp. Iedereen die de onderwerpnaam kent, kan ze hebben gestuurd."
+            "value": "Berichten met ‘Niet versleuteld’ kunnen van iedereen komen die de onderwerpnaam kent."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les messages marqués « Non chiffré » ont été envoyés sans le mot de passe du sujet. Toute personne qui connaît le nom du sujet aurait pu les envoyer."
+            "value": "Les messages marqués « Non chiffré » peuvent provenir de toute personne qui connaît le nom du sujet."
           }
         }
       }
@@ -46041,49 +45620,49 @@
         }
       }
     },
-    "Anyone who knows a topic name can read and send its messages, so pick one that's hard to guess, like alerts‑k7m2, or tap Random.": {
+    "Anyone who knows the name can read and send messages, so make it hard to guess.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone who knows a topic name can read and send its messages, so pick one that's hard to guess, like alerts‑k7m2, or tap Random."
+            "value": "Anyone who knows the name can read and send messages, so make it hard to guess."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wer einen Themennamen kennt, kann Nachrichten lesen und senden. Wähle daher einen schwer zu erratenden Namen wie alerts‑k7m2 oder tippe auf „Zufällig“."
+            "value": "Wer den Namen kennt, kann Nachrichten lesen und senden. Wähle einen Namen, der schwer zu erraten ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cualquiera que conozca el nombre de un tópico puede leer y enviar mensajes. Elige uno difícil de adivinar, como alerts‑k7m2, o toca Aleatorio."
+            "value": "Quien conozca el nombre podrá leer y enviar mensajes. Elige uno difícil de adivinar."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chi conosce il nome di un argomento può leggerne e inviarne i messaggi. Scegli un nome difficile da indovinare, come alerts‑k7m2, o tocca Casuale."
+            "value": "Chi conosce il nome può leggere e inviare messaggi. Scegline uno difficile da indovinare."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Każdy, kto zna nazwę tematu, może czytać i wysyłać w nim wiadomości. Wybierz więc trudną do odgadnięcia nazwę, np. alerts‑k7m2, lub stuknij „Losowa”."
+            "value": "Każdy, kto zna nazwę, może czytać i wysyłać wiadomości. Wybierz nazwę trudną do odgadnięcia."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iedereen die een onderwerpnaam kent, kan berichten lezen en sturen. Kies daarom een moeilijk te raden naam, zoals alerts‑k7m2, of tik op Willekeurig."
+            "value": "Iedereen die de naam kent, kan berichten lezen en sturen. Kies dus een naam die lastig te raden is."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toute personne qui connaît le nom d’un sujet peut lire et envoyer ses messages. Choisissez un nom difficile à deviner, comme alerts‑k7m2, ou touchez Aléatoire."
+            "value": "Toute personne qui connaît le nom peut lire et envoyer des messages. Choisissez un nom difficile à deviner."
           }
         }
       }
@@ -50350,53 +49929,6 @@
         }
       }
     },
-    "Checked": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checked"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgewählt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcado"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selezionato"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zaznaczone"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aangevinkt"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Coché"
-          }
-        }
-      }
-    },
     "Email (optional, for a reply)": {
       "extractionState": "manual",
       "localizations": {
@@ -50726,49 +50258,49 @@
         }
       }
     },
-    "Share additional details to help fix this": {
+    "Include app logs": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share additional details to help fix this"
+            "value": "Include app logs"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weitere Details teilen, um das Problem zu beheben"
+            "value": "App-Protokolle mitsenden"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir más detalles para ayudar a solucionarlo"
+            "value": "Incluir registros de la app"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condividi altri dettagli per aiutarci a risolvere"
+            "value": "Includi i log dell’app"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Udostępnij więcej szczegółów, aby pomóc to naprawić"
+            "value": "Dołącz dzienniki aplikacji"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Extra details delen om dit te helpen oplossen"
+            "value": "Applogboeken meesturen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager plus de détails pour aider à corriger"
+            "value": "Joindre les journaux de l’app"
           }
         }
       }
@@ -50820,96 +50352,49 @@
         }
       }
     },
-    "Unchecked": {
+    "App & device info. Anonymous without email.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unchecked"
+            "value": "App & device info. Anonymous without email."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht ausgewählt"
+            "value": "Mit App- und Gerätedaten. Ohne E-Mail-Adresse anonym."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin marcar"
+            "value": "Incluye datos de la app y del dispositivo. Sin correo, es anónimo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non selezionato"
+            "value": "Include dati su app e dispositivo. Invio anonimo senza email."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niezaznaczone"
+            "value": "Z danymi aplikacji i urządzenia. Bez adresu e-mail zgłoszenie jest anonimowe."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niet aangevinkt"
+            "value": "Inclusief app- en apparaatgegevens. Anoniem zonder e-mailadres."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non coché"
-          }
-        }
-      }
-    },
-    "Includes app and device details to help us fix problems. Anonymous unless you add your email.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Includes app and device details to help us fix problems. Anonymous unless you add your email."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enthält App- und Gerätedetails, damit wir Probleme beheben können. Anonym, außer du gibst deine E-Mail an."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Incluye detalles de la app y del dispositivo para ayudarnos a solucionar problemas. Anónimo, salvo que añadas tu correo."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Include dettagli sull'app e sul dispositivo per aiutarci a risolvere i problemi. Anonimo, a meno che tu non aggiunga la tua email."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawiera szczegóły aplikacji i urządzenia, aby pomóc nam naprawiać problemy. Anonimowo, chyba że podasz swój e-mail."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bevat app- en apparaatgegevens zodat we problemen kunnen oplossen. Anoniem, tenzij je je e-mailadres toevoegt."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inclut des détails sur l’app et l’appareil pour nous aider à corriger les problèmes. Anonyme, sauf si vous ajoutez votre e-mail."
+            "value": "Données de l’app et de l’appareil incluses. Envoi anonyme sans adresse e-mail."
           }
         }
       }
@@ -56731,49 +56216,49 @@
         }
       }
     },
-    "No notifications at all, not even in Notification Center. Messages show when you open notif.": {
+    "No notifications at all. Messages show when you open notif.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No notifications at all, not even in Notification Center. Messages show when you open notif."
+            "value": "No notifications at all. Messages show when you open notif."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überhaupt keine Benachrichtigungen, auch nicht in der Mitteilungszentrale. Nachrichten erscheinen, wenn du notif öffnest."
+            "value": "Keine Mitteilungen. Nachrichten siehst du, wenn du notif öffnest."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ninguna notificación, ni siquiera en el centro de notificaciones. Los mensajes aparecen cuando abres notif."
+            "value": "Sin notificaciones. Verás los mensajes al abrir notif."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune notification, pas même dans le centre de notifications. Les messages s’affichent quand vous ouvrez notif."
+            "value": "Aucune notification. Les messages s’affichent à l’ouverture de notif."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessuna notifica, nemmeno nel Centro Notifiche. I messaggi compaiono quando apri notif."
+            "value": "Nessuna notifica. Vedrai i messaggi quando apri notif."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Helemaal geen meldingen, ook niet in het meldingencentrum. Berichten verschijnen wanneer je notif opent."
+            "value": "Geen meldingen. Je ziet de berichten zodra je notif opent."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Żadnych powiadomień, nawet w centrum powiadomień. Wiadomości pojawią się, gdy otworzysz notif."
+            "value": "Bez powiadomień. Wiadomości zobaczysz po otwarciu aplikacji notif."
           }
         }
       }
@@ -58490,49 +57975,49 @@
         }
       }
     },
-    "A script, a server, Claude Code": {
+    "Scripts, servers, Claude Code": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A script, a server, Claude Code"
+            "value": "Scripts, servers, Claude Code"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skript, Server, Claude Code"
+            "value": "Skripte, Server, Claude Code"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un script, un servidor, Claude Code"
+            "value": "Scripts, servidores, Claude Code"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un script, un serveur, Claude Code"
+            "value": "Scripts, serveurs, Claude Code"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uno script, un server, Claude Code"
+            "value": "Script, server, Claude Code"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Een script, een server, Claude Code"
+            "value": "Scripts, servers, Claude Code"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skrypt, serwer, Claude Code"
+            "value": "Skrypty, serwery, Claude Code"
           }
         }
       }

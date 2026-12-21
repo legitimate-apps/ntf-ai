@@ -279,7 +279,7 @@ struct SubscriptionAddView: View {
     /// typed something that can't be subscribed to. Stays quiet while the field is empty —
     /// scolding someone before they've typed anything is worse than saying nothing.
     private var topicFooterText: String {
-        let defaultText = String(localized: "Anyone who knows a topic name can read and send its messages, so pick one that's hard to guess, like alerts‑k7m2, or tap Random.")
+        let defaultText = String(localized: "Anyone who knows the name can read and send messages, so make it hard to guess.")
         guard !sanitizedTopic.isEmpty else { return defaultText }
         if !isValidTopicName(sanitizedTopic) {
             return String(localized: "Topic names can only use letters, numbers, dashes and underscores, up to 64 characters.")
@@ -696,12 +696,8 @@ enum SubscriptionPermissionCopy {
                         onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac) -> String {
         // With the bridge on, ntfy.sh topics get lock-screen banners like any other, so ask as usual.
         if !Config.ntfyShBridgeEnabled, let hint = Config.ntfyShDeliveryHint(baseUrl: baseUrl, bridgeOn: false) { return hint }
-        if topicCount > 1 {
-            if onMac { return String(localized: "Allow notifications so messages sent to the topics you added show up on your Mac, even when the app is closed. You'll be asked for permission next.") }
-            return String(localized: "Allow notifications so messages sent to the topics you added show up on your lock screen, even when the app is closed. You'll be asked for permission next.")
-        }
-        if onMac { return String(localized: "Allow notifications so each message sent to \(shortUrl(url: topicURL)) shows up on your Mac, even when the app is closed. You'll be asked for permission next.") }
-        return String(localized: "Allow notifications so each message sent to \(shortUrl(url: topicURL)) shows up on your lock screen, even when the app is closed. You'll be asked for permission next.")
+        if onMac { return String(localized: "Allow notifications so messages show up on your Mac, even when notif is closed.") }
+        return String(localized: "Allow notifications so messages show up on your lock screen, even when notif is closed.")
     }
 }
 

@@ -1077,7 +1077,7 @@ final class NtfyShBridgeTests: XCTestCase {
     func testPermissionPrimingAsksAsUsualForNtfyShWhileTheBridgeIsOn() {
         guard Config.ntfyShBridgeEnabled else { return }
         XCTAssertEqual(SubscriptionPermissionCopy.message(baseUrl: "https://ntfy.sh", topicURL: "https://ntfy.sh/a", topicCount: 1),
-                       String(localized: "Allow notifications so each message sent to \("ntfy.sh/a") shows up on your lock screen, even when the app is closed. You'll be asked for permission next."))
+                       String(localized: "Allow notifications so messages show up on your lock screen, even when notif is closed."))
     }
 
     static let newKeys = [

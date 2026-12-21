@@ -68,11 +68,18 @@ struct TopicSoundView: View {
 
     var body: some View {
         List {
-            Section(header: Text(subscription.shortDisplayName()), footer: Text(String(localized: "Tap a sound to select and preview it. Muted topics stay quiet. Critical alerts use the system critical sound."))) {
+            Section {
                 soundRow(nil, title: String(localized: "Default"))
                 ForEach(TopicSound.builtins) { sound in soundRow(sound.id, title: sound.title) }
+            } header: {
+                Text(subscription.shortDisplayName())
+            } footer: {
+                if !TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly),
+                   Store.getCriticalAlertsAuthorized(), Store.shared.getCriticalAlertsEnabled() {
+                    Text(String(localized: "Critical alerts use the system's own sound."))
+                }
             }
-            Section(header: Text(String(localized: "Imported sounds")), footer: Text(String(localized: "Import audio from Files, up to 50 MB. The first 29 seconds are used. System ringtones are not available to apps."))) {
+            Section(header: Text(String(localized: "Imported sounds")), footer: Text(String(localized: "The first 29 seconds are used."))) {
                 ForEach(imports) { sound in soundRow(sound.id, title: sound.title) }
                     .onDelete(perform: remove)
                     .deleteDisabled(busy)
