@@ -1,6 +1,288 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "When notifications don’t arrive": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Benachrichtigungen ausbleiben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When notifications don’t arrive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando no llegan notificaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand les notifications n’arrivent pas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando le notifiche non arrivano"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als meldingen niet aankomen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy powiadomienia nie przychodzą"
+          }
+        }
+      }
+    },
+    "Notification status, under Settings > Help and feedback, says whether they can reach you, with a button that helps if they can’t. You can send yourself a test there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Benachrichtigungsstatus unter „Einstellungen“ > „Hilfe und Feedback“ sagt, ob sie dich erreichen, mit einer Taste, die hilft, wenn nicht. Dort kannst du dir auch einen Test senden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification status, under Settings > Help and feedback, says whether they can reach you, with a button that helps if they can’t. You can send yourself a test there."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estado de notificaciones, en Ajustes > Ayuda y comentarios, dice si pueden llegarte, con un botón que ayuda si no es así. Desde ahí también puedes enviarte una prueba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« État des notifications », dans Réglages > Aide et avis, dit si elles peuvent vous parvenir, avec un bouton pour vous aider si ce n’est pas le cas. Vous pouvez aussi vous y envoyer un test."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stato notifiche, in Impostazioni > Aiuto e feedback, dice se possono raggiungerti, con un pulsante che aiuta se non è così. Da lì puoi anche inviarti una prova."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingsstatus, onder Instellingen > Hulp en feedback, zegt of ze je kunnen bereiken, met een knop die helpt als dat niet zo is. Je kunt jezelf daar ook een test sturen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stan powiadomień w menu Ustawienia > Pomoc i opinie mówi, czy mogą do Ciebie dotrzeć, a jeśli nie, ma przycisk, który pomaga. Możesz tam też wysłać sobie test."
+          }
+        }
+      }
+    },
+    "See it before you send it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sehen, was du sendest"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See it before you send it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Míralo antes de enviarlo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir avant d’envoyer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedi cosa stai inviando"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zie wat je verstuurt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobacz, co wysyłasz"
+          }
+        }
+      }
+    },
+    "Share a photo or file to notif and the sheet shows it first. A file you download shows its first page in the message.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilst du ein Foto oder eine Datei mit notif, siehst du sie vor dem Senden. Eine geladene Datei zeigt ihre erste Seite in der Nachricht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share a photo or file to notif and the sheet shows it first. A file you download shows its first page in the message."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al compartir una foto o un archivo con notif, lo ves primero. Un archivo descargado muestra su primera página en el mensaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand vous partagez une photo ou un fichier avec notif, vous le voyez d’abord. Un fichier téléchargé affiche sa première page dans le message."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando condividi una foto o un file con notif, lo vedi prima dell’invio. Un file scaricato mostra la sua prima pagina nel messaggio."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deel je een foto of bestand met notif, dan zie je het eerst. Een gedownload bestand toont zijn eerste pagina in het bericht."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy udostępniasz zdjęcie lub plik do notif, najpierw je widzisz. Pobrany plik pokazuje w wiadomości swoją pierwszą stronę."
+          }
+        }
+      }
+    },
+    "Clearer when something’s off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klarer, wenn etwas nicht stimmt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clearer when something’s off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más claro cuando algo falla"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plus clair en cas de problème"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più chiaro quando qualcosa non va"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duidelijker als er iets mis is"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaśniej, gdy coś nie działa"
+          }
+        }
+      }
+    },
+    "Tap Retry in the Inbox when a server can’t be reached. An expired question loses its answer field, and low-priority messages have a mark.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe im Eingang auf „Wiederholen“, wenn ein Server nicht erreichbar ist. Bei einer abgelaufenen Frage verschwindet das Antwortfeld, und Nachrichten mit niedriger Priorität haben ein Zeichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Retry in the Inbox when a server can’t be reached. An expired question loses its answer field, and low-priority messages have a mark."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca Reintentar en Recibidos si no se puede conectar a un servidor. Una pregunta caducada pierde su campo de respuesta y los mensajes de prioridad baja llevan una marca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touchez « Réessayer » dans « Réception » quand un serveur est injoignable. Une question expirée perd son champ de réponse, et les messages de priorité basse ont un repère."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca Riprova in In arrivo se un server non è raggiungibile. Una domanda scaduta perde il campo di risposta e i messaggi a bassa priorità hanno un segno."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tik in de Inbox op Opnieuw als een server niet bereikbaar is. Een verlopen vraag heeft geen antwoordveld meer en berichten met lage prioriteit hebben een teken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stuknij Ponów w Odebranych, gdy nie można połączyć się z serwerem. Wygasłe pytanie nie ma już pola odpowiedzi, a wiadomości o niskim priorytecie mają znacznik."
+          }
+        }
+      }
+    },
     "This device is offline": {
       "extractionState": "manual",
       "localizations": {

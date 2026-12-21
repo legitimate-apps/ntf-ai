@@ -30,6 +30,14 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.47.0", notes: [
+            Note(symbol: "bell.badge", title: String(localized: "When notifications don’t arrive"),
+                 text: String(localized: "Notification status, under Settings > Help and feedback, says whether they can reach you, with a button that helps if they can’t. You can send yourself a test there.")),
+            Note(symbol: "photo", title: String(localized: "See it before you send it"),
+                 text: String(localized: "Share a photo or file to notif and the sheet shows it first. A file you download shows its first page in the message.")),
+            Note(symbol: "arrow.clockwise", title: String(localized: "Clearer when something’s off"),
+                 text: String(localized: "Tap Retry in the Inbox when a server can’t be reached. An expired question loses its answer field, and low-priority messages have a mark."))
+        ]),
         ReleaseNotes(version: "1.46.0", notes: [
             Note(symbol: "bell.slash", title: String(localized: "Deleted topics stay quiet"),
                  text: String(localized: "A topic you delete right after adding it no longer keeps sending notifications.")),
