@@ -41,7 +41,7 @@ final class ShareTests: XCTestCase {
     func testShareLabelsIdentifyServersOnlyForDuplicateNames() {
         let first = topic(), second = topic(base: "https://other.example"), unique = topic("unique")
         let labels = ShareTopicSelection.labels([first, second, unique])
-        XCTAssertEqual(labels[first.urlString()], "share-tests — example.org")
+        XCTAssertEqual(labels[first.urlString()], "share-tests · example.org")
         XCTAssertTrue(labels[second.urlString()]?.contains("other.example") == true)
         XCTAssertEqual(labels[unique.urlString()], "unique")
     }

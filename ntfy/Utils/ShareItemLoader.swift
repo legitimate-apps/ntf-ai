@@ -125,6 +125,7 @@ enum ShareTopicSelection {
         return Store.orderedTopics(topics, activity: activity)
     }
 
+    /// The name alone, with its server only where two topics share a name.
     static func labels(_ topics: [Subscription]) -> [String: String] {
         let groups = Dictionary(grouping: topics) { $0.shortDisplayName() }
         var labels: [String: String] = [:]
@@ -133,7 +134,7 @@ enum ShareTopicSelection {
             for topic in matches {
                 let server = topic.serverHost()
                 let address = servers[server]?.count == 1 ? server : topic.urlString()
-                labels[topic.urlString()] = matches.count == 1 ? name : "\(name) — \(address)"
+                labels[topic.urlString()] = matches.count == 1 ? name : "\(name) · \(address)"
             }
         }
         return labels
