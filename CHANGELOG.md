@@ -11,6 +11,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - The Add topic title fits on smaller iPhones in German, Spanish, French, Italian and Dutch.
 - Settings > Notifications puts the three agent switches together under Agents.
 - A downloaded file shows a small preview of itself in the message, such as the first page of a PDF, so a report and a log look different at a glance.
+- Switching between light and dark while notif is open no longer leaves the open topic, search result or selected message on a light background with white text. It changes with the rest of the screen.
 
 ## 1.46.0
 
