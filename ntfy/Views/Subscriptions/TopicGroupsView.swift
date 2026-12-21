@@ -535,8 +535,7 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
         let safe = UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in cancel() }
         alert.addAction(safe)
         alert.addAction(UIAlertAction(title: String(localized: "Delete group"), style: .destructive) { _ in delete() })
-        alert.fillPreferredActionDarkGreen()
-        if !onMac { alert.preferredAction = safe }
+        alert.prefer(safe, onMac: onMac)
         return alert
     }
 }

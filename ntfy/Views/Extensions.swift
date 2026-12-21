@@ -668,10 +668,15 @@ extension View {
 // MARK: Questions
 
 extension UIAlertController {
-    /// The preferred button is filled with the tint and has white type, in dark mode too: always the dark green, never mint.
-    func fillPreferredActionDarkGreen() {
-        guard #available(iOS 26, *) else { return }
-        view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+    /// The button Return presses on a keyboard, filled with the dark green under white type, in dark mode too.
+    /// The Mac fills it with the accent color whatever the tint is (black on mint in dark mode, macOS 27.2), so no
+    /// button is filled there.
+    func prefer(_ action: UIAlertAction, onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac) {
+        guard !onMac else { return }
+        preferredAction = action
+        if #available(iOS 26, *) {
+            view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        }
     }
 }
 
