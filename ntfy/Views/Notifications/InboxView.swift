@@ -115,13 +115,16 @@ struct InboxView: View {
             } else if InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) != nil {
                 list
             } else {
-                InboxEmptyState(symbol: "tray",
-                                title: String(localized: "No messages yet"),
-                                message: String(localized: "Messages to all your topics show up here, newest first."))
+                emptyInbox
             }
         } else {
             list
         }
+    }
+
+    private var emptyInbox: InboxEmptyState {
+        InboxEmptyState(symbol: "tray", title: String(localized: "No messages yet"),
+                        message: String(localized: "Messages to all your topics show up here, newest first."))
     }
 
     private var list: some View {
@@ -138,6 +141,11 @@ struct InboxView: View {
         List {
             if let unreachable = InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) {
                 InboxUnreachableRow(title: unreachable)
+                if waiting.notifications.isEmpty && activity.notifications.isEmpty {
+                    emptyInbox.contents
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                }
             }
             if !waiting.notifications.isEmpty {
                 FoldHeader(fold: fold, id: SectionFold.waiting, title: String(localized: "Waiting on you"),

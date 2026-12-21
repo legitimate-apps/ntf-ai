@@ -2308,41 +2308,46 @@ struct InboxEmptyState: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: besideFloatingBar ? 8 : 12) {
-                    Image(systemName: symbol)
-                        .font(.system(size: besideFloatingBar ? 32 : 44))
-                        .foregroundColor(.secondary)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.title3.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
-                    if !message.isEmpty {
-                        Text(message)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 320)
-                    }
-                    if let actionTitle {
-                        Button(actionTitle, action: action)
-                            .brandProminentButton()
-                            .padding(.top, 4)
-                            .accessibilityIdentifier(actionIdentifier)
-                    }
-                    if let secondaryTitle {
-                        Button(secondaryTitle, action: secondaryAction)
-                            .accessibilityIdentifier(secondaryIdentifier)
-                    }
-                }
-                .padding(.horizontal, 40)
-                .padding(.top, besideFloatingBar ? 12 : 40)
-                .padding(.bottom, besideFloatingBar ? 12 + Self.floatingBarRoom : 40)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: geometry.size.height)
+                contents
+                    .frame(minHeight: geometry.size.height)
             }
         }
+    }
+
+    /// Inside a List the surrounding rows already provide scrolling.
+    var contents: some View {
+        VStack(spacing: besideFloatingBar ? 8 : 12) {
+            Image(systemName: symbol)
+                .font(.system(size: besideFloatingBar ? 32 : 44))
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            if !message.isEmpty {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
+            }
+            if let actionTitle {
+                Button(actionTitle, action: action)
+                    .brandProminentButton()
+                    .padding(.top, 4)
+                    .accessibilityIdentifier(actionIdentifier)
+            }
+            if let secondaryTitle {
+                Button(secondaryTitle, action: secondaryAction)
+                    .accessibilityIdentifier(secondaryIdentifier)
+            }
+        }
+        .padding(.horizontal, 40)
+        .padding(.top, besideFloatingBar ? 12 : 40)
+        .padding(.bottom, besideFloatingBar ? 12 + Self.floatingBarRoom : 40)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
     }
 }
 
