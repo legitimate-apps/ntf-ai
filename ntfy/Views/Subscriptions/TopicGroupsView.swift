@@ -481,7 +481,9 @@ private extension View {
     }
 }
 
-/// Set the preferred action on the actual Cancel action. Without one, Return can delete.
+/// On a keyboard, Return must never delete. On iPhone and iPad it presses Delete unless Cancel is the
+/// preferred action. On the Mac it does nothing by itself, and making Cancel preferred gives that button
+/// Return in place of Escape, so Escape no longer closed the question (macOS 27, 2026-12-21).
 struct GroupDeletionPrompt: UIViewControllerRepresentable {
     @Binding var group: TopicGroup?
     let then: () -> Void
@@ -525,7 +527,8 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
         }
     }
 
-    static func alert(for group: TopicGroup, cancel: @escaping () -> Void, delete: @escaping () -> Void) -> UIAlertController {
+    static func alert(for group: TopicGroup, onMac: Bool = ProcessInfo.processInfo.isiOSAppOnMac,
+                      cancel: @escaping () -> Void, delete: @escaping () -> Void) -> UIAlertController {
         let alert = UIAlertController(title: String(localized: "Delete \(group.name)?"),
                                       message: String(localized: "Its topics stay, and aren't in a group any more. Nothing is unsubscribed."),
                                       preferredStyle: .alert)
@@ -536,7 +539,7 @@ struct GroupDeletionPrompt: UIViewControllerRepresentable {
         if #available(iOS 26, *) {
             alert.view.tintColor = UIColor(named: "AccentColor")?.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
         }
-        alert.preferredAction = safe
+        if !onMac { alert.preferredAction = safe }
         return alert
     }
 }

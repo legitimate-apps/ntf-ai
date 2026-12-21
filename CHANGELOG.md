@@ -6,13 +6,14 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.47.0
 
+- Fixed: the Inbox didn't scroll when your swipe started on an answer button such as Approve or Reject.
 - Fixed: notif could stop responding while it set up notifications for many topics at once.
 - Notification status is also under Settings > Notifications, and its headline says when quiet hours are on.
 - Add topic no longer says you're already subscribed to the topic it is adding, and it closes even if the system is slow to say whether notifications are allowed.
 - At the largest text sizes, Waiting on you has a line to itself, so its words don't break in the middle.
 - Notification status shows when you’re offline, which topics are still being set up and what’s keeping alerts quiet. Send a test to check whether a notification reaches this device.
 - Cancelling a swipe to unsubscribe, sign out or revoke a key keeps the row in place.
-- Cancel is easier to read when you delete a topic group. Pressing Return on a keyboard still cancels.
+- Cancel is easier to read when you delete a topic group. On a keyboard, Return cancels on iPhone and iPad, and Escape cancels on the Mac.
 - If a server is unreachable, click or tap Retry at the top of the Inbox to check again.
 - When a question expires, the answer field and buttons go away, even if you're halfway through an answer. Links still work.
 - Low and minimum priority messages have one or two downward arrows. Answer choices are easier to see in dark mode.

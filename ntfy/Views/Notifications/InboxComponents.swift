@@ -1202,6 +1202,15 @@ extension EnvironmentValues {
     }
 }
 
+/// Reports a button's press and draws nothing of its own.
+private struct PressReportingStyle: ButtonStyle {
+    @Binding var pressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { pressed = $0 }
+    }
+}
+
 private struct ActionBarButton: View {
     let item: ActionBarItem
     let role: AnswerRole
@@ -1212,7 +1221,7 @@ private struct ActionBarButton: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.actionBarMissedTap) private var missedTap
     @Environment(\.answerHaptics) private var haptics
-    @GestureState private var touching = false
+    @State private var touching = false
     @State private var tracker = AnswerFeedbackTracker()
     @State private var shakes = 0
     @State private var hovering = false
@@ -1239,8 +1248,9 @@ private struct ActionBarButton: View {
     /// and answered the agent (build 45; the same with a plain tap gesture in place of the Button).
     /// So the face is only the picture, the tap reports where it landed, and only a tap inside the
     /// button answers. One that lands outside does what the row does there: it opens the message,
-    /// which can't send anything. A long press that never completes tracks the finger for the press
-    /// look and its tick; it fails as soon as the finger moves, so the list still scrolls.
+    /// which can't send anything. The Button does nothing itself: it says when it is held, for the
+    /// press look and its tick, and leaves drags to the list. The long press that did this before
+    /// kept them, so a swipe that started on Approve or Reject didn't scroll (iOS 27, 2026-12-21).
     var body: some View {
         AnswerButtonFace(role: role, phase: phase, pressed: touching && interactive, hovering: hovering && interactive,
                          shakes: shakes) { label }
@@ -1249,9 +1259,10 @@ private struct ActionBarButton: View {
                 GeometryReader { geometry in
                     let shape = RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous)
                     if #available(iOS 16.0, *) {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .gesture(SpatialTapGesture().onEnded { tap in
+                        Button {} label: { Color.clear.contentShape(Rectangle()) }
+                            .buttonStyle(PressReportingStyle(pressed: $touching))
+                            .accessibilityHidden(true)
+                            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                                 if shape.path(in: CGRect(origin: .zero, size: geometry.size)).contains(tap.location) {
                                     fire()
                                 } else {
@@ -1262,8 +1273,6 @@ private struct ActionBarButton: View {
                                     missedTap?()
                                 }
                             })
-                            .simultaneousGesture(LongPressGesture(minimumDuration: 30, maximumDistance: 10)
-                                .updating($touching) { current, state, _ in state = current })
                     } else {
                         Color.clear.contentShape(shape).onTapGesture(perform: fire)
                     }

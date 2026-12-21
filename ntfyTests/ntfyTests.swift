@@ -12329,6 +12329,8 @@ final class MacKeyboardTests: XCTestCase {
         let preferred = try XCTUnwrap(alert.preferredAction)
         XCTAssertEqual(preferred.style, .cancel)
         XCTAssertTrue(alert.actions.contains { $0.style == .destructive })
+        // On the Mac a preferred Cancel answers Return and loses Escape; without one, Return does nothing.
+        XCTAssertNil(GroupDeletionPrompt.alert(for: TopicGroup(id: "a", name: "Home"), onMac: true, cancel: {}, delete: {}).preferredAction)
     }
 
     /// Return in Add topic's topic field never subscribes: the server choice sits below it, and a

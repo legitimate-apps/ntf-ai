@@ -1448,10 +1448,8 @@ extension NavigationPilotUITests {
         XCTAssertTrue(app.navigationBars["Inbox"].waitForExistence(timeout: 5))
         // Back from Show all can leave the Inbox scrolled past its header; scroll up as a person would.
         for _ in 0..<4 where !(more.exists && more.isHittable) {
-            // Start in the list margin, away from the Approve and Reject controls.
-            let margin: CGFloat = split ? 0.02 : 0.04
-            app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.32))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.78)))
+            app.coordinate(withNormalizedOffset: CGVector(dx: columnX, dy: 0.3))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: columnX, dy: 0.95)))
             pause(0.8)
         }
         XCTAssertTrue(more.waitForExistence(timeout: 5))
@@ -1470,6 +1468,28 @@ extension NavigationPilotUITests {
         shot("clear-waiting-3-cleared")
         undo.tap()
         XCTAssertTrue(header.waitForExistence(timeout: 5), "Undo brings the questions back")
+    }
+
+    /// A thumb lands on an answer button as often as on the text: dragging from there scrolls the Inbox,
+    /// answers nothing and opens nothing. Until 1.47 the buttons kept the drag and the list stood still.
+    func testDraggingFromAnAnswerButtonScrollsTheInbox() {
+        launchInbox()
+        let waiting = waitingCount()
+        for name in ["Approve", "Reject"] {
+            let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            let title = app.staticTexts["Probe question 1?"].firstMatch
+            let from = title.frame.minY
+            let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            pause()
+            XCTAssertLessThan(title.frame.minY, from - 60, "a drag from \(name) scrolls the list")
+            XCTAssertTrue(app.navigationBars["Inbox"].exists)
+            let back = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45))
+            back.press(forDuration: 0.05, thenDragTo: back.withOffset(CGVector(dx: 0, dy: 320)))
+            pause(1)
+        }
+        XCTAssertEqual(waitingCount(), waiting, "scrolling answers nothing")
     }
 
     /// The iPad check of build 45: Topic actions > Unsubscribe closed the menu and no confirmation
