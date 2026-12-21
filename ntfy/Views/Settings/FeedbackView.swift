@@ -161,7 +161,7 @@ struct FeedbackSheet: View {
 
     private var form: some View {
         Form {
-            Section(header: dislikeHeader, footer: Text(String(localized: "App & device info. Anonymous without email."))) {
+            Section(header: dislikeHeader, footer: Text(String(localized: "Includes app and device info. Anonymous unless you add your email."))) {
                 ZStack(alignment: .topLeading) {
                     if note.isEmpty {
                         Text(prompt)

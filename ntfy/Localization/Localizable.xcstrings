@@ -15887,7 +15887,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Kontakt zu %@"
+            "value": "%@ nicht erreichbar"
           }
         },
         "es": {
@@ -15935,7 +15935,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Server offline"
+            "value": "%lld Server nicht erreichbar"
           }
         },
         "es": {
@@ -15982,7 +15982,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erneut versuchen"
+            "value": "Wiederholen"
           }
         },
         "es": {
@@ -19137,6 +19137,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "La réponse dépasse la limite de %lld caractères. Rien n’a été envoyé."
+          }
+        }
+      }
+    },
+    "Anyone with this code can read and send messages here, unless the server asks for a login.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with this code can read and send messages here, unless the server asks for a login."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer diesen Code hat, kann hier Nachrichten lesen und senden, sofern der Server keine Anmeldung verlangt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quien tenga este código podrá leer y enviar mensajes aquí, salvo que el servidor pida iniciar sesión."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chi ha questo codice può leggere e inviare messaggi qui, a meno che il server non richieda di accedere."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy, kto ma ten kod, może tu czytać i wysyłać wiadomości, chyba że serwer wymaga zalogowania."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iedereen met deze code kan hier berichten lezen en sturen, tenzij de server vraagt om in te loggen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toute personne disposant de ce code peut lire et envoyer des messages ici, sauf si le serveur exige une connexion."
           }
         }
       }
@@ -50352,13 +50399,13 @@
         }
       }
     },
-    "App & device info. Anonymous without email.": {
+    "Includes app and device info. Anonymous unless you add your email.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "App & device info. Anonymous without email."
+            "value": "Includes app and device info. Anonymous unless you add your email."
           }
         },
         "de": {

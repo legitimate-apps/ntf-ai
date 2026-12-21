@@ -183,12 +183,13 @@ struct TopicSettingsView: View {
         }
     }
 
-    private var qrNeedsLogin: Bool {
+    private var qrWarning: String {
         let topic = subscription.topicName()
-        if AccountRecords.shared.record(baseURL: baseUrl)?.privateTopics?.contains(topic) == true { return true }
-        if let state = bannerState, let reason = hold(state),
-           reason == .needsLogin || reason == .directWatch(.needsLogin) { return true }
-        return !PublishCommand.Auth.saved(baseUrl: baseUrl, topic: topic, store: store).isEmpty
+        return TopicQRCode.warning(
+            isPrivate: AccountRecords.shared.record(baseURL: baseUrl)?.privateTopics?.contains(topic) == true,
+            hold: bannerState.flatMap(hold),
+            hasSavedAuth: store.getBasicUser(baseUrl: baseUrl) != nil || !KeychainCredentialStore.shared.httpHeaders(baseUrl: baseUrl).isEmpty
+        )
     }
 
     private var sending: some View {
@@ -200,7 +201,7 @@ struct TopicSettingsView: View {
             }
             .accessibilityIdentifier("topic-connect-agent")
             NavigationLink(destination: TopicQRCodeView(baseUrl: baseUrl, topic: subscription.topicName(),
-                                                        needsLogin: qrNeedsLogin,
+                                                        warning: qrWarning,
                                                         topicShare: .topic(subscription, store: store))) {
                 SettingsRow(title: String(localized: "QR code"), symbol: AppSymbol.qrCode)
             }

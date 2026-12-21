@@ -88,6 +88,23 @@ final class TopicLinkTests: XCTestCase {
 
 /// QR codes: what the app encodes, and how a decoded code is parsed and routed (upstream ntfy #756).
 final class TopicQRCodeTests: XCTestCase {
+    func testKnownRestrictionsTakePrecedenceOverSavedCredentials() {
+        let login = String(localized: "This server needs a login.")
+        XCTAssertEqual(TopicQRCode.warning(isPrivate: true, hold: nil, hasSavedAuth: true), login)
+        XCTAssertEqual(TopicQRCode.warning(isPrivate: false, hold: .needsLogin, hasSavedAuth: false), login)
+        XCTAssertEqual(TopicQRCode.warning(isPrivate: false, hold: .directWatch(.needsLogin), hasSavedAuth: true), login)
+    }
+
+    func testSavedCredentialsAloneDoNotPromiseProtection() {
+        XCTAssertEqual(TopicQRCode.warning(isPrivate: false, hold: nil, hasSavedAuth: true),
+                       String(localized: "Anyone with this code can read and send messages here, unless the server asks for a login."))
+    }
+
+    func testPublicWarningWithoutSavedCredentials() {
+        XCTAssertEqual(TopicQRCode.warning(isPrivate: false, hold: nil, hasSavedAuth: false),
+                       String(localized: "Anyone with this code can read and send messages here."))
+    }
+
     private func scanned(_ text: String) -> TopicLink? { TopicLink(scanned: text) }
 
     func testUniversalLinkCarriesItsServer() {

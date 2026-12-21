@@ -9,6 +9,17 @@ import UIKit
 /// A topic's QR code holds its plain `https://<server>/<topic>` address. For ntfy-me.com the iPhone
 /// Camera app opens that as a Universal Link; for any server, the Add sheet's scanner reads it back.
 enum TopicQRCode {
+    /// A saved login can also be used on a public topic.
+    static func warning(isPrivate: Bool, hold: NtfyShBridge.TopicHold?, hasSavedAuth: Bool) -> String {
+        if isPrivate || hold == .needsLogin || hold == .directWatch(.needsLogin) {
+            return String(localized: "This server needs a login.")
+        }
+        if hasSavedAuth {
+            return String(localized: "Anyone with this code can read and send messages here, unless the server asks for a login.")
+        }
+        return String(localized: "Anyone with this code can read and send messages here.")
+    }
+
     static func payload(baseUrl: String, topic: String) -> String? {
         guard var parts = URLComponents(string: baseUrl),
               let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -43,7 +54,7 @@ enum TopicQRCode {
 struct TopicQRCodeView: View {
     let baseUrl: String
     let topic: String
-    let needsLogin: Bool
+    let warning: String
     /// The topic's own share (invitation, link, copy commands); the QR image is added to it.
     var topicShare: ShareRequest? = nil
     @State private var shareRequest: ShareRequest?
@@ -74,8 +85,7 @@ struct TopicQRCodeView: View {
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                     Label {
-                        Text(needsLogin ? String(localized: "This server needs a login.")
-                                        : String(localized: "Anyone with this code can read and send messages here."))
+                        Text(warning)
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "exclamationmark.shield")
