@@ -845,6 +845,39 @@ final class AgentAckTests: XCTestCase {
         XCTAssertNil(AgentAck.settle(body: "Build finished\n\nAll green", tags: agent, hasActions: false), "an ordinary message")
     }
 
+    // MARK: a reply link on a message that isn't a question
+
+    /// 1.48: a session's plain message takes reply after reply, and each shows its own confirmation.
+    func testAConfirmationIsForTheNewestReplyOfAPlainMessage() throws {
+        let link = Action(id: "r", action: "view", label: "Reply",
+                          url: "https://ntf-ai.app/docs/agents#reply-v1=https%3A%2F%2Fagents.example%2Freplies",
+                          method: nil, headers: nil, body: nil, clear: nil)
+        save(Message(id: "m-1", time: Int64(now.addingTimeInterval(-600).timeIntervalSince1970), event: "message", topic: "home",
+                     message: "The build is up", title: "WEBSITE", priority: 4, tags: ["bell"], actions: [link], sequenceID: "door"))
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertFalse(row.locksAfterAnswer)
+        let key = try XCTUnwrap(AnswerKey(notification: row))
+        func reply(_ text: String, age: TimeInterval) {
+            log.record(key, AnswerEntry(kind: .reply, label: "Reply", text: text, at: now.addingTimeInterval(-age), ok: true), repeatable: true)
+        }
+
+        reply("Ship it", age: 300)
+        XCTAssertNil(try receipt().agent)
+        save(ack("a-1", "Delivered to WEBSITE", age: 298, priority: 1))
+        XCTAssertEqual(AnswerSummary(receipt: try receipt()).statuses.last,
+                       .agentGot(Date(timeIntervalSince1970: TimeInterval(Int64(now.addingTimeInterval(-298).timeIntervalSince1970))), note: "Delivered to WEBSITE"))
+
+        reply("And tell me when it is live", age: 100)
+        let second = try receipt()
+        XCTAssertEqual(AnswerSummary(receipt: second).choice, .replied("And tell me when it is live"))
+        XCTAssertNil(second.agent, "the older confirmation says nothing about the new reply")
+        XCTAssertFalse(second.resolved)
+
+        save(ack("a-2", "WEBSITE isn't running. DISPATCHER has it.", age: 98, priority: 1))
+        guard case .got(_, let note) = try receipt().agent else { return XCTFail("the new reply is confirmed") }
+        XCTAssertEqual(note, "WEBSITE isn't running. DISPATCHER has it.")
+    }
+
     // MARK: resolution
 
     func testAnAckResolvesTheQuestionWithoutReplacingIt() throws {

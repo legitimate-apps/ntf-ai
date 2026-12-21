@@ -35,7 +35,7 @@ struct MessagePageView: View {
     /// instead. A receipt is status, so once the question is settled it sits in the flow under the
     /// question too (VERDICT-ack-48 S1).
     /// A line about a left-out button with nothing to press beside it ends the text too.
-    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || isSettled || !hasControls }
+    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || (isSettled && !takesMoreReplies) || !hasControls }
     private var showsAnswerBar: Bool { hasAnswerArea && !answersInline }
     private var barFill: CGFloat? { Self.answerFill(page: pageHeight, message: messageHeight) }
     private var topicName: String { notification.subscription?.shortDisplayName() ?? "" }
@@ -285,7 +285,11 @@ struct MessagePageView: View {
                     ActionBar(items: links, run: run)
                 }
                 if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
+                if takesMoreReplies { replyField(state, text: nil, focusDelay: focusReply ? ReplyField.afterPush : nil) }
             } else {
+                if takesMoreReplies, state.answered, state.entry?.kind == .reply {
+                    AnsweredView(summary: AnswerSummary(receipt: receipt), place: .page)
+                }
                 if state.failed { AnswerFailedLine(failedLabel: state.failedLabel, toAgent: state.locks) }
                 if hasStatusLine {
                     AskStatusLine(notification: notification, detection: detection, now: now)
@@ -328,11 +332,15 @@ struct MessagePageView: View {
 
     private var canReply: Bool { replyAction != nil || offersAgentReply }
 
+    /// A reply link on a message that isn't a question: write as often as you like. What was written last stays
+    /// above the empty field, with what became of it.
+    private var takesMoreReplies: Bool { replyAction != nil && !notification.locksAfterAnswer }
+
     private func replyField(_ state: AnswerState, text: Binding<String>?, focusDelay: Double?) -> some View {
         ReplyField(placeholder: String(localized: "Reply to \(topicName)"),
                    phase: state.replyPhase(replyActionId: replyAction?.id),
                    disabled: state.sending, held: Self.replyRow(answerSent: state.sentLabel() != nil) == .held,
-                   focusDelay: focusDelay, kept: text,
+                   focusDelay: focusDelay, kept: text, clearsWhenSent: takesMoreReplies,
                    onFocus: { if answersInline { scrollToReply = UUID() } },
                    onTyped: { replyTyped = $0 }) { text in
             if let replyAction {
@@ -440,6 +448,8 @@ struct ReplyField: View {
     static let afterPush = 0.6
     /// Where the text lives when the field can leave the page and come back; its own state otherwise.
     var kept: Binding<String>? = nil
+    /// The field stays after a reply went out, so it empties for the next one. A question's field goes instead.
+    var clearsWhenSent = false
     /// A typed question's text limit (SPEC 2); nil for a free reply.
     var maxLength: Int? = nil
     /// A typed question's answer is a value the agent acts on (a branch, a host), so the keyboard
@@ -501,6 +511,7 @@ struct ReplyField: View {
             if isFocused { onFocus() }
         }
         .onChange(of: trimmed.isEmpty) { empty in onTyped(!empty) }
+        .onChange(of: phase) { if $0 == .sent && clearsWhenSent { text.wrappedValue = "" } }
     }
 
     private func submit() {

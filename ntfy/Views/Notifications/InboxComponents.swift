@@ -707,6 +707,9 @@ struct AgentReceipt: Equatable {
         }
         answer = entry.flatMap { $0.ok && $0.kind != .dismissed ? $0 : nil }
         namedAnswer = named
+        // A message that isn't a question takes reply after reply, so a confirmation from before the newest one
+        // is about an older one. The server's clock and this device's may differ by a few seconds.
+        if !notification.locksAfterAnswer, case .got(let at, _) = agent, let answer, at < answer.at.addingTimeInterval(-5) { agent = nil }
         resolved = agent != nil
         if case .withdrawn = agent { self.agent = agent } else { self.agent = shows ? agent : nil }
         if !resolved, shows, let answer, let key, AnswerConfirmation.isOverdue(answeredAt: answer.at, now: now),
