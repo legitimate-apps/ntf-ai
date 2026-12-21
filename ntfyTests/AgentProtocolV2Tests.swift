@@ -614,6 +614,22 @@ final class ApprovalExpiryRegressionTests: XCTestCase {
         _ = row
     }
 
+    func testTypedAnswerDisappearsAtTheDeadlineAndKeepsTheLink() throws {
+        let data = Data(#"{"v":2,"kind":"text","exp":1795100300}"#.utf8)
+        let ask = Action(id: "ask", action: "view", label: "Answer",
+                         url: "https://ntf-ai.app/docs/agents#ask-v2=" + TopicEncryption.base64urlEncode(data),
+                         method: nil, headers: nil, body: nil, clear: nil)
+        save(prompt("typed", actions: [ask, link()]))
+        let row = try XCTUnwrap(rows.first)
+        let expiry = Date(timeIntervalSince1970: TimeInterval(deadline))
+        let start = expiry.addingTimeInterval(-1)
+        let schedule = AskDeadline.Schedule(expiry: row.questionDeadline?.expires)
+        XCTAssertEqual(schedule.entries(from: start, mode: .normal), [start, expiry])
+        XCTAssertNotNil(AskDeadline.openSchema(row, now: start))
+        XCTAssertNil(AskDeadline.openSchema(row, now: expiry))
+        XCTAssertEqual(row.shownActions().map(\.id), ["why"])
+    }
+
     /// A half-filled answer goes with its question: a reminder of the same one keeps it, another one on the same message
     /// starts empty.
     func testAnAnswerBelongsToItsQuestion() throws {

@@ -279,6 +279,19 @@ struct PriorityMark: View {
         } else if priority == 4 {
             Image(systemName: "exclamationmark").foregroundColor(.orange)
                 .accessibilityLabel(String(localized: "High priority"))
+        } else if priority == 1 || priority == 2 {
+            Group {
+                if priority == 2 {
+                    Image(systemName: "chevron.down")
+                } else if #available(iOS 18, *) {
+                    Image(systemName: "chevron.down.2")
+                } else {
+                    Image(systemName: "chevron.right.2").rotationEffect(.degrees(90))
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundColor(.secondary)
+            .accessibilityLabel(priority == 1 ? String(localized: "Minimum priority") : String(localized: "Low priority"))
         }
     }
 }
@@ -1920,7 +1933,7 @@ struct MessageCard: View {
             }
             if let invite {
                 // An invitation (topic-v1, 1.40): its card replaces the text and buttons older apps show.
-                TopicInviteCard(notification: notification, invite: invite, disabled: editing)
+                TopicInviteCard(notification: notification, invite: invite, disabled: editing, inList: true)
                     .padding(.top, compact ? 4 : CardSpacing.beforeControls)
             } else if receipt.agent != nil || state.showsReceipt() {
                 AnsweredView(summary: AnswerSummary(receipt: receipt)).padding(.top, compact ? 4 : CardSpacing.beforeControls)
@@ -1933,13 +1946,13 @@ struct MessageCard: View {
                     .foregroundColor(InboxColor.ink)
                     .accessibilityIdentifier("card-waiting-line")
                     .padding(.top, compact ? 4 : CardSpacing.beforeControls)
-            } else if let schema = detection.schema {
+            } else if detection.schema != nil {
                 AskStatusLine(notification: notification, detection: detection)
                     .padding(.top, compact ? 4 : CardSpacing.beforeControls)
                 let links = items.filter { !$0.isAnswer }
                 if !links.isEmpty { AskLinks(items: links, run: run).disabled(editing) }
                 if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
-                if waiting.contains(notification) {
+                if waiting.contains(notification), let schema = AskDeadline.openSchema(notification) {
                     if state.failed { AnswerFailedLine(failedLabel: state.failedLabel) }
                     AskAnswerView(notification: notification, schema: schema, place: .card, disabled: editing,
                                   sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel(),
@@ -2200,7 +2213,7 @@ struct WaitingRow: View {
                 AnsweredView(summary: AnswerSummary(receipt: receipt)).padding(.top, CardSpacing.beforeControls)
             } else if receipt.showsClosed {
                 ReceiptClosedLine(receipt: receipt).padding(.top, CardSpacing.beforeControls)
-            } else if !receipt.resolved, let schema = detection.schema {
+            } else if !receipt.resolved, let schema = AskDeadline.openSchema(notification) {
                 if state.failed { AnswerFailedLine(failedLabel: state.failedLabel) }
                 AskStatusLine(notification: notification, detection: detection, now: now)
                 AskAnswerView(notification: notification, schema: schema, place: .card, sending: state.sending,
@@ -2304,11 +2317,13 @@ struct InboxEmptyState: View {
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
                         .accessibilityAddTraits(.isHeader)
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 320)
+                    if !message.isEmpty {
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 320)
+                    }
                     if let actionTitle {
                         Button(actionTitle, action: action)
                             .brandProminentButton()

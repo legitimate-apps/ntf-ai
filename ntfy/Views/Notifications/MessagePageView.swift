@@ -214,12 +214,6 @@ struct MessagePageView: View {
         notification.shownActions(detection).first { BannerReply.destination(for: $0) != nil }
     }
 
-    /// A typed question still open here: not past its deadline.
-    private var openSchema: AskSchema? {
-        guard let schema = detection.schema, !schema.isExpired(), !notification.isPastDeadline() else { return nil }
-        return schema
-    }
-
     /// Expired or needing a newer app: a line says so.
     private var hasStatusLine: Bool {
         switch detection {
@@ -265,6 +259,16 @@ struct MessagePageView: View {
     }
 
     @ViewBuilder private var answerArea: some View {
+        if let expiry = notification.questionDeadline?.expires {
+            TimelineView(AskDeadline.Schedule(expiry: expiry)) { context in
+                currentAnswers(at: max(context.date, Date()))
+            }
+        } else {
+            currentAnswers(at: Date())
+        }
+    }
+
+    @ViewBuilder private func currentAnswers(at now: Date) -> some View {
         let state = AnswerState(notification: notification, log: log, acks: acks)
         VStack(spacing: 10) {
             if let invite = notification.topicInvite {
@@ -284,7 +288,7 @@ struct MessagePageView: View {
             } else {
                 if state.failed { AnswerFailedLine(failedLabel: state.failedLabel, toAgent: state.locks) }
                 if hasStatusLine {
-                    AskStatusLine(notification: notification, detection: detection)
+                    AskStatusLine(notification: notification, detection: detection, now: now)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // A typed question's links read as links, above its answer (DESIGN-REVIEW-v2 F5).
@@ -292,7 +296,7 @@ struct MessagePageView: View {
                     AskLinks(items: links, run: run)
                 }
                 if detection.schema != nil, !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
-                if let schema = openSchema {
+                if let schema = AskDeadline.openSchema(notification, now: now) {
                     AnswerOrReply(offersWriting: Self.offersWriting(kind: schema.kind, canReply: canReply), startsWriting: focusReply,
                                   held: state.sending || state.sentLabel() != nil) { draft in
                         AskAnswerView(notification: notification, schema: schema, place: .page,
@@ -303,9 +307,6 @@ struct MessagePageView: View {
                         replyField(state, text: text, focusDelay: focusDelay)
                     }
                     .id(notification.askIdentity(schema))
-                } else if detection.schema != nil {
-                    // Past its deadline the control stays visible but can't send.
-                    AskAnswerView(notification: notification, schema: detection.schema!, place: .page, disabled: true) { _, _, _ in }
                 }
                 let bar = detection.schema == nil ? items : items.filter(\.isAnswer)
                 if !bar.isEmpty {

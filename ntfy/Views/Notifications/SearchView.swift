@@ -18,6 +18,10 @@ struct SearchView: View {
         _focusRequested = focusRequested
     }
 
+    private var hasResults: Bool {
+        !query.trimmingCharacters(in: .whitespaces).isEmpty && !results.query.isEmpty && !results.notifications.isEmpty
+    }
+
     var body: some View {
         // iOS 26/27 `Tab(role: .search)` does not hoist `.searchable` from legacy `NavigationView`,
         // leaving the empty Search tab with no search field at all. Use `NavigationStack` on iOS 16+
@@ -28,9 +32,11 @@ struct SearchView: View {
                     .navigationTitle(String(localized: "Search"))
                     .modifier(field)
             } detail: {
-                MessagePane(opened: opened)
+                if hasResults {
+                    MessagePane(opened: opened)
+                }
             }
-            .modifier(PaneKeys(enabled: opened != nil, move: move, delete: deleteOpened))
+            .modifier(PaneKeys(enabled: hasResults && opened != nil, move: move, delete: deleteOpened))
             .onChange(of: results.notifications) { [before = results.notifications] now in
                 guard let opened, opened.isDeleted else { return }
                 let next = PaneSelection.replacement(for: opened.notification.objectID, in: before.map(\.objectID), now: now.map(\.objectID))
@@ -96,7 +102,7 @@ struct SearchView: View {
         if recent.isEmpty {
             InboxEmptyState(symbol: "magnifyingglass",
                             title: String(localized: "Find a message"),
-                            message: String(localized: "From any topic, by its title or text."))
+                            message: "")
         } else {
             List {
                 HStack {

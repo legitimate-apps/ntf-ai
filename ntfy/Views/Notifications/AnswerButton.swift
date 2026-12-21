@@ -177,7 +177,7 @@ enum AnswerColor {
     static let tintLabel = Color("AnswerTintLabel")
     static let destructiveTint = Color("DestructiveTint")
     static let destructiveLabel = Color("DestructiveInk")
-    /// Disabled labels: darker than the system's secondary label so a disabled Send still reads (4.5:1+).
+    /// The toolbar's confirm label, independent of the outlined answer buttons.
     static let disabledLabel = Color("AnswerDisabledLabel")
 }
 
@@ -203,13 +203,11 @@ struct AnswerButtonFace<Label: View>: View {
         RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous)
     }
 
-    /// Disabled is drawn here, not left to the system: on iOS 26 the system's dimming made a
-    /// disabled Send unreadable in dark mode (DESIGN-REVIEW-v2 F2, 1.08:1). It is an outline with a
-    /// readable grey label, so it reads as "not yet", not as a grey button.
+    /// Dim only the idle label. The outline, spinner and sent state keep their contrast.
     private var enabledLook: Bool { isEnabled || phase != .idle }
 
     private var foreground: Color {
-        guard enabledLook else { return AnswerColor.disabledLabel }
+        guard enabledLook else { return Color(.tertiaryLabel) }
         switch role {
         case .primary: return AnswerColor.label
         case .secondary: return AnswerColor.tintLabel

@@ -285,6 +285,7 @@ struct TopicInviteCard: View {
     let invite: TopicInvite
     @ObservedObject private var center = TopicInviteCenter.shared
     var disabled = false
+    var inList = false
 
     var body: some View {
         let status = center.status(of: notification, invite)
@@ -349,8 +350,8 @@ struct TopicInviteCard: View {
                 Text(String(localized: "Dismissed on another device")).font(.subheadline).foregroundColor(.secondary)
                 Spacer(minLength: 0)
                 Button(String(localized: "Join")) { center.join(notification, invite) }
-                    .buttonStyle(.borderless)
-                    .modifier(MacHoverHighlight())
+                    .answerButtonStyle(.secondary, expands: false)
+                    .answerButtonHover()
                     .accessibilityIdentifier("topic-invite-join")
             }
         }
@@ -358,7 +359,7 @@ struct TopicInviteCard: View {
 
     private func joinButton(_ title: String) -> some View {
         Button(title) { center.join(notification, invite) }
-            .answerButtonStyle(.primary, expands: false)
+            .answerButtonStyle(inList && center.pending.count > 1 ? .secondary : .primary, expands: false)
             .answerButtonHover()
             .accessibilityIdentifier("topic-invite-join")
     }
@@ -444,7 +445,7 @@ struct TopicInvitationRow: View {
                 } else {
                     InviteButtons {
                         Button(String(localized: "Join")) { center.join(held.notification, held.invite) }
-                            .answerButtonStyle(.primary, expands: false)
+                            .answerButtonStyle(center.pending.count > 1 ? .secondary : .primary, expands: false)
                             .answerButtonHover()
                             .accessibilityIdentifier("invitation-row-join")
                         Button(String(localized: "Dismiss")) { center.dismiss(held.notification, held.invite) }

@@ -47,7 +47,22 @@ extension Notification {
 
 /// "Expires in 1h 20m", and whether it has.
 enum AskDeadline {
-    /// Redraws "Expires in" and turns the controls off at the deadline while a card or page stays open.
+    /// Keep the deadline independent of the countdown's refresh interval.
+    struct Schedule: TimelineSchedule {
+        let expiry: Date?
+
+        func entries(from startDate: Date, mode: TimelineScheduleMode) -> [Date] {
+            guard let expiry, expiry > startDate else { return [startDate] }
+            return [startDate, expiry]
+        }
+    }
+
+    static func openSchema(_ notification: Notification, now: Date = Date()) -> AskSchema? {
+        guard let schema = notification.askDetection.schema,
+              !schema.isExpired(now: now), !notification.isPastDeadline(now: now) else { return nil }
+        return schema
+    }
+
     static let ticks = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     static func remaining(until date: Date, now: Date = Date(), locale: Locale = .current) -> String {
@@ -68,13 +83,19 @@ enum AskDeadline {
 struct AskStatusLine: View {
     let notification: Notification
     let detection: AskSchema.Detection
-    @State var now = Date()
+    // The page removes its controls at the deadline. Use that same instant for
+    // the caption, even if the countdown hasn't received its next tick yet.
+    var now = Date()
+    @State private var tick = Date.distantPast
 
     var body: some View {
-        line.onReceive(AskDeadline.ticks) { now = $0 }
+        TimelineView(AskDeadline.Schedule(expiry: notification.questionDeadline?.expires)) { context in
+            line(at: max(now, tick, context.date))
+        }
+        .onReceive(AskDeadline.ticks) { tick = $0 }
     }
 
-    @ViewBuilder private var line: some View {
+    @ViewBuilder private func line(at now: Date) -> some View {
         if case .unsupported = detection {
             if let store = Config.appStoreListingUrl.flatMap(URL.init(string:)) {
                 Link(destination: store) {
@@ -238,17 +259,14 @@ struct AskAnswerView: View {
     @State private var confirming: AskSchema.Option?
     /// The option a tap sent, so only it spins while the others fold away.
     @State private var tapped: String?
-    @State private var now = Date()
 
-    private var off: Bool { disabled || schema.isExpired(now: now) || notification.isPastDeadline(now: now) }
     private var phase: AnswerPhase { sending ? .sending : (sent ? .sent : .idle) }
     private var entries: Binding<AskDraft> { draft ?? $own }
 
     var body: some View {
         // No dimming here: the answer component draws its own readable disabled state.
         content
-            .disabled(off || sending || sent)
-            .onReceive(AskDeadline.ticks) { now = $0 }
+            .disabled(disabled || sending || sent)
             .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                                 titleVisibility: .visible) {
                 if let option = confirming {
@@ -287,7 +305,8 @@ struct AskAnswerView: View {
             if place == .page {
                 AskForm(fields: fields, entered: entries.form, phase: phase) { send(.form($0)) }
             } else {
-                AskSendButton(title: String(localized: "Answer"), enabled: true, action: openPage)
+                Button(String(localized: "Answer"), action: openPage)
+                    .answerButtonStyle(.secondary)
                     .accessibilityIdentifier("ask-open-form")
             }
         }
@@ -296,7 +315,7 @@ struct AskAnswerView: View {
     static func optionId(_ key: String) -> String { "ask-option-" + key }
 
     private func send(_ answer: AskAnswer) {
-        guard let body = schema.body(for: answer) else { return }
+        guard !schema.isExpired(), !notification.isPastDeadline(), let body = schema.body(for: answer) else { return }
         if case .choice(let keys) = answer, keys.count == 1, case .choice(let spec) = schema.input, !spec.multi {
             tapped = Self.optionId(keys[0])
         }
