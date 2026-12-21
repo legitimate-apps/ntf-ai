@@ -161,7 +161,7 @@ struct FeedbackSheet: View {
 
     private var form: some View {
         Form {
-            Section(header: dislikeHeader, footer: Text(String(localized: "Includes app and device details to help us fix problems. Anonymous unless you add your email."))) {
+            Section(header: dislikeHeader, footer: Text(String(localized: "App & device info. Anonymous without email."))) {
                 ZStack(alignment: .topLeading) {
                     if note.isEmpty {
                         Text(prompt)
@@ -184,26 +184,13 @@ struct FeedbackSheet: View {
                     .disableAutocorrection(true)
                     .accessibilityIdentifier("feedback-email")
             }
-            Section(footer: Group {
+            Section {
+                Toggle(String(localized: "Include app logs"), isOn: $includeLogs)
+                    .accessibilityIdentifier("feedback-include-logs")
+            } footer: {
                 if phase == .failed {
-                    Text(String(localized: "Couldn't send. Try again in a moment."))
-                        .foregroundColor(InboxColor.error)
+                    ErrorCallout(message: String(localized: "Couldn't send. Try again in a moment."))
                 }
-            }) {
-                Button(action: { includeLogs.toggle() }) {
-                    HStack(spacing: 12) {
-                        Image(systemName: includeLogs ? "checkmark.square.fill" : "square")
-                            .font(.title3)
-                            .foregroundColor(includeLogs ? Color("AccentColor") : .secondary)
-                        Text(String(localized: "Share additional details to help fix this"))
-                            .foregroundColor(.primary)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(localized: "Share additional details to help fix this"))
-                .accessibilityValue(includeLogs ? String(localized: "Checked") : String(localized: "Unchecked"))
-                .accessibilityAddTraits(includeLogs ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier("feedback-include-logs")
             }
         }
         .disabled(phase == .sending)

@@ -43,6 +43,7 @@ enum TopicQRCode {
 struct TopicQRCodeView: View {
     let baseUrl: String
     let topic: String
+    let needsLogin: Bool
     /// The topic's own share (invitation, link, copy commands); the QR image is added to it.
     var topicShare: ShareRequest? = nil
     @State private var shareRequest: ShareRequest?
@@ -69,10 +70,12 @@ struct TopicQRCodeView: View {
                         .accessibilityLabel(String(localized: "QR code for \(shortUrl(url: payload))"))
                     Text(payload)
                         .font(.callout.monospaced())
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
                     Label {
-                        Text(String(localized: "Anyone who scans this code can subscribe to this topic and read its messages, unless the server requires a login. Share it only with people you trust."))
+                        Text(needsLogin ? String(localized: "This server needs a login.")
+                                        : String(localized: "Anyone with this code can read and send messages here."))
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "exclamationmark.shield")

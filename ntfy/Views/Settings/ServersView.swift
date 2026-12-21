@@ -115,14 +115,21 @@ struct ServerView: View {
                     .accessibilityIdentifier("server-headers")
                 }
             }
-            Section(footer: entry.isOwn && entry.isDefault
-                    ? Text(String(localized: "To use another server, turn this on for that server.")) : nil) {
-                Toggle(String(localized: "Use for new topics"), isOn: Binding(
-                    get: { entry.isDefault },
-                    set: { store.saveDefaultBaseUrl(baseUrl: $0 ? entry.baseUrl : nil) }
-                ))
-                .disabled(entry.isOwn && entry.isDefault)
-                .accessibilityIdentifier("server-default")
+            Section {
+                if entry.isDefault {
+                    HStack {
+                        Text(String(localized: "Used for new topics"))
+                        Spacer()
+                        Image(systemName: "checkmark").foregroundColor(.accentColor).accessibilityHidden(true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("server-default")
+                } else {
+                    Button(String(localized: "Use for new topics")) {
+                        store.saveDefaultBaseUrl(baseUrl: entry.baseUrl)
+                    }
+                    .accessibilityIdentifier("server-default")
+                }
             }
             if !entry.isOwn {
                 ServerNotificationsSection(server: entry.baseUrl, subscriptions: servers.subscriptions(on: entry))

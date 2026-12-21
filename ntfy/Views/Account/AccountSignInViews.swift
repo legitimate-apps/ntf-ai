@@ -426,17 +426,12 @@ struct SignInView: View {
 
     private var recoverForm: some View {
         AccountScreen(title: String(localized: "Reset your password"),
-                      subtitle: String(localized: "Your other devices will need the new password."),
+                      subtitle: String(localized: "Your other devices will need the new password, and your agents new keys."),
                       onBack: { error = nil; step = .signIn },
                       onClose: { flow.route = nil }) {
             AccountHero()
         } content: {
             VStack(alignment: .leading, spacing: 16) {
-                Text(String(localized: "Resetting also revokes every agent key. Agents stop until you give them new keys."))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("recover-agent-keys")
                 AccountField(label: String(localized: "Username"), text: $username, kind: .username, identifier: "recover-username")
                 AccountField(label: String(localized: "Recovery code"), text: $recoveryCode, kind: .code,
                              identifier: "recover-code")

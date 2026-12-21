@@ -133,8 +133,7 @@ struct ComposeSheetView: View {
     @ViewBuilder
     private var options: some View {
         Toggle(String(localized: "Markdown"), isOn: $model.markdown)
-        TextField(String(localized: "Tags, separated by commas"), text: $model.tags)
-            .autocapitalization(.none).disableAutocorrection(true)
+        option(String(localized: "Tags"), "warning, server", text: $model.tags)
         Picker(String(localized: "Priority"), selection: $model.priority) {
             Text(String(localized: "Minimum")).tag(1)
             Text(String(localized: "Low")).tag(2)
@@ -142,11 +141,11 @@ struct ComposeSheetView: View {
             Text(String(localized: "High")).tag(4)
             Text(String(localized: "Maximum")).tag(5)
         }
-        urlField(String(localized: "Click URL (optional)"), text: $model.clickURL).accessibilityIdentifier("compose-click")
-        TextField(String(localized: "Delay, for example 30m or 3h"), text: $model.delay)
-            .autocapitalization(.none).disableAutocorrection(true)
+        option(String(localized: "Click URL"), "https://example.com", text: $model.clickURL, keyboard: .URL)
+            .accessibilityIdentifier("compose-click")
+        option(String(localized: "Delay"), "30m, 3h", text: $model.delay)
         if !encrypted && model.fileURL == nil {
-            urlField(String(localized: "Attachment URL (optional)"), text: $model.attachmentURL)
+            option(String(localized: "Attachment URL"), "https://a.test/file", text: $model.attachmentURL, keyboard: .URL)
         }
     }
 
@@ -185,9 +184,22 @@ struct ComposeSheetView: View {
         if encrypted { Text(String(localized: "Encrypted topics can't have attachments.")) }
     }
 
-    private func urlField(_ label: String, text: Binding<String>) -> some View {
-        TextField(label, text: text).keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true)
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @ViewBuilder
+    private func option(_ label: String, _ example: String, text: Binding<String>, keyboard: UIKeyboardType = .default) -> some View {
+        let name = Text(label).accessibilityHidden(true)
+        let field = TextField(example, text: text)
+            .keyboardType(keyboard).autocapitalization(.none).disableAutocorrection(true)
             .accessibilityLabel(label)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading) { name; field }
+        } else {
+            HStack {
+                name.layoutPriority(1)
+                field.multilineTextAlignment(.trailing)
+            }
+        }
     }
     private func attach(_ pick: @escaping () -> Void) {
         let baseURL = subscription.baseUrl ?? ""

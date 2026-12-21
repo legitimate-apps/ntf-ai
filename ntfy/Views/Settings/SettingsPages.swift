@@ -14,26 +14,54 @@ struct SettingsRow: View {
     @Environment(\.isListPane) private var isListPane
 
     var body: some View {
-        Label {
-            HStack {
-                if sizeCategory.isAccessibilityCategory {
-                    VStack(alignment: .leading, spacing: 4) {
+        Group {
+            if sizeCategory.isAccessibilityCategory {
+                // Give the label and value the whole row at accessibility sizes.
+                stacked
+            } else {
+                Label {
+                    HStack {
                         Text(title)
-                        if !value.isEmpty { valueText }
+                        Spacer(minLength: 8)
+                        valueText.lineLimit(1)
+                        if opensSheet, !isListPane { RowAccessoryGlyph() }
                     }
-                    Spacer(minLength: 0)
-                } else {
-                    Text(title)
-                    Spacer(minLength: 8)
-                    valueText.lineLimit(1)
+                } icon: {
+                    Image(systemName: symbol).foregroundColor(.accentColor)
                 }
-                if opensSheet, !isListPane { RowAccessoryGlyph() }
             }
-            .foregroundColor(.primary)
-        } icon: {
-            Image(systemName: symbol).foregroundColor(.accentColor)
         }
+        .foregroundColor(.primary)
         .accessibilityElement(children: .combine)
+    }
+
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
+
+    @ViewBuilder private var stackedTitle: some View {
+        // Try a modest reduction before breaking a word. Keep the full size for
+        // longer translations that need multiple lines either way.
+        if #available(iOS 16, *), !title.contains(" ") {
+            ViewThatFits(in: .horizontal) {
+                Text(title).fixedSize()
+                Text(title).font(.system(size: bodySize * 0.82)).fixedSize()
+                Text(title)
+            }
+        } else {
+            Text(title)
+        }
+    }
+
+    private var stacked: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                stackedTitle
+                if !value.isEmpty { valueText }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if opensSheet, !isListPane { RowAccessoryGlyph() }
+        }
     }
 
     private var valueText: some View {

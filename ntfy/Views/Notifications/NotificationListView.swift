@@ -195,7 +195,7 @@ struct NotificationListView: View {
                     if hasUnencryptedMessages {
                         // Said once for the topic; each such row keeps its orange "Not encrypted" label.
                         InlineNotice(symbol: "lock.open", tint: .orange,
-                                     text: String(localized: "Messages marked Not encrypted were sent without this topic's password. Anyone who knows the topic name could have sent them."))
+                                     text: String(localized: "Messages marked Not encrypted could be from anyone who knows the topic name."))
                             .accessibilityIdentifier("topic-unencrypted-notice")
                     }
                 }
@@ -677,7 +677,7 @@ struct TopicPublishHelpView: View {
                    trailing: sendingTest ? .busy : .none, id: "topic-start-test", action: onTest)
                 .disabled(sendingTest)
         case .address(let address):
-            button("link", String(localized: "Copy the address"), shortUrl(url: address), trailing: .copy, id: "topic-start-address") { copy(address) }
+            button("link", String(localized: "Copy the address"), shortUrl(url: address), trailing: .copy, id: "topic-start-address", isAddress: true) { copy(address) }
         case .command(let command):
             button("terminal.fill", String(localized: "Copy a command"), String(localized: "For a script, server or terminal"),
                    trailing: .copy, id: "topic-start-command") { copy(command) }
@@ -687,10 +687,10 @@ struct TopicPublishHelpView: View {
         }
     }
 
-    private func button(_ symbol: String, _ title: String, _ detail: String, trailing: WayInRow<Color>.Trailing, id: String,
+    private func button(_ symbol: String, _ title: String, _ detail: String, trailing: WayInRow<Color>.Trailing, id: String, isAddress: Bool = false,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            WayInRow(symbol: symbol, title: title, detail: detail, trailing: trailing, fill: Color("BrandControlFill"))
+            WayInRow(symbol: symbol, title: title, detail: detail, trailing: trailing, fill: Color("BrandControlFill"), isAddress: isAddress)
         }
         .buttonStyle(WayInRowStyle())
         .accessibilityIdentifier(id)

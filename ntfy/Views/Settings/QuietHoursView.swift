@@ -123,7 +123,7 @@ private struct DayButton: View {
                 .foregroundColor(isOn ? AnswerColor.label : Color(.label))
                 .frame(maxWidth: 40, minHeight: 40, maxHeight: 40)
                 .background(Circle().fill(isOn ? AnswerColor.fill : Color(.tertiarySystemFill)))
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

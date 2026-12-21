@@ -343,8 +343,12 @@ final class NavigationPilotUITests: XCTestCase {
             row.tap()
             app.navigationBars.buttons["Topic actions"].tap()
             app.buttons["Topic settings"].tap()
-            XCTAssertTrue(app.descendants(matching: .any)["topic-instant-banners"].firstMatch.waitForExistence(timeout: 5))
+            let banners = app.buttons["topic-instant-banners"].firstMatch
+            XCTAssertTrue(banners.waitForExistence(timeout: 5))
             captureAX("b130-details-\(topic)")
+            for _ in 0..<4 where !banners.isHittable { app.swipeUp() }
+            banners.tap()
+            XCTAssertTrue(app.switches["settings-ntfysh-bridge"].firstMatch.waitForExistence(timeout: 5))
         }
     }
     /// 1.31 direct server watch, from the fixture `DirectWatchCaptureSeed` writes: the offer under a

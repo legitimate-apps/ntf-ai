@@ -243,7 +243,7 @@ struct NewPasswordFields: View {
             case .hint(let text):
                 Text(text).foregroundColor(.secondary)
             case .error(let text):
-                Label(text, systemImage: "exclamationmark.circle.fill").foregroundColor(InboxColor.error)
+                ErrorCallout(message: text)
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
                     .id(text) // Another mistake is announced too.
             case nil:
@@ -315,6 +315,23 @@ struct AccountValueRow: View {
     }
 }
 
+struct ErrorCallout: View {
+    let message: String
+
+    var body: some View {
+        Label {
+            Text(message).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.circle.fill")
+        }
+        .font(.subheadline)
+        .foregroundColor(InboxColor.error)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .systemRed).opacity(0.1)))
+    }
+}
+
 /// An error under a form, in words; VoiceOver hears it as soon as it appears.
 struct AccountErrorBanner: View {
     let message: String
@@ -328,20 +345,11 @@ struct AccountErrorBanner: View {
     }
 
     var body: some View {
-        Label {
-            Text(message).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "exclamationmark.circle.fill")
-        }
-        .font(.subheadline)
-        .foregroundColor(InboxColor.error)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .systemRed).opacity(0.1)))
-        .accessibilityIdentifier("account-error")
-        .id("account-error")
-        .onAppear { reveal(message) }
-        .onChange(of: message) { reveal($0) }
+        ErrorCallout(message: message)
+            .accessibilityIdentifier("account-error")
+            .id("account-error")
+            .onAppear { reveal(message) }
+            .onChange(of: message) { reveal($0) }
     }
 }
 
@@ -465,48 +473,36 @@ struct SecretCard: View {
     }
 }
 
-/// "I've saved it": a checkbox the Done button waits for. Done stays tappable; tapping it first pulses this box
-/// with a warning tap and moves VoiceOver here (`nudge`), which says what's needed without a sentence.
+/// Tapping Done before saving pulses the switch row and moves VoiceOver focus to it.
 struct SavedCheck: View {
     let label: String
     @Binding var isOn: Bool
-    /// Bump to pulse the box.
+    /// Bump to highlight the row.
     var nudge: Int = 0
     @AccessibilityFocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
 
     var body: some View {
-        Button { isOn.toggle() } label: {
-            AdaptiveRow {
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundColor(isOn ? InboxColor.ink : (pulsing ? Color(uiColor: .systemOrange) : .secondary))
-                    .scaleEffect(pulsing ? 1.12 : 1)
-            } text: {
-                Text(label).font(.body).foregroundColor(.primary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .textButtonHover()
-        // VoiceOver hears a switch with its state ("on"/"off"), not a button that is sometimes selected.
-        .accessibilityRepresentation { Toggle(label, isOn: $isOn) }
-        .accessibilityFocused($focused)
-        .accessibilityIdentifier("secret-saved-check")
-        .onChange(of: nudge) { _ in
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            focused = true
-            if reduceMotion {
-                pulsing = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pulsing = false }
-            } else {
-                withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { pulsing = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pulsing = false }
+        Toggle(label, isOn: $isOn)
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .systemOrange).opacity(pulsing ? 0.18 : 0)))
+            .accessibilityFocused($focused)
+            .accessibilityIdentifier("secret-saved-check")
+            .onChange(of: nudge) { _ in
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                focused = true
+                if reduceMotion {
+                    pulsing = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { pulsing = false }
+                } else {
+                    withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { pulsing = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { pulsing = false }
+                    }
                 }
             }
-        }
     }
 }
 

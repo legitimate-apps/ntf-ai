@@ -55,7 +55,7 @@ struct FirstRunView: View {
         var detail: String {
             switch self {
             case .topics: return String(localized: "ntfy.sh or your own server")
-            case .connect: return String(localized: "A script, a server, Claude Code")
+            case .connect: return String(localized: "Scripts, servers, Claude Code")
             case .test: return FirstRunDevice.onMac ? String(localized: "See one on your Mac")
                                                     : String(localized: "See one on your Lock Screen")
             }
@@ -123,7 +123,7 @@ struct FirstRunChoices: View {
         VStack(spacing: 10) {
             ForEach(choices) { choice in
                 Button { onChoose(choice) } label: {
-                    WayInRow(symbol: choice.symbol, title: choice.title, detail: choice.detail, fill: LockScreenPicture.field)
+                    WayInRow(symbol: choice.symbol, title: choice.title, detail: choice.detail, fill: LockScreenPicture.field, isConnect: choice == .connect)
                 }
                     .buttonStyle(WayInRowStyle())
                     .accessibilityIdentifier("first-run-\(choice.rawValue)")
@@ -141,6 +141,8 @@ struct WayInRow<Fill: ShapeStyle>: View {
     let detail: String
     var trailing = Trailing.disclosure
     let fill: Fill
+    var isAddress = false
+    var isConnect = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -156,6 +158,9 @@ struct WayInRow<Fill: ShapeStyle>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundColor(.primary)
                 Text(detail).font(.subheadline).foregroundColor(.secondary)
+                    .lineLimit(isAddress || (isConnect && typeSize <= .large) ? 1 : nil)
+                    .minimumScaleFactor(isConnect ? 0.8 : 1)
+                    .truncationMode(isAddress ? .middle : .tail)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
