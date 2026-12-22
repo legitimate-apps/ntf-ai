@@ -830,6 +830,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             completionHandler(QuietHours.load().isQuiet(userInfo: userInfo) ? [.list] : [.banner, .sound, .list])
             return
         }
+        var presentationInfo = userInfo
         Log.d(tag, "Notification received via userNotificationCenter(willPresent)", userInfo)
         var wakeManager = SubscriptionManager(store: Store.shared)
         wakeManager.fetch = { ApiService.shared.poll($0, timeout: 8, completionHandler: $1) }
@@ -847,6 +848,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                     }
                 }
                 if message.isControl { completionHandler([]); return }
+                if let loaded = result?.message, TopicEncryption.isEncrypted(message.message) {
+                    presentationInfo = loaded.toUserInfo()
+                    presentationInfo["base_url"] = baseUrl
+                }
                 // An ack is a silent receipt: never a banner or sound. With confirmations off it
                 // stays out of Notification Center too.
                 if AgentAck.isAck(tags: message.tags) {
@@ -860,9 +865,13 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                 }
             }
         }
-        let muted = Store.shared.isNotificationMuted(userInfo: userInfo)
         ReviewPrompt.shared.noteGoodMoment()
-        completionHandler(muted || notification.request.content.sound == nil ? [.list] : [.banner, .sound])
+        completionHandler(Self.foregroundPresentation(userInfo: presentationInfo, sound: notification.request.content.sound))
+    }
+
+    static func foregroundPresentation(userInfo: [AnyHashable: Any], sound: UNNotificationSound?,
+                                       store: Store = .shared) -> UNNotificationPresentationOptions {
+        sound == nil || store.isNotificationMuted(userInfo: userInfo) ? [.list] : [.banner, .sound]
     }
     
     /// Executed when the user clicks on the notification.

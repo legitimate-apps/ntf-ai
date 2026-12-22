@@ -51,17 +51,20 @@ class NotificationService: UNNotificationServiceExtension {
             // Capture evidence before asynchronous I/O. Expiry uses only this snapshot, never a
             // queue, shared file lock, or database fetch. Uncertainty deliberately allows delivery.
             let alerted = newValue.map { store?.wasAlerted(message: $0.message, baseUrl: $0.baseUrl) ?? false } ?? false
-            let muted = newValue.map { store?.isTopicMuted(baseUrl: $0.baseUrl, topic: $0.message.topic) ?? false } ?? false
+            let rule = newValue.flatMap { store?.topicAlertRule(baseUrl: $0.baseUrl, topic: $0.message.topic) }
             presentationLock.lock(); defer { presentationLock.unlock() }
             processedIdentity = newValue
             // Only a delivered claim counts as alerted, and this extension marks its own only
             // immediately before its handoff, so the evidence is never our own (review-130c C5).
             // The two reasons latched here are final: a delivery, or the user's mute.
-            expiryIsQuiet = expiryIsQuiet || alerted || muted
+            expiryRule = rule
+            expiryIsQuiet = expiryIsQuiet || alerted || rule?.muted == true
         }
     }
     private var quietHours = QuietHours.load()
     private var expiryIsQuiet = false
+    private var expiryRule: TopicAlertRule?
+    private var loadedMessage: Message?
     private var processedIdentity: (message: Message, baseUrl: String)?
     /// What the reservation taken before the slow steps of a presentation found (review-130d D4).
     enum AlertDecision: Equatable {
@@ -113,7 +116,13 @@ class NotificationService: UNNotificationServiceExtension {
             contentHandler(output)
         }
         presentationMessage = nil
-        presentationLock.lock(); processedIdentity = nil; expiryIsQuiet = false; claimToken = UUID().uuidString; presentationLock.unlock()
+        presentationLock.lock()
+        processedIdentity = nil
+        expiryRule = nil
+        loadedMessage = nil
+        expiryIsQuiet = false
+        claimToken = UUID().uuidString
+        presentationLock.unlock()
         alertClaim = nil
         self.bestAttemptContent = alertingFallback(request)
         // At the deadline, hand off the best attempt ourselves, before iOS cuts the extension off;
@@ -208,14 +217,15 @@ class NotificationService: UNNotificationServiceExtension {
             content.relevanceScore = 0
             return content
         }
-        let mapped = message ?? Message(id: "", time: 0, event: "message", topic: "")
+        var mapped = message ?? Message(id: "", time: 0, event: "message", topic: "")
+        if TopicEncryption.isEncrypted(mapped.message) { mapped.priority = nil }
         content.configureInterruption(message: mapped, criticalEnabled: false, criticalAuthorized: false)
         // A mute or quiet hours holds even before the store opens: the app keeps a small policy
         // snapshot (hash to topic, mute deadline) for this (review-130c C6).
         let stored = NotificationPolicySnapshot.file.load()
         let quiet: Bool
-        if case .unreadable = stored, let locked = LockedPolicy.read() {
-            quiet = locked.isQuiet(userInfo: content.userInfo)
+        if case .unreadable = stored {
+            quiet = LockedPolicy.read()?.isQuiet(userInfo: content.userInfo) ?? true
         } else {
             quiet = (stored.value ?? NotificationPolicySnapshot()).isQuiet(userInfo: content.userInfo, quietHours: QuietHours.load())
         }
@@ -237,8 +247,9 @@ class NotificationService: UNNotificationServiceExtension {
             return
         }
         let final = content.mutableCopy() as! UNMutableNotificationContent
-        if let presentationMessage { final.configureInterruption(message: presentationMessage.message, soundName: presentationMessage.soundName) }
-        if !expiring, store != nil { final.applyTopicMute() }
+        let formatted = presentationMessage
+        if let formatted { final.configureInterruption(message: formatted.message, soundName: formatted.soundName) }
+        if !expiring, let store { final.applyTopicMute(store: store) }
         let handoff = { (output: UNNotificationContent) -> Bool in
             // iOS gets an immutable snapshot: nothing still running can change what it shows.
             let snapshot = (output.copy() as? UNNotificationContent) ?? output
@@ -252,14 +263,27 @@ class NotificationService: UNNotificationServiceExtension {
         if expiring {
             store?.quietAlerts.cancelScheduling()
             presentationLock.lock()
-            var info = final.userInfo
-            if let identity = processedIdentity {
-                info["base_url"] = identity.baseUrl; info["topic"] = identity.message.topic
-            }
-            var quiet = expiryIsQuiet || quietHours.isQuiet(userInfo: info) || AgentAck.isAck(tags: processedIdentity?.message.tags)
+            let loaded = loadedMessage
+            let rule = expiryRule
+            let hours = quietHours
+            let alreadyQuiet = expiryIsQuiet
             let identity = processedIdentity
             let token = claimToken
             presentationLock.unlock()
+            // The poll placeholder can still be current while we register buttons.
+            // Decide on the fetched, decrypted message even in that interval.
+            var info = final.userInfo
+            if let loaded {
+                info = ["event": loaded.event, "priority": Int(loaded.priority ?? 3), "notifLocked": loaded.encryption == .locked]
+            }
+            if let loaded, formatted == nil {
+                final.configureInterruption(message: loaded, criticalEnabled: false, criticalAuthorized: false)
+            }
+            if let identity {
+                info["base_url"] = identity.baseUrl; info["topic"] = identity.message.topic
+            }
+            var quiet = alreadyQuiet || rule?.isQuiet(info) == true || hours.isQuiet(userInfo: info)
+                || AgentAck.isAck(tags: loaded?.tags ?? identity?.message.tags)
             // One ownership protocol with the app (review-130c C5): the claims lock is tried for at
             // most 100 ms. Delivered by another delivery is passive; our reservation, none or a
             // busy lock alerts (marked delivered first when the lock was had). Marked immediately
@@ -486,6 +510,9 @@ class NotificationService: UNNotificationServiceExtension {
         // The best attempt stays what it is (a poll_request's ready placeholder, or the push as
         // received) until `presentClaimed` has formatted this message (review-130b #5).
         guard isPending else { return }
+        presentationLock.lock()
+        loadedMessage = message
+        presentationLock.unlock()
         // A poll_request claimed its alert before fetching: the row exists now, so mark it. A
         // reservation that was elsewhere then is asked for again.
         if let claim = alertClaim, claim != .elsewhere {

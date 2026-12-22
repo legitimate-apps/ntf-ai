@@ -9,6 +9,21 @@ import UserNotifications
 final class TopicMuteTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_792_512_000)
 
+    func testMinimumAtEntryAndBeforeFirstUnlock() throws {
+        let hash = topicHash(baseUrl: "https://mute.example", topic: "noise")
+        let json = #"{"topics":[{"baseUrl":"https://mute.example","topic":"noise","hash":"\#(hash)","minimumPriority":4}]}"#
+        let snapshot = try JSONDecoder().decode(NotificationPolicySnapshot.self, from: Data(json.utf8))
+        let locked = LockedPolicy(snapshot, quietHours: QuietHours())
+        for (priority, silent) in [("0", true), ("3", true), ("4", false), ("5", false)] {
+            let info = ["base_url": "https://mute.example", "topic": "noise", "event": "message", "priority": priority]
+            XCTAssertEqual(snapshot.isQuiet(userInfo: info, quietHours: QuietHours()), silent)
+            XCTAssertEqual(locked.isQuiet(userInfo: info), silent)
+        }
+        let wake = ["event": "poll_request", "topic": hash]
+        XCTAssertFalse(snapshot.isQuiet(userInfo: wake, quietHours: QuietHours()))
+        XCTAssertFalse(locked.isQuiet(userInfo: wake))
+    }
+
     func testMuteDeadlineBoundaryAndUntilResumed() {
         XCTAssertFalse(TopicMute.isMuted(until: nil, now: now))
         XCTAssertFalse(TopicMute.isMuted(until: now, now: now))
@@ -598,6 +613,169 @@ extension TopicMuteTests {
             try store.setTopicAppOnly(true, subscription: wanted)
             XCTAssertTrue(store.isNotificationMuted(userInfo: push, now: now), "both kept in the app: quiet")
             XCTAssertEqual(try XCTUnwrap(store.readNotificationPolicy()).isQuiet(userInfo: push, quietHours: QuietHours(), now: now), true)
+        }
+    }
+}
+
+extension TopicMuteTests {
+    func testAnUnavailableStoreKeepsEvenAnUrgentAlertQuiet() throws {
+        let store = Store(inMemory: true)
+        let coordinator = store.container.persistentStoreCoordinator
+        for disk in coordinator.persistentStores { try coordinator.remove(disk) }
+        XCTAssertTrue(store.isTopicMuted(baseUrl: Config.appBaseUrl, topic: "door", userInfo: ["priority": "5"]))
+    }
+
+    func testOldPoliciesAndTwoSpellingsOfOneWake() throws {
+        let old = #"{"topics":[{"baseUrl":"https://ntfy.sh","topic":"door","hash":"h"}]}"#
+        let snapshot = try JSONDecoder().decode(NotificationPolicySnapshot.self, from: Data(old.utf8))
+        let oldLocked = #"{"quietHours":{},"muted":{},"exceptions":[]}"#
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(oldLocked.utf8)) as? [String: Any])
+        object["quietHours"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(QuietHours()))
+        let locked = try JSONDecoder().decode(LockedPolicy.self, from: JSONSerialization.data(withJSONObject: object))
+        let info = ["event": "poll_request", "topic": "h", "priority": "0"]
+        XCTAssertFalse(locked.isQuiet(userInfo: info))
+        XCTAssertFalse(snapshot.isQuiet(userInfo: info, quietHours: QuietHours()))
+
+        let store = Store(inMemory: true)
+        let rows = ["http://ntfy.sh", "https://ntfy.sh"].map { store.saveSubscription(baseUrl: $0, topic: "door") }
+        try store.setTopicMinimum(.maximum, subscription: rows[0])
+        for choice in [TopicMinimum.high, .all, .maximum] {
+            try store.setTopicMinimum(choice, subscription: rows[1])
+            let policy = try XCTUnwrap(store.readNotificationPolicy())
+            let rules = LockedPolicy(policy, quietHours: QuietHours())
+            for priority in [3, 4, 5] {
+                let push = ["event": "poll_request", "topic": rows[0].urlHash(), "priority": String(priority)]
+                let quiet = priority < Int(choice.rawValue)
+                XCTAssertEqual(rules.isQuiet(userInfo: push), quiet)
+                XCTAssertEqual(policy.isQuiet(userInfo: push, quietHours: QuietHours()), quiet)
+                XCTAssertEqual(store.isNotificationMuted(userInfo: push), quiet)
+            }
+        }
+    }
+
+    func testFinalAndForegroundUseMinimumWithoutMutingTheTopic() throws {
+        let store = Store(inMemory: true)
+        let base = "https://mute.example"
+        let sub = store.saveSubscription(baseUrl: base, topic: "door")
+        try store.setTopicMinimum(.maximum, subscription: sub)
+        store.setPinned(true, forSubscription: sub)
+        let choices = NotificationChoices([sub], hours: QuietHours(), now: now)
+        XCTAssertEqual(choices.muted, 0)
+        XCTAssertEqual(choices.filtered, 1)
+        for priority in [nil, 0, 1, 2, 3, 4, 5] as [Int?] {
+            let content = UNMutableNotificationContent()
+            content.sound = .default
+            content.badge = 42
+            content.userInfo = ["topic": "door", "base_url": base, "event": "message"]
+            content.userInfo["priority"] = priority
+            let silent = priority != 5
+            XCTAssertEqual(AppDelegate.foregroundPresentation(userInfo: content.userInfo, sound: .default, store: store),
+                           silent ? [.list] : [.banner, .sound])
+            content.applyTopicMute(store: store)
+            XCTAssertEqual(content.interruptionLevel == .passive, silent)
+            XCTAssertEqual(content.sound == nil, silent)
+            XCTAssertEqual(content.badge, 42)
+        }
+        let wake = ["topic": sub.urlHash(), "event": "poll_request"]
+        XCTAssertFalse(store.isNotificationMuted(userInfo: wake))
+        var hours = QuietHours()
+        hours.enabled = true; hours.start = 0; hours.end = 0
+        let snapshot = try XCTUnwrap(store.readNotificationPolicy())
+        XCTAssertTrue(snapshot.isQuiet(userInfo: wake, quietHours: hours))
+        try store.setTopicMute(until: .distantFuture, subscription: sub)
+        XCTAssertTrue(store.isTopicMuted(baseUrl: base, topic: "door", userInfo: ["priority": 5]))
+        _ = store.delete(subscription: sub)
+        XCTAssertEqual(store.saveSubscription(baseUrl: base, topic: "door").notifyFor, .all)
+    }
+
+    func testAppPostsBelowMinimumPassivelyAndAtMinimumWithSound() throws {
+        let store = Store.shared
+        let base = "https://mute.example"
+        let sub = store.saveSubscription(baseUrl: base, topic: UUID().uuidString)
+        defer { _ = store.delete(subscription: sub) }
+        try store.setTopicMinimum(.high, subscription: sub)
+        let app = AppDelegate()
+        app.beginNotificationBackgroundTask = { _ in UIBackgroundTaskIdentifier(rawValue: 149) }
+        app.endNotificationBackgroundTask = { _ in }
+        for priority: Int16 in [3, 4] {
+            let posted = expectation(description: "app scheduled message")
+            let done = expectation(description: "claim released")
+            app.notificationScheduler = { request, finish in
+                XCTAssertEqual(request.content.sound == nil, priority == 3)
+                XCTAssertEqual(request.content.interruptionLevel == .passive, priority == 3)
+                posted.fulfill()
+                finish(nil)
+            }
+            let message = Message(id: UUID().uuidString, time: Int64(Date().timeIntervalSince1970),
+                                  event: "message", topic: sub.topic!, message: "probe", priority: priority)
+            app.showNotification(baseUrl: base, message) { done.fulfill() }
+            wait(for: [posted, done], timeout: 8)
+        }
+    }
+}
+
+extension TopicMuteNSETests {
+    func testExpiryUsesTheWakePriorityOnlyWhenKnown() throws {
+        let store = Store.shared
+        let sub = store.saveSubscription(baseUrl: Config.appBaseUrl, topic: UUID().uuidString)
+        defer { _ = store.delete(subscription: sub) }
+        try store.setTopicMinimum(.high, subscription: sub)
+        for priority in [nil, "0", "3", "4"] as [String?] {
+            let content = UNMutableNotificationContent()
+            let id = UUID().uuidString
+            content.userInfo = ["event": "poll_request", "topic": sub.topic!, "poll_id": id, "id": id, "time": "1"]
+            content.userInfo["priority"] = priority
+            let service = NotificationService()
+            service.fetchSingleMessage = { _, _, _, _, _, _ in nil }
+            let done = expectation(description: "expiry")
+            service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output in
+                let silent = priority == "0" || priority == "3"
+                XCTAssertEqual(output.sound == nil, silent)
+                XCTAssertEqual(output.interruptionLevel == .passive, silent)
+                done.fulfill()
+            }
+            service.serviceExtensionTimeWillExpire()
+            wait(for: [done], timeout: 5)
+        }
+    }
+
+    func testUnknownWakeIsDecidedAfterFetchAndDecryption() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore(), topicSecrets: InMemoryTopicSecretStore())
+        let base = Config.appBaseUrl
+        let topic = UUID().uuidString
+        let sub = store.saveSubscription(baseUrl: base, topic: topic)
+        try store.setTopicMinimum(.maximum, subscription: sub)
+        XCTAssertNotNil(store.setEncryptionPassword("test", for: sub))
+        let key = try XCTUnwrap(store.encryptionKey(baseUrl: base, topic: topic))
+        let snapshot = try XCTUnwrap(store.readNotificationPolicy())
+        let locked = LockedPolicy(snapshot, quietHours: QuietHours())
+        for (inner, expire) in [(4, false), (5, false), (0, false), (4, true), (5, true)] {
+            let id = UUID().uuidString
+            let payload = TopicEncryption.payload(message: "inside", title: "", priority: inner, tags: [])
+            let body = try TopicEncryption.encrypt(payload, key: inner == 0 ? Data(repeating: 7, count: 32) : key)
+            let message = Message(id: id, time: Int64(Date().timeIntervalSince1970), event: "message",
+                                  topic: topic, message: body, priority: inner == 4 ? 5 : 3)
+            let content = UNMutableNotificationContent()
+            content.userInfo = ["event": "poll_request", "topic": topic, "poll_id": id, "id": id, "time": "1", "priority": "0"]
+            for info in [content.userInfo, message.toUserInfo()] {
+                XCTAssertFalse(snapshot.isQuiet(userInfo: info, quietHours: QuietHours()))
+                XCTAssertFalse(locked.isQuiet(userInfo: info))
+            }
+            let service = NotificationService()
+            service.makeStore = { store }
+            service.fetchSingleMessage = { [weak service] _, _, _, _, _, callback in
+                callback(message, nil)
+                if expire { service?.serviceExtensionTimeWillExpire() }
+                return nil
+            }
+            let done = expectation(description: "formatted message")
+            service.didReceive(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { output in
+                if !expire { XCTAssertEqual(output.body, inner == 0 ? TopicEncryption.lockedPlaceholder : "inside") }
+                XCTAssertEqual(output.sound == nil, inner == 4)
+                XCTAssertEqual(output.interruptionLevel == .passive, inner == 4)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 8)
         }
     }
 }

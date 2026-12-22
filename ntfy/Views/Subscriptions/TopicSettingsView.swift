@@ -144,8 +144,9 @@ struct TopicSettingsView: View {
     private var notifications: some View {
         Section {
             NavigationLink(destination: TopicMuteView(subscription: subscription)) {
-                SettingsRow(title: String(localized: "topic.mute.title", defaultValue: "Mute topic"), symbol: AppSymbol.mute(),
-                            value: subscription.appOnly ? TopicMute.appOnlyLabel : TopicMute.value(until: subscription.mutedUntil))
+                SettingsRow(title: subscription.notifyFor == .all ? String(localized: "topic.mute.title", defaultValue: "Mute topic")
+                                : String(localized: "Mute settings"), symbol: AppSymbol.mute(),
+                            value: muteValue)
             }
             NavigationLink(destination: TopicSoundView(subscription: subscription)) {
                 SettingsRow(title: String(localized: "Notification sound"), symbol: AppSymbol.sound, value: sound)
@@ -218,6 +219,14 @@ struct TopicSettingsView: View {
         guard !subscription.appOnly, let baseUrl = subscription.baseUrl, let topic = subscription.topic else { return nil }
         _ = revision
         return bridge.topicState(baseUrl: baseUrl, topic: topic, fcmBound: subscription.fcmSubscribed)
+    }
+
+    private var muteValue: String {
+        if subscription.appOnly { return TopicMute.appOnlyLabel }
+        if !TopicMute.isMuted(until: subscription.mutedUntil), subscription.notifyFor != .all {
+            return subscription.notifyFor.title
+        }
+        return TopicMute.value(until: subscription.mutedUntil)
     }
 
     private func hold(_ state: NtfyShBridge.TopicState) -> NtfyShBridge.TopicHold? {

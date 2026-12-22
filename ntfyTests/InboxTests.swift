@@ -126,6 +126,15 @@ final class WaitingStoreTests: XCTestCase {
         store.waitingNotifications(log: log, now: now).compactMap(\.id)
     }
 
+    func testQuietQuestionStillWaitsWithItsButtonAndUnreadBadge() throws {
+        try store.setTopicMinimum(.high, subscription: subscription)
+        save(message("quiet", sequence: "quiet", actions: [http()]))
+        XCTAssertEqual(waitingIDs, ["quiet"])
+        XCTAssertEqual(subscription.unreadCount(), 1)
+        XCTAssertEqual(store.totalUnreadCount(), 1)
+        XCTAssertEqual(subscription.lastNotification()?.actionsList().first?.label, "Approve")
+    }
+
     /// A Home Assistant style alert with a button is not waiting on you; an agent's question beside it is.
     func testAPlainButtonMessageIsNotWaiting() {
         let toggle = Action(id: "toggle", action: "http", label: "Toggle light", url: "https://ha.example/api/light",

@@ -79,27 +79,35 @@ final class SubscriptionDateTests: XCTestCase {
             let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: url), name)
             XCTAssertEqual(model.entityVersionHashesByName, store.container.managedObjectModel.entityVersionHashesByName, name)
             let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url.appendingPathComponent("VersionInfo.plist")), format: nil) as? [String: Any])
-            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 12", name)
+            XCTAssertEqual(info["NSManagedObjectModel_CurrentVersionName"] as? String, "Model 13", name)
             let attribute = try XCTUnwrap(model.entitiesByName["Subscription"]?.attributesByName["subscribedAt"], name)
             XCTAssertTrue(attribute.isOptional); XCTAssertEqual(attribute.attributeType, .dateAttributeType)
             XCTAssertNil(attribute.defaultValue, "Migration must not invent a subscription time")
-            for version in ["Model"] + (2...11).map({ "Model \($0)" }) {
+            for version in ["Model"] + (2...12).map({ "Model \($0)" }) {
                 XCTAssertTrue(FileManager.default.fileExists(atPath: url.appendingPathComponent(version + ".mom").path), "\(name) missing \(version)")
             }
-            print("SUBSCRIPTION_DATE_BUNDLE target=\(name) current=Model12 optionalDate=true previousVersions=11")
+            print("SUBSCRIPTION_DATE_BUNDLE target=\(name) current=Model13 optionalDate=true previousVersions=12")
         }
     }
 
     func testModel9StoreSurvivesAppNSEAndShareFirstUpgradeWithUnknownDates() throws {
+        try verifyMigration(from: 9)
+    }
+
+    func testModel12MigratesWithoutFilteringEvenWhenTheExtensionOpensFirst() throws {
+        try verifyMigration(from: 12)
+    }
+
+    private func verifyMigration(from version: Int) throws {
         let momd = try XCTUnwrap(Bundle.main.url(forResource: "ntfy", withExtension: "momd"))
         let plugins = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
         for opener in ["app", "nse", "share"] {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: root) }
-            let url = root.appendingPathComponent("model9.sqlite")
-            let oldModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: momd.appendingPathComponent("Model 9.mom")))
-            XCTAssertNil(oldModel.entitiesByName["Subscription"]?.attributesByName["subscribedAt"])
+            let url = root.appendingPathComponent("model\(version).sqlite")
+            let oldModel = try XCTUnwrap(NSManagedObjectModel(contentsOf: momd.appendingPathComponent("Model \(version).mom")))
+            XCTAssertNil(oldModel.entitiesByName["Subscription"]?.attributesByName["minimumPriority"])
             oldModel.entities.forEach { $0.managedObjectClassName = "NSManagedObject" }
             let old = NSPersistentStoreCoordinator(managedObjectModel: oldModel)
             let disk = try old.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url, options: [NSPersistentHistoryTrackingKey: true])
@@ -121,6 +129,7 @@ final class SubscriptionDateTests: XCTestCase {
             let modelURL = opener == "app" ? momd : plugins.appendingPathComponent("\(opener == "nse" ? "ntfyNSE" : "ntfyShare").appex/ntfy.momd")
             let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL)?.copy() as? NSManagedObjectModel)
             model.entities.forEach { $0.managedObjectClassName = "NSManagedObject" }
+            _ = try NSMappingModel.inferredMappingModel(forSourceModel: oldModel, destinationModel: model)
             let migrated = NSPersistentStoreCoordinator(managedObjectModel: model)
             let migratedDisk = try migrated.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil, at: url,
                 options: [NSMigratePersistentStoresAutomaticallyOption: true, NSInferMappingModelAutomaticallyOption: true,
@@ -131,6 +140,7 @@ final class SubscriptionDateTests: XCTestCase {
             XCTAssertEqual(rows.count, 1)
             let legacy = try XCTUnwrap(rows.first)
             XCTAssertNil(try date(legacy))
+            XCTAssertEqual(legacy.value(forKey: "minimumPriority") as? Int16, 0)
             XCTAssertEqual(legacy.value(forKey: "customDisplayName") as? String, "Preserved name")
             XCTAssertEqual(legacy.value(forKey: "pinned") as? Bool, true)
             XCTAssertEqual(legacy.value(forKey: "mutedUntil") as? Date, Date.distantFuture)
@@ -146,12 +156,21 @@ final class SubscriptionDateTests: XCTestCase {
             XCTAssertEqual(messages.first?.message, "Preserved message")
             let preferences = try reopened.context.fetch(Preference.fetchRequest())
             XCTAssertTrue(preferences.contains { $0.key == "kept" && $0.value == "value" })
+            XCTAssertEqual(kept.notifyFor, .all)
+            try reopened.setTopicMute(until: nil, subscription: kept)
+            let extensionStore = Store(inMemory: true, storeURL: url)
+            try reopened.setTopicMinimum(.maximum, subscription: kept)
+            XCTAssertTrue(extensionStore.isTopicMuted(baseUrl: base, topic: "upgrade", userInfo: ["priority": "4"]))
+            XCTAssertFalse(extensionStore.isTopicMuted(baseUrl: base, topic: "upgrade", userInfo: ["priority": "5"]))
+            for disk in extensionStore.container.persistentStoreCoordinator.persistentStores {
+                try extensionStore.container.persistentStoreCoordinator.remove(disk)
+            }
             let before = Date()
             let new = reopened.saveSubscription(baseUrl: base, topic: "after-upgrade")
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(date(new)), before)
             reopened.context.reset()
             for disk in reopened.container.persistentStoreCoordinator.persistentStores { try reopened.container.persistentStoreCoordinator.remove(disk) }
-            print("SUBSCRIPTION_DATE_MIGRATION source=Model9 first=\(opener) legacyRows=1 messages=1 preferences=1 legacyDate=nil newDate=recorded reopen=passed")
+            print("SUBSCRIPTION_DATE_MIGRATION source=Model\(version) first=\(opener) legacyRows=1 messages=1 preferences=1 legacyDate=nil newDate=recorded reopen=passed")
         }
     }
 }

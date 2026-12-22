@@ -626,6 +626,7 @@ struct Message: Decodable {
             "icon": icon ?? "",
             "sequence_id": sequenceID ?? ""
         ]
+        if encryption == .locked { userInfo["notifLocked"] = true }
         if let attachment {
             userInfo["attachment_name"] = attachment.name
             userInfo["attachment_type"] = attachment.type ?? ""
@@ -648,7 +649,8 @@ struct Message: Decodable {
         }
         let message = userInfo["message"] as? String
         let title = userInfo["title"] as? String
-        let priority = Int16(userInfo["priority"] as? String ?? "3") ?? 3
+        let priority = (userInfo["priority"] as? Int).flatMap { Int16(exactly: $0) }
+            ?? Int16(userInfo["priority"] as? String ?? "3") ?? 3
         let tags = (userInfo["tags"] as? String ?? "").components(separatedBy: ",").filter { !$0.isEmpty }
         let actions = userInfo["actions"] as? String
         let click = userInfo["click"] as? String
