@@ -1,6 +1,288 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Connect an AI by scanning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect an AI by scanning"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine KI per Scan verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta una IA con un código"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter une IA en scannant"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collega un'IA con un codice"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel een AI door te scannen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Połącz AI, skanując kod"
+          }
+        }
+      }
+    },
+    "In a private topic, choose Connect an AI or app and send your AI the message. Scan the code it shows, or tap its link. There’s no password or key to copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a private topic, choose Connect an AI or app and send your AI the message. Scan the code it shows, or tap its link. There’s no password or key to copy."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle in einem privaten Thema „KI oder App verbinden“ und schick deiner KI die Nachricht. Scanne den Code, den sie zeigt, oder tippe auf ihren Link. Passwort oder Schlüssel musst du nicht kopieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un tópico privado, elige «Conecta una IA o una app» y envía el mensaje a tu IA. Escanea el código que muestra o toca su enlace. No hay contraseñas ni claves que copiar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans un sujet privé, choisissez « Connecter une IA ou une app » et envoyez le message à votre IA. Scannez le code qu’elle affiche ou touchez son lien. Aucun mot de passe ni clé à copier."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In un argomento privato scegli «Collega un'IA o un'app» e manda il messaggio alla tua IA. Scansiona il codice che mostra o tocca il suo link. Niente password o chiavi da copiare."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies in een privé-onderwerp ‘Koppel een AI of app’ en stuur het bericht naar je AI. Scan de code die hij toont of tik op de link. Je hoeft geen wachtwoord of sleutel te kopiëren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W prywatnym temacie wybierz „Połącz AI lub aplikację” i wyślij wiadomość swojej AI. Zeskanuj kod, który pokaże, albo stuknij link. Nie trzeba kopiować hasła ani klucza."
+          }
+        }
+      }
+    },
+    "If you have no server yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you have no server yet"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falls du noch keinen Server hast"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si aún no tienes servidor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si vous n’avez pas encore de serveur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se non hai ancora un server"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als je nog geen server hebt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli nie masz jeszcze serwera"
+          }
+        }
+      }
+    },
+    "Add server helps you run your own. A free notif account takes you straight to your first private topic.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add server helps you run your own. A free notif account takes you straight to your first private topic."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Server hinzufügen“ hilft dir, einen eigenen zu betreiben. Mit einem kostenlosen notif-Konto bist du gleich in deinem ersten privaten Thema."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Añadir servidor» te ayuda a tener el tuyo. Con una cuenta gratis de notif pasas directamente a tu primer tópico privado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« Ajouter un serveur » vous aide à avoir le vôtre. Un compte notif gratuit vous mène directement à votre premier sujet privé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Aggiungi server» ti aiuta ad averne uno tuo. Con un account notif gratuito arrivi subito al tuo primo argomento privato."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘Server toevoegen’ helpt je er zelf een te draaien. Met een gratis notif-account kom je meteen in je eerste privé-onderwerp."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Dodaj serwer” pomaga uruchomić własny. Z darmowym kontem notif od razu przechodzisz do pierwszego prywatnego tematu."
+          }
+        }
+      }
+    },
+    "Write back as often as you like": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write back as often as you like"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreib zurück, so oft du willst"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responde tantas veces como quieras"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondez autant que vous voulez"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rispondi quante volte vuoi"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrijf terug zo vaak je wilt"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odpisuj, ile razy chcesz"
+          }
+        }
+      }
+    },
+    "When an agent’s message lets you reply, the box stays for the next one, with what you sent last above it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When an agent’s message lets you reply, the box stays for the next one, with what you sent last above it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt die Nachricht eines Agenten eine Antwort zu, bleibt das Feld für die nächste stehen. Darüber steht, was du zuletzt geschickt hast."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el mensaje de un agente admite respuesta, el cuadro se queda para la siguiente, con lo último que enviaste encima."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand le message d’un agent accepte une réponse, le champ reste là pour la suivante, avec votre dernier envoi au-dessus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando il messaggio di un agente accetta una risposta, il campo resta per la prossima, con sopra l'ultima che hai inviato."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kun je op een bericht van een agent antwoorden, dan blijft het veld staan voor het volgende, met daarboven wat je het laatst stuurde."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeśli wiadomość od agenta pozwala na odpowiedź, pole zostaje na kolejną, a nad nim widać ostatnią wysłaną."
+          }
+        }
+      }
+    },
     "%@ doesn't have this message. It was probably sent on someone else's server with the same address and topic name. A topic name only you use stops these.": {
       "extractionState": "manual",
       "localizations": {

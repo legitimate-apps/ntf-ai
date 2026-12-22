@@ -30,6 +30,14 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.48.0", notes: [
+            Note(symbol: "qrcode.viewfinder", title: String(localized: "Connect an AI by scanning"),
+                 text: String(localized: "In a private topic, choose Connect an AI or app and send your AI the message. Scan the code it shows, or tap its link. There’s no password or key to copy.")),
+            Note(symbol: "server.rack", title: String(localized: "If you have no server yet"),
+                 text: String(localized: "Add server helps you run your own. A free notif account takes you straight to your first private topic.")),
+            Note(symbol: "arrowshape.turn.up.left", title: String(localized: "Write back as often as you like"),
+                 text: String(localized: "When an agent’s message lets you reply, the box stays for the next one, with what you sent last above it."))
+        ]),
         ReleaseNotes(version: "1.47.0", notes: [
             Note(symbol: "bell.badge", title: String(localized: "When notifications don’t arrive"),
                  text: String(localized: "Notification status, under Settings > Help and feedback, says whether they can reach you, with a button that helps if they can’t. You can send yourself a test there.")),

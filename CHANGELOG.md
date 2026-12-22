@@ -4,6 +4,20 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.48.0
+
+- Connect an AI by scanning. In a topic with a password, Connect an AI or app gives you a message for your AI. It answers with a code and a link: scan the code or tap the link, check the name and the topic, and tap Connect. The topic's address, password and key go over encrypted, and nothing has to be copied. Needs `ntf` 0.10.0, which the message installs.
+- With no topics yet, notif opens on a free account first, with Sign in and the ways that need no account under it. After you sign up you land in your first private topic.
+- Add server asks "No server yet?" and offers the free account or your own server: a message for your AI, or the Docker command, the login and the address to do it yourself.
+- When an agent's message lets you reply, you can write back as often as you like. The box empties once a reply went out, and what you sent last stays above it with the agent's confirmation.
+- Fixed: after an iPhone restarted, notifications that came before you first unlocked it ignored quiet hours and muted topics, because the part of notif that prepares them stopped when it couldn't read its data yet.
+- Fixed: servers with the same address and topic name share one wake-up address on ntfy.sh, so a home server such as http://192.168.1.10 could get alerts for a stranger's messages (ntfy#2275). When your server says it doesn't have the message, the notification makes no sound, says why, and only the newest one stays.
+- Fixed: iOS sometimes closed notif in the background while it was telling a server which messages you had read. Those reads are now sent only while iOS gives notif time for it.
+- Fixed: a reminder an agent sent in the same moment as your answer brought the question back to Waiting on you.
+- Fixed: a message whose bold or italic text ended in the middle of an emoji could close notif.
+- The filled buttons in "Open another app?" and "Couldn't open this link" are easier to read in dark mode.
+- The account sheet that opens by itself has "Don't show again". Without it, the sheet comes back once, a month later. On iPad and Mac its margins are even.
+
 ## 1.47.0
 
 - Fixed: the Inbox didn't scroll when your swipe started on an answer button such as Approve or Reject.
