@@ -47,6 +47,10 @@ enum SingleMessagePoll {
     static let limitedRetryDelays: [TimeInterval] = [2, 4]
     /// A wake-up for a message older than this isn't racing the server's cache write: one read.
     static let oldWakeAge: TimeInterval = 60
+    /// This many empty answers in a row settle it when time runs out before the last read: a server
+    /// that takes half a second an answer never gets to the fifth, and by then more than four
+    /// seconds have passed since the wake-up.
+    static let conclusiveEmptyAnswers = 4
     /// Least time worth starting a read with.
     static let minimumRead: TimeInterval = 0.5
     /// Starts a read with the given timeout; returns a way to cancel it.
@@ -83,6 +87,11 @@ enum SingleMessagePoll {
         var cancel: (() -> Void)?
         var attempts = 0
         var limited = 0
+        var empties = 0
+        func outOfTime(_ otherwise: Error) -> Error {
+            lock.lock(); defer { lock.unlock() }
+            return empties >= conclusiveEmptyAnswers ? PollMissingResult() : otherwise
+        }
         func complete(_ message: Message?, _ error: Error?) {
             lock.lock()
             guard !done else { lock.unlock(); return }
@@ -94,28 +103,33 @@ enum SingleMessagePoll {
             pending?()
             completion(message, error, count)
         }
-        (cutoff ?? schedule)(max(0, deadline - clock())) { complete(nil, URLError(.timedOut)) }
+        (cutoff ?? schedule)(max(0, deadline - clock())) { complete(nil, outOfTime(URLError(.timedOut))) }
         func attempt(_ index: Int) {
             let remaining = deadline - clock()
-            guard remaining >= minimumRead else { complete(nil, index == 0 ? URLError(.timedOut) : PollEmptyResult()); return }
+            guard remaining >= minimumRead else { complete(nil, index == 0 ? URLError(.timedOut) : outOfTime(PollEmptyResult())); return }
             lock.lock()
             defer { lock.unlock() }
             guard !done else { return }
             let left = deadline - clock()
-            guard left >= minimumRead else { complete(nil, index == 0 ? URLError(.timedOut) : PollEmptyResult()); return }
+            guard left >= minimumRead else { complete(nil, index == 0 ? URLError(.timedOut) : outOfTime(PollEmptyResult())); return }
             attempts += 1
             let handle = fetch(left) { message, error in
-                guard clock() <= deadline else { complete(nil, URLError(.timedOut)); return }
+                guard clock() <= deadline else { complete(nil, outOfTime(URLError(.timedOut))); return }
                 if let message { complete(message, nil); return }
                 if let wait = limitedDelay(error, tries: limited), clock() + wait + minimumRead <= deadline {
                     limited += 1
                     schedule(wait) { attempt(index) }
                     return
                 }
-                guard error is PollEmptyResult else { complete(nil, error); return }
+                guard error is PollEmptyResult else {
+                    let ranOut = (error as? URLError)?.code == .timedOut
+                    complete(nil, ranOut ? outOfTime(URLError(.timedOut)) : error)
+                    return
+                }
+                lock.lock(); empties += 1; lock.unlock()
                 guard index < delays.count else { complete(nil, PollMissingResult()); return }
                 // Leave time for the next answer, or give up with an inconclusive empty read.
-                guard clock() + delays[index] + minimumRead <= deadline else { complete(nil, error); return }
+                guard clock() + delays[index] + minimumRead <= deadline else { complete(nil, outOfTime(PollEmptyResult())); return }
                 schedule(delays[index]) { attempt(index + 1) }
             }
             if done { handle?(); return }

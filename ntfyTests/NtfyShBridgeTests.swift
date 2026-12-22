@@ -1310,6 +1310,25 @@ final class SingleMessagePollTests: XCTestCase {
         XCTAssertLessThanOrEqual(slow.now, NotificationServiceTiming.pollTimeout)
     }
 
+    /// Red on 5e5938c: a home server that took 0.2 to 0.9 s an answer said four times that it had no
+    /// such message, and a stranger's alert still said "Open the app to load it" (Test iPhone, 2026-12-22).
+    func testFourEmptyAnswersSettleItOnASlowServer() {
+        for takes in [0.45, 0.6, 0.8] {
+            let (message, error, attempts, time) = run([], answerTakes: takes)
+            XCTAssertNil(message)
+            XCTAssertTrue(error is PollMissingResult, "\(takes) s: \(String(describing: error))")
+            XCTAssertEqual(attempts, 4)
+            XCTAssertGreaterThan(time.now, 4)
+            XCTAssertLessThanOrEqual(time.now, NotificationServiceTiming.pollTimeout)
+        }
+        // A real failure after four empty answers is still that failure.
+        let empty: (Message?, Error?) = (nil, PollEmptyResult())
+        let (_, refused, _, _) = run([empty, empty, empty, empty, (nil, PollHTTPError(status: 401, retryAfter: nil, retryCondition: nil))])
+        XCTAssertEqual(PollFailure.classify(refused), .unauthorized)
+        // Three are not enough.
+        XCTAssertFalse(run([], answerTakes: 1.4).1 is PollMissingResult)
+    }
+
     /// Red on 0c3563e (review-130 #5): a retry that dequeued late, or an answer that came after
     /// the budget, still ran.
     func testALateRetryOrALateAnswerDoesNotRunPastTheDeadline() {

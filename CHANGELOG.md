@@ -4,6 +4,10 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.49.0
+
+- When a home server answers slowly, for example over a VPN, an alert for a message it doesn't have now says so without a sound, as it already did on a fast one.
+
 ## 1.48.0
 
 - Connect an AI by scanning. In a topic with a password, Connect an AI or app gives you a message for your AI. It answers with a code and a link: scan the code or tap the link, check the name and the topic, and tap Connect. The topic's address, password and key go over encrypted, and nothing has to be copied. Needs `ntf` 0.10.0, which the message installs.
