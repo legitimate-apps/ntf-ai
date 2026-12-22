@@ -53,4 +53,22 @@ final class FencedCodeTests: XCTestCase {
         XCTAssertEqual(style.headIndent, 8)
         XCTAssertEqual(wrapped.string, "  " + String(repeating: "token", count: 40) + "\n")
     }
+
+    /// One phone on 1.24 crashed drawing a message: a bold run that ends inside a composed character
+    /// was counted past the end of the text.
+    func testARunEndingInsideACharacterKeepsItsPlace() {
+        for (source, bold) in [("**\u{26A0}**\u{FE0F}", "\u{26A0}"), ("a **e**\u{301}", "e"), ("**\u{1F468}**\u{200D}\u{1F469}\u{200D}\u{1F467}", "\u{1F468}"),
+                               ("x **1**\u{FE0F}\u{20E3} y", "1"), ("\u{1F1FA}**\u{1F1F8}**", "\u{1F1F8}")] {
+            guard let text = try? AttributedString(markdown: source) else { return XCTFail(source) }
+            let output = makeMessageNSAttributedString(text, style: .body)
+            XCTAssertEqual(output.string, String(text.characters))
+            var found = ""
+            output.enumerateAttribute(.font, in: NSRange(location: 0, length: output.length)) { value, range, _ in
+                if (value as? UIFont)?.fontDescriptor.symbolicTraits.contains(.traitBold) == true {
+                    found += (output.string as NSString).substring(with: range)
+                }
+            }
+            XCTAssertEqual(Array(found.unicodeScalars), Array(bold.unicodeScalars), source)
+        }
+    }
 }

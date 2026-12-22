@@ -339,19 +339,10 @@ func makeMessageNSAttributedString(
         output.addAttributes(attributes, range: range)
     }
 
-    let plainText = String(attributed.characters)
     for run in attributed.runs {
-        let lowerOffset = attributed.characters.distance(
-            from: attributed.startIndex,
-            to: run.range.lowerBound
-        )
-        let upperOffset = attributed.characters.distance(
-            from: attributed.startIndex,
-            to: run.range.upperBound
-        )
-        let lower = plainText.index(plainText.startIndex, offsetBy: lowerOffset)
-        let upper = plainText.index(plainText.startIndex, offsetBy: upperOffset)
-        let range = NSRange(lower..<upper, in: plainText)
+        // Never by counting characters: a run can end inside one ("**⚠**" and then the mark that
+        // makes it an emoji), and the count then ran past the end of the text.
+        let range = NSRange(run.range, in: attributed)
 
         var descriptor = UIFontDescriptor.preferredFontDescriptor(
             withTextStyle: style.uiTextStyle, compatibleWith: traitCollection
