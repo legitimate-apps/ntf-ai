@@ -117,7 +117,8 @@ enum StrangersWake {
     static func noteServerKeepsMessages(_ baseUrl: String, defaults: UserDefaults? = nil) {
         guard LocalNetworkHint.isLocalHost(baseUrl), !isLikely(baseUrl: baseUrl, defaults: defaults) else { return }
         let defaults = defaults ?? shared()
-        defaults.set((defaults.stringArray(forKey: serversKey) ?? []).suffix(49) + [normalizeBaseUrl(baseUrl)], forKey: serversKey)
+        let known: [String] = (defaults.stringArray(forKey: serversKey) ?? []).suffix(49) + [normalizeBaseUrl(baseUrl)]
+        defaults.set(known, forKey: serversKey)
     }
 
     static func body(server: String) -> String {
