@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 LEAD = ("notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, notif or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
@@ -134,6 +134,10 @@ def save_config(updates, path=None):
     path = path or config_path()
     data = load_config(path)
     data.update({k: v for k, v in updates.items() if v is not None})
+    return write_config(data, path)
+
+
+def write_config(data, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -146,7 +150,7 @@ def save_config(updates, path=None):
 
 def check_topic(topic, answers=True):
     if not topic:
-        raise NtfError("no topic. Pass --topic, set NTF_TOPIC, or run `ntf topic new --save` once.", EXIT_USAGE)
+        raise NtfError("no topic. Run `ntf connect` (notif 1.48 or later) or `ntf topic new --save` once, or pass --topic.", EXIT_USAGE)
     if not TOPIC_RE.match(topic) or topic in RESERVED_TOPICS:
         raise NtfError(f"invalid topic {topic!r}: use 1-64 letters, digits, '-' or '_' (not a reserved name like "
                        "'docs' or 'app').", EXIT_USAGE)
@@ -1070,8 +1074,15 @@ def decrypt_jwe(key, text):
         raise NtfError('invalid encrypted message')
 
 
+def saved_topic_password(settings, topic):
+    """The password `ntf connect` saved for this topic (from ntf 0.10.0); it never applies to another topic."""
+    configured = (settings.get('topics') or {}).get(topic)
+    password = configured.get('password') if isinstance(configured, dict) else None
+    return password if isinstance(password, str) and password else None
+
+
 def configure_encryption(client, settings, topic, required=False):
-    password = settings.get('topic_password')
+    password = settings.get('topic_password') or saved_topic_password(settings, topic)
     configured = (settings.get('topics') or {}).get(topic) or {}
     strict = settings.get('e2e_strict',False)
     if (required or configured.get('e2e') or strict) and not password:
@@ -2693,6 +2704,14 @@ def qr_terminal(matrix, quiet=2):
     return "\n".join(lines)
 
 
+def qr_plain(matrix, quiet=2):
+    """The same without colors, for output an agent passes on in a code block: a block is a light module."""
+    size = len(matrix)
+    light = lambda x, y: not (0 <= x < size and 0 <= y < size and matrix[y][x])
+    return "\n".join("".join({(1, 1): "█", (1, 0): "▀", (0, 1): "▄", (0, 0): " "}[light(x, y), light(x, y + 1)]
+                             for x in range(-quiet, size + quiet)) for y in range(-quiet, size + quiet, 2))
+
+
 def qr_png(matrix, scale=8, quiet=4):
     size = len(matrix)
     width = (size + 2 * quiet) * scale
@@ -2707,9 +2726,207 @@ def qr_png(matrix, scale=8, quiet=4):
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
 
 
+# ---------------------------------------------------------------- connect by scanning (from ntf 0.10.0 and notif 1.48)
+
+CONNECT_LINK = "https://ntf-ai.app/docs/agents#connect-v1="
+CONNECT_WAIT = 570  # agents' shell tools stop a command after 10 minutes; end with our own words before that
+
+
+def connect_link(secret, name=None):
+    """What the code holds: a one-time secret and the agent's name. It is a link's fragment, which never
+    reaches the web server. Tapped where notif 1.48 is installed, it opens there; elsewhere it opens the guide."""
+    return CONNECT_LINK + secret + ("&as=" + urllib.parse.quote(name, safe="") if name else "")
+
+
+def connect_topic(secret):
+    """The one-off topic the handover travels on. Knowing it tells nobody the secret."""
+    return "pair-" + hashlib.sha256(secret.encode("ascii")).hexdigest()[:32]
+
+
+def connect_hello(secret):
+    """The hello's sequence id. Only the scanned computer can work it out, so notif takes no other message for it."""
+    return "hello-" + hashlib.sha256(b"hello:" + secret.encode("ascii")).hexdigest()[:32]
+
+
+def parse_handover(text):
+    """The settings notif hands over, checked before anything is saved: server, topic, password or None, token or None."""
+    try:
+        data = json.loads(text)
+        if not isinstance(data, dict) or data.get("v") != 1:
+            raise ValueError
+        values = [data.get(k) for k in ("server", "topic", "password", "token")]
+        if any(v is not None and (not isinstance(v, str) or not v or _CONTROL_RE.search(v) or "\n" in v) for v in values):
+            raise ValueError
+        server, topic, password, token = values
+        if not server:
+            raise ValueError
+        return dict(server=normalize_server(server), topic=check_topic(topic), password=password, token=token)
+    except (ValueError, TypeError):
+        raise NtfError("notif sent something this ntf doesn't understand; update ntf (pipx upgrade ntf-ai) and try again")
+
+
+def wait_for_handover(client, topic, key, deadline, on_ready, clock=time.monotonic, sleep=time.sleep):
+    """The handover, read live: notif asks the server not to keep it. `on_ready` runs once the server listens."""
+    backoff, ready = 1, False
+    while clock() < deadline:
+        try:
+            for m in client.stream([topic], None, deadline):
+                if not ready:  # the server's "open" event: a scan can't be missed from here on
+                    ready = True
+                    on_ready()
+                if m.get("event") != "message":
+                    continue
+                try:
+                    text = decrypt_jwe(key, m.get("message") or "").decode("utf-8")
+                except (NtfError, UnicodeDecodeError):
+                    continue  # not made with this code's secret
+                return parse_handover(text)
+            backoff = 1
+        except (socket.timeout, TimeoutError, ConnectionError, http.client.HTTPException):
+            pass
+        except NtfError as e:
+            if not hasattr(e, "status") or e.status in (400, 401, 403, 404):
+                raise
+            sleep(min(backoff, max(0, deadline - clock())))
+            backoff = min(backoff * 2, 15)
+    return None
+
+
+def screen_opener(env, platform=None):
+    """The command that opens a page on this computer's screen, or None where nobody would see it."""
+    platform = platform or sys.platform
+    if env.get("SSH_CONNECTION") or env.get("SSH_TTY"):
+        return None
+    if platform == "darwin":
+        return ["open"]
+    if platform.startswith("win"):
+        return ["cmd", "/c", "start", ""]
+    if env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
+        return ["xdg-open"] if shutil.which("xdg-open") else None
+    return None
+
+
+def connect_page(link, name=None):
+    png = base64.b64encode(qr_png(qr_matrix(link), scale=10)).decode("ascii")
+    who = f"Connect {name} to notif" if name else "Connect to notif"
+    return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            f"<title>{who}</title><style>body{{font:18px/1.45 system-ui,sans-serif;background:#0f3a2a;color:#f2fff9;margin:0;"
+            "min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;"
+            "gap:20px;padding:24px;box-sizing:border-box}h1{font-size:28px;margin:0}p{margin:0;max-width:30em}"
+            f"img{{width:min(340px,80vw);border-radius:18px}}</style><h1>{who}</h1>"
+            f'<img alt="Code to scan in notif" src="data:image/png;base64,{png}">'
+            "<p>In notif, tap Scan QR code. Then close this page.</p></html>\n")
+
+
+def show_connect_page(link, env, name=None, runner=subprocess.run):
+    """Open the code on this computer's screen. Returns the folder to delete afterwards, or None."""
+    opener = screen_opener(env)
+    if not opener:
+        return None
+    folder = tempfile.mkdtemp(prefix="ntf-connect-")  # only this user can read it
+    path = os.path.join(folder, "connect.html")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(connect_page(link, name))
+        if runner(opener + [path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  timeout=20).returncode == 0:
+            return folder
+    except (OSError, subprocess.SubprocessError):
+        pass
+    shutil.rmtree(folder, ignore_errors=True)
+    return None
+
+
+def save_connection(handover, path):
+    """Make the handed-over topic the default. Settings it replaces stay in config.json.bak."""
+    old = load_config(path)
+    new = {k: v for k, v in old.items() if k not in ("server", "topic", "token", "user")}
+    new.update(server=handover["server"], topic=handover["topic"])
+    if handover["token"]:
+        new["token"] = handover["token"]
+    topics = dict(old["topics"]) if isinstance(old.get("topics"), dict) else {}
+    entry = {k: v for k, v in (topics.get(handover["topic"]) or {}).items() if k != "password"}
+    if handover["password"]:
+        entry["password"] = handover["password"]
+    if entry:
+        topics[handover["topic"]] = entry
+    if topics:
+        new["topics"] = topics
+    backup = None
+    if any(old.get(k) and old.get(k) != new.get(k) for k in ("server", "topic", "token", "user")):
+        backup = write_config(old, path + ".bak")
+    return write_config(new, path), backup
+
+
+def run_connect(args, s, out, env, as_json, prog):
+    if not _number(args.timeout) or args.timeout <= 0:
+        raise NtfError("--timeout must be a number of seconds above 0", EXIT_USAGE)
+    name = s.get("agent_name")
+    agent_tags([], name)  # a name the app would refuse, refused here
+    name = name.strip() if name else None
+    path = config_path(env)
+    secret = b64url(secrets.token_bytes(32))
+    link, topic = connect_link(secret, name), connect_topic(secret)
+    # The handover goes through notif's own server, whichever server the topic is on.
+    server = normalize_server(getattr(args, "server", None))
+    client = Client(server, protect=[topic, secret])
+    pages = []
+    say = sys.stderr.write if as_json else out.write
+
+    def show():
+        page = None if args.no_open else show_connect_page(link, env, name)
+        if page:
+            pages.append(page)
+            say("A code is open on this computer's screen. The person scans it in notif: Scan QR code.\n")
+        else:
+            draw = qr_terminal if (sys.stderr if as_json else out).isatty() else qr_plain
+            say(draw(qr_matrix(link)) + "\nThe person scans this code in notif: Scan QR code.\n")
+        say(f"Or they tap this link on the device that has notif: {link}\nWaiting. The code and the link work once.\n")
+        (sys.stderr if as_json else out).flush()
+
+    try:
+        got = wait_for_handover(client, topic, derive_topic_key(secret, server, topic),
+                                time.monotonic() + args.timeout, show)
+    finally:
+        for page in pages:
+            shutil.rmtree(page, ignore_errors=True)
+    if not got:
+        if as_json:
+            out.write(json.dumps({"status": "timeout"}) + "\n")
+        sys.stderr.write(f"{prog}: nobody scanned the code. Run `{prog} connect` again for a new one\n")
+        return EXIT_TIMEOUT
+    # The hello proves the topic, its password and its key before they replace what was saved.
+    mine = Client(got["server"], got["token"], protect=[got["topic"]])
+    configure_encryption(mine, dict(topic_password=got["password"]), got["topic"])
+    for attempt in range(3):
+        try:
+            sent = mine.publish(got["topic"], f"{name or 'Your AI'} is connected.", tags=agent_tags([AGENT_TAG], name),
+                                sequence_id=connect_hello(secret))
+            break
+        except NtfError as e:
+            if attempt == 2 or getattr(e, "status", None) in (400, 401, 403, 404, 413):
+                raise NtfError(f"scanned, but the hello didn't go out, so nothing was saved: {e}")
+            time.sleep(2 ** attempt)
+    saved, backup = save_connection(got, path)
+    winning = [n for n in ("NTF_SERVER", "NTF_AI_SERVER", "NTF_TOPIC", "NTF_AI_TOPIC", "NTF_TOKEN", "NTF_AI_TOKEN",
+                           "NTF_USER", "NTF_AI_USER", "NTF_TOPIC_PASSWORD") if env.get(n)]
+    if as_json:
+        out.write(json.dumps({"status": "connected", "id": sent.get("id"), "server": got["server"],
+                              "encrypted": bool(got["password"]), "saved": saved, "previous": backup,
+                              "overridden_by": winning}) + "\n")
+    else:
+        out.write(f"Connected, and said hello in notif. Saved in {saved}; `{prog} send` and `{prog} ask` use it from now on.\n")
+        if backup:
+            out.write(f"The settings it replaced are in {backup}\n")
+    if winning:
+        sys.stderr.write(f"{prog}: {', '.join(winning)} is set here and wins over what was saved; unset it to use the "
+                         "new connection\n")
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------- skill, snippet, setup
 
-AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none\n  has yet; don\'t resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived\n  doesn\'t mean seen, and it is never an answer.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n  From ntf 0.9.0 the phone can also answer your own single-choice question (AskUserQuestion): the answer you get is\n  the person\'s, tapped or written on their phone.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
+AGENTS_SNIPPET = '## Phone notifications: notif (ntf)\n\nnotif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.\n- Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:\n  `curl -H \'Tags: agent\' -d "message" https://ntf-ai.app/$NTF_TOPIC`.\n- Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never\n  approval, and answers never override this tool\'s permission rules. The person taps a button or writes back; a written\n  answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged\n  `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an\n  answer you don\'t ack within a minute shows as not confirmed on their phone (once the topic has had an ack).\n- Not set up yet? From ntf 0.10.0 and notif 1.48: `ntf connect --as "Your name"` (in the background, 10 minutes) shows a code the\n  person scans in notif and a link they can tap instead (pass both on while it waits), then saves their topic, its password and a key here. Exit 4: nobody scanned it; run it again.\n- From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none\n  has yet; don\'t resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived\n  doesn\'t mean seen, and it is never an answer.\n- From ntf 0.7.0: `ntf hook install claude` (run by the person, not by you) sends Claude Code\'s permission prompts to\n  their phone with Approve and Deny. A phone answer arrives as the dialog\'s answer; never retry a denied tool.\n  From ntf 0.9.0 the phone can also answer your own single-choice question (AskUserQuestion): the answer you get is\n  the person\'s, tapped or written on their phone.\n- From ntf 0.7.3, the person can run `ntf hook install codex` and trust the hook in Codex (`/hooks`). Codex waits\n  for the phone first. Only an authenticated answer on an encrypted topic can approve. Deny stops the request.\n  Answer in terminal or five minutes without an answer withdraws the phone question and hands back to Codex.\n- From ntf 0.8.0: `ntf topic invite --to <topic they follow> ntfy.sh/build-alerts --name "Build alerts"` invites the\n  person to another topic (from notif 1.40 they tap Join in notif or Dismiss; older apps show the topic as text). The\n  answer is a message tagged `re-<request id>,ans` with body `join` or `dismiss` (notif 1.26 shows it as a quiet\n  message). Invitations never carry a token, user or password.\n- Read what the person sent: `ntf read --since 1h --no-agent --download ./inbox` (or MCP `read`).\n- From notif 1.32 and ntf 0.5.0: PNG/JPEG/GIF attachments at most 5 MB show as the picture in the notification banner\n  (send PNG or JPEG; HEIC/WebP and larger files show in the app; ntf-ai.app allows 15 MB, kept 3 hours). Photos from the\n  1.32 compose/share sheet arrive as upright JPEGs; on macOS `--download` also writes a JPEG copy via `sips` for older\n  HEIC/HEIF files, and MCP `read` / `ask` return images inline plus the saved path (non-images: path and type). A file\n  sent with no text has ntfy\'s default body `You received a file: <name>` (`default_body: true`)—not the person\'s words.\n- From notif 1.33 and ntf 0.6.0: clearing a question from Waiting on you sends a receipt tagged `agent,dis,re-<request id>`\n  (`Dismissed in notif`, priority 1; `re-` as in 1.26); `ntf ask` stops waiting and exits 8 dismissed. A dismissal is never an answer or\n  approval. At `--expires` the app shows the buttons as Expired on its own clock; the Mac app now catches up while it runs.\n- The topic is a secret: never print it in public places. Never use the `ntfy` command for this (a different program).\n- Connect your client using the [agent setup guide](https://ntf-ai.app/docs/agents). Use the hosted connector or start the local\n  stdio server with command `ntf`, argument `mcp`, after saving a topic with `ntf topic new --save`.\n- Details: the `ntf-ai` skill, `ntf --help`, or https://ntf-ai.app/docs/agents.\n\n- From notif 1.27 and ntf 0.4.0: `--button` and `--choice` both take `LABEL[=ANSWER]` (2-12 choices);\n  add `--multi` for several selections. `--spec JSON` / `--spec @file` accepts number, date, text, form or choice\n  schemas and all constraints; e.g. `--spec \'{"kind":"number","min":1,"max":9}\'`. `d:true` marks destructive choices.\n  `--expires 2h` bounds the wait; `--remind 5m,15m --escalate` nudges while waiting. `--strict` waits past invalid\n  answers; otherwise JSON includes `valid` and normalized `value`, and invalid plain answers warn and exit 6. `--as NAME` / NTF_AGENT / config agent_name and\n  `--avatar URL` set the agent name and picture; plain identities and answers are unverified.\n  `ntf status <request id> --json` reads seen/answered/acked/dismissed/withdrawn; `ntf withdraw <request id>` deletes it (ask\n  exits 5 withdrawn, with a stderr explanation). `--no-wait` prints the request id; MCP wait:false returns pending\n  with the id in text too, without background reminders. Status is unknown\n  past advertised retention (12h fallback; v2 answers/receipts 8 days) without saved outcomes or linked evidence. MCP tools: notify, ask, read, ack,\n  subscribe_link, status, withdraw. The optional private asks.jsonl ledger keeps outcomes 30 days, without encrypted answer text. Write failures warn\n  and waiting continues. Native structured answers/receipts keep 8 days; ordinary messages and free replies 12 hours.\n\n- E2E: set `NTF_TOPIC_PASSWORD` in the process environment, or use `--password-env VAR` / `--password-file PATH`;\n  use the same password in the app. Never put a password value on argv. Encrypted topics need an encrypted sender;\n  plain curl is for plain topics. `--e2e-strict` omits legacy plaintext HTTP button answers. Native decrypted answers\n  have `authenticated:true`. From ntf 0.7.1 each button answer on an encrypted topic carries a secret key from inside\n  the ciphertext and reports `authenticated:true`; a guessed button answer without it is ignored and does not end the\n  wait. On a plain topic the topic name is the password: anyone who knows it can answer. Attachments are refused on encrypted topics.\n  Undecryptable messages warn once immediately, are skipped and counted.\n  From ntf 0.4.1 an encrypted answer is authenticated only with `re-<request id>` inside the ciphertext (notif 1.26 and later) and not\n  older than the question (compose-sheet replies are not); strict waits past unauthenticated answers, and ask exits 7 on one (from ntf 0.7.1 with `--json` too, JSON still printed).\n  From ntf 0.7.1 a written reply never ends a `--no-reply` wait, so `ntf ask --no-reply ... && cmd` runs only on a button or answer-form answer.\n  From ntf 0.4.2 a repeated ciphertext (replay) is skipped, a saved authenticated answer is never\n  replaced, and attachments outside the ciphertext are dropped. Config `topics.<topic>.e2e=true` fails closed if no password.\n'
 
 
 # The skill file, embedded so this one file is enough. `python3 tools/sync_skill.py` copies
@@ -2736,6 +2953,19 @@ own CLI, a different program.
 
 The topic name is the password: anyone who knows it can read and post. Keep it long and random, and keep it out of
 repos, logs, screenshots and shared transcripts.
+
+From ntf 0.10.0, for someone with notif 1.48 or later, this one command does the whole setup:
+
+```sh
+ntf connect --as "Claude Code"   # your own name; run it in the background, 10-minute limit
+```
+
+It opens a code on this computer's screen, or draws it here when there is no screen, and prints a link. The person scans the
+code in notif with **Scan QR code**, or taps the link on the device that has notif. So while it waits, show them the link, and
+a drawn code exactly as it is, in a code block. notif hands this computer one of their topics, with its
+password and an agent key when it has them; ntf saves them (config.json, mode 600), prints none of them and says hello.
+Exit 0: connected, and every later `ntf` command uses that topic. Exit 4: nobody scanned it; run it again for a new code.
+Otherwise make a topic and give them its link:
 
 ```sh
 ntf topic new --save        # makes agent-<32 hex>, saves it to ~/.config/ntf-ai/config.json (mode 600)
@@ -3047,6 +3277,7 @@ ntf send 'Private build result'
 ntf ask --spec '{"kind":"number","min":1,"max":64,"unit":"GB"}' 'Memory?'
 ```
 
+From ntf 0.10.0, `ntf connect` saves the password of the topic it was handed; a flag or `NTF_TOPIC_PASSWORD` still wins.
 `NTF_TOPIC_PASSWORD` enables encryption for send, questions, reminders, settles and acknowledgements, and decrypts
 read, listen, ask and status. MCP inherits it from its process environment too. `--password-env VAR` chooses another
 environment variable; `--password-file PATH` reads a UTF-8 file, trimming only trailing newlines. Password values
@@ -4392,7 +4623,8 @@ def run_hook_install(args, stdin, out, env, program=None, cwd=None):
         if value:
             extra += [flag, os.path.abspath(os.path.expanduser(value)) if attr == "password_file" else value]
     s = {} if remove else resolve(args, env)
-    if codex and s.get("topic_password") and not (getattr(args, "password_file", None) or getattr(args, "password_env", None)):
+    saved = saved_topic_password(s, s.get("topic"))  # read from the config wherever the agent starts
+    if codex and s.get("topic_password") and not saved and not (getattr(args, "password_file", None) or getattr(args, "password_env", None)):
         # If Codex starts in another shell, missing the password must not publish the command in plaintext.
         extra += ["--password-env", "NTF_TOPIC_PASSWORD"]
     command = hook_command(program or ntf_program(), timeout, args.allow_unencrypted, args.on_stop, extra, agent)
@@ -4403,7 +4635,7 @@ def run_hook_install(args, stdin, out, env, program=None, cwd=None):
     for event, action in changes:
         out.write(f"  {action:8} hooks.{event}\n")
     if not remove:
-        encrypted = bool(s.get("topic_password"))
+        encrypted = bool(s.get("topic_password") or saved)
         if codex:
             out.write(f"\nCodex will run:\n  {command}\n"
                       f"  Codex waits for the phone before showing its terminal prompt. The phone has {timeout} s. "
@@ -4429,8 +4661,9 @@ def run_hook_install(args, stdin, out, env, program=None, cwd=None):
         if not codex and encrypted:
             out.write("\nThe topic is encrypted here. Approving runs commands on this computer, so only an answer "
                       "that knows the question's random Approve key counts, and that key travels inside the "
-                      "ciphertext. Claude Code must see the same password: export it where you start `claude`, or "
-                      "install with --password-file.\n")
+                      "ciphertext. " + ("The password is saved in your ntf config.\n" if saved else
+                      "Claude Code must see the same password: export it where you start `claude`, or "
+                      "install with --password-file.\n"))
         elif args.allow_unencrypted:
             out.write("\nWarning: this topic is not encrypted and you chose --allow-unencrypted. Anyone who can read "
                       "the topic (anyone who knows its name, and the server) can see each command and approve it, "
@@ -4499,6 +4732,7 @@ def prog_name(argv0=None):
 
 
 EPILOG = """examples:
+  {p} connect --as "Claude Code"          the person scans a code in notif; topic, password and key are saved (from ntf 0.10.0)
   {p} topic new --save                    make a long random topic and save it
   {p} link                                the link the person opens to subscribe (QR on a terminal)
   {p} send "Build finished"               notify the phone
@@ -4682,6 +4916,17 @@ def build_parser(prog="ntf"):
                     help="the topic the person already follows, on the configured server (default: your saved topic)")
     invite_opts(ti)
 
+    sp = sub.add_parser("connect", parents=[common],
+                        help="connect to the person's notif by a code they scan (from ntf 0.10.0 and notif 1.48)",
+                        description="Shows a code the person scans in notif, and a link they can tap instead. notif then hands this computer their topic, "
+                        "with its password and an agent key when it has them; ntf saves those in "
+                        f"{config_path()} (readable by you only) and sends a hello. No secret is printed. "
+                        "Run it on the computer the agent runs on, in the background with a 10-minute limit, so you can "
+                        "show the person the link and a drawn code while it waits. Run it again if the code runs out. Exit 4: nobody scanned it in time.")
+    sp.add_argument("--timeout", type=float, default=CONNECT_WAIT, help="seconds to wait for the scan (default %(default)s)")
+    sp.add_argument("--no-open", action="store_true",
+                    help="don't open the code on this computer's screen; draw it in the terminal")
+
     sp = sub.add_parser("link", parents=[common], help="the subscribe link (and a QR code)")
     q = sp.add_mutually_exclusive_group()
     q.add_argument("--qr", action="store_true", help="draw the QR code even when not on a terminal")
@@ -4858,6 +5103,8 @@ def run(args, parser, stdin, out, env, as_json, prog):
         parser.parse_args(["hook", "--help"])
         return EXIT_USAGE
     s = resolve(args, env)
+    if cmd == "connect":
+        return run_connect(args, s, out, env, as_json, prog)
     if cmd == "topic":
         if args.topic_command not in ("new", "invite"):
             raise NtfError("usage: ntf topic new [--save] [--invite CARRYING_TOPIC] | ntf topic invite [--to "

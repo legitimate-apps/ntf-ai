@@ -20,6 +20,19 @@ own CLI, a different program.
 The topic name is the password: anyone who knows it can read and post. Keep it long and random, and keep it out of
 repos, logs, screenshots and shared transcripts.
 
+From ntf 0.10.0, for someone with notif 1.48 or later, this one command does the whole setup:
+
+```sh
+ntf connect --as "Claude Code"   # your own name; run it in the background, 10-minute limit
+```
+
+It opens a code on this computer's screen, or draws it here when there is no screen, and prints a link. The person scans the
+code in notif with **Scan QR code**, or taps the link on the device that has notif. So while it waits, show them the link, and
+a drawn code exactly as it is, in a code block. notif hands this computer one of their topics, with its
+password and an agent key when it has them; ntf saves them (config.json, mode 600), prints none of them and says hello.
+Exit 0: connected, and every later `ntf` command uses that topic. Exit 4: nobody scanned it; run it again for a new code.
+Otherwise make a topic and give them its link:
+
 ```sh
 ntf topic new --save        # makes agent-<32 hex>, saves it to ~/.config/ntf-ai/config.json (mode 600)
 ntf link                    # prints https://ntf-ai.app/<topic>; on a terminal also draws a QR code
@@ -330,6 +343,7 @@ ntf send 'Private build result'
 ntf ask --spec '{"kind":"number","min":1,"max":64,"unit":"GB"}' 'Memory?'
 ```
 
+From ntf 0.10.0, `ntf connect` saves the password of the topic it was handed; a flag or `NTF_TOPIC_PASSWORD` still wins.
 `NTF_TOPIC_PASSWORD` enables encryption for send, questions, reminders, settles and acknowledgements, and decrypts
 read, listen, ask and status. MCP inherits it from its process environment too. `--password-env VAR` chooses another
 environment variable; `--password-file PATH` reads a UTF-8 file, trimming only trailing newlines. Password values

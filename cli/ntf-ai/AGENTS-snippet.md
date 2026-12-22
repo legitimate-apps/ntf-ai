@@ -8,6 +8,8 @@ notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy prot
   answer is a message on the topic without the `agent` tag (from notif 1.26, one typed on the question is tagged
   `re-<request id>`, and `ntf ask` skips one for another question). `ntf ask` then acks on their phone (tag `ack`); `ntf ack <request id> "note"` sends a later note. From notif 1.39 an
   answer you don't ack within a minute shows as not confirmed on their phone (once the topic has had an ack).
+- Not set up yet? From ntf 0.10.0 and notif 1.48: `ntf connect --as "Your name"` (in the background, 10 minutes) shows a code the
+  person scans in notif and a link they can tap instead (pass both on while it waits), then saves their topic, its password and a key here. Exit 4: nobody scanned it; run it again.
 - From ntf 0.9.0 and notif 1.42: `ntf send --confirm "message"` waits until a device says it arrived (exit 4: sent, but none
   has yet; don't resend), and `ntf ask` says when the question arrived (`devices`, `delivered_at` in `--json`). Arrived
   doesn't mean seen, and it is never an answer.

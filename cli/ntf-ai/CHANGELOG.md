@@ -3,6 +3,16 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## 0.10.0
+
+- New: `ntf connect` (with notif 1.48 or later). It shows a code and a link; the person scans the code in notif, or taps the
+  link on the device that has notif, and notif hands this computer one of their topics, with its password and an agent key when it has them. ntf saves them in config.json
+  (mode 600), prints none of them, and sends a one-line hello. `--as NAME` tells the person who is asking, `--no-open`
+  draws the code in the terminal instead of opening it on the screen, `--timeout` is 570 seconds. Exit 4: nobody scanned it.
+  The handover is encrypted with a secret that is only in the code, and the server is asked not to keep it.
+- config.json can hold a topic's password (`topics.<topic>.password`), which `ntf connect` writes. It applies to that topic
+  only; `--password-file`, `--password-env` and `NTF_TOPIC_PASSWORD` still win.
+
 ## 0.9.0
 
 - New: from notif 1.42, each device confirms that a question arrived. `ntf ask` says so on stderr, and its `--json`,

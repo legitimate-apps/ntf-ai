@@ -33,6 +33,15 @@ ntf send 'Hello from my agent'
 ntf ask 'Did it arrive?'          # tap Approve on the phone; this command prints approve
 ```
 
+Someone with notif 1.48 or later can skip all of that: `ntf connect` (from ntf 0.10.0) shows a code, they scan it in notif
+with **Scan QR code** or tap the link under it on the device that has notif, and notif hands this computer one of their topics with its password and an agent key when it has them.
+ntf saves them for later commands (config.json, mode 600), prints none of them and sends a one-line hello. Run it on the
+computer you work on, in the background, with `--as "Your name"` and a 10-minute limit. It opens the code on that computer's
+screen, or draws it where there is none (`--no-open` always draws). While it waits, pass on the link, and a drawn code exactly
+as it is, in a code block. Exit 4 means nobody scanned
+it; run it again for a new code. An older topic in config.json is kept as config.json.bak. Start a new session of an MCP
+client that was already running.
+
 The default question needs no flags. Use `--json` when a program consumes the answer. For agents, `ntf setup`
 installs the skill. For local MCP, configure a stdio server with command `ntf` and one argument, `mcp`. It uses the
 same saved topic and environment. The [agent setup guide](https://ntf-ai.app/docs/agents) has setup by client, including hosted
@@ -43,6 +52,7 @@ The [guide's curl recipe](https://ntf-ai.app/docs/agents) also asks and reads ba
 ## Commands
 
 ```sh
+ntf connect --as "Claude Code"                # the person scans a code in notif; topic, password and key are saved (0.10.0)
 ntf topic new --save                          # agent-<32 hex>, saved to ~/.config/ntf-ai/config.json (mode 600)
 ntf link                                      # subscribe link, plus a QR code on a terminal
 ntf send "Build finished"                     # tagged "agent"
@@ -383,6 +393,7 @@ ntf send 'Private build result'
 ntf ask --spec '{"kind":"number","min":1,"max":64,"unit":"GB"}' 'Memory?'
 ```
 
+From ntf 0.10.0, `ntf connect` saves the password of the topic it was handed; a flag or `NTF_TOPIC_PASSWORD` still wins.
 `NTF_TOPIC_PASSWORD` enables encryption for send, questions, reminders, settles and acknowledgements, and decrypts
 read, listen, ask and status. MCP inherits it from its process environment too. `--password-env VAR` chooses another
 environment variable; `--password-file PATH` reads a UTF-8 file, trimming only trailing newlines. Password values
