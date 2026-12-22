@@ -23,7 +23,9 @@ class NotificationService: UNNotificationServiceExtension {
     }
     private var openedStore: Store?
     private let storeLock = NSLock()
-    var makeStore: () -> Store = { Store.shared } // Test host can exercise an NSE-first disk migration.
+    /// Nil while the phone hasn't been unlocked since it restarted. A seam, so the test host can exercise
+    /// an NSE-first disk migration.
+    var makeStore: () -> Store? = { Store.sharedUnlessLocked }
     /// Re-reads a topic when a push can't be ordered by itself (tests answer it without a server).
     var reread: (PollRequest, TimeInterval, Int, @escaping ([Message]?) -> Void) -> Void = { request, timeout, limit, done in
         ApiService.shared.poll(request, timeout: timeout, maxResponseBytes: limit) { messages, _ in done(messages) }
@@ -91,6 +93,7 @@ class NotificationService: UNNotificationServiceExtension {
     /// Removes receipts earlier pushes left in Notification Center, never the request being handled
     /// (its identifier is passed). A seam so tests can see it run.
     var sweepReceipts: (_ keeping: String) -> Void = { AgentAck.removeDeliveredReceiptsIfHidden(keeping: $0) }
+    var sweepStrangersWakes: (_ topic: String, _ keeping: String) -> Void = { StrangersWake.removeDelivered(topic: $0, keeping: $1) }
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         // On a Mac this process can outlive the banner and receive its taps; pass them to the app.
@@ -132,6 +135,13 @@ class NotificationService: UNNotificationServiceExtension {
         // nothing here waits for it, it takes none of our locks, and it never touches this request.
         sweepReceipts(request.identifier)
         if self.store == nil { self.store = makeStore() }
+        guard store != nil else {
+            // Nothing of the topic can be read, but the push itself still alerts, with its mute and
+            // quiet hours. The message is stored when the app next opens; the next push asks again.
+            Log.w(tag, "Not unlocked since the restart; delivering the push as received")
+            deliver(bestAttemptContent ?? fallbackContent(request))
+            return
+        }
         // The expiry path reads it under the lock; replacing it unlocked could free its `days` while
         // that read copies them (Thread Sanitizer, 2026-12-07).
         let loadedQuietHours = QuietHours.load()
@@ -202,8 +212,14 @@ class NotificationService: UNNotificationServiceExtension {
         content.configureInterruption(message: mapped, criticalEnabled: false, criticalAuthorized: false)
         // A mute or quiet hours holds even before the store opens: the app keeps a small policy
         // snapshot (hash to topic, mute deadline) for this (review-130c C6).
-        let policy = NotificationPolicySnapshot.file.read() ?? NotificationPolicySnapshot()
-        if policy.isQuiet(userInfo: content.userInfo, quietHours: QuietHours.load()) {
+        let stored = NotificationPolicySnapshot.file.load()
+        let quiet: Bool
+        if case .unreadable = stored, let locked = LockedPolicy.read() {
+            quiet = locked.isQuiet(userInfo: content.userInfo)
+        } else {
+            quiet = (stored.value ?? NotificationPolicySnapshot()).isQuiet(userInfo: content.userInfo, quietHours: QuietHours.load())
+        }
+        if quiet {
             content.sound = nil
             content.interruptionLevel = .passive
             content.relevanceScore = 0
@@ -222,7 +238,7 @@ class NotificationService: UNNotificationServiceExtension {
         }
         let final = content.mutableCopy() as! UNMutableNotificationContent
         if let presentationMessage { final.configureInterruption(message: presentationMessage.message, soundName: presentationMessage.soundName) }
-        if !expiring { final.applyTopicMute() }
+        if !expiring, store != nil { final.applyTopicMute() }
         let handoff = { (output: UNNotificationContent) -> Bool in
             // iOS gets an immutable snapshot: nothing still running can change what it shows.
             let snapshot = (output.copy() as? UNNotificationContent) ?? output
@@ -597,10 +613,16 @@ class NotificationService: UNNotificationServiceExtension {
                     return
                 }
                 let missing = error is PollMissingResult ? shortUrl(url: normalizeBaseUrl(subscription.baseUrl)) : nil
-                self.deliver(NotificationHealth.fetchFailureContent(placeholder, topic: subscription.topic,
-                                                                    failure: failure, missingOn: missing))
+                let fallback = NotificationHealth.fetchFailureContent(placeholder, topic: subscription.topic,
+                                                                      failure: failure, missingOn: missing)
+                if let missing, StrangersWake.isLikely(baseUrl: subscription.baseUrl) {
+                    StrangersWake.apply(to: fallback, server: missing)
+                    self.sweepStrangersWakes(subscription.topic, request.identifier)
+                }
+                self.deliver(fallback)
                 return
             }
+            StrangersWake.noteServerKeepsMessages(subscription.baseUrl)
             self.handleMessage(request, content, subscription.baseUrl, message)
         }
     }

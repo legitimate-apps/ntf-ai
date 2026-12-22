@@ -505,6 +505,84 @@ extension TopicMuteTests {
         }
     }
 
+    /// After a restart iOS keeps the database and the policy file locked until the first unlock. The
+    /// extension crashed on every push then (App Store crash logs, 1.37 to 1.44), so the phone showed
+    /// it raw, or made no sound. Now it delivers the push itself, with mutes and quiet hours.
+    func testAPushBeforeTheFirstUnlockAlertsUnlessItsTopicIsQuiet() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let loud = store.saveSubscription(baseUrl: "https://mute.example", topic: "door")
+        let quiet = store.saveSubscription(baseUrl: "https://mute.example", topic: "nightly-build")
+        let hosted = store.saveSubscription(baseUrl: Config.appBaseUrl, topic: "hosted-quiet")
+        for sub in [quiet, hosted] { try store.setTopicMute(until: .distantFuture, subscription: sub) }
+        let files = [NotificationPolicySnapshot.file.url, LockedPolicy.url]
+        let saved = files.map { try? Data(contentsOf: $0) }
+        defer {
+            for (url, data) in zip(files, saved) {
+                try? FileManager.default.removeItem(at: url)
+                try? data?.write(to: url)
+            }
+        }
+        store.writeNotificationPolicy()
+        XCTAssertFalse(try String(contentsOf: LockedPolicy.url, encoding: .utf8).contains("nightly-build"), "readable while locked, so no topic names")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: files[0].path)
+
+        let wake = { (topic: String) -> [String: Any] in ["id": "p1", "time": "1", "event": "poll_request", "topic": topic, "base_url": Config.appBaseUrl] }
+        let message = { (topic: String, body: String) -> [String: Any] in ["id": "m1", "time": "1", "event": "message", "topic": topic, "message": body, "priority": "4"] }
+        for (info, body, silent, shown) in [
+            (wake(loud.urlHash()), "New message", false, "New message"),
+            (wake(quiet.urlHash()), "New message", true, "New message"),
+            (message("hosted-loud", "The door opened"), "The door opened", false, "The door opened"),
+            (message("hosted-quiet", "The door opened"), "The door opened", true, "The door opened"),
+            (message("hosted-loud", "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA"),
+             "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA", false, TopicEncryption.lockedPlaceholder),
+        ] {
+            let content = UNMutableNotificationContent()
+            content.title = "notif"; content.body = body; content.userInfo = info
+            let service = NotificationService()
+            service.makeStore = { nil }
+            let handed = expectation(description: "delivered at once")
+            service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { output in
+                XCTAssertEqual(output.sound == nil, silent, "\(info)")
+                XCTAssertEqual(output.interruptionLevel == .passive, silent, "\(info)")
+                XCTAssertEqual(output.body, shown)
+                handed.fulfill()
+            }
+            wait(for: [handed], timeout: 3)
+        }
+    }
+
+    func testADatabaseThatCannotBeReadIsLockedAndAMissingOneIsNot() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertFalse(Store.isLocked(url), "opening it makes it")
+        try Data("x".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertFalse(Store.isLocked(url))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        XCTAssertTrue(Store.isLocked(url))
+    }
+
+    func testTheRulesForALockedPhoneFollowQuietHoursAndTheirExceptions() throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        let plain = store.saveSubscription(baseUrl: "https://mute.example", topic: "plain")
+        let alarm = store.saveSubscription(baseUrl: "https://mute.example", topic: "alarm")
+        let shared = ["http://ntfy.sh", "https://ntfy.sh"].map { store.saveSubscription(baseUrl: $0, topic: "alerts_q7x") }
+        try store.setTopicAppOnly(true, subscription: shared[0])
+        var hours = QuietHours()
+        hours.enabled = true; hours.start = 0; hours.end = 0 // all day
+        hours.exceptions = [topicUrl(baseUrl: normalizeBaseUrl("https://mute.example"), topic: "alarm")]
+        let rules = LockedPolicy(try XCTUnwrap(store.readNotificationPolicy()), quietHours: hours)
+        let push = { (sub: Subscription, priority: Int) -> [AnyHashable: Any] in ["event": "poll_request", "topic": sub.urlHash(), "priority": "\(priority)"] }
+        XCTAssertTrue(rules.isQuiet(userInfo: push(plain, 3), now: now))
+        XCTAssertFalse(rules.isQuiet(userInfo: push(plain, 5), now: now), "urgent still alerts")
+        XCTAssertFalse(rules.isQuiet(userInfo: push(alarm, 3), now: now))
+        let awake = LockedPolicy(try XCTUnwrap(store.readNotificationPolicy()), quietHours: QuietHours())
+        XCTAssertFalse(awake.isQuiet(userInfo: push(shared[1], 3), now: now), "the other spelling still wants push")
+        try store.setTopicAppOnly(true, subscription: shared[1])
+        XCTAssertTrue(LockedPolicy(try XCTUnwrap(store.readNotificationPolicy()), quietHours: QuietHours()).isQuiet(userInfo: push(shared[1], 3), now: now))
+        let kept = try JSONDecoder().decode(LockedPolicy.self, from: JSONEncoder().encode(rules))
+        XCTAssertEqual(kept, rules)
+    }
+
     /// Two spellings of one ntfy.sh topic share the wake-up's name. The push belongs to the one that
     /// wants it: neither the snapshot nor the store may pick the quiet one.
     func testASharedWakeUpAlertsForTheSpellingThatWantsPush() throws {

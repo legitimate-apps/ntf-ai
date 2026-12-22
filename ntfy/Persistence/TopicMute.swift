@@ -237,6 +237,56 @@ struct NotificationPolicySnapshot: Codable, Equatable {
     }
 }
 
+/// The quiet rules the extension can still read after a restart, before the first unlock (from notif
+/// 1.48). Until then iOS keeps the database, the snapshot above and the shared defaults locked, so
+/// this file alone is written without protection. It names no topic: a topic is its wake-up hash,
+/// the same one its pushes carry.
+struct LockedPolicy: Codable, Equatable {
+    var quietHours = QuietHours()
+    /// Muted topics and when that ends: never for one kept in the app only.
+    var muted: [String: Date] = [:]
+    /// Topics quiet hours leave alone.
+    var exceptions: [String] = []
+
+    init(_ policy: NotificationPolicySnapshot, quietHours: QuietHours) {
+        self.quietHours = quietHours
+        self.quietHours.exceptions = []
+        for (hash, topics) in Dictionary(grouping: policy.topics, by: \.hash) {
+            // Two spellings of one ntfy.sh topic share a hash: it is quiet only when both are.
+            let ends = topics.compactMap { $0.appOnly == true ? .distantFuture : $0.mutedUntil }
+            if ends.count == topics.count { muted[hash] = ends.min() }
+            if topics.contains(where: { quietHours.exceptions.contains(topicUrl(baseUrl: normalizeBaseUrl($0.baseUrl), topic: $0.topic)) }) {
+                exceptions.append(hash)
+            }
+        }
+        exceptions.sort()
+    }
+
+    func isQuiet(userInfo: [AnyHashable: Any], now: Date = Date()) -> Bool {
+        let topic = userInfo["topic"] as? String ?? ""
+        let hash = userInfo["event"] as? String == "poll_request" ? topic
+            : topicHash(baseUrl: userInfo["base_url"] as? String ?? Config.appBaseUrl, topic: topic)
+        if TopicMute.isMuted(until: muted[hash], now: now) { return true }
+        return !exceptions.contains(hash) && quietHours.isQuiet(userInfo: userInfo, now: now)
+    }
+
+    static var url: URL { SharedStateFile<LockedPolicy>.sharedDirectory.appendingPathComponent("ntfai-locked-policy.json") }
+    static func read(from url: URL = url) -> LockedPolicy? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(LockedPolicy.self, from: $0) }
+    }
+
+    private static let writing = NSLock()
+    /// Rewritten by the app when a subscription or quiet hours change. It takes no shared lock.
+    static func refresh(to url: URL = url) {
+        writing.lock(); defer { writing.unlock() }
+        guard let policy = NotificationPolicySnapshot.file.read() else { return }
+        let locked = LockedPolicy(policy, quietHours: .load())
+        guard locked != read(from: url) else { return }
+        do { try JSONEncoder().encode(locked).write(to: url, options: [.atomic, .noFileProtection]) }
+        catch { Log.w(Store.tag, "Cannot write the quiet rules for a locked phone", error) }
+    }
+}
+
 extension Store {
     /// Rewrites the policy snapshot from the subscriptions (app process).
     func writeNotificationPolicy() {
@@ -280,6 +330,7 @@ extension Store {
             return (true, true)
         }
         if written == nil { Log.w(Store.tag, "Cannot write the notification policy snapshot") }
+        if written == true { LockedPolicy.refresh() }
         return written
     }
 

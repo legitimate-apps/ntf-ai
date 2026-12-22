@@ -4387,6 +4387,57 @@ extension NotificationServiceExpiryTests {
         withExtendedLifetime(service) {}
     }
 
+    /// ntfy#2275: every server called http://192.168.1.10 with a topic "alerts" shares one wake-up
+    /// address, so a stranger's messages rang this phone all night.
+    func testAWakeForAMessageTheHomeServerNeverHadIsSilentOnceItIsKnownToKeepMessages() {
+        let store = Store(inMemory: true)
+        let suite = UserDefaults(suiteName: Store.appGroup) ?? .standard
+        defer { suite.removeObject(forKey: StrangersWake.serversKey) }
+        suite.removeObject(forKey: StrangersWake.serversKey)
+        func wake(_ base: String, _ id: String, _ answer: @escaping (String) -> (Message?, Error?)) -> (UNNotificationContent?, swept: String?) {
+            let service = NotificationService(); service.makeStore = { store }
+            var swept: String?, output: UNNotificationContent?
+            service.sweepStrangersWakes = { topic, _ in swept = topic }
+            service.fetchSingleMessage = { _, _, id, _, _, done in let (message, error) = answer(id); done(message, error); return nil }
+            let delivered = expectation(description: id)
+            service.didReceive(pollRequest(id, hash: topicHash(baseUrl: base, topic: "alerts"))) { output = $0; delivered.fulfill() }
+            wait(for: [delivered], timeout: 15)
+            withExtendedLifetime(service) {}
+            return (output, swept)
+        }
+        let home = "http://192.168.1.10", named = "https://ntfy.example.com"
+        for base in [home, named] { _ = store.saveSubscription(baseUrl: base, topic: "alerts") }
+        let absent: (String) -> (Message?, Error?) = { _ in (nil, PollMissingResult()) }
+
+        let first = wake(home, "never_stored_q7x", absent)
+        XCTAssertNotNil(first.0?.sound, "a server that keeps no messages: this is the only sign one came")
+        XCTAssertNil(first.swept)
+        for base in [home, named] {
+            XCTAssertEqual(wake(base, "own_q7x", { id in
+                (Message(id: id, time: Int64(Date().timeIntervalSince1970), event: "message", topic: "alerts", message: "Mine"), nil)
+            }).0?.body, "Mine")
+        }
+        let stranger = wake(home, "stranger_q7x", absent)
+        XCTAssertNil(stranger.0?.sound)
+        XCTAssertEqual(stranger.0?.interruptionLevel, .passive)
+        XCTAssertEqual(stranger.0?.body, StrangersWake.body(server: "192.168.1.10"))
+        XCTAssertEqual(stranger.swept, "alerts")
+        XCTAssertNotNil(wake(named, "expired_q7x", absent).0?.sound, "nobody else has a public name, so the message was theirs")
+        XCTAssertNotNil(wake(home, "offline_q7x", { _ in (nil, URLError(.timedOut)) }).0?.sound, "no answer says nothing")
+    }
+
+    func testOnlyEarlierStrangersWakesOfTheSameTopicAreSwept() {
+        func request(_ id: String, topic: String, marked: Bool) -> UNNotificationRequest {
+            let content = UNMutableNotificationContent()
+            content.userInfo["topic"] = topic
+            if marked { StrangersWake.apply(to: content, server: "home") }
+            return UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        }
+        let listed = [request("old", topic: "alerts", marked: true), request("mine", topic: "alerts", marked: false),
+                      request("other", topic: "door", marked: true), request("now", topic: "alerts", marked: true)]
+        XCTAssertEqual(StrangersWake.identifiers(in: listed, topic: "alerts", keeping: "now"), ["old"])
+    }
+
     /// The fallback stays for a message this device doesn't have.
     func testAFailedReadOfAMessageNobodyHasStillSaysOpenTheApp() {
         let store = Store(inMemory: true)

@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ doesn't have this message. It was probably sent on someone else's server with the same address and topic name. A topic name only you use stops these.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn't have this message. It was probably sent on someone else's server with the same address and topic name. A topic name only you use stops these."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat diese Nachricht nicht. Wahrscheinlich kam sie von einem fremden Server mit derselben Adresse und demselben Themennamen. Mit einem Themennamen, den nur du verwendest, hört das auf."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no tiene este mensaje. Seguramente se envió en el servidor de otra persona, con la misma dirección y el mismo nombre de tópico. Con un nombre de tópico que solo uses tú, dejarán de llegar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’a pas ce message. Il vient sans doute du serveur de quelqu’un d’autre, avec la même adresse et le même nom de sujet. Un nom de sujet que vous êtes seul à utiliser règle le problème."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ non ha questo messaggio. Probabilmente è stato inviato sul server di qualcun altro, con lo stesso indirizzo e lo stesso nome dell’argomento. Con un nome che usi solo tu non succede più."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ heeft dit bericht niet. Het kwam waarschijnlijk van de server van iemand anders, met hetzelfde adres en dezelfde onderwerpnaam. Met een onderwerpnaam die alleen jij gebruikt, houdt dit op."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nie ma tej wiadomości. Prawdopodobnie wysłano ją na czyimś innym serwerze o tym samym adresie i nazwie tematu. Nazwa tematu, której używasz tylko Ty, to rozwiąże."
+          }
+        }
+      }
+    },
     "If you read your AI on this device, tap the link it gives you instead.": {
       "extractionState": "manual",
       "localizations": {

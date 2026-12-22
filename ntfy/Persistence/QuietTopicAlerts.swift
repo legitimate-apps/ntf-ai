@@ -131,6 +131,7 @@ final class QuietTopicAlerts {
     /// Refresh under the same operation queue and cross-process coordination as new receipts.
     func refreshQuietHours() {
         defaults.synchronize()
+        LockedPolicy.refresh()
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("quietTopic.v1.") {
             update(key: key, presentationOnly: true) { $0 }
         }

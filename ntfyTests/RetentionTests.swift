@@ -1257,6 +1257,52 @@ final class BackgroundMaintenanceTests: XCTestCase {
         super.tearDown()
     }
 
+    /// iOS killed notif for a shared file still locked when it was suspended: requests that finished
+    /// after the app was left wrote what the server said with no background task (1.43 crash logs).
+    func testASharedLockIsHeldOnlyInsideBackgroundTimeOnceTheAppIsLeft() {
+        var inFront = true, granted = true, events: [String] = []
+        let before = SharedFileLock.keepRunning
+        defer { SharedFileLock.keepRunning = before }
+        SharedFileLock.keepRunning = AppDelegate.lockExecution(
+            inFront: { inFront },
+            begin: { _ in events.append("begin"); return granted ? UIBackgroundTaskIdentifier(rawValue: 7) : .invalid },
+            end: { _ in events.append("end") })
+        let lock = SharedFileLock(path: dir.appendingPathComponent("held.lock").path)
+        let hold = { lock.withLock { lock.withLock { events.append("locked") } } }
+        XCTAssertNotNil(hold())
+        XCTAssertEqual(events, ["locked"], "in front, no task is needed")
+        inFront = false; events = []
+        XCTAssertNotNil(hold())
+        XCTAssertEqual(events, ["begin", "locked", "end"], "one task around the outer lock, ended after it")
+        granted = false; events = []
+        XCTAssertNil(hold())
+        XCTAssertEqual(events, ["begin"], "no time left: the lock isn't taken")
+    }
+
+    /// Reading and leaving at once: the clear reaches the server (and the other devices) inside
+    /// background time, which ends once the server answered.
+    func testReadMessagesAreSentInsideBackgroundTime() throws {
+        let store = diskStore()
+        let spy = TaskSpy()
+        store.notificationRemover = { _ in }
+        store.wakePublisher = { _, done in done() }
+        var answer: (() -> Void)?
+        store.clearPublisher = { _, done in answer = { done(.sent) } }
+        let sub = store.saveSubscription(baseUrl: "https://clear.example", topic: "read")
+        store.save(notificationsFromMessages: [Message(id: "one", time: 1, event: "message", topic: "read", message: "x")], withSubscription: sub)
+        store.runMaintenance = spy.runner
+        let sent = expectation(description: "sent")
+        store.setRead(true, forNotification: try XCTUnwrap(store.context.fetch(ntfy.Notification.fetchRequest()).first)) { sent.fulfill() }
+        XCTAssertEqual(spy.begun, ["Send read messages"])
+        XCTAssertFalse(spy.endedNames.contains("Send read messages"), "still waiting for the server")
+        answer?()
+        wait(for: [sent], timeout: 5)
+        let ended = expectation(description: "ended")
+        DispatchQueue.main.async { DispatchQueue.main.async { ended.fulfill() } }
+        wait(for: [ended], timeout: 5)
+        XCTAssertTrue(spy.endedNames.contains("Send read messages"))
+    }
+
     private func diskStore(_ name: String = "maintenance.sqlite") -> Store {
         let store = Store(inMemory: true, storeURL: dir.appendingPathComponent(name))
         stores.append(store)

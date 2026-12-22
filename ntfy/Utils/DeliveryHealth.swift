@@ -97,6 +97,56 @@ enum NotificationHealth {
     }
 }
 
+/// A wake-up for a message this topic's server doesn't have. Wake-ups travel through ntfy.sh under a
+/// fingerprint of the server's address and the topic name, so everyone whose server is called
+/// `http://192.168.1.10` with a topic `alerts` gets the wake-ups of all the others (ntfy#2275: a
+/// hundred banners in one night). It makes no sound, and only the newest one stays listed.
+enum StrangersWake {
+    static let key = "not_on_server"
+    static let serversKey = "serversKeepingMessages"
+    private static func shared() -> UserDefaults { UserDefaults(suiteName: Store.appGroup) ?? .standard }
+
+    /// Only an address on a home network can belong to someone else too, and only a server that has
+    /// answered a wake-up before can say a message isn't its own: for one that keeps none, the
+    /// wake-up is the only sign a message came, so it still alerts.
+    static func isLikely(baseUrl: String, defaults: UserDefaults? = nil) -> Bool {
+        LocalNetworkHint.isLocalHost(baseUrl)
+            && ((defaults ?? shared()).stringArray(forKey: serversKey) ?? []).contains(normalizeBaseUrl(baseUrl))
+    }
+
+    static func noteServerKeepsMessages(_ baseUrl: String, defaults: UserDefaults? = nil) {
+        guard LocalNetworkHint.isLocalHost(baseUrl), !isLikely(baseUrl: baseUrl, defaults: defaults) else { return }
+        let defaults = defaults ?? shared()
+        defaults.set((defaults.stringArray(forKey: serversKey) ?? []).suffix(49) + [normalizeBaseUrl(baseUrl)], forKey: serversKey)
+    }
+
+    static func body(server: String) -> String {
+        String(localized: "\(server) doesn't have this message. It was probably sent on someone else's server with the same address and topic name. A topic name only you use stops these.")
+    }
+
+    static func apply(to content: UNMutableNotificationContent, server: String) {
+        content.body = body(server: server)
+        content.sound = nil
+        content.interruptionLevel = .passive
+        content.relevanceScore = 0
+        content.userInfo[key] = "1"
+    }
+
+    static func identifiers(in requests: [UNNotificationRequest], topic: String, keeping: String) -> [String] {
+        requests.filter {
+            $0.identifier != keeping && $0.content.userInfo[key] as? String == "1" && $0.content.userInfo["topic"] as? String == topic
+        }.map(\.identifier)
+    }
+
+    static func removeDelivered(topic: String, keeping: String) {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let ids = identifiers(in: delivered.map(\.request), topic: topic, keeping: keeping)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+}
+
 /// Retain HTTP status and Retry-After without retaining response bodies or credentials.
 struct PollHTTPError: Error {
     let status: Int

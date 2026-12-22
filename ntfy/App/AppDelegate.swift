@@ -91,6 +91,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         if NSClassFromString("XCTestCase") != nil {
             return true
         }
+        SharedFileLock.keepRunning = Self.lockExecution()
         // Rows an earlier unsubscribe left behind would show as nameless cards; once gone, a no-op.
         Store.shared.removeOrphanedRows()
         NtfyShBridge.shared.isAppActive = { UIApplication.shared.applicationState == .active }
@@ -601,6 +602,36 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
             work(MaintenanceTime(expired: { execution.isExpired }, enter: execution.enter, leave: execution.leave, done: execution.end))
             return true
         }
+    }
+
+    /// `SharedFileLock.keepRunning` in the app: a background task for as long as a lock is held, unless
+    /// the app is in front. Locks are also taken by requests that finish after the app was left, which
+    /// had no task of their own (App Store crash logs, 1.43).
+    static func lockExecution(
+        inFront: @escaping () -> Bool = InFront().read,
+        begin: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier = {
+            UIApplication.shared.beginBackgroundTask(withName: "Shared file", expirationHandler: $0)
+        },
+        end: @escaping (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+    ) -> () -> (() -> Void)? {
+        return {
+            if inFront() { return {} }
+            return BackgroundExecution.begin(begin, end: end, onExpire: {}).map { execution in { execution.end() } }
+        }
+    }
+
+    /// Whether the app is in front, readable from any thread. Not until it first becomes active.
+    final class InFront {
+        private let lock = NSLock()
+        private var active = false
+        private var observers: [NSObjectProtocol] = []
+        init(center: NotificationCenter = .default) {
+            for (name, value) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.willResignActiveNotification, false)] {
+                observers.append(center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in self?.set(value) })
+            }
+        }
+        private func set(_ value: Bool) { lock.lock(); active = value; lock.unlock() }
+        func read() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
     }
 
     /// A foreground bridge sync's own background task (R3b-1): nil when there is no time for it.

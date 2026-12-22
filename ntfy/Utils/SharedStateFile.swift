@@ -34,6 +34,12 @@ final class SharedFileLock {
     /// A separate lock object on `path` contends like another process would (its own descriptor).
     init(path: String) { self.path = path }
 
+    /// Keeps the app running while it holds a lock: iOS kills an app it suspends holding one in the
+    /// shared container (0xdead10cc). Called before the file is locked; the result ends it. Nil, and
+    /// the lock isn't taken, when there is no time left. The app sets it at launch; an extension has
+    /// its own gate (`ExtensionHandoffGate`).
+    static var keepRunning: () -> (() -> Void)? = { {} }
+
     /// How long a caller waits for the lock before skipping its operation: 2 s, or less on a
     /// thread inside `waitingAtMost`.
     static var defaultTimeout: TimeInterval { Thread.current.threadDictionary[waitLimitKey] as? TimeInterval ?? 2 }
@@ -87,7 +93,14 @@ final class SharedFileLock {
             return nil
         }
         defer { local.unlock() }
+        var stopRunning: (() -> Void)?
+        defer { stopRunning?() } // after the lock is released below
         if depth == 0 {
+            stopRunning = Self.keepRunning()
+            guard stopRunning != nil else {
+                Log.w("SharedFileLock", "No background time; skipping")
+                return nil
+            }
             let fd = Darwin.open(path, O_CREAT | O_RDWR, mode_t(0o600))
             guard fd >= 0 else {
                 Log.w("SharedFileLock", "Cannot open lock file; skipping")

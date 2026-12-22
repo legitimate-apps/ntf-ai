@@ -3,7 +3,7 @@
 import Foundation
 
 /// One atomic preferences value shared with the NSE. No database, timer or shared file lock.
-struct QuietHours: Equatable {
+struct QuietHours: Codable, Equatable {
     static let key = "quietHours.v1"
     static var defaults: UserDefaults { UserDefaults(suiteName: Config.appGroupId)! }
     var enabled = false
