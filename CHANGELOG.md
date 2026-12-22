@@ -11,7 +11,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Add server asks "No server yet?" and offers the free account or your own server: a message for your AI, or the Docker command, the login and the address to do it yourself.
 - When an agent's message lets you reply, you can write back as often as you like. The box empties once a reply went out, and what you sent last stays above it with the agent's confirmation.
 - Fixed: after an iPhone restarted, notifications that came before you first unlocked it ignored quiet hours and muted topics, because the part of notif that prepares them stopped when it couldn't read its data yet.
-- Fixed: servers with the same address and topic name share one wake-up address on ntfy.sh, so a home server such as http://192.168.1.10 could get alerts for a stranger's messages (ntfy#2275). When your server says it doesn't have the message, the notification makes no sound, says why, and only the newest one stays.
+- Fixed: servers with the same address and topic name share one wake-up address on ntfy.sh, so a home server such as http://192.168.1.10 could get alerts for a stranger's messages (ntfy issue 2275). When your server says it doesn't have the message, the notification makes no sound, says why, and only the newest one stays.
 - Fixed: iOS sometimes closed notif in the background while it was telling a server which messages you had read. Those reads are now sent only while iOS gives notif time for it.
 - Fixed: a reminder an agent sent in the same moment as your answer brought the question back to Waiting on you.
 - Fixed: bold or italic text next to some emoji, such as **⚠️**, lost its style or gave it to the wrong characters.
