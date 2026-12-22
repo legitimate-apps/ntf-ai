@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "One topic alerts you only for important messages.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One topic alerts you only for important messages."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei einem Thema wirst du nur bei wichtigen Nachrichten benachrichtigt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un tema solo recibes avisos de mensajes importantes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour un sujet, seuls les messages importants déclenchent une alerte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per un argomento ricevi avvisi solo per i messaggi importanti."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bij één onderwerp krijg je alleen een melding voor belangrijke berichten."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W jednym temacie tylko ważne wiadomości wywołują alert."
+          }
+        }
+      }
+    },
     "Notify for": {
       "extractionState": "manual",
       "localizations": {

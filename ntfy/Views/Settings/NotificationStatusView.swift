@@ -311,7 +311,10 @@ struct NotificationStatusView: View {
                     if let quiet = quietTitle == nil ? choices.quiet : choices.exceptions {
                         Text(quiet).font(.subheadline).foregroundColor(.secondary)
                     }
-                    if choices.filtered > 0 {
+                    if choices.filtered == 1 {
+                        Text(String(localized: "One topic alerts you only for important messages."))
+                            .font(.subheadline).foregroundColor(.secondary)
+                    } else if choices.filtered > 1 {
                         Text(String(localized: "Only important messages alert you on \(choices.filtered) of \(subscriptions.subscriptions.count) topics."))
                             .font(.subheadline).foregroundColor(.secondary)
                     }
