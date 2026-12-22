@@ -45,7 +45,7 @@ ntf ask --choice Ship --choice Wait "Release the update?"
 claude mcp add ntf -- ntf mcp  # an MCP client runs `ntf mcp`; this registers it in Claude Code
 ```
 
-The MCP tools are `notify`, `ask`, `ack`, `subscribe_link`, `status` and `withdraw`. Every command and option is in [cli/ntf-ai/README.md](cli/ntf-ai/README.md). More recipes (Windows PowerShell, Python, GitHub Actions, Home Assistant, SSH login alerts) are on [ntf-ai.app](https://ntf-ai.app/?ref=gh-readme).
+The MCP tools are `notify`, `ask`, `read`, `ack`, `subscribe_link`, `status` and `withdraw`. Every command and option is in [cli/ntf-ai/README.md](cli/ntf-ai/README.md). More recipes (Windows PowerShell, Python, GitHub Actions, Home Assistant, SSH login alerts) are on [ntf-ai.app](https://ntf-ai.app/?ref=gh-readme).
 
 ## If you use ntfy
 

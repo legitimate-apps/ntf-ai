@@ -365,7 +365,7 @@ final class ReviewPromptTests: XCTestCase {
 
     private func inputs(_ change: (inout ReviewPromptPolicy.Inputs) -> Void = { _ in }) -> ReviewPromptPolicy.Inputs {
         var i = ReviewPromptPolicy.Inputs(current: "1.28.0", lastPrompted: nil, lastDislike: nil, lastYes: nil,
-                                          firstLaunch: now.addingTimeInterval(-7 * day), launchCount: 5, notificationDays: 0,
+                                          firstLaunch: now.addingTimeInterval(-3 * day), launchCount: 5, notificationDays: 0,
                                           goodMomentThisSession: true, crashSinceLastLaunch: false,
                                           questionWaiting: false, notificationsAuthorized: true,
                                           topicsHealthy: true, now: now)
@@ -375,7 +375,7 @@ final class ReviewPromptTests: XCTestCase {
 
     func testEligibilityRules() {
         XCTAssertTrue(ReviewPromptPolicy.shouldAsk(inputs()))
-        XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.firstLaunch = self.now.addingTimeInterval(-7 * self.day + 1) }))
+        XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.firstLaunch = self.now.addingTimeInterval(-3 * self.day + 1) }))
         XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.firstLaunch = nil }))
         XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.launchCount = 4 }))
         XCTAssertFalse(ReviewPromptPolicy.shouldAsk(inputs { $0.launchCount = 1 }), "never on first launch")

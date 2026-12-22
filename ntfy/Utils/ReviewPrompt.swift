@@ -10,7 +10,9 @@ import CoreData
 /// review sheet, which iOS may silently not show (three times a year at most, never in TestFlight).
 /// Not really opens the feedback form instead.
 enum ReviewPromptPolicy {
-    static let minimumInstallAge: TimeInterval = 7 * 24 * 60 * 60
+    /// Three days, like `minimumNotificationDays`: someone whose notifications came on three days knows
+    /// whether the app works for them. It was a week until 1.48.
+    static let minimumInstallAge: TimeInterval = 3 * 24 * 60 * 60
     static let minimumLaunches = 5
     /// Days notifications arrived on, the sign of use for someone who answers from the Lock Screen and seldom
     /// starts the app: either this or the launches is enough.
