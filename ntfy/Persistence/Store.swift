@@ -181,6 +181,22 @@ class Store: ObservableObject {
     /// Confined to the context queue; identifies the event deferred by this ingestion.
     private var deferredPushID: String?
 
+    /// `shared`, or nil while iOS keeps its database locked: from a restart until the first unlock.
+    /// Opened then, it stays without a database for the whole process, and the first save raises an
+    /// Objective-C exception. The extension crashed that way on every push to a phone that restarted
+    /// by itself at night (App Store crash logs, 1.37 to 1.44).
+    static var sharedUnlessLocked: Store? {
+        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        guard let url = group?.appendingPathComponent("ntfy.sqlite"), isLocked(url) else { return shared }
+        return nil
+    }
+
+    static func isLocked(_ url: URL) -> Bool {
+        let file = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
+        guard file < 0 else { Darwin.close(file); return false }
+        return errno == EPERM || errno == EACCES
+    }
+
     static func persistentStoreURL(
         inMemory: Bool,
         appGroupContainerURL: URL?,
@@ -1007,11 +1023,17 @@ class Store: ObservableObject {
             sendActions(clears, removeBanners: removeBanners, completion: completion)
             return
         }
+        withTimeToSend(completion) { self.sendBulkClear(action, intent, clearThrough, removeBanners: removeBanners, completion: $0) }
+    }
+
+    private func sendBulkClear(_ action: ReadClear, _ intent: ClearThroughIntent, _ clearThrough: ClearThroughCoordinator,
+                               removeBanners: Bool, completion: @escaping () -> Void) {
+        let clears = action.requests
         let boundary = intent.boundary
         let poll = PollRequest(subscriptionID: action.subscriptionID, baseUrl: boundary.baseUrl,
                                topicUrl: topicUrl(baseUrl: boundary.baseUrl, topic: boundary.topic), since: nil, user: boundary.user)
         let completed = Once()
-        let finish = { if completed.claim() { completion?() } }
+        let finish = { if completed.claim() { completion() } }
         clearThrough.send(intent, storeMessages: { [weak self] messages in
             self?.save(notificationsFromMessages: messages, polledWith: poll) != nil
         }) { [weak self] result in
@@ -1656,6 +1678,17 @@ class Store: ObservableObject {
     private func sendActions(_ requests: [ClearRequest], first: Bool = false, removeBanners: Bool = true,
                              completion: (() -> Void)? = nil) {
         guard !requests.isEmpty else { completion?(); return }
+        withTimeToSend(completion) { self.sendActions(requests, first: first, removeBanners: removeBanners, sent: $0) }
+    }
+
+    /// People read and leave. Requests to the server were cut off there, so other devices kept the
+    /// messages unread; now they run inside background time. Without any, they run while the app does.
+    private func withTimeToSend(_ completion: (() -> Void)?, _ send: @escaping (_ sent: @escaping () -> Void) -> Void) {
+        let work = { (time: MaintenanceTime) in send { completion?(); time.done() } }
+        if !runMaintenance("Send read messages", work) { work(.unlimited) }
+    }
+
+    private func sendActions(_ requests: [ClearRequest], first: Bool, removeBanners: Bool, sent: @escaping () -> Void) {
         let wake = wakePublisher
         let lock = NSLock()
         let group = DispatchGroup()
@@ -1671,7 +1704,7 @@ class Store: ObservableObject {
             }
         }
         let capped = outbox.claim(immediate)
-        guard !capped.isEmpty else { completion?(); return }
+        guard !capped.isEmpty else { sent(); return }
         capped.forEach { _ in group.enter() }
         let publish = clearPublisher
         let settling: ClearPacer.Publish = { request, done in
@@ -1692,7 +1725,7 @@ class Store: ObservableObject {
                 wakes.enter()
                 wake(topic) { wakes.leave() }
             }
-            wakes.notify(queue: .main) { completion?() }
+            wakes.notify(queue: .main) { sent() }
         }
     }
 
@@ -3434,6 +3467,11 @@ class Store: ObservableObject {
                                                     sequence: target, throughTime: message.time, keepingID: message.id))
                 }
                 if isPush { answeredPush = message.id }
+            } else if let row, crossedItsAnswer(message, reminding: row, subscription: subscription, pendingAcks: pendingAcks,
+                                                pendingAnswers: pendingAnswers, pendingDismissals: pendingDismissals) {
+                // The question keeps its row, with what was answered on it. Taking the reminder's id
+                // would bring it back to Waiting on you with live buttons, for a second answer.
+                if isPush { answeredPush = message.id }
             } else {
                 let notification = row ?? Notification(context: context)
                 message.isUpdate = row != nil
@@ -3533,6 +3571,38 @@ class Store: ObservableObject {
             let tags = parseAllTags(row.tags)
             return !tags.contains(where: ProtocolTag.isReply) && !AgentAck.isAck(tags: tags)
         }
+    }
+
+    /// A reminder is the question sent again under a new id. True when the agent sent this one before
+    /// it could know the question `row` was settled: confirmed or cleared at any time, or answered no
+    /// more than a minute before. A reminder long after an answer means the agent never got it, so
+    /// that one brings the question back.
+    private func crossedItsAnswer(
+        _ message: Message,
+        reminding row: Notification,
+        subscription: Subscription,
+        pendingAcks: [(key: String, record: AgentAck.Record)],
+        pendingAnswers: [(key: String, answer: AgentAck.SeenAnswer)],
+        pendingDismissals: [(key: String, dismissal: AgentAck.SeenDismissal)]
+    ) -> Bool {
+        let tags = message.tags ?? [], actions = message.actions ?? []
+        let previousTags = parseAllTags(row.tags), previousActions = row.actionsList()
+        guard let version = row.id, version != message.id,
+              AgentQuestion.isAgentQuestion(tags: tags, actions: actions),
+              AgentQuestion.isAgentQuestion(tags: previousTags, actions: previousActions),
+              let reminder = AgentDeadline(tags: tags, actions: actions).reminder,
+              reminder > (AgentDeadline(tags: previousTags, actions: previousActions).reminder ?? 0) else { return false }
+        let key = AckLog.key(baseUrl: subscription.baseUrl ?? "", topic: message.topic, sequence: message.sequence)
+        if ackLog.record(forKey: key, version: version) != nil || ackLog.dismissal(forKey: key, version: version) != nil
+            || pendingAcks.contains(where: { $0.key == key && $0.record.version == version })
+            || pendingDismissals.contains(where: { $0.key == key && $0.dismissal.version == version }) { return true }
+        let here = AnswerLogReader.settled(key: key, version: version, defaults: reminderDefaults)
+        if here?.dismissed == true { return true }
+        // Only an answer no one else could have sent: any writer can post one to a plain topic.
+        let seen = [ackLog.answer(forKey: key, version: version)]
+            + pendingAnswers.filter { $0.key == key && $0.answer.version == version }.map(\.answer)
+        let answered = seen.compactMap { $0 }.filter { $0.verified == true }.map { Date(timeIntervalSince1970: TimeInterval($0.time)) } + [here?.at].compactMap { $0 }
+        return answered.contains { TimeInterval(message.time) <= $0.timeIntervalSince1970 + 60 }
     }
 
     /// Returns the alert timestamp when `message`, an update of the stored question `row`, is a

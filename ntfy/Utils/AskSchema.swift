@@ -737,14 +737,20 @@ enum AnswerLogReader {
         var kind: String
         var ok: Bool
         var messageId: String?
+        var at: Date?
     }
 
     static func answered(key: String, version: String?, defaults: UserDefaults) -> Bool {
+        settled(key: key, version: version, defaults: defaults) != nil
+    }
+
+    /// When this version of the question was answered or cleared on this device, and which it was.
+    static func settled(key: String, version: String?, defaults: UserDefaults) -> (at: Date, dismissed: Bool)? {
         guard let data = defaults.data(forKey: "answerLog.v1"),
               let entries = try? JSONDecoder().decode([String: Entry].self, from: data),
-              let entry = entries[key] else { return false }
-        guard entry.messageId == nil || version == nil || entry.messageId == version else { return false }
-        return entry.ok
+              let entry = entries[key], entry.ok else { return nil }
+        guard entry.messageId == nil || version == nil || entry.messageId == version else { return nil }
+        return (entry.at ?? .distantPast, entry.kind == "dismissed")
     }
 }
 

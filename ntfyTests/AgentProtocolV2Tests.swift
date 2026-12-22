@@ -1283,6 +1283,37 @@ final class DeferredLogWriteTests: XCTestCase {
                 tags: ["ack"], sequenceID: sequence)
     }
 
+    /// The agent sends its reminder in the seconds before it reads the answer. The question used to
+    /// take the reminder's id, lose its answer and come back to Waiting on you with live buttons.
+    func testAReminderThatCrossedTheAnswerLeavesTheQuestionAnswered() throws {
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = makeStore { now }
+        let answers = AnswerLog(defaults: defaults)
+        let sub = store.saveSubscription(baseUrl: base, topic: "ops")
+        let sequences = ["tapped", "cleared", "acked", "lost", "open"]
+        _ = store.save(notificationsFromMessages: sequences.map { question($0, $0, time: 1_800_000_000) }, withSubscription: sub)
+        now = Date(timeIntervalSince1970: 1_800_000_290)
+        func key(_ sequence: String) -> AnswerKey { AnswerKey(baseUrl: base, topic: "ops", sequence: sequence, version: sequence) }
+        answers.record(key("tapped"), AnswerEntry(kind: .tap, label: "Approve", at: now, ok: true))
+        answers.record(key("lost"), AnswerEntry(kind: .tap, label: "Approve", at: now.addingTimeInterval(-200), ok: true))
+        answers.dismiss(key("cleared"), now: now.addingTimeInterval(-200))
+        _ = store.save(notificationsFromMessages: [ack("a", "acked", time: 1_800_000_100)], withSubscription: sub)
+        XCTAssertEqual(store.waitingNotifications(log: answers, now: now).map(\.id), ["open"])
+
+        now = Date(timeIntervalSince1970: 1_800_000_301)
+        let shown = store.save(notificationsFromMessages: sequences.map {
+            question($0 + "-r1", $0, time: 1_800_000_300, tags: ["agent", "rem-1"])
+        }, withSubscription: sub)
+        XCTAssertEqual(Set(store.waitingNotifications(log: answers, now: now).compactMap(\.id)), ["open-r1", "lost-r1"],
+                       "a reminder minutes after an answer says the agent never got it, so that question waits again")
+        XCTAssertEqual(Set(shown.map(\.id)), ["open-r1", "lost-r1"])
+        XCTAssertEqual(answers.entry(for: key("tapped"))?.label, "Approve")
+
+        // The question itself, asked anew on the same sequence, waits as before.
+        _ = store.save(notificationsFromMessages: [question("again", "tapped", time: 1_800_000_310)], withSubscription: sub)
+        XCTAssertTrue(store.waitingNotifications(log: answers, now: now).contains { $0.id == "again" })
+    }
+
     /// S-A: a batch carrying three acks and two reminders reads and writes each shared file once.
     func testAPollBatchWritesEachSharedLogOnce() throws {
         var now = Date(timeIntervalSince1970: 1_800_000_000)
