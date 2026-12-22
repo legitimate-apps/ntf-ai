@@ -148,6 +148,8 @@ struct NewAgentKeyView: View {
 struct NewPrivateTopicView: View {
     @ObservedObject var flow: AccountFlow
     let onClose: () -> Void
+    /// What comes after the topic is made; without it the page closes.
+    var onCreated: ((PrivateTopic) -> Void)?
     @State private var name = ""
     @State private var error: String?
     @State private var busy = false
@@ -180,9 +182,9 @@ struct NewPrivateTopicView: View {
         Task {
             defer { busy = false }
             do {
-                _ = try await flow.engine.createPrivateTopic(displayName: trimmed.isEmpty ? nil : trimmed)
+                let made = try await flow.engine.createPrivateTopic(displayName: trimmed.isEmpty ? nil : trimmed)
                 flow.reload()
-                onClose()
+                if let onCreated { onCreated(made) } else { onClose() }
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }

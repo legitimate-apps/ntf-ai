@@ -40,6 +40,15 @@ struct MainView: View {
             .modifier(MinimizesTabBarOnScroll())
             // SwiftUI delivers Universal Links as URLs, including on a cold launch.
             .onOpenURL(perform: openTopicLink)
+            #if DEBUG
+            .onAppear {
+                // A simulator build has no Universal Links. This opens one as a tap would, some seconds after launch.
+                let environment = ProcessInfo.processInfo.environment
+                if let link = environment["NTFY_SIMULATED_LINK"].flatMap(URL.init(string:)) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (Double(environment["NTFY_SIMULATED_LINK_AFTER"] ?? "") ?? 3)) { openTopicLink(link) }
+                }
+            }
+            #endif
             // An invitation's Join (1.40): the new topic, or the Add sheet filled in to sign in.
             .onReceive(TopicInviteCenter.shared.$route.compactMap { $0 }) { route in
                 TopicInviteCenter.shared.route = nil
@@ -66,7 +75,8 @@ struct MainView: View {
                 // A private topic tapped on the account page opens once the sheet is gone.
                 if let url = accountFlow.takePendingTopic() { delegate.selectedBaseUrl = url }
             }) { route in
-                AccountFlowSheet(route: route, flow: accountFlow)
+                // Handed on for the Mac, as in FirstRunSheet: a first private topic's pages read both.
+                AccountFlowSheet(route: route, flow: accountFlow).environmentObject(store).environmentObject(delegate)
             }
             .onAppear {
                 if linkRequest == nil, delegate.selectedBaseUrl == nil {
@@ -182,6 +192,14 @@ struct MainView: View {
     }
 
     private func openTopicLink(_ url: URL) {
+        // The link `ntf connect` prints under its code, for someone who reads their AI on this device.
+        if let agent = AgentConnectCode(url.absoluteString) {
+            AccountIntro.shared.closeForNavigation()
+            return afterSheets {
+                LaunchExperience.shared.showingWhatsNew = false
+                FirstRunCenter.shared.agent = agent
+            }
+        }
         guard let route = TopicLinkRoute.resolve(url, subscriptionURLs: (store.getSubscriptions() ?? []).map { $0.urlString() }) else { return }
         present(route)
     }
@@ -201,12 +219,15 @@ struct MainView: View {
         let request = LinkRequest(route: route, messageSequence: messageSequence)
         // Closed by the link, not answered: the intro may still come back another day.
         AccountIntro.shared.closeForNavigation()
-        let present = {
+        afterSheets {
             delegate.selectedBaseUrl = nil
             LaunchExperience.shared.showingWhatsNew = false
             tab = .topics
             linkRequest = request
         }
+    }
+
+    private func afterSheets(_ present: @escaping () -> Void) {
         // SwiftUI cannot present Add while a previous sheet is still dismissing. Wait for the
         // actual dismissal completion instead of guessing an animation delay, on cold or warm launch.
         if let root = rootController, root.presentedViewController != nil {

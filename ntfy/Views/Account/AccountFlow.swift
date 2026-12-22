@@ -12,6 +12,8 @@ final class AccountFlow: ObservableObject {
 
     enum Route: String, Identifiable {
         case signUp, signIn, recover, finishRecovery, page
+        /// A private topic and something to connect to it, from the first screen of someone signed in without topics.
+        case firstTopic
         /// The account was deleted on another device; said once.
         case deleted
         var id: String { rawValue }
@@ -191,7 +193,33 @@ struct AccountFlowSheet: View {
         case .recover: SignInView(flow: flow, startWithRecovery: true)
         case .finishRecovery: FinishRecoveryView(flow: flow)
         case .page: AccountPageView(flow: flow).modifier(PageSizing())
+        case .firstTopic: FirstPrivateTopicFlow(flow: flow) { flow.route = nil }
         case .deleted: AccountDeletedElsewhereView(flow: flow).interactiveDismissDisabled()
+        }
+    }
+}
+
+/// What an account is for, right after making one: a private topic, then something connected to it.
+struct FirstPrivateTopicFlow: View {
+    @ObservedObject var flow: AccountFlow
+    let onClose: () -> Void
+    @EnvironmentObject private var delegate: AppDelegate
+    @State private var topic: PrivateTopic?
+
+    /// Only while this device follows nothing: someone with topics signed up for something else.
+    static func follows(signUpWith account: AccountSnapshot, topics: Int) -> Bool {
+        guard topics == 0, account.isSignedIn, case .available = account.privateTopicAvailability else { return false }
+        return true
+    }
+
+    var body: some View {
+        if let topic {
+            ConnectAgentView(baseUrl: topic.baseURL, topic: topic.topic, onDone: onClose)
+        } else {
+            NewPrivateTopicView(flow: flow, onClose: onClose) { made in
+                topic = made
+                delegate.askToNotify()
+            }
         }
     }
 }

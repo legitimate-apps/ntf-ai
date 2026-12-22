@@ -59,7 +59,9 @@ enum AccountFormRules {
 
 struct SignUpView: View {
     @ObservedObject var flow: AccountFlow
-    enum Step: Equatable { case form, finish, code(String), done }
+    /// Leaves the sign-up, done or not; without it the account sheet closes.
+    private let onClose: (() -> Void)?
+    enum Step: Equatable { case form, finish, code(String), done, firstTopic }
 
     @State private var step: Step = .form
     @State private var username = ""
@@ -68,8 +70,9 @@ struct SignUpView: View {
     @State private var error: String?
     @State private var busy = false
 
-    init(flow: AccountFlow) {
+    init(flow: AccountFlow, onClose: (() -> Void)? = nil) {
         self.flow = flow
+        self.onClose = onClose
         #if DEBUG
         switch flow.scene {
         case "signUp.filled": _username = State(initialValue: "maya"); _password = State(initialValue: "correct horse 42"); _confirm = State(initialValue: "correct horse 4")
@@ -94,13 +97,22 @@ struct SignUpView: View {
         case .form: form
         case .finish: retry
         case .code(let code):
-            RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: false) { step = .done }
+            RecoveryCodeView(code: code, snapshot: flow.snapshot, replacedOld: false, onDone: finish)
+        case .firstTopic: FirstPrivateTopicFlow(flow: flow, onClose: close)
         case .done:
             AccountSuccessView(title: String(localized: "You're all set"),
                                subtitle: String(localized: "Signed in as \(breakableName(signedInName))."),
                                subtitleLabel: String(localized: "Signed in as \(signedInName)."),
-                               identifier: "signup-done") { flow.route = nil }
+                               identifier: "signup-done", onDone: close)
         }
+    }
+
+    private func close() { if let onClose { onClose() } else { flow.route = nil } }
+
+    /// The account exists: on to a first private topic, or "You're all set" for someone who already has topics here.
+    private func finish() {
+        let topics = Store.shared.getSubscriptions()?.count ?? 0
+        step = FirstPrivateTopicFlow.follows(signUpWith: flow.snapshot, topics: topics) ? .firstTopic : .done
     }
 
     private var signedInName: String { flow.snapshot.username ?? "" }
@@ -136,7 +148,7 @@ struct SignUpView: View {
 
     private func leaveRetry() {
         password = ""
-        step = .done
+        finish()
     }
 
     private func retryCode() {
@@ -148,7 +160,7 @@ struct SignUpView: View {
                 let code = try await flow.engine.retryRecoveryRegistration(password: password)
                 flow.reload()
                 password = ""
-                step = code.map { .code($0) } ?? .done
+                if let code { step = .code(code) } else { finish() }
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }
@@ -169,7 +181,7 @@ struct SignUpView: View {
     private var form: some View {
         AccountScreen(title: String(localized: "Create your account"),
                       subtitle: String(localized: "Just a username and a password. No email."),
-                      onClose: { flow.route = nil }) {
+                      onClose: close) {
             AccountHero()
         } content: {
             VStack(alignment: .leading, spacing: 16) {
@@ -210,7 +222,8 @@ struct SignUpView: View {
                 let code = try await flow.engine.signUp(username: name, password: chosen)
                 flow.reload()
                 SavedLogin.offer(password: chosen, for: flow.snapshot)
-                step = Self.step(after: code, snapshot: flow.snapshot)
+                let next = Self.step(after: code, snapshot: flow.snapshot)
+                if next == .done { finish() } else { step = next }
             } catch {
                 self.error = AccountErrorText.message(for: error)
             }

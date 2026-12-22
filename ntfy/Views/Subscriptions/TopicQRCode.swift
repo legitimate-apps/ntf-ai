@@ -240,18 +240,22 @@ final class TopicQRCaptureLifecycle {
     }
 }
 
-/// Reads one topic QR code. `onCode` gets every decoded string and returns whether it was a topic
-/// address; the caller closes this screen when it was.
+/// Reads one topic QR code, or the one `ntf connect` shows. `onCode` gets every decoded string and returns whether it
+/// was the right kind; the caller closes this screen when it was.
 struct TopicQRScannerView: View {
+    enum Kind { case topic, agentCode }
+
     @Binding var isShowing: Bool
+    private let reads: Kind
     let onCode: (String) -> Bool
     @StateObject private var camera: TopicQRAuthorization
     @State private var rejected: String?
     @State private var accepted = false
 
-    init(isShowing: Binding<Bool>, onCode: @escaping (String) -> Bool,
+    init(isShowing: Binding<Bool>, reads: Kind = .topic, onCode: @escaping (String) -> Bool,
          camera: TopicQRAuthorization? = nil) {
         _isShowing = isShowing
+        self.reads = reads
         self.onCode = onCode
         _camera = StateObject(wrappedValue: camera ?? TopicQRAuthorization())
     }
@@ -286,7 +290,8 @@ struct TopicQRScannerView: View {
             QRCaptureView(onCode: deliver)
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .bottom) {
-                    Text(rejected.map(Self.rejectionText) ?? String(localized: "Point the camera at a topic's QR code."))
+                    Text(rejected.map(rejection) ?? (reads == .topic ? String(localized: "Point the camera at a topic's QR code.")
+                                                    : String(localized: "Point the camera at the code on your computer.")))
                         .font(.callout)
                         .multilineTextAlignment(.center)
                         .lineLimit(4)
@@ -325,7 +330,7 @@ struct TopicQRScannerView: View {
                         .brandProminentButton()
                 }
                 if let rejected {
-                    Text(Self.rejectionText(rejected))
+                    Text(rejection(rejected))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -334,6 +339,10 @@ struct TopicQRScannerView: View {
             .padding(32)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func rejection(_ code: String) -> String {
+        reads == .topic ? Self.rejectionText(code) : String(localized: "That isn't the code ntf connect shows.")
     }
 
     /// Any code, including a web link, can carry secrets. Never echo rejected input.

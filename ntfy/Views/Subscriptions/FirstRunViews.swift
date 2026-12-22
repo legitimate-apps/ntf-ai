@@ -6,11 +6,12 @@ import UIKit
 import UserNotifications
 
 /// Beside the account button while there are no topics: someone with a code on another screen scans it at once. The
-/// topic then opens, or waits in Add topic, exactly as from a link.
+/// topic then opens, or waits in Add topic, exactly as from a link; the code from `ntf connect` asks before connecting.
 struct ScanTopicButton: View {
     @EnvironmentObject private var store: Store
     @State private var scanning = false
     @State private var route: TopicLinkRoute?
+    @State private var agent: AgentConnectCode?
 
     var body: some View {
         Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder") }
@@ -20,9 +21,13 @@ struct ScanTopicButton: View {
             .sheet(isPresented: $scanning, onDismiss: {
                 // The next screen can't come up while this one is still going down.
                 if let route { TopicInviteCenter.shared.route = route }
+                if let agent { FirstRunCenter.shared.agent = agent }
                 route = nil
+                agent = nil
             }) {
                 TopicQRScannerView(isShowing: $scanning) { code in
+                    agent = AgentConnectCode(code)
+                    if agent != nil { return true }
                     route = TopicLinkRoute.resolve(scanned: code,
                                                    subscriptionURLs: (store.getSubscriptions() ?? []).map { $0.urlString() })
                     return route != nil
@@ -31,10 +36,23 @@ struct ScanTopicButton: View {
     }
 }
 
-/// What the Inbox and Topics show before the first topic: a notification as it looks on a Lock Screen, then the three
-/// ways in. People arrive with ntfy topics, with an agent or app to connect, or with neither, so no way in outranks
-/// another, and the third one needs nothing but this device.
+/// What the Inbox and Topics show before the first topic: a notification as it looks on a Lock Screen, the free account
+/// (operator, 2026-12-21: "the account may be the first thing that we want them to sign up for"), then the three ways in
+/// that need none. People arrive with ntfy topics, with an agent or app to connect, or with neither, so none of those
+/// three outranks another, and the third one needs nothing but this device.
 struct FirstRunView: View {
+    /// What leads: the account for someone without one, and a first private topic for someone who has just made it.
+    enum Lead: Equatable {
+        case account, privateTopic, none
+
+        init(accountsOn: Bool, account: AccountSnapshot) {
+            guard accountsOn else { self = .none; return }
+            if !account.isSignedIn { self = .account } else if case .available = account.privateTopicAvailability, !account.needsSignIn {
+                self = .privateTopic
+            } else { self = .none }
+        }
+    }
+
     enum Choice: String, CaseIterable, Identifiable {
         case topics, connect, test
         var id: String { rawValue }
@@ -63,6 +81,7 @@ struct FirstRunView: View {
         }
     }
 
+    @ObservedObject private var account = AccountFlow.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -74,25 +93,38 @@ struct FirstRunView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
+        let lead = Lead(accountsOn: AccountIntro.isAvailable, account: account.snapshot)
+        return GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // The picture goes first when room is short: the choices are what the screen is for.
-                    if !typeSize.isAccessibilitySize && geometry.size.height > 380 {
+                    if !typeSize.isAccessibilitySize && geometry.size.height > (lead == .none ? 380 : 520) {
                         // Its Approve and Decline look real, so a tap on it shows the real thing.
                         Button { FirstRunCenter.shared.choice = .test } label: {
-                            LockScreenPicture(cards: geometry.size.height > 560 ? 2 : 1)
+                            LockScreenPicture(cards: geometry.size.height > (lead == .none ? 560 : 630) ? 2 : 1)
                         }
                         .buttonStyle(FirstRunPictureStyle())
                         .accessibilityHint(Choice.test.title)
                         .accessibilityIdentifier("first-run-picture")
                         .padding(.bottom, 22)
                     }
-                    Text(String(localized: "Get your first notification"))
+                    Text(lead == .account ? String(localized: "Get started") : String(localized: "Get your first notification"))
                         .font(.system(.title2, design: .rounded).weight(.bold))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, 12)
+                    switch lead {
+                    case .account: accountLead
+                    case .privateTopic:
+                        Button { account.route = .firstTopic } label: {
+                            LeadWayInRow(symbol: "lock.fill", title: String(localized: "New private topic"),
+                                         detail: String(localized: "Only for you and your agents."))
+                        }
+                        .buttonStyle(LeadWayInRowStyle())
+                        .accessibilityIdentifier("first-run-private-topic")
+                        .padding(.bottom, 10)
+                    case .none: EmptyView()
+                    }
                     FirstRunChoices(choices: Choice.allCases) { FirstRunCenter.shared.choice = $0 }
                 }
                 // The large title's margin, as UIKit picks it. On iPad and Mac the stack is already the readable column.
@@ -101,6 +133,32 @@ struct FirstRunView: View {
                 .padding(.bottom, 24 + floatingBarRoom)
             }
         }
+    }
+}
+
+private extension FirstRunView {
+    @ViewBuilder var accountLead: some View {
+        Button { account.route = .signUp } label: {
+            LeadWayInRow(symbol: "lock.shield.fill", title: String(localized: "Create free account"),
+                         detail: String(localized: "Private topics. No email needed."))
+        }
+        .buttonStyle(LeadWayInRowStyle())
+        .accessibilityIdentifier("first-run-account")
+        // Beside each other while they fit; German at a large text size doesn't.
+        let signIn = Button(String(localized: "Sign in")) { account.route = .signIn }
+            .font(.subheadline.weight(.semibold)).foregroundColor(InboxColor.ink)
+            .buttonStyle(.plain).textButtonHover()
+            .accessibilityIdentifier("first-run-sign-in")
+        let without = Text(String(localized: "Or start without one")).font(.subheadline.weight(.semibold)).foregroundColor(.secondary)
+            .accessibilityAddTraits(.isHeader)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) { signIn.frame(minHeight: 44); without }
+            } else {
+                HStack { without; Spacer(minLength: 12); signIn.frame(minHeight: 44) }
+            }
+        }
+        .padding(.top, 6).padding(.bottom, 2)
     }
 }
 
@@ -184,13 +242,61 @@ struct WayInRow<Fill: ShapeStyle>: View {
     }
 }
 
-struct WayInRowStyle: ButtonStyle {
+/// The one way in that leads: `WayInRow` on the solid green the main buttons have, with light text.
+struct LeadWayInRow: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.16)))
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail).font(.subheadline).opacity(0.88)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: AppSymbol.disclosure).font(.footnote.weight(.semibold)).opacity(0.7).accessibilityHidden(true)
+        }
+        .foregroundColor(LockScreenPicture.ink)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 68)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct LeadWayInRowStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         configuration.label
-            .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
+            .background(shape.fill(Color(red: 0x04 / 255, green: 0x78 / 255, blue: 0x57 / 255)))
+            .overlay(shape.fill(Color.black.opacity(configuration.isPressed ? 0.16 : (hovering ? 0.08 : 0))).allowsHitTesting(false))
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+    }
+}
+
+struct WayInRowStyle: ButtonStyle {
+    /// Grouped lists sit on grey, where the usual grey card wouldn't show.
+    var surface = Color(uiColor: .secondarySystemBackground)
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        configuration.label
+            .background(shape.fill(surface))
             .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : (hovering ? 0.04 : 0))))
             .contentShape(shape)
             .onHover { hovering = $0 }
@@ -285,6 +391,8 @@ struct LockScreenPicture: View {
 final class FirstRunCenter: ObservableObject {
     static let shared = FirstRunCenter()
     @Published var choice: FirstRunView.Choice?
+    /// A code from `ntf connect` that was scanned outside a topic's own page.
+    @Published var agent: AgentConnectCode?
 
     init() {
         #if DEBUG
@@ -307,6 +415,11 @@ struct FirstRunSheet: ViewModifier {
                 .environmentObject(store)
                 .environmentObject(delegate)
         }
+        .background(Color.clear.sheet(item: $center.agent) { code in
+            ConnectByCodeView(code: code, picked: AgentConnectTopics.justCopied(store: store, account: AccountFlow.shared.snapshot)) { center.agent = nil }
+                .environmentObject(store)
+                .environmentObject(delegate)
+        })
     }
 }
 
@@ -384,7 +497,7 @@ private struct FirstRunFlow: View {
 }
 
 /// A topic the app makes by itself: a hard-to-guess name on the default server.
-struct FirstRunTopic: Equatable, Codable {
+struct FirstRunTopic: Hashable, Codable {
     let baseUrl: String
     let topic: String
 

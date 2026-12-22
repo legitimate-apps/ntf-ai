@@ -20,6 +20,7 @@ struct SubscriptionAddView: View {
     /// The server picked, linked or pasted; nil for the default.
     @State private var server: String?
     @State private var addingServer = false
+    @State private var madeFirstTopic = false
     
     @State private var showLogin: Bool = false
     @State private var showAccountTopics = false
@@ -215,8 +216,8 @@ struct SubscriptionAddView: View {
         .sheet(isPresented: $showScanner) {
             TopicQRScannerView(isShowing: $showScanner, onCode: handleScannedCode)
         }
-        .sheet(isPresented: $addingServer) {
-            AddServerView(store: store, picksSaved: true, isShowing: $addingServer) { server = $0 }
+        .sheet(isPresented: $addingServer, onDismiss: { if madeFirstTopic { resetAndHide() } }) {
+            AddServerView(store: store, picksSaved: true, isShowing: $addingServer, onFirstTopic: { madeFirstTopic = true }) { server = $0 }
                 .environmentObject(store)
                 .environmentObject(delegate)
         }
@@ -537,6 +538,12 @@ struct SubscriptionAddView: View {
     /// Routes a scanned code exactly as a Universal Link: a topic already subscribed opens, a new one
     /// fills this sheet and still waits for Subscribe. Returns false for a code that isn't a topic address.
     private func handleScannedCode(_ code: String) -> Bool {
+        if let agent = AgentConnectCode(code) {
+            resetAndHide()
+            // Two sheets are going down; the next one can't come up before they have.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { FirstRunCenter.shared.agent = agent }
+            return true
+        }
         let urls = (store.getSubscriptions() ?? []).map { $0.urlString() }
         guard let route = TopicLinkRoute.resolve(scanned: code, subscriptionURLs: urls) else { return false }
         switch route {
