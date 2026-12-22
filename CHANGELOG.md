@@ -14,7 +14,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - Fixed: servers with the same address and topic name share one wake-up address on ntfy.sh, so a home server such as http://192.168.1.10 could get alerts for a stranger's messages (ntfy#2275). When your server says it doesn't have the message, the notification makes no sound, says why, and only the newest one stays.
 - Fixed: iOS sometimes closed notif in the background while it was telling a server which messages you had read. Those reads are now sent only while iOS gives notif time for it.
 - Fixed: a reminder an agent sent in the same moment as your answer brought the question back to Waiting on you.
-- Fixed: a message whose bold or italic text ended in the middle of an emoji could close notif.
+- Fixed: bold or italic text next to some emoji, such as **⚠️**, lost its style or gave it to the wrong characters.
 - The filled buttons in "Open another app?" and "Couldn't open this link" are easier to read in dark mode.
 - The account sheet that opens by itself has "Don't show again". Without it, the sheet comes back once, a month later. On iPad and Mac its margins are even.
 

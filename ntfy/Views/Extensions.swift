@@ -341,7 +341,7 @@ func makeMessageNSAttributedString(
 
     for run in attributed.runs {
         // Never by counting characters: a run can end inside one ("**⚠**" and then the mark that
-        // makes it an emoji), and the count then ran past the end of the text.
+        // makes it an emoji), and the style then landed on the wrong characters or on none.
         let range = NSRange(run.range, in: attributed)
 
         var descriptor = UIFontDescriptor.preferredFontDescriptor(
