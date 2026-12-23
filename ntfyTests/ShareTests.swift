@@ -100,6 +100,22 @@ final class ShareTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
         XCTAssertEqual(try Data(contentsOf: staged), Data("a file".utf8))
     }
+    /// A Mac's Finder hands over a picture as "JPEG image.jpeg" next to its file address.
+    func testPictureKeepsTheNameOfItsFileAddress() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let generic = folder.appendingPathComponent("JPEG image.jpeg"), original = folder.appendingPathComponent("Boiler room.jpg")
+        for file in [generic, original] { try Data([1, 2, 3]).write(to: file) }
+        let provider = NSItemProvider(item: original as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.jpeg.identifier, fileOptions: [], visibility: .all) { callback in
+            callback(generic, false, nil); return nil
+        }
+        let staged = try await ShareItemLoader.load([provider]).fileURL
+        defer { staged.map { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(staged?.deletingPathExtension().lastPathComponent, "Boiler room")
+        XCTAssertEqual(try staged.map { try Data(contentsOf: $0) }, Data([1, 2, 3]))
+    }
     func testUnsupportedAndEmptySharesFailClosed() async throws {
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: "org.example.unsupported", visibility: .all) { callback in

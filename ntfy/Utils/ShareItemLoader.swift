@@ -37,7 +37,8 @@ enum ShareItemLoader {
                     UTType($0)?.conforms(to: .image) == true
                 }) {
                     guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
-                    content.files.append(try await file(provider, type: type, image: true, batch: limitImageMemory))
+                    let staged = try await file(provider, type: type, image: true, batch: limitImageMemory)
+                    content.files.append(await named(staged, like: provider))
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                     guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
                     let url = try await fileURL(provider)
@@ -97,6 +98,16 @@ enum ShareItemLoader {
         if let data = value as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) { return url }
         if let text = value as? String, let url = URL(string: text) { return url }
         throw Failure.unreadable
+    }
+    /// A Mac hands over a picture from the Finder as "JPEG image.jpeg"; its file address still has the real name. The
+    /// staged copy keeps its own extension, which says what the picture was converted to.
+    private static func named(_ staged: URL, like provider: NSItemProvider) async -> URL {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+              let original = try? await fileURL(provider), original.isFileURL else { return staged }
+        let stem = original.deletingPathExtension().lastPathComponent
+        guard !stem.isEmpty, stem != staged.deletingPathExtension().lastPathComponent else { return staged }
+        let target = staged.deletingLastPathComponent().appendingPathComponent(stem).appendingPathExtension(staged.pathExtension)
+        do { try FileManager.default.moveItem(at: staged, to: target); return target } catch { return staged }
     }
     private static func url(_ provider: NSItemProvider, type: String) async throws -> URL {
         if provider.canLoadObject(ofClass: NSURL.self) {

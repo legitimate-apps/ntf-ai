@@ -98,6 +98,27 @@ final class ShareModel: ObservableObject {
     }
 }
 
+/// Send as in the app's own sheets (`ConfirmLabel`, `confirmLook()`): white on dark green from iOS 26, where the system's
+/// own is black on mint in dark mode; words on the bar before that. Those two live in files the extension doesn't compile.
+private struct ShareSendButton: View {
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            button(Color.white).buttonStyle(.glassProminent).tint(Color("BrandControlFill"))
+        } else {
+            button(Color("AccentColor"))
+        }
+    }
+
+    private func button(_ color: Color) -> some View {
+        Button(action: action) {
+            Text(String(localized: "Send")).foregroundColor(enabled ? color : Color("AnswerDisabledLabel"))
+        }.disabled(!enabled).accessibilityIdentifier("share-send")
+    }
+}
+
 private struct ShareView: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var model: ShareModel
@@ -168,8 +189,7 @@ private struct ShareView: View {
                     }.disabled(compose.busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Send")) { model.send(finish: finish) }
-                        .disabled(!model.canSend).accessibilityIdentifier("share-send")
+                    ShareSendButton(enabled: model.canSend) { model.send(finish: finish) }
                 }
             }
             .alert(String(localized: "Discard message?"), isPresented: $discard) {
