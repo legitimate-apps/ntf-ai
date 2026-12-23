@@ -1,6 +1,194 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Share several photos at once": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share several photos at once"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Fotos auf einmal teilen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparte varias fotos a la vez"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagez plusieurs photos d’un coup"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi più foto insieme"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deel meerdere foto’s tegelijk"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnij kilka zdjęć naraz"
+          }
+        }
+      }
+    },
+    "Select up to 10 photos or files, tap Share and choose notif. What you write goes with the first one, and the rest arrive without a sound.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select up to 10 photos or files, tap Share and choose notif. What you write goes with the first one, and the rest arrive without a sound."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle bis zu 10 Fotos oder Dateien, tippe auf Teilen und dann auf notif. Dein Text geht mit dem ersten mit, der Rest kommt lautlos an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige hasta 10 fotos o archivos, toca Compartir y elige notif. Lo que escribas va con el primero y los demás llegan sin sonido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez jusqu’à 10 photos ou fichiers, touchez Partager, puis notif. Votre texte part avec le premier, les autres arrivent sans son."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli fino a 10 foto o file, tocca Condividi e poi notif. Il testo va con il primo, gli altri arrivano senza suono."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies tot 10 foto’s of bestanden, tik op Deel en kies notif. Je tekst gaat met de eerste mee, de rest komt zonder geluid binnen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz do 10 zdjęć lub plików, stuknij Udostępnij i wybierz notif. Twój tekst idzie z pierwszym, a reszta przychodzi bez dźwięku."
+          }
+        }
+      }
+    },
+    "Hear only what matters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hear only what matters"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Wichtiges hören"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Que suene solo lo importante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N’entendre que l’important"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senti solo ciò che conta"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoor alleen wat belangrijk is"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Słysz tylko to, co ważne"
+          }
+        }
+      }
+    },
+    "On a busy topic, open Mute topic and pick what may ring: all messages, high and maximum priority, or only maximum. The rest still arrive, without a sound.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a busy topic, open Mute topic and pick what may ring: all messages, high and maximum priority, or only maximum. The rest still arrive, without a sound."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne bei einem vollen Thema „Thema stummschalten“ und wähle, was klingeln darf: alle Nachrichten, „Hoch und Maximal“ oder „Nur Maximal“. Der Rest kommt weiter an, nur ohne Ton."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un tópico con mucho movimiento, abre «Silenciar tópico» y elige qué puede sonar: todos los mensajes, «Alta y máxima» o «Solo máxima». Los demás siguen llegando, sin sonido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans un sujet chargé, ouvrez « Mettre le sujet en sourdine » et choisissez ce qui peut sonner : tous les messages, « Haute et maximale » ou « Maximale uniquement ». Le reste arrive toujours, sans son."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In un argomento affollato apri «Silenzia argomento» e scegli che cosa può suonare: tutti i messaggi, «Alta e massima» o «Solo massima». Gli altri arrivano comunque, senza suono."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open bij een druk onderwerp ‘Onderwerp dempen’ en kies wat geluid mag maken: alle berichten, ‘Hoog en maximaal’ of ‘Alleen maximaal’. De rest komt gewoon binnen, zonder geluid."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "W ruchliwym temacie otwórz „Wycisz temat” i wybierz, co może dzwonić: wszystkie wiadomości, „Wysoki i maksymalny” albo „Tylko maksymalny”. Reszta nadal dociera, bez dźwięku."
+          }
+        }
+      }
+    },
     "One topic alerts you only for important messages.": {
       "extractionState": "manual",
       "localizations": {
