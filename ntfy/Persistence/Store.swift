@@ -1368,6 +1368,7 @@ class Store: ObservableObject {
             var message = Message(id: rowID, time: row.time, event: "message", topic: topic, message: row.message)
             message.title = row.title
             message.priority = row.priority
+            message.encryption = row.encryptionState
             message.tags = row.tags.map(parseAllTags)
             let actions = row.actionsList()
             message.actions = actions.isEmpty ? nil : actions
@@ -2756,7 +2757,9 @@ class Store: ObservableObject {
             // Another spelling of the same topic can share the push's name: the wake-up is for the row
             // that wants push, not for one kept in the app only (1.45), whose alert would be quiet.
             let wanted = prioritizedMatch.flatMap { match in
-                match.appOnly ? matchingSubscriptions.first { !$0.appOnly && $0.urlHash() == match.urlHash() } : nil
+                matchingSubscriptions.filter { !$0.appOnly && $0.urlHash() == match.urlHash() }
+                    .min { $0.minimumPriority < $1.minimumPriority }
+                    .flatMap { match.appOnly || $0.minimumPriority < match.minimumPriority ? $0 : nil }
             }
 
             match = (wanted ?? prioritizedMatch).flatMap { subscription in

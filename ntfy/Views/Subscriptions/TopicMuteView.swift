@@ -17,7 +17,17 @@ extension TopicMute {
     /// The topic's mute action, in its menus and on its swipe: what it is now, or what it does.
     static func actionTitle(_ subscription: Subscription) -> String {
         if subscription.appOnly { return appOnlyLabel }
-        return isMuted(until: subscription.mutedUntil) ? String(localized: "Mute settings") : String(localized: "Mute topic")
+        return subscription.notifyFor != .all || isMuted(until: subscription.mutedUntil) ? String(localized: "Mute settings") : String(localized: "Mute topic")
+    }
+}
+
+extension TopicMinimum {
+    var title: String {
+        switch self {
+        case .all: return String(localized: "All messages")
+        case .high: return String(localized: "High and maximum")
+        case .maximum: return String(localized: "Maximum only")
+        }
     }
 }
 
@@ -49,6 +59,33 @@ struct TopicMuteView: View {
                     Button(duration.title) { save(duration.deadline()) }
                         .foregroundColor(appOnly ? .secondary : .primary)
                         .disabled(appOnly)
+                }
+            }
+            Section(header: Text(String(localized: "Notify for")), footer:
+                Text(String(localized: "Other messages still arrive, without sound or a banner."))
+                    .opacity(appOnly ? 0 : 1)
+                    .accessibilityHidden(appOnly)
+            ) {
+                ForEach(TopicMinimum.allCases, id: \.rawValue) { choice in
+                    let selected = subscription.notifyFor == choice
+                    Button {
+                        guard !selected else { return }
+                        do { try store.setTopicMinimum(choice, subscription: subscription) }
+                        catch { saveFailed = true }
+                    } label: {
+                        HStack {
+                            Text(choice.title)
+                                .foregroundColor(appOnly ? .secondary : .primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            if selected {
+                                Image(systemName: "checkmark").accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .disabled(appOnly)
                 }
             }
             Section(footer: Text(String(localized: "No notifications at all. Messages show when you open notif."))) {

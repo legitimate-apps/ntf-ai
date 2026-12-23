@@ -315,7 +315,8 @@ struct NotificationListView: View {
                 encrypted: subscription.encrypted,
                 auth: .saved(baseUrl: baseUrl, topic: subscription.topicName(), store: store),
                 sendRefused: sendRefused,
-                quiet: TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly),
+                quiet: TopicMute.isQuiet(until: subscription.mutedUntil, appOnly: subscription.appOnly)
+                    || subscription.notifyFor.silences(3),
                 sendingTest: sendingTest,
                 onTest: sendTestNotification,
                 onConnect: { connecting = true },
@@ -621,7 +622,7 @@ struct TopicPublishHelpView: View {
     let encrypted: Bool
     var auth: PublishCommand.Auth = .none
     var sendRefused = false
-    /// Muted or kept in the app only: this page promises no notification.
+    /// The ordinary priority-3 test will not alert for this topic.
     var quiet = false
     var sendingTest = false
     var onTest: () -> Void = {}

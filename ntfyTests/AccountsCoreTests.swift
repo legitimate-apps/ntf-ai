@@ -684,6 +684,7 @@ final class AccountsCoreTests: XCTestCase {
         let phone = device()
         _ = phone.store.saveSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts")
         let garage = try XCTUnwrap(phone.store.saveSubscription(baseUrl: selfHosted, topic: "garage"))
+        try phone.store.setTopicMinimum(.high, subscription: garage)
         phone.store.updateSubscription(subscription: garage, displayName: "Garage door")
         _ = phone.store.saveSubscription(baseUrl: base, topic: "own")
         try await phone.session.signUp(username: "alex", password: "pw")
@@ -692,7 +693,11 @@ final class AccountsCoreTests: XCTestCase {
                        ["https://ntfy.sh phone-alerts -", "\(selfHosted) garage Garage door"])
 
         let mac = device()
+        let local = mac.store.saveSubscription(baseUrl: base, topic: "own")
+        try mac.store.setTopicMinimum(.maximum, subscription: local)
         try await mac.session.signIn(username: "alex", password: "pw")
+        XCTAssertEqual(mac.store.getSubscription(baseUrl: base, topic: "own")?.notifyFor, .maximum)
+        XCTAssertEqual(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.notifyFor, .all)
         XCTAssertNotNil(mac.store.getSubscription(baseUrl: "https://ntfy.sh", topic: "phone-alerts"))
         XCTAssertEqual(mac.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.customDisplayName, "Garage door")
         XCTAssertNotNil(mac.store.getSubscription(baseUrl: base, topic: "own"))
@@ -702,6 +707,7 @@ final class AccountsCoreTests: XCTestCase {
         await mac.session.sync()
         await phone.session.sync()
         XCTAssertEqual(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.customDisplayName, "Garage", "rename Mac -> phone")
+        XCTAssertEqual(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage")?.notifyFor, .high)
 
         phone.store.updateSubscription(subscription: try XCTUnwrap(phone.store.getSubscription(baseUrl: selfHosted, topic: "garage")),
                                        displayName: "Door")

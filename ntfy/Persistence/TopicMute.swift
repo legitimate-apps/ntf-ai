@@ -37,6 +37,30 @@ enum TopicMuteDuration: String, CaseIterable, Identifiable {
     }
 }
 
+/// Zero keeps the usual priority mapping. Only the two higher levels are selectable.
+enum TopicMinimum: Int16, CaseIterable {
+    case all = 0, high = 4, maximum = 5
+
+    func silences(_ priority: Int?) -> Bool {
+        guard let priority else { return false }
+        return (priority == 0 ? 3 : priority) < Int(rawValue)
+    }
+
+    /// A forwarded wake has no priority. Our server also sends poll_request for
+    /// ordinary messages, but keeps the priority ("0" for the implicit default).
+    /// An encrypted envelope says nothing about the priority inside it.
+    static func priority(in info: [AnyHashable: Any], encryptedTopic: Bool = false) -> Int? {
+        let wake = info["event"] as? String == "poll_request"
+        guard !(wake && encryptedTopic), info["notifLocked"] as? Bool != true,
+              info["encoding"] as? String != TopicEncryption.encodingHeaderValue,
+              !TopicEncryption.isEncrypted(info["message"] as? String) else { return nil }
+        if let value = info["priority"] as? Int ?? Int(info["priority"] as? String ?? "") {
+            return (0...5).contains(value) ? value : nil
+        }
+        return !wake && info["event"] as? String == "message" && info["priority"] == nil ? 3 : nil
+    }
+}
+
 enum TopicMute {
     static func isMuted(until: Date?, now: Date = Date()) -> Bool {
         until.map { $0 > now } ?? false
@@ -66,35 +90,53 @@ enum TopicMute {
 /// handled as a muted topic's is, and the app posts no notification of its own for it. Its messages
 /// are fetched when the app is open. Per device: the account's synced topics don't carry it.
 extension Subscription {
+    var notifyFor: TopicMinimum { TopicMinimum(rawValue: minimumPriority) ?? .all }
+
     /// Rows that want push: every one but those kept in the app only.
     static let wantsPushPredicate = NSPredicate(format: "appOnly == nil OR appOnly == NO")
     /// Rows FCM hasn't confirmed a binding for that still want one: the reconcile queue.
     static let pendingPushPredicate = NSPredicate(format: "(fcmSubscribed == NO OR fcmSubscribed == nil) AND (appOnly == nil OR appOnly == NO)")
 }
 
+struct TopicAlertRule {
+    var muted = false
+    var minimum = TopicMinimum.all
+    var encrypted = false
+
+    func isQuiet(_ info: [AnyHashable: Any]) -> Bool {
+        muted || (minimum != .all && minimum.silences(TopicMinimum.priority(in: info, encryptedTopic: encrypted)))
+    }
+}
+
 extension Store {
     /// Read on a new context, so an already-running NSE sees app writes without waiting for
     /// persistent-history notifications or reusing a registered object's old snapshot.
     /// A topic kept in the app only counts as muted here: a push that still reaches it is passive.
-    func isTopicMuted(baseUrl: String, topic: String, now: Date = Date()) -> Bool {
+    func isTopicMuted(baseUrl: String, topic: String, userInfo: [AnyHashable: Any] = [:], now: Date = Date()) -> Bool {
+        topicAlertRule(baseUrl: baseUrl, topic: topic, now: now).isQuiet(userInfo)
+    }
+
+    func topicAlertRule(baseUrl: String, topic: String, now: Date = Date()) -> TopicAlertRule {
+        guard !container.persistentStoreCoordinator.persistentStores.isEmpty else {
+            return TopicAlertRule(muted: true)
+        }
         let reader = container.newBackgroundContext()
-        var muted = false
+        var rule = TopicAlertRule()
         reader.performAndWait {
-            let request = NSFetchRequest<NSManagedObject>(entityName: "Subscription")
+            let request = Subscription.fetchRequest()
             request.predicate = NSPredicate(format: "baseUrl == %@ AND topic == %@", normalizeBaseUrl(baseUrl), topic)
             request.fetchLimit = 1
             do {
-                let row = try reader.fetch(request).first
-                let until = row?.value(forKey: "mutedUntil") as? Date
-                let appOnly = row?.value(forKey: "appOnly") as? Bool ?? false
-                muted = TopicMute.isQuiet(until: until, appOnly: appOnly, now: now)
+                guard let sub = try reader.fetch(request).first else { return }
+                rule = TopicAlertRule(muted: TopicMute.isQuiet(until: sub.mutedUntil, appOnly: sub.appOnly, now: now),
+                                      minimum: sub.notifyFor, encrypted: sub.encrypted)
             } catch {
                 // A temporarily unavailable store must not let an alert bypass a user's mute.
                 Log.w(Store.tag, "Cannot read topic mute; delivering quietly", error)
-                muted = true
+                rule.muted = true
             }
         }
-        return muted
+        return rule
     }
 
     func isNotificationMuted(userInfo: [AnyHashable: Any], now: Date = Date()) -> Bool {
@@ -105,10 +147,10 @@ extension Store {
             var resolved = userInfo
             resolved["base_url"] = target.baseUrl; resolved["topic"] = target.topic
             return QuietHours.load().isQuiet(userInfo: resolved, now: now)
-                || isTopicMuted(baseUrl: target.baseUrl, topic: target.topic, now: now)
+                || isTopicMuted(baseUrl: target.baseUrl, topic: target.topic, userInfo: userInfo, now: now)
         }
         return QuietHours.load().isQuiet(userInfo: userInfo, now: now)
-            || isTopicMuted(baseUrl: baseUrl ?? Config.appBaseUrl, topic: topic, now: now)
+            || isTopicMuted(baseUrl: baseUrl ?? Config.appBaseUrl, topic: topic, userInfo: userInfo, now: now)
     }
 
     /// Whether the topic is kept in the app only (1.45), read on a new context like the mute. A store
@@ -139,6 +181,15 @@ extension Store {
         }
         if let failure { throw failure }
         quietAlerts.setPaused(appOnly, identity: subscription.objectID.uriRepresentation().absoluteString)
+    }
+
+    func setTopicMinimum(_ choice: TopicMinimum, subscription: Subscription) throws {
+        try context.performAndWait {
+            let previous = subscription.minimumPriority
+            subscription.minimumPriority = choice.rawValue
+            do { try context.save() }
+            catch { subscription.minimumPriority = previous; throw error }
+        }
     }
 
     func setTopicMute(until: Date?, subscription: Subscription) throws {
@@ -186,6 +237,8 @@ struct NotificationPolicySnapshot: Codable, Equatable {
         var mutedUntil: Date?
         /// Kept in the app only (1.45); nil in a snapshot written before it.
         var appOnly: Bool?
+        var minimumPriority: Int16?
+        var encrypted: Bool?
     }
     var topics: [Topic] = []
     /// Which app process took it, and in what order its reads were taken (review-130d D5): a
@@ -221,7 +274,9 @@ struct NotificationPolicySnapshot: Codable, Equatable {
         // Two spellings of one ntfy.sh topic share a hash: one kept in the app only (1.45) must not
         // quiet the other's alert.
         let byHash = topics.filter { $0.hash == name }
-        if let match = byHash.first(where: { $0.appOnly != true }) ?? byHash.first { return match }
+        if let match = byHash.filter({ $0.appOnly != true }).min(by: {
+            ($0.minimumPriority ?? 0) < ($1.minimumPriority ?? 0)
+        }) ?? byHash.first { return match }
         let server = normalizeBaseUrl(userInfo["base_url"] as? String ?? Config.appBaseUrl)
         return topics.first { $0.topic == name && normalizeBaseUrl($0.baseUrl) == server }
     }
@@ -231,6 +286,8 @@ struct NotificationPolicySnapshot: Codable, Equatable {
     func isQuiet(userInfo: [AnyHashable: Any], quietHours: QuietHours, now: Date = Date()) -> Bool {
         guard let topic = resolve(userInfo: userInfo) else { return quietHours.isQuiet(userInfo: userInfo, now: now) }
         if TopicMute.isQuiet(until: topic.mutedUntil, appOnly: topic.appOnly == true, now: now) { return true }
+        let minimum = TopicMinimum(rawValue: topic.minimumPriority ?? 0) ?? .all
+        if TopicAlertRule(minimum: minimum, encrypted: topic.encrypted == true).isQuiet(userInfo) { return true }
         var resolved = userInfo
         resolved["base_url"] = topic.baseUrl; resolved["topic"] = topic.topic
         return quietHours.isQuiet(userInfo: resolved, now: now)
@@ -247,6 +304,9 @@ struct LockedPolicy: Codable, Equatable {
     var muted: [String: Date] = [:]
     /// Topics quiet hours leave alone.
     var exceptions: [String] = []
+    // Optional for 1.48 files. Only hashes with a filter need an entry.
+    var minimums: [String: Int16]?
+    var encryptedWakes: Set<String>?
 
     init(_ policy: NotificationPolicySnapshot, quietHours: QuietHours) {
         self.quietHours = quietHours
@@ -254,6 +314,15 @@ struct LockedPolicy: Codable, Equatable {
         for (hash, topics) in Dictionary(grouping: policy.topics, by: \.hash) {
             // Two spellings of one ntfy.sh topic share a hash: it is quiet only when both are.
             let ends = topics.compactMap { $0.appOnly == true ? .distantFuture : $0.mutedUntil }
+            let wanted = topics.filter { $0.appOnly != true }
+            if let minimum = wanted.map({ $0.minimumPriority ?? 0 }).min(), minimum > 0 {
+                if minimums == nil { minimums = [:] }
+                minimums?[hash] = minimum
+                if wanted.contains(where: { $0.encrypted == true }) {
+                    if encryptedWakes == nil { encryptedWakes = [] }
+                    encryptedWakes?.insert(hash)
+                }
+            }
             if ends.count == topics.count { muted[hash] = ends.min() }
             if topics.contains(where: { quietHours.exceptions.contains(topicUrl(baseUrl: normalizeBaseUrl($0.baseUrl), topic: $0.topic)) }) {
                 exceptions.append(hash)
@@ -264,8 +333,14 @@ struct LockedPolicy: Codable, Equatable {
 
     func isQuiet(userInfo: [AnyHashable: Any], now: Date = Date()) -> Bool {
         let topic = userInfo["topic"] as? String ?? ""
-        let hash = userInfo["event"] as? String == "poll_request" ? topic
-            : topicHash(baseUrl: userInfo["base_url"] as? String ?? Config.appBaseUrl, topic: topic)
+        // A hosted poll names the topic itself, a forwarded one its hash.
+        let forwarded = userInfo["event"] as? String == "poll_request"
+            && (muted[topic] != nil || minimums?[topic] != nil || exceptions.contains(topic))
+        let hash = forwarded ? topic : topicHash(baseUrl: userInfo["base_url"] as? String ?? Config.appBaseUrl, topic: topic)
+        if let raw = minimums?[hash], let minimum = TopicMinimum(rawValue: raw),
+           minimum.silences(TopicMinimum.priority(in: userInfo, encryptedTopic: encryptedWakes?.contains(hash) == true)) {
+            return true
+        }
         if TopicMute.isMuted(until: muted[hash], now: now) { return true }
         return !exceptions.contains(hash) && quietHours.isQuiet(userInfo: userInfo, now: now)
     }
@@ -306,7 +381,9 @@ extension Store {
                 read.topics = subscriptions.compactMap { sub in
                     guard let baseUrl = sub.baseUrl, let topic = sub.topic else { return nil }
                     return .init(baseUrl: baseUrl, topic: topic, hash: sub.urlHash(), mutedUntil: sub.mutedUntil,
-                                 appOnly: sub.appOnly ? true : nil)
+                                 appOnly: sub.appOnly ? true : nil,
+                                 minimumPriority: sub.notifyFor == .all ? nil : sub.minimumPriority,
+                                 encrypted: sub.encrypted ? true : nil)
                 }.sorted { ($0.baseUrl, $0.topic) < ($1.baseUrl, $1.topic) }
                 snapshot = read
             } catch { Log.w(Store.tag, "Cannot read subscriptions; keeping the last notification policy", error) }

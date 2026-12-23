@@ -104,6 +104,7 @@ enum NotificationVerdict: Equatable {
 
 struct NotificationChoices {
     let muted: Int
+    let filtered: Int
     /// Quiet hours in force now, as a title, and what still gets through them.
     let quietTitle: String?
     let exceptions: String?
@@ -113,6 +114,7 @@ struct NotificationChoices {
     init(_ rows: [Subscription], hours: QuietHours, now: Date) {
         let audible = rows.filter { !TopicMute.isQuiet(until: $0.mutedUntil, appOnly: $0.appOnly, now: now) }
         muted = rows.count - audible.count
+        filtered = audible.filter { $0.notifyFor != .all }.count
         guard hours.contains(now) else { quietTitle = nil; exceptions = nil; quiet = nil; return }
         let silenced = audible.filter {
             hours.isQuiet(baseUrl: $0.baseUrl ?? "", topic: $0.topic ?? "", priority: nil, now: now)
@@ -308,6 +310,13 @@ struct NotificationStatusView: View {
                 if verdict.showsChoices {
                     if let quiet = quietTitle == nil ? choices.quiet : choices.exceptions {
                         Text(quiet).font(.subheadline).foregroundColor(.secondary)
+                    }
+                    if choices.filtered == 1 {
+                        Text(String(localized: "One topic alerts you only for important messages."))
+                            .font(.subheadline).foregroundColor(.secondary)
+                    } else if choices.filtered > 1 {
+                        Text(String(localized: "Only important messages alert you on \(choices.filtered) of \(subscriptions.subscriptions.count) topics."))
+                            .font(.subheadline).foregroundColor(.secondary)
                     }
                     if choices.muted > 0 {
                         Text(String(localized: "\(choices.muted) of \(subscriptions.subscriptions.count) topics are muted or kept in the app."))
