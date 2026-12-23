@@ -213,6 +213,70 @@ final class ShareTests: XCTestCase {
         XCTAssertFalse(content.files.contains { FileManager.default.fileExists(atPath: $0.path) })
     }
 
+    func testExpiredSendWaitsForCurrentReplyAndResumesOnlyTheRemainder() async throws {
+        let urls = try sources()
+        defer { try? FileManager.default.removeItem(at: urls[0].deletingLastPathComponent()) }
+        let draft = ComposeModel()
+        defer { draft.close() }
+        draft.accept(await ShareItemLoader.documents(urls))
+        draft.message = "Only once"
+        draft.delay = "30m"
+        let destination = topic()
+        var posts: [ComposeModel.Post] = []
+        var reply: ((Result<Void, TopicPublisher.Failure>) -> Void)?
+        var completed = 0
+        func send(_ activity: SendActivity) {
+            draft.send(to: destination, publish: { post, done in
+                posts.append(post)
+                reply = done
+            }, activity: activity, completion: { completed += 1 })
+        }
+
+        let first = SendActivity()
+        send(first)
+        XCTAssertFalse(first.ended)
+        reply?(.success(()))
+        XCTAssertFalse(first.ended)
+        first.end() // iOS expires the assertion with the second request in flight.
+        XCTAssertTrue(draft.busy)
+        XCTAssertFalse(draft.canSend)
+        reply?(.success(()))
+        XCTAssertEqual(completed, 0)
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(draft.error, String(localized: "Sent \(2) of \(3)."))
+        XCTAssertEqual(draft.files.map(\.lastPathComponent), ["b.pdf"])
+        XCTAssertTrue(draft.canSend)
+
+        let retry = SendActivity()
+        send(retry)
+        first.end() // A late expiry from the previous Send cannot stop this one.
+        XCTAssertFalse(retry.ended)
+        reply?(.success(()))
+        XCTAssertTrue(retry.ended)
+        XCTAssertEqual(completed, 1)
+        XCTAssertTrue(draft.files.isEmpty)
+        XCTAssertEqual(posts.map { $0.options.filename }, ["c.pdf", "a.pdf", "b.pdf"])
+        XCTAssertEqual(posts.map(\.message), ["Only once", "", ""])
+        XCTAssertEqual(posts.map(\.priority), [3, 2, 2])
+        XCTAssertEqual(posts.last?.options.delay, "30m")
+    }
+
+    func testFailedSendEndsActivityAndLeavesFileReadyForRetry() async throws {
+        let urls = try sources()
+        defer { try? FileManager.default.removeItem(at: urls[0].deletingLastPathComponent()) }
+        let draft = ComposeModel()
+        defer { draft.close() }
+        draft.accept(await ShareItemLoader.documents(urls))
+        let activity = SendActivity()
+        draft.send(to: topic(), publish: { _, reply in
+            reply(.failure(.init(message: "offline")))
+        }, activity: activity, completion: { XCTFail("Publish failed") })
+        XCTAssertTrue(activity.ended)
+        XCTAssertTrue(draft.canSend)
+        XCTAssertEqual(draft.fileName, "c.pdf")
+        XCTAssertTrue(draft.error.contains("offline"))
+    }
+
     func testDocumentLimitNamesOnlyOffenderAndMinimumPrioritySurvivesRemoval() async throws {
         let urls = try sources()
         defer { try? FileManager.default.removeItem(at: urls[0].deletingLastPathComponent()) }

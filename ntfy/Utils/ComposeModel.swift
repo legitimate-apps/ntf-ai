@@ -4,6 +4,9 @@ import Foundation
 import Combine
 import ImageIO
 import UniformTypeIdentifiers
+#if !SHARE_EXTENSION
+import UIKit
+#endif
 
 /// The topic remains fixed while composing. No new subscription or credential is created.
 @MainActor
@@ -220,14 +223,26 @@ final class ComposeModel: ObservableObject {
         }, completion: completion)
     }
 
-    func send(to subscription: Subscription, publish: @escaping Publish, completion: @escaping () -> Void) {
+    func send(to subscription: Subscription, publish: @escaping Publish,
+              activity: SendActivity = SendActivity(), completion: @escaping () -> Void) {
         guard canSend else { return }
         busy = true
+        activity.start()
         error = ""
-        sendNext(to: subscription, publish: publish, completion: completion)
+        sendNext(to: subscription, publish: publish, activity: activity, completion: completion)
     }
 
-    private func sendNext(to subscription: Subscription, publish: @escaping Publish, completion: @escaping () -> Void) {
+    private var sentCount: String {
+        String(localized: "Sent \(sent) of \(sent + files.count).")
+    }
+
+    private func sendNext(to subscription: Subscription, publish: @escaping Publish,
+                          activity: SendActivity, completion: @escaping () -> Void) {
+        guard !activity.ended else {
+            busy = false
+            error = sentCount
+            return
+        }
         let baseURL = subscription.baseUrl ?? ""
         let fingerprint = "\(subscription.urlString())|\(message)|\(title)|\(tags)|\(priority)|\(clickURL)|\(attachmentURL)|\(delay)|\(markdown)|\(fileURL?.absoluteString ?? "")"
         if !lastAttempt.isEmpty && fingerprint != lastAttempt {
@@ -240,6 +255,7 @@ final class ComposeModel: ObservableObject {
             case .success:
                 if !self.files.isEmpty { Self.deleteCopy(self.files.removeFirst()) }
                 guard !self.files.isEmpty else {
+                    activity.end()
                     self.busy = false
                     completion()
                     return
@@ -253,15 +269,74 @@ final class ComposeModel: ObservableObject {
                 self.markdown = false
                 self.clickURL = ""
                 self.priority = min(self.priority, 2)
-                self.sendNext(to: subscription, publish: publish, completion: completion)
+                self.sendNext(to: subscription, publish: publish, activity: activity, completion: completion)
             case .failure(let failure):
+                activity.end()
                 self.busy = false
-                let count = String(localized: "Sent \(self.sent) of \(self.sent + self.files.count).")
-                self.error = self.files.isEmpty ? failure.message : "\(count) \(self.fileName)\n\(failure.message)"
+                self.error = self.files.isEmpty ? failure.message : "\(self.sentCount) \(self.fileName)\n\(failure.message)"
             }
         }
     }
 }
+
+#if SHARE_EXTENSION
+/// One assertion per Send. Foundation can call back
+/// concurrently on expiry, even before its worker starts waiting for the last reply.
+final class SendActivity: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var finished = false
+
+    var ended: Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return finished
+    }
+
+    func start() {
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Send message") { expired in
+            if expired {
+                self.end()
+                return
+            }
+            // Only Foundation's background worker waits. The publisher stays on the main actor.
+            self.condition.lock()
+            while !self.finished { self.condition.wait() }
+            self.condition.unlock()
+        }
+    }
+
+    func end() {
+        condition.lock()
+        finished = true
+        condition.broadcast()
+        condition.unlock()
+    }
+}
+
+#else
+/// The app can acquire time synchronously, before a quick switch to Home.
+@MainActor
+final class SendActivity {
+    private var task = UIBackgroundTaskIdentifier.invalid
+    private(set) var ended = false
+
+    nonisolated init() {}
+
+    func start() {
+        task = UIApplication.shared.beginBackgroundTask(withName: "Send message") { [weak self] in
+            self?.end()
+        }
+    }
+
+    func end() {
+        ended = true
+        guard task != .invalid else { return }
+        let id = task
+        task = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+}
+#endif
 
 /// What a photo the person sends goes out as (1.32). The reader is often an AI agent, and agents
 /// read PNG, JPEG, GIF and WebP but not HEIC, the iPhone camera's format; other ntfy clients differ
