@@ -543,6 +543,20 @@ extension TopicMuteTests {
 
         let wake = { (topic: String) -> [String: Any] in ["id": "p1", "time": "1", "event": "poll_request", "topic": topic, "base_url": Config.appBaseUrl] }
         let message = { (topic: String, body: String) -> [String: Any] in ["id": "m1", "time": "1", "event": "message", "topic": topic, "message": body, "priority": "4"] }
+        let check = { (info: [String: Any], body: String, silent: Bool, shown: String) in
+            let content = UNMutableNotificationContent()
+            content.title = "notif"; content.body = body; content.userInfo = info
+            let service = NotificationService()
+            service.makeStore = { nil }
+            let handed = self.expectation(description: "delivered at once")
+            service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { output in
+                XCTAssertEqual(output.sound == nil, silent, "\(info)")
+                XCTAssertEqual(output.interruptionLevel == .passive, silent, "\(info)")
+                XCTAssertEqual(output.body, shown)
+                handed.fulfill()
+            }
+            self.wait(for: [handed], timeout: 3)
+        }
         for (info, body, silent, shown) in [
             (wake(loud.urlHash()), "New message", false, "New message"),
             (wake(quiet.urlHash()), "New message", true, "New message"),
@@ -550,20 +564,11 @@ extension TopicMuteTests {
             (message("hosted-quiet", "The door opened"), "The door opened", true, "The door opened"),
             (message("hosted-loud", "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA"),
              "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA", false, TopicEncryption.lockedPlaceholder),
-        ] {
-            let content = UNMutableNotificationContent()
-            content.title = "notif"; content.body = body; content.userInfo = info
-            let service = NotificationService()
-            service.makeStore = { nil }
-            let handed = expectation(description: "delivered at once")
-            service.didReceive(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { output in
-                XCTAssertEqual(output.sound == nil, silent, "\(info)")
-                XCTAssertEqual(output.interruptionLevel == .passive, silent, "\(info)")
-                XCTAssertEqual(output.body, shown)
-                handed.fulfill()
-            }
-            wait(for: [handed], timeout: 3)
-        }
+        ] { check(info, body, silent, shown) }
+
+        // Updated from 1.47 or older and not opened since: there are no rules for a locked phone yet.
+        try FileManager.default.removeItem(at: files[1])
+        check(message("hosted-loud", "The door opened"), "The door opened", false, "The door opened")
     }
 
     func testADatabaseThatCannotBeReadIsLockedAndAMissingOneIsNot() throws {

@@ -218,14 +218,16 @@ class NotificationService: UNNotificationServiceExtension {
             return content
         }
         var mapped = message ?? Message(id: "", time: 0, event: "message", topic: "")
-        if TopicEncryption.isEncrypted(mapped.message) { mapped.priority = nil }
+        // The envelope's priority can be lower than the one sealed inside, so it never quiets the push.
+        if TopicEncryption.isEncrypted(mapped.message) { mapped.priority = max(mapped.priority ?? 3, 3) }
         content.configureInterruption(message: mapped, criticalEnabled: false, criticalAuthorized: false)
         // A mute or quiet hours holds even before the store opens: the app keeps a small policy
-        // snapshot (hash to topic, mute deadline) for this (review-130c C6).
+        // snapshot (hash to topic, mute deadline) for this (review-130c C6). With neither file readable,
+        // as after an update from 1.47 or older that hasn't been opened yet, the push alerts.
         let stored = NotificationPolicySnapshot.file.load()
         let quiet: Bool
-        if case .unreadable = stored {
-            quiet = LockedPolicy.read()?.isQuiet(userInfo: content.userInfo) ?? true
+        if case .unreadable = stored, let locked = LockedPolicy.read() {
+            quiet = locked.isQuiet(userInfo: content.userInfo)
         } else {
             quiet = (stored.value ?? NotificationPolicySnapshot()).isQuiet(userInfo: content.userInfo, quietHours: QuietHours.load())
         }
