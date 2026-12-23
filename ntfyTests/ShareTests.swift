@@ -113,7 +113,7 @@ final class ShareTests: XCTestCase {
         }
         let staged = try await ShareItemLoader.load([provider]).fileURL
         defer { staged.map { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
-        XCTAssertEqual(staged?.deletingPathExtension().lastPathComponent, "Boiler room")
+        XCTAssertEqual(staged?.lastPathComponent, "Boiler room.jpg")
         XCTAssertEqual(try staged.map { try Data(contentsOf: $0) }, Data([1, 2, 3]))
     }
     func testUnsupportedAndEmptySharesFailClosed() async throws {

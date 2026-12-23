@@ -100,13 +100,15 @@ enum ShareItemLoader {
         throw Failure.unreadable
     }
     /// A Mac hands over a picture from the Finder as "JPEG image.jpeg"; its file address still has the real name. The
-    /// staged copy keeps its own extension, which says what the picture was converted to.
+    /// staged copy keeps its own extension when that says something else (a HEIC is sent as JPEG).
     private static func named(_ staged: URL, like provider: NSItemProvider) async -> URL {
         guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
               let original = try? await fileURL(provider), original.isFileURL else { return staged }
         let stem = original.deletingPathExtension().lastPathComponent
-        guard !stem.isEmpty, stem != staged.deletingPathExtension().lastPathComponent else { return staged }
-        let target = staged.deletingLastPathComponent().appendingPathComponent(stem).appendingPathExtension(staged.pathExtension)
+        let sameKind = UTType(filenameExtension: original.pathExtension) == UTType(filenameExtension: staged.pathExtension)
+        let name = sameKind ? original.lastPathComponent : stem + "." + staged.pathExtension
+        guard !stem.isEmpty, name != staged.lastPathComponent else { return staged }
+        let target = staged.deletingLastPathComponent().appendingPathComponent(name)
         do { try FileManager.default.moveItem(at: staged, to: target); return target } catch { return staged }
     }
     private static func url(_ provider: NSItemProvider, type: String) async throws -> URL {
