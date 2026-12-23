@@ -41862,96 +41862,284 @@
         }
       }
     },
-    "Share a link, text, one photo or one file.": {
+    "Share a link, text or up to 10 photos or files.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share a link, text, one photo or one file."
+            "value": "Share a link, text or up to 10 photos or files."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teile einen Link, Text, ein Foto oder eine Datei."
+            "value": "Teile einen Link, Text oder bis zu 10 Fotos oder Dateien."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparte un enlace, texto, una foto o un archivo."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Condividi un link, del testo, una foto o un file."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udostępnij link, tekst, jedno zdjęcie lub jeden plik."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deel een link, tekst, één foto of één bestand."
+            "value": "Comparte un enlace, texto o hasta 10 fotos o archivos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partagez un lien, du texte, une photo ou un fichier."
+            "value": "Partagez un lien, du texte ou jusqu’à 10 photos ou fichiers."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi un link, del testo o fino a 10 foto o file."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deel een link, tekst of maximaal 10 foto’s of bestanden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnij link, tekst lub do 10 zdjęć lub plików."
           }
         }
       }
     },
-    "Share only one photo or file at a time.": {
+    "Attachments": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share only one photo or file at a time."
+            "value": "Attachments"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Teile jeweils nur ein Foto oder eine Datei."
+            "value": "Anhänge"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparte solo una foto o un archivo a la vez."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Condividi una sola foto o un solo file alla volta."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udostępniaj tylko jedno zdjęcie lub jeden plik naraz."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deel één foto of bestand tegelijk."
+            "value": "Adjuntos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partagez une seule photo ou un seul fichier à la fois."
+            "value": "Pièces jointes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allegati"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bijlagen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Załączniki"
+          }
+        }
+      }
+    },
+    "Choose up to 10 files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose up to 10 files."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle bis zu 10 Dateien aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige hasta 10 archivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez jusqu’à 10 fichiers."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli fino a 10 file."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies maximaal 10 bestanden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz do 10 plików."
+          }
+        }
+      }
+    },
+    "Sending %lld of %lld…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending %lld of %lld…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sende %lld von %lld…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando %lld de %lld…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi de %lld sur %lld…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invio di %lld su %lld…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld van %lld versturen…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wysyłanie %lld z %lld…"
+          }
+        }
+      }
+    },
+    "Sent %lld of %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent %lld of %lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld gesendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han enviado %lld de %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi effectué pour %lld sur %lld."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inviati %lld di %lld."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld van %lld verstuurd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wysłano %lld z %lld."
+          }
+        }
+      }
+    },
+    "Couldn’t open: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open: %lld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht geöffnet: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron abrir: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouverture impossible pour %lld élément(s)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile aprire: %lld"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet geopend: %lld"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się otworzyć: %lld"
           }
         }
       }

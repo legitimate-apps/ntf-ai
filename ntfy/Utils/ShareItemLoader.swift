@@ -3,23 +3,23 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// Loads each representation once. File representations are copied while the provider URL is valid,
-/// without decoding images or materializing attachment data in the extension process.
+/// Copy and prepare one representation at a time while its provider URL is valid.
 enum ShareItemLoader {
     struct Content {
         var message = ""
-        var fileURL: URL?
+        var files: [URL] = []
+        var unreadable = 0
+        var fileURL: URL? { files.first }
 
-        func hasEdits(title: String, message: String, fileURL: URL?) -> Bool {
-            !title.isEmpty || message != self.message || fileURL != self.fileURL
+        func hasEdits(title: String, message: String, files: [URL], sent: Int = 0) -> Bool {
+            !title.isEmpty || message != (sent == 0 ? self.message : "") || !self.files.dropFirst(sent).elementsEqual(files)
         }
     }
     enum Failure: Error {
-        case unsupported, multipleAttachments, unreadable
+        case unsupported, unreadable
         var userMessage: String {
             switch self {
-            case .unsupported: return String(localized: "Share a link, text, one photo or one file.")
-            case .multipleAttachments: return String(localized: "Share only one photo or file at a time.")
+            case .unsupported: return String(localized: "Share a link, text or up to 10 photos or files.")
             case .unreadable: return String(localized: "The shared item could not be opened. Share it again from the original app.")
             }
         }
@@ -28,20 +28,22 @@ enum ShareItemLoader {
     static func load(_ providers: [NSItemProvider]) async throws -> Content {
         guard !providers.isEmpty else { throw Failure.unsupported }
         var content = Content()
-        do {
-            for provider in providers {
+        var lastFailure = Failure.unsupported
+        for provider in providers {
+            if Task.isCancelled { break }
+            do {
                 if let type = provider.registeredTypeIdentifiers.first(where: {
                     UTType($0)?.conforms(to: .image) == true
                 }) {
-                    guard content.fileURL == nil else { throw Failure.multipleAttachments }
-                    content.fileURL = try await file(provider, type: type, image: true)
+                    guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
+                    content.files.append(try await file(provider, type: type, image: true, batch: providers.count > 1))
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                    guard content.fileURL == nil else { throw Failure.multipleAttachments }
+                    guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
                     let url = try await fileURL(provider)
                     guard url.isFileURL else { throw Failure.unreadable }
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    content.fileURL = try ComposeModel.stageImage(url, limit: Int64.max)
+                    content.files.append(try ComposeModel.stageImage(url, limit: Int64.max, batch: providers.count > 1))
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     let url = try await url(provider, type: UTType.url.identifier)
                     guard PublishOptions.webURL(url.absoluteString) else { throw Failure.unsupported }
@@ -54,19 +56,33 @@ enum ShareItemLoader {
                     guard let text else { throw Failure.unreadable }
                     append(text, to: &content.message)
                 } else if let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) == true }) {
-                    guard content.fileURL == nil else { throw Failure.multipleAttachments }
-                    content.fileURL = try await file(provider, type: type)
+                    guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
+                    content.files.append(try await file(provider, type: type))
                 } else {
-                    continue
+                    throw Failure.unsupported
                 }
+            } catch {
+                content.unreadable += 1
+                lastFailure = error as? Failure ?? .unreadable
             }
-            guard !content.message.isEmpty || content.fileURL != nil else { throw Failure.unsupported }
-            return content
-        } catch {
-            if let file = content.fileURL { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-            throw error
         }
+        guard !content.message.isEmpty || !content.files.isEmpty else { throw lastFailure }
+        return content
     }
+
+    /// The document picker hands us security-scoped URLs. Preserve the paperclip's original
+    /// format policy and check the upload limit at publish time, including after a retry.
+    static func documents(_ urls: [URL]) async -> Content {
+        var content = Content()
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do { content.files.append(try ComposeModel.stageFile(url, limit: .max)) }
+            catch { content.unreadable += 1 }
+        }
+        return content
+    }
+
     private static func append(_ text: String, to message: inout String) {
         if !message.isEmpty { message += "\n" }
         message += text
@@ -103,12 +119,12 @@ enum ShareItemLoader {
             }
         }
     }
-    private static func file(_ provider: NSItemProvider, type: String, image: Bool = false) async throws -> URL {
+    private static func file(_ provider: NSItemProvider, type: String, image: Bool = false, batch: Bool = false) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
             provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
                 guard let url else { continuation.resume(throwing: error ?? Failure.unreadable); return }
                 do {
-                    continuation.resume(returning: image ? try ComposeModel.stageImage(url, limit: Int64.max)
+                    continuation.resume(returning: image ? try ComposeModel.stageImage(url, limit: Int64.max, batch: batch)
                                                          : try ComposeModel.stageFile(url, limit: Int64.max))
                 }
                 catch { continuation.resume(throwing: error) }

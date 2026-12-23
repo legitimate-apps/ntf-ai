@@ -6,6 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.49.0
 
+- Share up to 10 photos or files at once from Photos, Files or a topic. The first carries your message and the rest arrive quietly. If one fails, tap Send again to send only what’s left.
 - When a home server answers slowly, for example over a VPN, an alert for a message it doesn't have now says so without a sound, as it already did on a fast one.
 
 ## 1.48.0

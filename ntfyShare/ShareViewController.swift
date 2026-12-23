@@ -38,6 +38,7 @@ final class ShareModel: ObservableObject {
     @Published var selectedURL = ""
     @Published var loading = true
     @Published var inputError = ""
+    private var loadingTask: Task<Void, Never>?
     private var closed = false
     private let defaults = UserDefaults(suiteName: Store.appGroup)!
     init(store: Store) {
@@ -60,10 +61,11 @@ final class ShareModel: ObservableObject {
     }
     func load(_ providers: [NSItemProvider]) {
         selectTopic()
-        Task {
+        loadingTask = Task {
+            defer { loadingTask = nil }
             do {
                 let content = try await ShareItemLoader.load(providers)
-                if let file = content.fileURL { compose.acceptFile(file) }
+                compose.accept(content)
                 guard !closed else { return }
                 original = content
                 compose.message = content.message
@@ -75,13 +77,23 @@ final class ShareModel: ObservableObject {
             }
         }
     }
-    func close() { closed = true; compose.close() }
+    func close(finish: @escaping () -> Void) {
+        guard !closed else { return }
+        closed = true
+        compose.close()
+        // The host can kill us as soon as we finish. Release copies held by the loader first.
+        guard let loadingTask else { return finish() }
+        loadingTask.cancel()
+        Task {
+            await loadingTask.value
+            finish()
+        }
+    }
     func send(finish: @escaping () -> Void) {
         guard canSend, let topic = selected else { return }
         compose.send(subscription: topic, store: store) {
             self.defaults.set(topic.urlString(), forKey: ShareTopicSelection.preferenceKey)
-            self.close()
-            finish()
+            self.close(finish: finish)
         }
     }
 }
@@ -98,6 +110,8 @@ private struct ShareView: View {
     var body: some View {
         NavigationView {
             Form {
+                if !compose.error.isEmpty { errorLabel(compose.error).accessibilityIdentifier("share-error") }
+                if !compose.warning.isEmpty { errorLabel(compose.warning) }
                 if model.topics.isEmpty {
                     Section { Text(String(localized: "Open notif and subscribe to a topic first. Then share this item again.")) }
                 } else {
@@ -106,7 +120,7 @@ private struct ShareView: View {
                             ForEach(model.topics, id: \.objectID) { topic in
                                 Text(model.labels[topic.urlString()] ?? topic.shortDisplayName()).tag(topic.urlString())
                             }
-                        }.accessibilityIdentifier("share-topic")
+                        }.accessibilityIdentifier("share-topic").disabled(compose.sent > 0)
                         if let topic = model.selected, sizeCategory.isAccessibilityCategory {
                             Text(topic.shortDisplayName()).fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("share-selected-topic")
@@ -118,12 +132,16 @@ private struct ShareView: View {
                             .accessibilityIdentifier("share-title")
                         messageEditor
                             .accessibilityLabel(String(localized: "Message")).accessibilityIdentifier("share-message")
-                    }
-                    if let fileURL = compose.fileURL {
-                        Section(header: Text(String(localized: "Attachment"))) {
-                            AttachmentChip(url: fileURL, name: compose.fileName, remove: compose.removeFile)
+                    }.disabled(compose.sent > 0)
+                    if !compose.files.isEmpty {
+                        Section(header: Text(compose.files.count == 1 ? String(localized: "Attachment") : String(localized: "Attachments"))) {
+                            ComposeAttachments(model: compose)
                             if model.encrypted {
-                                Text(String(localized: "Attachments are unavailable for encrypted topics. Remove the attachment to send text or a link."))
+                                if compose.files.count == 1 {
+                                    Text(String(localized: "Attachments are unavailable for encrypted topics. Remove the attachment to send text or a link."))
+                                } else {
+                                    Text(String(localized: "Encrypted topics can't have attachments."))
+                                }
                             } else if let limit = compose.attachmentLimit {
                                 Text(String(localized: "Available upload size: \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file))"))
                                     .font(.caption).foregroundColor(.secondary)
@@ -136,16 +154,17 @@ private struct ShareView: View {
                 }
                 if model.loading { ProgressView(String(localized: "Loading shared item…")) }
                 if !model.inputError.isEmpty { errorLabel(model.inputError).accessibilityIdentifier("share-input-error") }
-                if !compose.error.isEmpty { errorLabel(compose.error).accessibilityIdentifier("share-error") }
-                if compose.busy { ProgressView(String(localized: "Sending…")) }
             }
             .disabled(compose.busy || model.loading)
+            .safeAreaInset(edge: .top) {
+                if compose.busy { ProgressView(compose.sendingLabel).padding(8).background(.regularMaterial) }
+            }
             .navigationTitle(String(localized: "Share to notif"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "Cancel")) {
-                        if model.original.hasEdits(title: compose.title, message: compose.message, fileURL: compose.fileURL) { discard = true } else { close() }
+                        if model.original.hasEdits(title: compose.title, message: compose.message, files: compose.files, sent: compose.sent) { discard = true } else { close() }
                     }.disabled(compose.busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -162,7 +181,7 @@ private struct ShareView: View {
             .tint(Color("AccentColor"))
             .toggleStyle(SwitchToggleStyle(tint: Color("BrandControlFill")))
     }
-    private func close() { model.close(); finish() }
+    private func close() { model.close(finish: finish) }
 
     /// Same as Compose's message field: a vertical text field lines up with the title above it,
     /// where a TextEditor's own inset pushed the text 6 pt in.

@@ -49,31 +49,34 @@ struct ComposeSheetView: View {
     var body: some View {
         NavigationView {
             Form {
-                // In the order the message renders: title, then body, then what's attached.
-                Section(footer: attachmentFooter) {
-                    TextField(String(localized: "Title (optional)"), text: $model.title)
-                        .accessibilityIdentifier("compose-title")
-                    messageEditor
-                        .accessibilityLabel(String(localized: "Message"))
-                        .accessibilityIdentifier("compose-message")
-                    if !encrypted {
-                        attachmentRow
-                    }
-                }
-                Section {
-                    DisclosureGroup(String(localized: "Options"), isExpanded: $showOptions) { options }
-                }
                 if !model.error.isEmpty {
                     Section {
                         Label(model.error, systemImage: "exclamationmark.triangle")
                             .foregroundColor(InboxColor.error).accessibilityIdentifier("compose-error")
                     }
                 }
-                if model.busy {
-                    Section { ProgressView(String(localized: "Sending…")) }
+                if !model.warning.isEmpty {
+                    Section { Label(model.warning, systemImage: "exclamationmark.triangle") }
+                }
+                // In the order the message renders: title, then body, then what's attached.
+                Section(footer: attachmentFooter) {
+                    TextField(String(localized: "Title (optional)"), text: $model.title)
+                        .accessibilityIdentifier("compose-title").disabled(model.sent > 0)
+                    messageEditor
+                        .accessibilityLabel(String(localized: "Message"))
+                        .accessibilityIdentifier("compose-message").disabled(model.sent > 0)
+                    if !encrypted || !model.files.isEmpty {
+                        attachmentRow
+                    }
+                }
+                Section {
+                    DisclosureGroup(String(localized: "Options"), isExpanded: $showOptions) { options.disabled(model.sent > 0) }
                 }
             }
-            .disabled(model.busy)
+            .disabled(model.busy || model.preparing)
+            .safeAreaInset(edge: .top) {
+                if model.busy { ProgressView(model.sendingLabel).padding(8).background(.regularMaterial) }
+            }
             .navigationBarTitleDisplayMode(.inline)
             // The topic is the title, its short address the subtitle, in the same format as the
             // topic list (no scheme).
@@ -100,7 +103,7 @@ struct ComposeSheetView: View {
                         ConfirmLabel(title: String(localized: "Send"))
                     }
                         .confirmLook()
-                        .disabled(!model.canSend).accessibilityIdentifier("compose-send")
+                        .disabled(!model.canSend || (encrypted && !model.files.isEmpty)).accessibilityIdentifier("compose-send")
                         // Cmd-Return sends, as in Mail; Return stays a new line in the message.
                         .keyboardShortcut(.return, modifiers: .command)
                 }
@@ -112,20 +115,19 @@ struct ComposeSheetView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .brandSwitchStyle()
-        .interactiveDismissDisabled(model.busy || model.dirty)
+        .interactiveDismissDisabled(model.busy || model.dirty || model.preparing)
         .onChange(of: model.error) { error in
             guard !error.isEmpty else { return }
             haptics.play(.failure)
             UIAccessibility.post(notification: .announcement, argument: error)
         }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item]) { model.selectFile($0) }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) {
+            model.selectFiles($0)
+        }
         .sheet(isPresented: $showPhotos) {
-            ComposePhotoPicker(limit: model.attachmentLimit ?? 0, cancel: { showPhotos = false }) { result in
+            ComposePhotoPicker { providers in
                 showPhotos = false
-                switch result {
-                case .success(let url): model.acceptFile(url)
-                case .failure(let failure): model.error = failure.userMessage
-                }
+                model.selectPhotos(providers)
             }
         }
     }
@@ -153,8 +155,8 @@ struct ComposeSheetView: View {
     /// thumbnail or file chip with a remove control in their place.
     @ViewBuilder
     private var attachmentRow: some View {
-        if let fileURL = model.fileURL {
-            AttachmentChip(url: fileURL, name: model.fileName, remove: model.removeFile)
+        if !model.files.isEmpty {
+            ComposeAttachments(model: model)
         } else {
             HStack(spacing: 4) {
                 Button { attach { showPhotos = true } } label: {
@@ -172,7 +174,7 @@ struct ComposeSheetView: View {
                 .accessibilityIdentifier("compose-file")
                 .disabled(!model.attachmentURL.isEmpty)
                 Spacer(minLength: 0)
-                if model.loadingLimits { ProgressView() }
+                if model.loadingLimits || model.preparing { ProgressView() }
             }
             .font(.title3)
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 16))
@@ -213,14 +215,13 @@ struct ComposeSheetView: View {
 
 /// The system photo picker grants just the selected item; no library entitlement is needed.
 private struct ComposePhotoPicker: UIViewControllerRepresentable {
-    let limit: Int64
-    let cancel: () -> Void
-    let completion: (Result<URL, ApiService.PublishError>) -> Void
+    let completion: ([NSItemProvider]) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
-        configuration.selectionLimit = 1
+        configuration.selectionLimit = ComposeModel.maxFiles
+        configuration.selection = .ordered
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = context.coordinator
         return picker
@@ -230,15 +231,7 @@ private struct ComposePhotoPicker: UIViewControllerRepresentable {
         let parent: ComposePhotoPicker
         init(_ parent: ComposePhotoPicker) { self.parent = parent }
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-            guard let provider = results.first?.itemProvider else { parent.cancel(); return }
-            provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
-                let result: Result<URL, ApiService.PublishError>
-                if let url {
-                    do { result = .success(try ComposeModel.stageImage(url, limit: self.parent.limit)) }
-                    catch { result = .failure((error as? ApiService.PublishError) ?? .attachmentUnreadable) }
-                } else { result = .failure(.attachmentUnreadable) }
-                DispatchQueue.main.async { self.parent.completion(result) }
-            }
+            parent.completion(results.map(\.itemProvider))
         }
     }
 }

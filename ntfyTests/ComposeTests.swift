@@ -267,6 +267,17 @@ final class OutgoingImageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: heic.path), "only the JPEG is left to send")
     }
 
+    func testLargeBatchHEICStillSendsAnUprightJPEGWithoutGPS() throws {
+        let heic = try image("camera.heic", .heic, width: 8064, height: 6048, orientation: 6)
+        let staged = try ComposeModel.stageImage(heic, limit: .max, batch: true)
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
+        let result = read(staged)
+        XCTAssertEqual(result.type, UTType.jpeg.identifier)
+        XCTAssertGreaterThan(result.height, result.width)
+        XCTAssertFalse(result.gps)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: heic.path))
+    }
+
     func testOtherFormatsConvertAndHugePhotosShrinkToTheLimit() throws {
         let tiff = try image("scan.tiff", .tiff, width: OutgoingImage.maxPixelSize + 904, height: 100)
         let result = read(OutgoingImage.prepare(tiff))
@@ -429,7 +440,7 @@ final class ComposePresentationTests: XCTestCase {
         XCTAssertNotEqual(staged, source)
         let model = ComposeModel(); model.acceptFile(staged)
         XCTAssertEqual(model.fileName, source.lastPathComponent)
-        model.removeFile()
+        model.removeFile(staged)
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         let late = try ComposeModel.stage(source, limit: 9)
