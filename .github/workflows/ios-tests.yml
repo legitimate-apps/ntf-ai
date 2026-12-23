@@ -12,9 +12,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  # By hand, for one branch: gh workflow run ios-tests.yml --ref BRANCH -f tests="ShareTests ComposeTests/testX"
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Test classes or Class/testMethod in ntfyTests, separated by spaces. Empty runs the whole suite."
+        required: false
+        default: ""
 
 concurrency:
-  group: ios-tests-${{ github.ref }}
+  group: ios-tests-${{ github.ref }}-${{ inputs.tests }}
   cancel-in-progress: true
 
 permissions:
@@ -82,8 +89,15 @@ jobs:
         # still fails the job, and the summary names each test that needed its second try.
         env:
           SIM_UDID: ${{ steps.sim.outputs.udid }}
+          TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
+          if [[ ! "$TESTS" =~ ^[A-Za-z0-9_/\ ]*$ ]]; then
+            echo "::error::tests takes class names or Class/testMethod, separated by spaces."
+            exit 1
+          fi
+          only=()
+          for name in $TESTS; do only+=("-only-testing:ntfyTests/$name"); done
           xcodebuild \
             -project ntfy.xcodeproj \
             -scheme ntfy \
@@ -92,6 +106,7 @@ jobs:
             -parallel-testing-enabled NO \
             -retry-tests-on-failure -test-iterations 2 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ENABLE_DEBUG_DYLIB=NO \
+            ${only[@]+"${only[@]}"} \
             test 2>&1 | tee "$RUNNER_TEMP/test.log"
 
       - name: Test summary
