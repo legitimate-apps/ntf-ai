@@ -284,6 +284,7 @@ final class ComposeModel: ObservableObject {
 /// concurrently on expiry, even before its worker starts waiting for the last reply.
 final class SendActivity: @unchecked Sendable {
     private let condition = NSCondition()
+    private var granted = false
     private var finished = false
 
     var ended: Bool {
@@ -294,14 +295,18 @@ final class SendActivity: @unchecked Sendable {
 
     func start() {
         ProcessInfo.processInfo.performExpiringActivity(withReason: "Send message") { expired in
+            self.condition.lock()
+            defer { self.condition.unlock() }
             if expired {
-                self.end()
+                // Refused from the start is not running out: the batch goes on, as it would without this.
+                guard self.granted else { return }
+                self.finished = true
+                self.condition.broadcast()
                 return
             }
             // Only Foundation's background worker waits. The publisher stays on the main actor.
-            self.condition.lock()
+            self.granted = true
             while !self.finished { self.condition.wait() }
-            self.condition.unlock()
         }
     }
 
