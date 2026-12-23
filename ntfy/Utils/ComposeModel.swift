@@ -193,7 +193,12 @@ final class ComposeModel: ObservableObject {
         Self.deleteCopy(files.remove(at: index))
         error = ""
         if files.isEmpty {
-            sent = 0
+            if sent > 0 {
+                // After abandoning the rest, a new message starts at normal priority, now.
+                sent = 0
+                priority = 3
+                delay = ""
+            }
             warning = ""
         }
     }

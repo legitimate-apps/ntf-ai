@@ -247,6 +247,20 @@ final class ShareTests: XCTestCase {
         send()
         XCTAssertEqual(delivered, ["c.pdf", "b.pdf"])
         XCTAssertTrue(urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+
+        let next = ComposeModel()
+        defer { next.close() }
+        next.accept(await ShareItemLoader.documents(urls))
+        next.delay = "30m"
+        next.send(to: destination, publish: { post, reply in
+            if post.options.filename == "c.pdf" { reply(.success(())) }
+            else { reply(.failure(.init(message: "offline"))) }
+        }, completion: { XCTFail("Stopped at the second file") })
+        XCTAssertEqual(next.sent, 1)
+        for file in next.files { next.removeFile(file) }
+        XCTAssertFalse(next.dirty)
+        XCTAssertEqual(next.priority, 3)
+        XCTAssertTrue(next.delay.isEmpty)
     }
     func testTopicSelectionRemembersServerAndFallsBackAfterDeletion() {
         let a = topic("same", base: "https://a.example.org"), b = topic("same", base: "https://b.example.org")
@@ -423,14 +437,23 @@ final class ShareItemLoaderAuditTests: XCTestCase {
     }
 
     func testAuxiliaryUnsupportedProviderDoesNotAbortValidShare() async throws {
-        let text = NSItemProvider(object: "Hello from app" as NSString)
+        let link = NSItemProvider(object: URL(string: "https://example.org/place")! as NSURL)
         let auxiliary = NSItemProvider()
         auxiliary.registerDataRepresentation(forTypeIdentifier: "org.example.auxiliary-metadata", visibility: .all) { cb in
             cb(Data([1, 2, 3]), nil)
             return nil
         }
 
-        let content = try await ShareItemLoader.load([text, auxiliary])
-        XCTAssertEqual(content.message, "Hello from app")
+        let text = NSItemProvider(object: "Hello from app" as NSString)
+        let sharedText = try await ShareItemLoader.load([text, auxiliary])
+        XCTAssertEqual(sharedText.message, "Hello from app")
+        let content = try await ShareItemLoader.load([link, auxiliary])
+        XCTAssertEqual(content.message, "https://example.org/place")
+        XCTAssertEqual(content.unreadable, 0)
+        await MainActor.run {
+            let draft = ComposeModel()
+            draft.accept(content)
+            XCTAssertTrue(draft.warning.isEmpty)
+        }
     }
 }

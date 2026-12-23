@@ -25,8 +25,9 @@ enum ShareItemLoader {
         }
     }
 
-    static func load(_ providers: [NSItemProvider]) async throws -> Content {
+    static func load(_ providers: [NSItemProvider], inExtension: Bool = false) async throws -> Content {
         guard !providers.isEmpty else { throw Failure.unsupported }
+        let limitImageMemory = inExtension && providers.count > 1
         var content = Content()
         var lastFailure = Failure.unsupported
         for provider in providers {
@@ -36,14 +37,14 @@ enum ShareItemLoader {
                     UTType($0)?.conforms(to: .image) == true
                 }) {
                     guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
-                    content.files.append(try await file(provider, type: type, image: true, batch: providers.count > 1))
+                    content.files.append(try await file(provider, type: type, image: true, batch: limitImageMemory))
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                     guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
                     let url = try await fileURL(provider)
                     guard url.isFileURL else { throw Failure.unreadable }
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    content.files.append(try ComposeModel.stageImage(url, limit: Int64.max, batch: providers.count > 1))
+                    content.files.append(try ComposeModel.stageImage(url, limit: Int64.max, batch: limitImageMemory))
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     let url = try await url(provider, type: UTType.url.identifier)
                     guard PublishOptions.webURL(url.absoluteString) else { throw Failure.unsupported }
@@ -59,7 +60,8 @@ enum ShareItemLoader {
                     guard content.files.count < ComposeModel.maxFiles else { throw Failure.unreadable }
                     content.files.append(try await file(provider, type: type))
                 } else {
-                    throw Failure.unsupported
+                    // Hosts may include private metadata alongside a perfectly readable link.
+                    continue
                 }
             } catch {
                 content.unreadable += 1

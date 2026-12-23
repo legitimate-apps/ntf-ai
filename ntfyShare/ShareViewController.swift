@@ -64,7 +64,7 @@ final class ShareModel: ObservableObject {
         loadingTask = Task {
             defer { loadingTask = nil }
             do {
-                let content = try await ShareItemLoader.load(providers)
+                let content = try await ShareItemLoader.load(providers, inExtension: true)
                 compose.accept(content)
                 guard !closed else { return }
                 original = content
