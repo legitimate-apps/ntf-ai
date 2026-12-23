@@ -19,7 +19,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En un tema solo recibes avisos de mensajes importantes."
+            "value": "En un tópico solo recibes avisos de mensajes importantes."
           }
         },
         "fr": {
@@ -301,7 +301,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En %lld de %lld temas solo recibes avisos de mensajes importantes."
+            "value": "En %lld de %lld tópicos solo recibes avisos de mensajes importantes."
           }
         },
         "fr": {
