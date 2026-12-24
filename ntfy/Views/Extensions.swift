@@ -96,6 +96,16 @@ func markdownSegments(_ source: String) -> [MarkdownSegment] {
     return segments
 }
 
+extension AttributedString {
+    /// A written link's label can hide where it goes, so it stays a link only when `ClickURL` allows it. The message's
+    /// page does the same (`MarkdownDocument`).
+    mutating func dropLinksThatCannotOpen() {
+        for range in runs.filter({ $0.link != nil && ClickURL.url(from: $0.link?.absoluteString) == nil }).map(\.range) {
+            self[range].link = nil
+        }
+    }
+}
+
 private func renderInlineMarkdown(_ source: String) -> AttributedString {
     if #available(iOS 15.0, *) {
         if var attributed = try? AttributedString(
@@ -103,6 +113,7 @@ private func renderInlineMarkdown(_ source: String) -> AttributedString {
             options: AttributedString.MarkdownParsingOptions(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace,
                 failurePolicy: .returnPartiallyParsedIfPossible)) {
+            attributed.dropLinksThatCannotOpen()
             // Foundation's markdown parser only links [text](url)/<url>, never a bare
             // "https://…", so a bare URL in a markdown message rendered dead while the
             // exact same text as plain text was tappable. Run the same detector pass the

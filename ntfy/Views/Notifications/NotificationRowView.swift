@@ -472,6 +472,7 @@ struct NotificationRowView: View {
     }
     
     private func openMessageURL(_ url: URL) {
+        guard AppLink.refusedKind(url.scheme) == nil else { return }
         if InAppBrowser.shouldOpen(url, enabled: UserDefaults.standard.bool(forKey: InAppBrowser.preferenceKey)) {
             browserURL = url
         } else { openURL(url) }

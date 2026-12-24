@@ -44,6 +44,11 @@ final class AppLinkTests: XCTestCase {
         // Foundation's Markdown links the web address inside it, which opens the browser like any other.
         XCTAssertEqual(links(install, "text/markdown"), ["https://x.example/m.plist"])
         XCTAssertEqual(links("Read file:///etc/hosts"), [])
+        let written = "[Install](itms-services://?action=download-manifest&url=https://x.example/m.plist) [run](shortcuts://run-shortcut?name=x) [docs](https://ntfy.sh/docs)"
+        XCTAssertEqual(links(written, "text/markdown"), ["https://ntfy.sh/docs"])
+        // One formatted line is shown as the message's title.
+        let title = MessageDisplay(title: written, body: "", markdown: true).titleText
+        XCTAssertEqual(title?.runs.compactMap { $0.link?.absoluteString }, ["https://ntfy.sh/docs"])
         XCTAssertEqual(links("See https://ntfy.sh/docs now"), ["https://ntfy.sh/docs"])
         let testFlight = "itms-beta://beta.itunes.apple.com/v1/app/1"
         XCTAssertEqual(AppLink.decide(testFlight), .ask(url(testFlight)))

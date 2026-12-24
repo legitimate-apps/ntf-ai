@@ -63,7 +63,8 @@ struct MessageDisplay: Equatable {
 
     var titleText: AttributedString? {
         guard let title else { return nil }
-        if markdown, let parsed = try? AttributedString(markdown: title, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+        if markdown, var parsed = try? AttributedString(markdown: title, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+            parsed.dropLinksThatCannotOpen()
             return parsed
         }
         return AttributedString(title)
@@ -1415,6 +1416,7 @@ struct LinkOpener: ViewModifier {
     }
 
     static func open(_ target: URL, browserURL: Binding<URL?>, openURL: OpenURLAction) {
+        guard AppLink.refusedKind(target.scheme) == nil else { return }
         if InAppBrowser.shouldOpen(target, enabled: UserDefaults.standard.bool(forKey: InAppBrowser.preferenceKey)) {
             browserURL.wrappedValue = target
         } else {
