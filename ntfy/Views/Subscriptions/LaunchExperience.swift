@@ -30,6 +30,10 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
+        ReleaseNotes(version: "1.49.1", notes: [
+            Note(symbol: "hand.tap", title: String(localized: "Fixed: a freeze after a tap"),
+                 text: String(localized: "After you tapped a notification whose link opens another app, notif could stop reacting until you closed and reopened it. Now it asks about the link, and everything keeps working."))
+        ]),
         ReleaseNotes(version: "1.49.0", notes: [
             Note(symbol: "photo.on.rectangle.angled", title: String(localized: "Share several photos at once"),
                  text: String(localized: "Select up to 10 photos or files, tap Share and choose notif. What you write goes with the first one, and the rest arrive without a sound.")),

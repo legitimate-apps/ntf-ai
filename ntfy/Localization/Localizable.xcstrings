@@ -49823,6 +49823,100 @@
         }
       }
     },
+    "Fixed: a freeze after a tap": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed: a freeze after a tap"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behoben: notif hing nach einem Tippen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corregido: la app se quedaba bloqueada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrigé : l’app restait bloquée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risolto: l’app restava bloccata"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgelost: de app liep vast na een tik"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naprawiono: aplikacja się zawieszała"
+          }
+        }
+      }
+    },
+    "After you tapped a notification whose link opens another app, notif could stop reacting until you closed and reopened it. Now it asks about the link, and everything keeps working.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you tapped a notification whose link opens another app, notif could stop reacting until you closed and reopened it. Now it asks about the link, and everything keeps working."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachdem du auf eine Mitteilung getippt hattest, deren Link eine andere App öffnet, reagierte notif manchmal nicht mehr, bis du es geschlossen und neu geöffnet hast. Jetzt fragt es nach dem Link, und alles funktioniert weiter."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de tocar una notificación cuyo enlace abre otra app, notif podía dejar de responder hasta que la cerrabas y volvías a abrirla. Ahora pregunta por el enlace y todo sigue funcionando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après avoir touché une notification dont le lien ouvre une autre app, notif pouvait ne plus réagir jusqu’à ce que vous la fermiez et la rouvriez. Maintenant, l’app pose la question pour le lien et tout continue de fonctionner."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dopo aver toccato una notifica il cui link apre un’altra app, notif poteva non rispondere più finché non la chiudevi e riaprivi. Ora chiede del link e tutto continua a funzionare."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadat je op een melding tikte waarvan de link een andere app opent, reageerde notif soms niet meer tot je de app sloot en opnieuw opende. Nu vraagt notif naar de link en blijft alles werken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po stuknięciu powiadomienia, którego link otwiera inną aplikację, notif mógł przestać reagować, dopóki nie zamknięto go i nie otwarto ponownie. Teraz pyta o link i wszystko działa dalej."
+          }
+        }
+      }
+    },
     "Even on normal ntfy, anyone who knows the name can read and send messages, so make it hard to guess.": {
       "extractionState": "manual",
       "localizations": {
