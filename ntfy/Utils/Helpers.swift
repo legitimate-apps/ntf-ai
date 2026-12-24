@@ -232,10 +232,19 @@ enum AppLink {
         case refuse
     }
 
-    /// Never opened, asked or not: scripts, local files and data, installs and the Settings app.
-    static let refusedSchemes: Set<String> = [
-        "file", "javascript", "data", "blob", "about", "vbscript", "itms-services", "prefs", "app-prefs", "app-settings"
-    ]
+    /// Never opened, asked or not: scripts, local files and data, the Settings app, and links that install an app.
+    private static let refusedSchemes: Set<String> = ["file", "javascript", "data", "blob", "about", "vbscript", "app-settings"]
+    /// Apple's own links that only open the App Store or TestFlight.
+    private static let storeSchemes: Set<String> = ["itms", "itmss", "itms-apps", "itms-appss", "itms-beta"]
+
+    /// The kind of link that never opens (`file`, `itms`, `prefs`), nil for any other. Install links and Settings links
+    /// are matched by their family: App Review rejected 1.48 (2.5.2) for naming the install scheme, even to refuse it.
+    static func refusedKind(_ scheme: String?) -> String? {
+        guard let scheme = scheme?.lowercased() else { return nil }
+        if refusedSchemes.contains(scheme) { return scheme }
+        if scheme.hasPrefix("itms"), !storeSchemes.contains(scheme) { return "itms" }
+        return scheme == "prefs" || scheme.hasSuffix("-prefs") ? "prefs" : nil
+    }
 
     /// These run whatever shortcut the link names, so they are asked every time.
     static let askedEveryTime: Set<String> = ["shortcuts", "workflow"]
@@ -258,7 +267,7 @@ enum AppLink {
               !text.unicodeScalars.contains(where: isHidden),
               let colon = text.firstIndex(of: ":") else { return .refuse }
         let scheme = text[..<colon].lowercased()
-        guard isScheme(scheme), !refusedSchemes.contains(scheme), !ownSchemes.contains(scheme),
+        guard isScheme(scheme), refusedKind(scheme) == nil, !ownSchemes.contains(scheme),
               // A web link ClickURL refused (no host) stays refused.
               scheme != "http", scheme != "https",
               // Something after the scheme: `app:` and `app://` name no place.
@@ -284,8 +293,8 @@ enum AppLink {
         guard decide(raw) == .refuse else { return nil }
         let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let scheme = text.prefix { $0 != ":" }.lowercased()
-        guard text.contains(":"), refusedSchemes.contains(scheme) || ownSchemes.contains(scheme) else { return .broken }
-        return .scheme(scheme)
+        guard text.contains(":"), let kind = refusedKind(scheme) ?? (ownSchemes.contains(scheme) ? scheme : nil) else { return .broken }
+        return .scheme(kind)
     }
 
     /// A sender's short text (a button's label) as it can sit inside one of the app's own sentences: on

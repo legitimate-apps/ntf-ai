@@ -10,6 +10,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 - On a busy topic, choose High and maximum or Maximum only under Mute topic. Other messages still arrive without sound or a banner.
 - When a home server answers slowly, for example over a VPN, an alert for a message it doesn't have now says so without a sound, as it already did on a fast one.
 - On a Mac, pictures shared from the Finder keep their file names.
+- A link in a message that would install an app from outside the App Store, or open a file, is plain text and can't be tapped. Buttons with such a link were already left out.
 
 ## 1.48.0
 

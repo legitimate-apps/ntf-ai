@@ -126,8 +126,9 @@ private enum MessageLinkDetection {
 private func detectedMessageLinks(in source: String) -> [(range: NSRange, url: URL)] {
     let text = source as NSString
     let fullRange = NSRange(location: 0, length: text.length)
+    // A link that never opens (an install link, a file) stays plain text.
     var links = MessageLinkDetection.detector?.matches(in: source, range: fullRange).compactMap { match in
-        match.url.map { (range: match.range, url: $0) }
+        match.url.flatMap { AppLink.refusedKind($0.scheme) == nil ? (range: match.range, url: $0) : nil }
     } ?? []
     // Short links keep the detector's behavior. Repetitive query values can
     // trigger prefix-only detection below 1 KB, so check tokens above 512 UTF-16 units.
