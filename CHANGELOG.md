@@ -4,6 +4,11 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.49.1
+
+- Fixed: tapping a notification whose link opens another app could leave notif not reacting to any tap until you closed and reopened it (since 1.46). The topic opens and the question "Open another app?" stays up.
+- Add topic, with ntfy.sh or ntf-ai.app: "Even on normal ntfy, anyone who knows the name can read and send messages, so make it hard to guess."
+
 ## 1.49.0
 
 - Share up to 10 photos or files at once from Photos, Files or a topic. The first carries your message and the rest arrive quietly. If one fails, tap Send again to send only what’s left.

@@ -280,7 +280,11 @@ struct SubscriptionAddView: View {
     /// typed something that can't be subscribed to. Stays quiet while the field is empty —
     /// scolding someone before they've typed anything is worse than saying nothing.
     private var topicFooterText: String {
-        let defaultText = String(localized: "Anyone who knows the name can read and send messages, so make it hard to guess.")
+        // Said as ntfy's own way on the two servers most people pick (operator, 2026-12-24); a server of one's own may ask
+        // for a login.
+        let defaultText = NtfyShAddress.isNtfySh(selectedBaseUrl) || HostedServer.canonicalBaseURL(selectedBaseUrl) == HostedServer.canonicalBaseURL
+            ? String(localized: "Even on normal ntfy, anyone who knows the name can read and send messages, so make it hard to guess.")
+            : String(localized: "Anyone who knows the name can read and send messages, so make it hard to guess.")
         guard !sanitizedTopic.isEmpty else { return defaultText }
         if !isValidTopicName(sanitizedTopic) {
             return String(localized: "Topic names can only use letters, numbers, dashes and underscores, up to 64 characters.")

@@ -118,6 +118,18 @@ final class AppLinkPromptTests: XCTestCase {
         XCTAssertEqual(opened, [url("homeassistant://navigate/a"), url("shortcuts://run-shortcut?name=Lights")])
     }
 
+    /// A tapped banner asks about its link and opens its topic, which closes the app's sheets first. From 1.46 it closed
+    /// the question instead, and the question's empty window took every tap.
+    @MainActor func testOpeningATopicLeavesTheLinkQuestionAloneAndItsEmptyWindowTakesNoTaps() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let app = UIWindow(windowScene: scene), question = AppLinkWindow(windowScene: scene)
+        for window in [app, question] { window.rootViewController = UIViewController(); window.makeKeyAndVisible() }
+        defer { app.isHidden = true; question.isHidden = true }
+        XCTAssertTrue(question.isKeyWindow)
+        XCTAssertTrue(AppLinkWindow.appWindow(in: [question, app]) === app)
+        XCTAssertNil(question.hitTest(CGPoint(x: 100, y: 100), with: nil))
+    }
+
     func testALinkNothingOpensIsReported() {
         let prompter = AppLinkPrompter(memory: AppLinkMemory(defaults: defaults), presents: false)
         prompter.opener = { _, done in done(false) }

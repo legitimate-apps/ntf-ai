@@ -49823,6 +49823,53 @@
         }
       }
     },
+    "Even on normal ntfy, anyone who knows the name can read and send messages, so make it hard to guess.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even on normal ntfy, anyone who knows the name can read and send messages, so make it hard to guess."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch beim normalen ntfy kann jeder, der den Namen kennt, Nachrichten lesen und senden. Wähle einen Namen, der schwer zu erraten ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También en el ntfy normal, quien conozca el nombre podrá leer y enviar mensajes. Elige uno difícil de adivinar."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anche sul normale ntfy, chi conosce il nome può leggere e inviare messaggi. Scegline uno difficile da indovinare."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Także w zwykłym ntfy każdy, kto zna nazwę, może czytać i wysyłać wiadomości. Wybierz nazwę trudną do odgadnięcia."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ook op gewone ntfy kan iedereen die de naam kent berichten lezen en sturen. Kies dus een naam die lastig te raden is."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même sur le ntfy normal, toute personne qui connaît le nom peut lire et envoyer des messages. Choisissez un nom difficile à deviner."
+          }
+        }
+      }
+    },
     "Topics without push": {
       "extractionState": "manual",
       "localizations": {

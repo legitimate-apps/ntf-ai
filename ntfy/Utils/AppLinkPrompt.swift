@@ -55,6 +55,21 @@ final class AppLinkGate {
     }
 }
 
+/// The link question's own window. Without its alert it is a clear pane over the whole app that takes every tap, which
+/// froze the app from 1.46 on, so then it lets them through.
+final class AppLinkWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        rootViewController?.presentedViewController == nil ? nil : super.hitTest(point, with: event)
+    }
+
+    /// The app's own window among `windows`: the key one, or the one that was before a link question came up. Its
+    /// sheets are the ones to close before another screen opens; the question stays up over it.
+    static func appWindow(in windows: [UIWindow]) -> UIWindow? {
+        let own = windows.filter { !($0 is AppLinkWindow) }
+        return own.first(where: \.isKeyWindow) ?? own.first { !$0.isHidden && $0.windowLevel == .normal }
+    }
+}
+
 /// Shows the "Open another app?" alert in its own window above the app, so it shows over any
 /// sheet, survives the navigation a notification tap starts, and waits on a cold launch until the
 /// app is on screen. The window is key only while its alert is up, so a keyboard's Return reaches
@@ -195,7 +210,7 @@ final class AppLinkPrompter {
         close()
         let host = UIViewController()
         host.view.backgroundColor = .clear
-        let window = UIWindow(windowScene: scene)
+        let window = AppLinkWindow(windowScene: scene)
         window.windowLevel = .alert
         window.backgroundColor = .clear
         window.rootViewController = host

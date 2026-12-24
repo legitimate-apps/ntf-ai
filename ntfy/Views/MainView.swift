@@ -120,13 +120,19 @@ struct MainView: View {
             }
     }
 
-    private var rootController: UIViewController? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
+    private var windows: [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     }
 
-    /// A sheet (Add topic, Compose, Connect) is up.
-    private var isPresenting: Bool { rootController?.presentedViewController != nil }
+    /// Never the link question's: a tapped banner asks about its link and opens its topic at the same time, and closing
+    /// the question here left its empty window over the app (1.46 to 1.49).
+    private var rootController: UIViewController? { AppLinkWindow.appWindow(in: windows)?.rootViewController }
+
+    /// A sheet (Add topic, Compose, Connect) or a link question is up.
+    private var isPresenting: Bool {
+        rootController?.presentedViewController != nil
+            || windows.contains { $0 is AppLinkWindow && $0.rootViewController?.presentedViewController != nil }
+    }
 
     private func dismissMovedTopicsNotice() {
         RetiredDefaultServerMigration.dismissNotice(defaults: appGroupDefaults)
