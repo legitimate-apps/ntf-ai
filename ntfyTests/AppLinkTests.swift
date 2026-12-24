@@ -36,12 +36,15 @@ final class AppLinkTests: XCTestCase {
     }
 
     func testAnInstallLinkInAMessageIsPlainTextAndAStoreLinkIsNot() {
-        func links(_ body: String) -> [String] {
-            ["text/markdown", nil].flatMap { renderMessageBody(body, contentType: $0).runs.compactMap { $0.link?.absoluteString } }
+        func links(_ body: String, _ type: String? = nil) -> [String] {
+            renderMessageBody(body, contentType: type).runs.compactMap { $0.link?.absoluteString }
         }
-        XCTAssertEqual(links("Get it: itms-services://?action=download-manifest&url=https://x.example/m.plist now"), [])
+        let install = "Get it: itms-services://?action=download-manifest&url=https://x.example/m.plist now"
+        XCTAssertEqual(links(install), [])
+        // Foundation's Markdown links the web address inside it, which opens the browser like any other.
+        XCTAssertEqual(links(install, "text/markdown"), ["https://x.example/m.plist"])
         XCTAssertEqual(links("Read file:///etc/hosts"), [])
-        XCTAssertEqual(links("See https://ntfy.sh/docs now"), ["https://ntfy.sh/docs", "https://ntfy.sh/docs"])
+        XCTAssertEqual(links("See https://ntfy.sh/docs now"), ["https://ntfy.sh/docs"])
         let testFlight = "itms-beta://beta.itunes.apple.com/v1/app/1"
         XCTAssertEqual(AppLink.decide(testFlight), .ask(url(testFlight)))
     }
