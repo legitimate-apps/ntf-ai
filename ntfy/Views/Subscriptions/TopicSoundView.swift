@@ -271,7 +271,7 @@ struct SoundListView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if isPlaying { Image(systemName: "stop.circle").foregroundColor(.accentColor).accessibilityHidden(true) }
+                if isPlaying { Image(systemName: "stop.fill").foregroundColor(.accentColor).accessibilityHidden(true) }
                 if isSelected { Image(systemName: "checkmark").foregroundColor(.accentColor).accessibilityHidden(true) }
             }
             .contentShape(Rectangle())

@@ -266,14 +266,12 @@ struct TopicSettingsView: View {
         quietHours = QuietHours.load()
     }
 
-    /// What its messages play, and the topic's own sound for urgent ones when it differs: "Chime + Siren".
+    /// What its messages play, and how many other sounds the topic has for urgent ones: "Chime +1".
     static func soundSummary(topic identity: String, library: TopicSoundLibrary) -> String {
         let messages = library.soundName(.messages, topic: identity)
-        let name = { (file: String?) in file == nil ? String(localized: "Default") : library.title(file) }
-        let hasUrgent = [SoundLevel.maximum, .high].first { library.resolvedChoice(for: identity, $0) != nil }
-        guard let hasUrgent else { return name(messages) }
-        let urgent = library.soundName(hasUrgent, topic: identity)
-        return urgent == messages ? name(messages) : name(messages) + " + " + name(urgent)
+        let urgent = Set([SoundLevel.high, .maximum].filter { library.resolvedChoice(for: identity, $0) != nil }
+            .map { library.soundName($0, topic: identity) }).subtracting([messages])
+        return library.title(messages) + (urgent.isEmpty ? "" : " +\(urgent.count)")
     }
 
     private func saveName() {
