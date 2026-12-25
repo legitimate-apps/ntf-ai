@@ -148,7 +148,7 @@ struct TopicSettingsView: View {
                                 : String(localized: "Mute settings"), symbol: AppSymbol.mute(),
                             value: muteValue)
             }
-            NavigationLink(destination: TopicSoundView(subscription: subscription)) {
+            NavigationLink(destination: SoundLevelsView(subscription: subscription)) {
                 SettingsRow(title: String(localized: "Notification sound"), symbol: AppSymbol.sound, value: sound)
             }
             NavigationLink(destination: QuietTopicView(subscription: subscription)) {
@@ -259,13 +259,19 @@ struct TopicSettingsView: View {
             savedName = name
             loaded = true
         }
-        let chosen = TopicSoundLibrary.shared.resolvedChoice(for: identity)
-        sound = (TopicSound.builtins + TopicSoundLibrary.shared.imports).first { $0.id == chosen }?.title
-            ?? String(localized: "Default")
+        sound = Self.soundSummary(topic: identity, library: .shared)
         let interval = QuietTopicAlerts.shared.interval(for: identity)
         // Held while the topic is kept in the app only (1.45).
         quietAlert = interval == 0 || subscription.appOnly ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
         quietHours = QuietHours.load()
+    }
+
+    /// What its messages play, and how many other sounds the topic has for urgent ones: "Chime +1".
+    static func soundSummary(topic identity: String, library: TopicSoundLibrary) -> String {
+        let messages = library.soundName(.messages, topic: identity)
+        let urgent = Set([SoundLevel.high, .maximum].filter { library.resolvedChoice(for: identity, $0) != nil }
+            .map { library.soundName($0, topic: identity) }).subtracting([messages])
+        return library.title(messages) + (urgent.isEmpty ? "" : " +\(urgent.count)")
     }
 
     private func saveName() {
