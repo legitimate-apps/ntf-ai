@@ -77,30 +77,41 @@ enum TopicSoundImporter {
     static func installBuiltins(library: TopicSoundLibrary) throws {
         guard let directory = library.directory else { throw TopicSoundImportError() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for (index, sound) in TopicSound.builtins.enumerated() where library.file(sound.id) == nil {
-            let duration = [0.38, 1.35, 3.2][index]
-            var pcm = Data()
-            for frame in 0..<Int(duration * Double(sampleRate)) {
-                let t = Double(frame) / Double(sampleRate)
-                let local: Double
-                let frequency: Double
-                switch index {
-                case 0: local = t; frequency = 1046.5
-                case 1: local = t.truncatingRemainder(dividingBy: 0.45); frequency = [659.25, 830.61, 987.77][min(2, Int(t / 0.45))]
-                default: local = t.truncatingRemainder(dividingBy: 0.4); frequency = Int(t / 0.4) % 2 == 0 ? 880 : 1174.66
-                }
-                let segmentDuration = index == 0 ? duration : (index == 1 ? 0.45 : 0.4)
-                let release = min(1, max(0, segmentDuration - local) / 0.025)
-                let envelope = min(1, local / 0.008) * release * exp(-local * (index == 2 ? 8 : 12))
-                let fundamental = sin(2 * .pi * frequency * t)
-                let harmonic = 0.2 * sin(4 * .pi * frequency * t)
-                var value = Int16(max(-1, min(1, (fundamental + harmonic) * envelope * 0.65)) * 32767).littleEndian
-                withUnsafeBytes(of: &value) { pcm.append(contentsOf: $0) }
-            }
+        for sound in TopicSound.builtins where library.file(sound.id) == nil {
+            guard let pcm = SoundMaker.samples(sound.id).map(littleEndian) ?? firstBuiltin(sound.id) else { throw TopicSoundImportError() }
             let url = directory.appendingPathComponent(sound.id)
             try wave(pcm).write(to: url, options: .atomic)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: url.path)
         }
+    }
+
+    private static func littleEndian(_ samples: [Int16]) -> Data {
+        samples.map(\.littleEndian).withUnsafeBytes { Data($0) }
+    }
+
+    /// The first three sounds, made exactly as they always were.
+    private static func firstBuiltin(_ id: String) -> Data? {
+        guard let index = ["ntfy-ping-v1.wav", "ntfy-chime-v1.wav", "ntfy-alert-v1.wav"].firstIndex(of: id) else { return nil }
+        let duration = [0.38, 1.35, 3.2][index]
+        var pcm = Data()
+        for frame in 0..<Int(duration * Double(sampleRate)) {
+            let t = Double(frame) / Double(sampleRate)
+            let local: Double
+            let frequency: Double
+            switch index {
+            case 0: local = t; frequency = 1046.5
+            case 1: local = t.truncatingRemainder(dividingBy: 0.45); frequency = [659.25, 830.61, 987.77][min(2, Int(t / 0.45))]
+            default: local = t.truncatingRemainder(dividingBy: 0.4); frequency = Int(t / 0.4) % 2 == 0 ? 880 : 1174.66
+            }
+            let segmentDuration = index == 0 ? duration : (index == 1 ? 0.45 : 0.4)
+            let release = min(1, max(0, segmentDuration - local) / 0.025)
+            let envelope = min(1, local / 0.008) * release * exp(-local * (index == 2 ? 8 : 12))
+            let fundamental = sin(2 * .pi * frequency * t)
+            let harmonic = 0.2 * sin(4 * .pi * frequency * t)
+            var value = Int16(max(-1, min(1, (fundamental + harmonic) * envelope * 0.65)) * 32767).littleEndian
+            withUnsafeBytes(of: &value) { pcm.append(contentsOf: $0) }
+        }
+        return pcm
     }
 
     static func wave(_ pcm: Data) -> Data {

@@ -148,7 +148,7 @@ struct TopicSettingsView: View {
                                 : String(localized: "Mute settings"), symbol: AppSymbol.mute(),
                             value: muteValue)
             }
-            NavigationLink(destination: TopicSoundView(subscription: subscription)) {
+            NavigationLink(destination: SoundLevelsView(subscription: subscription)) {
                 SettingsRow(title: String(localized: "Notification sound"), symbol: AppSymbol.sound, value: sound)
             }
             NavigationLink(destination: QuietTopicView(subscription: subscription)) {
@@ -259,13 +259,21 @@ struct TopicSettingsView: View {
             savedName = name
             loaded = true
         }
-        let chosen = TopicSoundLibrary.shared.resolvedChoice(for: identity)
-        sound = (TopicSound.builtins + TopicSoundLibrary.shared.imports).first { $0.id == chosen }?.title
-            ?? String(localized: "Default")
+        sound = Self.soundSummary(topic: identity, library: .shared)
         let interval = QuietTopicAlerts.shared.interval(for: identity)
         // Held while the topic is kept in the app only (1.45).
         quietAlert = interval == 0 || subscription.appOnly ? String(localized: "Off") : QuietTopicAlerts.intervalTitle(interval)
         quietHours = QuietHours.load()
+    }
+
+    /// What its messages play, and the topic's own sound for urgent ones when it differs: "Chime + Siren".
+    static func soundSummary(topic identity: String, library: TopicSoundLibrary) -> String {
+        let messages = library.soundName(.messages, topic: identity)
+        let name = { (file: String?) in file == nil ? String(localized: "Default") : library.title(file) }
+        let hasUrgent = [SoundLevel.maximum, .high].first { library.resolvedChoice(for: identity, $0) != nil }
+        guard let hasUrgent else { return name(messages) }
+        let urgent = library.soundName(hasUrgent, topic: identity)
+        return urgent == messages ? name(messages) : name(messages) + " + " + name(urgent)
     }
 
     private func saveName() {

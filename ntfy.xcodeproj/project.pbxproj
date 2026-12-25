@@ -270,6 +270,7 @@
 		546100000000000000000002 /* TopicSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000000; };
 		547100000000000000000002 /* QuietTopicAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547000000000000000000000; };
 		546100000000000000000100 /* TopicSoundImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000001; };
+		546100000000000000000300 /* SoundMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000013; };
 		546100000000000000000200 /* TopicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000002; };
 		547100000000000000000200 /* QuietTopicView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547000000000000000000002; };
 		546100000000000000000303 /* TopicSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 546000000000000000000003; };
@@ -562,6 +563,7 @@
 		546000000000000000000000 /* TopicSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Persistence/TopicSound.swift"; sourceTree = SOURCE_ROOT; };
 		547000000000000000000000 /* QuietTopicAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Persistence/QuietTopicAlerts.swift"; sourceTree = SOURCE_ROOT; };
 		546000000000000000000001 /* TopicSoundImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/TopicSoundImporter.swift"; sourceTree = SOURCE_ROOT; };
+		546000000000000000000013 /* SoundMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Utils/SoundMaker.swift"; sourceTree = SOURCE_ROOT; };
 		546000000000000000000002 /* TopicSoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/TopicSoundView.swift"; sourceTree = SOURCE_ROOT; };
 		547000000000000000000002 /* QuietTopicView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfy/Views/Subscriptions/QuietTopicView.swift"; sourceTree = SOURCE_ROOT; };
 		546000000000000000000003 /* TopicSoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ntfyTests/TopicSoundTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -723,6 +725,7 @@
 			children = (
 				546000000000000000000000,
 				546000000000000000000001,
+				546000000000000000000013,
 				546000000000000000000002,
 				546000000000000000000003,
                 A124DA7E0000000000000005 /* SubscriptionDateTests.swift */,
@@ -1206,6 +1209,7 @@
 				546100000000000000000000 /* TopicSound.swift in Sources */,
 				547100000000000000000000 /* QuietTopicAlerts.swift in Sources */,
 				546100000000000000000100 /* TopicSoundImporter.swift in Sources */,
+				546100000000000000000300 /* SoundMaker.swift in Sources */,
 				546100000000000000000200 /* TopicSoundView.swift in Sources */,
 				547100000000000000000200 /* QuietTopicView.swift in Sources */,
 				593100000000000000000000 /* TopicIconStore.swift in Sources */,
