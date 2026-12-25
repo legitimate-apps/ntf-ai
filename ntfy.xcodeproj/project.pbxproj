@@ -75,8 +75,10 @@
 		6DDB5D2864182BE65B806543 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97DB6E869EEEE21E2381A6F2 /* FeedbackView.swift */; };
 		E395E64D584757183956EA0B /* DiagnosticReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8AE12640A793214BC049657 /* DiagnosticReportTests.swift */; };
 		97AC855E513C35C6A1F95D0A /* FeedbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9196C8ECABB8939D33FB5E16 /* FeedbackTests.swift */; };
+		71BE2027000000000000000B /* TipCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BE2027000000000000000F /* TipCardTests.swift */; };
 		F3359A54F7126EFCC8332441 /* DiagnosticReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35B6F3CB1D3DA3B27C97E66 /* DiagnosticReports.swift */; };
 		71BE002A4AED7D7DF3661010 /* ReviewPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9180C71DC2F151AFDA54BF8C /* ReviewPrompt.swift */; };
+		71BE2025000000000000000B /* TipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BE2025000000000000000F /* TipStore.swift */; };
 		D89241940938B3385F37F5A0 /* FeedbackDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DA5CD1CF5512462A16D590 /* FeedbackDiagnostics.swift */; };
 		4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */; };
 		DDDFAC17B65143878A1319E9 /* FcmTeardownLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E74BB28FBB4650A30BBAEC /* FcmTeardownLedgerTests.swift */; };
@@ -108,6 +110,7 @@
 		2939B2192F8F293C00A52946 /* AddServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2102F8F293C00A52946 /* AddServerView.swift */; };
 		2939B21A2F8F293C00A52946 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2112F8F293C00A52946 /* SettingsView.swift */; };
 		FE141000000000000000B003 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE141000000000000000F003 /* SettingsPages.swift */; };
+		71BE2026000000000000000B /* TipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BE2026000000000000000F /* TipView.swift */; };
 		FE141000000000000000B004 /* PaneStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE141000000000000000F004 /* PaneStack.swift */; };
 		FE141000000000000000B006 /* TopicSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE141000000000000000F006 /* TopicSettingsView.swift */; };
 		2939B21B2F8F293C00A52946 /* ServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939B2142F8F293C00A52946 /* ServersView.swift */; };
@@ -407,8 +410,10 @@
 		8447874A56896964DD5EA0BF /* DiagnosticFixtures */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = DiagnosticFixtures; sourceTree = "<group>"; };
 		D8AE12640A793214BC049657 /* DiagnosticReportTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticReportTests.swift; sourceTree = "<group>"; };
 		9196C8ECABB8939D33FB5E16 /* FeedbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackTests.swift; sourceTree = "<group>"; };
+		71BE2027000000000000000F /* TipCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipCardTests.swift; sourceTree = "<group>"; };
 		E35B6F3CB1D3DA3B27C97E66 /* DiagnosticReports.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiagnosticReports.swift; sourceTree = "<group>"; };
 		9180C71DC2F151AFDA54BF8C /* ReviewPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPrompt.swift; sourceTree = "<group>"; };
+		71BE2025000000000000000F /* TipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipStore.swift; sourceTree = "<group>"; };
 		A7DA5CD1CF5512462A16D590 /* FeedbackDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackDiagnostics.swift; sourceTree = "<group>"; };
 		BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
 		10E74BB28FBB4650A30BBAEC /* FcmTeardownLedgerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FcmTeardownLedgerTests.swift; sourceTree = "<group>"; };
@@ -439,6 +444,7 @@
 		2939B2122F8F293C00A52946 /* UserEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserEditorView.swift; sourceTree = "<group>"; };
 		2939B2132F8F293C00A52946 /* ServerList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerList.swift; sourceTree = "<group>"; };
 		FE141000000000000000F003 /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
+		71BE2026000000000000000F /* TipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipView.swift; sourceTree = "<group>"; };
 		FE141000000000000000F004 /* PaneStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneStack.swift; sourceTree = "<group>"; };
 		FE141000000000000000F006 /* TopicSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicSettingsView.swift; sourceTree = "<group>"; };
 		2939B2142F8F293C00A52946 /* ServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServersView.swift; sourceTree = "<group>"; };
@@ -660,6 +666,7 @@
 				2939B2132F8F293C00A52946 /* ServerList.swift */,
 				2939B2142F8F293C00A52946 /* ServersView.swift */,
 				FE141000000000000000F003 /* SettingsPages.swift */,
+				71BE2026000000000000000F /* TipView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -861,6 +868,7 @@
 			children = (
 				E35B6F3CB1D3DA3B27C97E66 /* DiagnosticReports.swift */,
 				9180C71DC2F151AFDA54BF8C /* ReviewPrompt.swift */,
+				71BE2025000000000000000F /* TipStore.swift */,
 				A7DA5CD1CF5512462A16D590 /* FeedbackDiagnostics.swift */,
 				BFBD9A9EAEE7117C11B2F729 /* Feedback.swift */,
 				BA1180000000000000000001 /* ServerCapabilities.swift */,
@@ -937,6 +945,7 @@
 				CA1230000000000000000002 /* RecoveryPollingTests.swift */,
 				D8AE12640A793214BC049657 /* DiagnosticReportTests.swift */,
 				9196C8ECABB8939D33FB5E16 /* FeedbackTests.swift */,
+				71BE2027000000000000000F /* TipCardTests.swift */,
 				8447874A56896964DD5EA0BF /* DiagnosticFixtures */,
 				C12100000000000000000002 /* ComposeTests.swift */,
                 C12200000000000000000013 /* ShortcutsPublishTests.swift */,
@@ -1189,6 +1198,7 @@
 				70C0A426085ED8D1F7D716AF,
 				F3359A54F7126EFCC8332441 /* DiagnosticReports.swift in Sources */,
 				71BE002A4AED7D7DF3661010 /* ReviewPrompt.swift in Sources */,
+				71BE2025000000000000000B /* TipStore.swift in Sources */,
 				D89241940938B3385F37F5A0 /* FeedbackDiagnostics.swift in Sources */,
 				4A3CCA9F76E9E15155042434 /* Feedback.swift in Sources */,
 				98369CBCCAA2B94F358ABF70 /* DiagnosticReportsView.swift in Sources */,
@@ -1221,6 +1231,7 @@
 				A124DA7F0000000000000002 /* NotificationSwitches.swift in Sources */,
 				2939B21B2F8F293C00A52946 /* ServersView.swift in Sources */,
 				FE141000000000000000B003 /* SettingsPages.swift in Sources */,
+				71BE2026000000000000000B /* TipView.swift in Sources */,
 				FE141000000000000000B004 /* PaneStack.swift in Sources */,
 				FE141000000000000000B006 /* TopicSettingsView.swift in Sources */,
 				E27008102AF0F64B006E33BA /* SubscriptionsObservable.swift in Sources */,
@@ -1435,6 +1446,7 @@
 				A12941000000000000000012,
 				E395E64D584757183956EA0B /* DiagnosticReportTests.swift in Sources */,
 				97AC855E513C35C6A1F95D0A /* FeedbackTests.swift in Sources */,
+				71BE2027000000000000000B /* TipCardTests.swift in Sources */,
 				546100000000000000000303 /* TopicSoundTests.swift in Sources */,
 				593100000000000000000303 /* TopicIconTests.swift in Sources */,
 				A145B1000000000000000030 /* TopicGroupsTests.swift in Sources */,

@@ -110,9 +110,12 @@ final class ReviewPrompt: ObservableObject {
         }
     }
 
+    func crashedSinceLastLaunch(_ crashArrival: Date?) -> Bool {
+        crashArrival.map { crash in previousLaunchStart.map { crash >= $0 } ?? true } ?? false
+    }
+
     func inputs(now: Date, crashArrival: Date?, questionWaiting: Bool,
                 notificationsAuthorized: Bool, topicsHealthy: Bool) -> ReviewPromptPolicy.Inputs {
-        let crashed = crashArrival.map { crash in previousLaunchStart.map { crash >= $0 } ?? true } ?? false
         let firstLaunch = defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date
         let launches = defaults.integer(forKey: Self.launchCountKey)
         // Counted only when the launches fall short: it reads the store.
@@ -122,7 +125,7 @@ final class ReviewPrompt: ObservableObject {
                      lastDislike: defaults.object(forKey: Self.dislikeKey) as? Date,
                      lastYes: defaults.object(forKey: Self.yesKey) as? Date,
                      firstLaunch: firstLaunch, launchCount: launches, notificationDays: days,
-                     goodMomentThisSession: goodMoment, crashSinceLastLaunch: crashed,
+                     goodMomentThisSession: goodMoment, crashSinceLastLaunch: crashedSinceLastLaunch(crashArrival),
                      questionWaiting: questionWaiting, notificationsAuthorized: notificationsAuthorized,
                      topicsHealthy: topicsHealthy, now: now)
     }
@@ -152,6 +155,8 @@ final class ReviewPrompt: ObservableObject {
                 self.defaults.set(self.current, forKey: Self.promptedKey)
                 Log.d("ReviewPrompt", "Asking whether the app is enjoyed, version \(self.current)")
                 self.asking = true
+                // One question at a time: the Inbox's tip card steps aside.
+                Task { @MainActor in TipCard.shared.withdraw() }
             }
         }
     }

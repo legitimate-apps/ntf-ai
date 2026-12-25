@@ -107,6 +107,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         NtfyShBridge.shared.runForegroundSync = Self.bridgeSyncExecution()
         QuietTopicAlerts.shared.refreshQuietHours()
         DiagnosticSubscriber.shared.start()
+        TipStore.shared.start()
         #if DEBUG
         DiagnosticSubscriber.shared.receiveDebugFixtureIfRequested()
         #endif

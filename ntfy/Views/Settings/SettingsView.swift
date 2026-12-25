@@ -7,7 +7,7 @@ import SafariServices
 
 /// What Settings' rows open.
 enum SettingsPage: String {
-    case servers, notifications, quietHours = "quiet-hours", storage, display, help, about
+    case servers, notifications, quietHours = "quiet-hours", storage, display, help, tips, about
     /// Opened from the line above the rows; its own place is under Help and feedback.
     case status
 
@@ -19,6 +19,7 @@ enum SettingsPage: String {
         case .storage: StorageSettingsView()
         case .display: DisplaySettingsView()
         case .help: HelpSettingsView()
+        case .tips: TipView()
         case .about: AboutView()
         case .status: NotificationStatusPage()
         }
@@ -59,6 +60,7 @@ struct SettingsView: View {
                 }
                 Section {
                     row(.help, String(localized: "Help and feedback"), "questionmark.circle")
+                    row(.tips, String(localized: "Support notif"), "heart")
                     row(.about, String(localized: "About"), "info.circle", value: Config.version)
                 }
             }
