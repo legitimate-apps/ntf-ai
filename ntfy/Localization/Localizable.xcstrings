@@ -1,6 +1,194 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "An alarm for urgent messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An alarm for urgent messages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Alarm für Dringendes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una alarma para lo urgente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une alarme pour l’urgent"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un allarme per i messaggi urgenti"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een alarm voor dringende berichten"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm dla pilnych wiadomości"
+          }
+        }
+      }
+    },
+    "Maximum priority can ring like an alarm clock for 25 seconds, while everything else stays a short ping. Choose under Settings > Notifications > Sounds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum priority can ring like an alarm clock for 25 seconds, while everything else stays a short ping. Choose under Settings > Notifications > Sounds."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchste Priorität kann 25 Sekunden lang klingeln wie ein Wecker, und alles andere bleibt ein kurzer Ton. Du wählst das unter Einstellungen > Benachrichtigungen > Töne."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La prioridad máxima puede sonar 25 segundos como un despertador, y lo demás sigue siendo un aviso corto. Elígelo en Ajustes > Notificaciones > Sonidos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La priorité maximale peut sonner 25 secondes comme un réveil, et le reste garde un son court. À choisir dans Réglages > Notifications > Sons."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La priorità massima può suonare per 25 secondi come una sveglia, mentre il resto rimane un suono breve. Scegli in Impostazioni > Notifiche > Suoni."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De hoogste prioriteit kan 25 seconden rinkelen als een wekker, terwijl de rest een kort geluid houdt. Kies het bij Instellingen > Meldingen > Geluiden."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maksymalny priorytet może dzwonić przez 25 sekund jak budzik, a reszta pozostaje krótkim dźwiękiem. Wybierzesz to w Ustawienia > Powiadomienia > Dźwięki."
+          }
+        }
+      }
+    },
+    "Nine new sounds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nine new sounds"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neun neue Töne"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueve sonidos nuevos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuf nouveaux sons"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nove nuovi suoni"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negen nieuwe geluiden"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dziewięć nowych dźwięków"
+          }
+        }
+      }
+    },
+    "From a soft marimba to a siren. A topic can have its own: open its settings and tap Notification sound.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From a soft marimba to a siren. A topic can have its own: open its settings and tap Notification sound."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von der leisen Marimba bis zur Sirene. Ein Thema kann eigene haben: Öffne seine Einstellungen und tippe auf „Benachrichtigungston“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De una marimba suave a una sirena. Un tópico puede tener los suyos: abre sus ajustes y toca «Sonido de notificación»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du marimba discret à la sirène. Un sujet peut avoir les siens : ouvrez ses réglages et touchez « Son de notification »."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Da una marimba leggera a una sirena. Un argomento può avere i suoi: apri le sue impostazioni e tocca «Suono di notifica»."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Van een zachte marimba tot een sirene. Een onderwerp kan eigen geluiden hebben: open de instellingen ervan en tik op ‘Meldingsgeluid’."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od cichej marimby po syrenę. Temat może mieć własne: otwórz jego ustawienia i stuknij „Dźwięk powiadomienia”."
+          }
+        }
+      }
+    },
     "Share several photos at once": {
       "extractionState": "manual",
       "localizations": {
