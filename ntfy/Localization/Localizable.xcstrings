@@ -62672,7 +62672,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "notif est gratuite et sans publicité. Si elle vous est utile, vous pouvez laisser un pourboire. Cela nous aide à continuer de l'améliorer."
+            "value": "notif est gratuite et sans publicité. Si elle vous est utile, vous pouvez laisser un pourboire. Cela nous aide à continuer de l’améliorer."
           }
         },
         "it": {
@@ -62960,7 +62960,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lascia un'altra mancia"
+            "value": "Lascia un’altra mancia"
           }
         },
         "nl": {
@@ -63001,7 +63001,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En attente d'approbation. Votre pourboire sera envoyé une fois approuvé."
+            "value": "En attente d’approbation. Votre pourboire sera envoyé une fois approuvé."
           }
         },
         "it": {
@@ -63095,13 +63095,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de joindre l'App Store pour le moment."
+            "value": "Impossible de joindre l’App Store pour le moment."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al momento non è possibile raggiungere l'App Store."
+            "value": "Al momento non è possibile raggiungere l’App Store."
           }
         },
         "nl": {
@@ -63142,7 +63142,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cela n'a pas fonctionné. Réessayez dans un instant."
+            "value": "Cela n’a pas fonctionné. Réessayez dans un instant."
           }
         },
         "it": {

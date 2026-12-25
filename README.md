@@ -119,7 +119,7 @@ Give a topic a password (topic menu → **End-to-end encryption**, or topic menu
 - **Bugs:** [open an issue](../../issues/new/choose) with your iOS version, device and app version, plus steps to reproduce.
 - **Questions and ideas:** [Discussions](../../discussions) or [Discord](https://discord.gg/vdWNvxdHzQ).
 - **Help with setup:** [ntf-ai.app/docs/support](https://ntf-ai.app/docs/support?ref=gh-readme).
-- **Support the project:** [Ko-fi](https://ko-fi.com/ntfai).
+- **Support the project:** [leave a tip](https://ko-fi.com/ntfai/tip).
 
 Bugs in the underlying ntfy server or protocol belong upstream: [binwiederhier/ntfy/issues](https://github.com/binwiederhier/ntfy/issues).
 

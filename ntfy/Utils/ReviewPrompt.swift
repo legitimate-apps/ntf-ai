@@ -196,6 +196,22 @@ extension Store {
         return ((try? context.count(for: request)) ?? 0) > 0
     }
 
+    /// The same count, newest day first and no further than `limit`: one indexed look per day, so a topic with
+    /// thousands of messages a day costs no more than a quiet one, and doesn't crowd out the other days.
+    func notificationDays(since: Date, upTo limit: Int, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        var end = now, days = 0
+        while end > since, days < limit {
+            let start = calendar.startOfDay(for: end.addingTimeInterval(-1))
+            let request = NSFetchRequest<NSFetchRequestResult>(entityName: "Notification")
+            request.predicate = NSPredicate(format: "time >= %lld AND time < %lld",
+                                            Int64(max(start, since).timeIntervalSince1970), Int64(end.timeIntervalSince1970))
+            request.fetchLimit = 1
+            if ((try? context.count(for: request)) ?? 0) > 0 { days += 1 }
+            end = start
+        }
+        return days
+    }
+
     /// How many different local days the stored notifications sent since `since` fall on. Read as
     /// dictionaries, one column, so a busy topic never materializes rows.
     func notificationDays(since: Date, calendar: Calendar = .current) -> Int {

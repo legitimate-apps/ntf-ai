@@ -9,8 +9,8 @@ final class TipCardTests: XCTestCase {
     private let day: TimeInterval = 86_400
 
     private func asks(_ change: (inout TipCardPolicy.Inputs) -> Void = { _ in }) -> Bool {
-        var i = TipCardPolicy.Inputs(answered: false, tipped: false, firstLaunch: now.addingTimeInterval(-14 * day),
-                                     notificationDays: 10, lastDislike: nil, lastYes: nil, crashSinceLastLaunch: false,
+        var i = TipCardPolicy.Inputs(answered: false, tipped: false, firstShown: nil, firstLaunch: now.addingTimeInterval(-14 * day),
+                                     notificationDays: 10, launchCount: 0, lastDislike: nil, lastYes: nil, crashSinceLastLaunch: false,
                                      questionWaiting: false, screenBusy: false, tipsLoaded: true, now: now)
         change(&i)
         return TipCardPolicy.shouldAsk(i)
@@ -20,12 +20,15 @@ final class TipCardTests: XCTestCase {
         XCTAssertTrue(asks())
         XCTAssertFalse(asks { $0.firstLaunch = self.now.addingTimeInterval(-14 * self.day + 1) })
         XCTAssertFalse(asks { $0.firstLaunch = nil })
-        XCTAssertFalse(asks { $0.notificationDays = 9 })
+        XCTAssertFalse(asks { $0.notificationDays = 9; $0.launchCount = 19 })
+        XCTAssertTrue(asks { $0.notificationDays = 0; $0.launchCount = 20 })
     }
 
-    func testNeverAgainAfterAnAnswerATipOrNotReally() {
+    func testNeverAgainAfterAnAnswerATipNotReallyOrThreeDaysUp() {
         XCTAssertFalse(asks { $0.answered = true })
         XCTAssertFalse(asks { $0.tipped = true })
+        XCTAssertTrue(asks { $0.firstShown = self.now.addingTimeInterval(-3 * self.day + 1) })
+        XCTAssertFalse(asks { $0.firstShown = self.now.addingTimeInterval(-3 * self.day) })
         XCTAssertFalse(asks { $0.lastDislike = self.now.addingTimeInterval(-1000 * self.day) })
     }
 

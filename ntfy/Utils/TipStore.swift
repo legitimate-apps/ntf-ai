@@ -145,6 +145,10 @@ final class TipStore: ObservableObject {
 enum TipCardPolicy {
     static let minimumInstallAge: TimeInterval = 14 * 24 * 60 * 60
     static let minimumNotificationDays = 10
+    /// Enough by itself: who keeps messages for a week at most never has ten days of them stored.
+    static let minimumLaunches = 20
+    /// The card is a question asked once, not a fixture: left alone this long, it goes for good.
+    static let shownFor: TimeInterval = 3 * 24 * 60 * 60
     /// A Yes to "Enjoying notif?" just asked them for a review; one thing at a time.
     static let yesQuietPeriod: TimeInterval = 3 * 24 * 60 * 60
 
@@ -152,8 +156,11 @@ enum TipCardPolicy {
         /// They closed the card or opened the tips from it.
         var answered: Bool
         var tipped: Bool
+        /// When the card was first on screen.
+        var firstShown: Date?
         var firstLaunch: Date?
         var notificationDays: Int
+        var launchCount: Int
         /// "Not really" to "Enjoying notif?", ever.
         var lastDislike: Date?
         var lastYes: Date?
@@ -169,8 +176,10 @@ enum TipCardPolicy {
     static func shouldAsk(_ i: Inputs) -> Bool {
         guard !i.answered, !i.tipped, i.lastDislike == nil,
               let firstLaunch = i.firstLaunch, i.now.timeIntervalSince(firstLaunch) >= minimumInstallAge else { return false }
+        if let firstShown = i.firstShown, i.now.timeIntervalSince(firstShown) >= shownFor { return false }
         if let lastYes = i.lastYes, i.now.timeIntervalSince(lastYes) < yesQuietPeriod { return false }
-        return i.notificationDays >= minimumNotificationDays && !i.crashSinceLastLaunch && !i.questionWaiting
+        let used = i.notificationDays >= minimumNotificationDays || i.launchCount >= minimumLaunches
+        return used && !i.crashSinceLastLaunch && !i.questionWaiting
             && !i.screenBusy && i.tipsLoaded
     }
 }
@@ -180,6 +189,7 @@ enum TipCardPolicy {
 final class TipCard: ObservableObject {
     static let shared = TipCard()
     static let answeredKey = "tipCardAnswered"
+    static let firstShownKey = "tipCardFirstShown"
 
     @Published private(set) var showing = false
     private let defaults = UserDefaults.standard
@@ -198,12 +208,13 @@ final class TipCard: ObservableObject {
         // The cheap answers first, then the store, then Apple: most people never get past the first.
         guard TipCardPolicy.shouldAsk(inputs(notificationDays: .max, tipsLoaded: true)) else { return withdraw() }
         let days = notificationDays()
-        guard days >= TipCardPolicy.minimumNotificationDays else { return withdraw() }
+        guard TipCardPolicy.shouldAsk(inputs(notificationDays: days, tipsLoaded: true)) else { return withdraw() }
         await TipStore.shared.load()
         // Loading takes a while; something may have come up meanwhile.
         guard !Task.isCancelled else { return }
         showing = TipCardPolicy.shouldAsk(inputs(
             notificationDays: days, tipsLoaded: TipStore.shared.isLoaded && TipStore.shared.paymentsAllowed))
+        if showing, defaults.object(forKey: Self.firstShownKey) == nil { defaults.set(Date(), forKey: Self.firstShownKey) }
     }
 
     /// Either button: the card never comes back.
@@ -219,8 +230,9 @@ final class TipCard: ObservableObject {
 
     private func inputs(notificationDays: Int, tipsLoaded: Bool) -> TipCardPolicy.Inputs {
         .init(answered: defaults.bool(forKey: Self.answeredKey), tipped: defaults.bool(forKey: TipStore.tippedKey),
+              firstShown: defaults.object(forKey: Self.firstShownKey) as? Date,
               firstLaunch: defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date,
-              notificationDays: notificationDays,
+              notificationDays: notificationDays, launchCount: defaults.integer(forKey: ReviewPrompt.launchCountKey),
               lastDislike: defaults.object(forKey: ReviewPrompt.dislikeKey) as? Date,
               lastYes: defaults.object(forKey: ReviewPrompt.yesKey) as? Date,
               crashSinceLastLaunch: ReviewPrompt.shared.crashedSinceLastLaunch(DiagnosticReportStore.shared.latestCrashArrival()),
@@ -233,7 +245,7 @@ final class TipCard: ObservableObject {
         let today = Calendar.current.startOfDay(for: Date())
         if let counted, counted.day == today { return counted.days }
         guard let firstLaunch = defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date else { return 0 }
-        let days = Store.shared.notificationDays(since: firstLaunch)
+        let days = Store.shared.notificationDays(since: firstLaunch, upTo: TipCardPolicy.minimumNotificationDays)
         counted = (today, days)
         return days
     }
