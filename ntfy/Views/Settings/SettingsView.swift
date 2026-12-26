@@ -144,13 +144,18 @@ struct InAppBrowser: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
     func updateUIViewController(_ controller: UIViewController, context: Context) {
-        guard let url else { return }
+        guard url != nil else { return }
         DispatchQueue.main.async {
-            guard controller.view.window != nil, controller.presentedViewController == nil else { return }
+            // Several updates can carry one tap; the first one takes it.
+            guard let url = self.url else { return }
+            // Left set, the same link tapped again would change nothing and never open.
+            self.url = nil
+            guard controller.view.window != nil, controller.presentedViewController == nil else {
+                return AppLinkPrompter.shared.launch(url)
+            }
             let safari = SFSafariViewController(url: url)
             safari.delegate = context.coordinator
             controller.present(safari, animated: true)
-            self.url = nil
         }
     }
 }

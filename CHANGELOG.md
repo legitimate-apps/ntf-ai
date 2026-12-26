@@ -4,6 +4,13 @@ User-facing release notes for **notif** (named NTF-AI from 1.26 to 1.37, and NTF
 into the App Store "What's New" field. Engineering detail and upstream tracking live in
 `CHANGES-vs-upstream.md`.
 
+## 1.49.2
+
+- Fixed: a link in a message without a title couldn't be tapped when the message was short or the link was in its first line, because notif shows that line as the headline (since 1.26). It opens now, in the list and on the message's page. A link in a title opens too.
+- A link in a message's text that belongs to another app, such as `ssh://`, asks "Open another app?" first, as buttons do. If nothing on the device opens a link, an email address without a mail app for example, notif says so instead of doing nothing.
+- Links tapped in the Inbox or a topic follow the setting "Open web links in app", as they already did on a message's page.
+- 1.49.0 and 1.49.1 were not released on their own. Everything in them is here.
+
 ## 1.49.1
 
 - Fixed: tapping a notification whose link opens another app could leave notif not reacting to any tap until you closed and reopened it (since 1.46). The topic opens and the question "Open another app?" stays up.

@@ -49823,6 +49823,100 @@
         }
       }
     },
+    "Links in short messages open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in short messages open"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in kurzen Nachrichten öffnen sich"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los enlaces de los mensajes cortos se abren"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les liens des messages courts s’ouvrent"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I link nei messaggi brevi si aprono"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in korte berichten openen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linki w krótkich wiadomościach się otwierają"
+          }
+        }
+      }
+    },
+    "A message without a title shows its first line as the headline, and a link there couldn’t be tapped. Now it opens, in the list and on the message’s own page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message without a title shows its first line as the headline, and a link there couldn’t be tapped. Now it opens, in the list and on the message’s own page."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Nachricht ohne Titel zeigt ihre erste Zeile als Überschrift, und einen Link darin konnte man nicht antippen. Jetzt öffnet er sich, in der Liste und auf der Seite der Nachricht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un mensaje sin título muestra su primera línea como titular, y un enlace ahí no se podía tocar. Ahora se abre, en la lista y en la página del mensaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un message sans titre affiche sa première ligne comme titre, et un lien à cet endroit ne réagissait pas. Il s’ouvre maintenant, dans la liste et sur la page du message."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un messaggio senza titolo mostra la prima riga come titolo, e un link in quel punto non si poteva toccare. Ora si apre, nell’elenco e nella pagina del messaggio."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een bericht zonder titel toont de eerste regel als kop, en op een link daarin kon je niet tikken. Nu opent die, in de lijst en op de pagina van het bericht."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomość bez tytułu pokazuje pierwszy wiersz jako nagłówek, a linku w tym miejscu nie dało się stuknąć. Teraz się otwiera, na liście i na stronie wiadomości."
+          }
+        }
+      }
+    },
     "Fixed: a freeze after a tap": {
       "extractionState": "manual",
       "localizations": {

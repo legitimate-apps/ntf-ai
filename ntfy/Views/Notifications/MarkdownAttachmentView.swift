@@ -138,7 +138,6 @@ struct MarkdownAttachmentView: View {
     let title: String
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var mode: DisplayMode
@@ -296,7 +295,7 @@ struct MarkdownAttachmentView: View {
                     ScrollView {
                         MarkdownMessageView(
                             source: source,
-                            onOpenURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
+                            onOpenURL: { LinkOpener.open($0, browserURL: $browserURL) },
                             onCopy: copied
                         )
                         .padding(.horizontal, horizontalSizeClass == .regular ? 24 : 16)
