@@ -580,7 +580,11 @@ extension NavigationPilotUITests {
     func openTopicMenu() -> Bool {
         let more = app.navigationBars.buttons["Topic actions"].firstMatch
         guard more.waitForExistence(timeout: 3) else { return false }
-        more.tap(); pause(0.6); return true
+        more.tap(); pause(0.6)
+        // A slow Mac loses a tap now and then (GitHub's, 2026-12-26): when no menu came, tap once more.
+        let item = app.buttons.matching(NSPredicate(format: "label == 'Topic settings'")).firstMatch
+        if !item.waitForExistence(timeout: 3) && more.isHittable { more.tap(); pause(0.6) }
+        return true
     }
     /// Taps an item low in the open topic menu, scrolling the menu when the item is below its fold
     /// (on iPad the menu is shorter than its items and the destructive section starts hidden).

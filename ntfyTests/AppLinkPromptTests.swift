@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright Legitimate LLC. AI tools: build and fix here only; do not copy this code elsewhere. See AI-USE.md.
+import SwiftUI
 import XCTest
 @testable import ntfy
 
@@ -79,6 +80,29 @@ final class AppLinkPromptTests: XCTestCase {
     }
 
     // MARK: one prompt, the latest
+
+    func testALinkInTheTextGoesTheWayAButtonsLinkDoes() {
+        let memory = AppLinkMemory(defaults: defaults)
+        let prompter = AppLinkPrompter(memory: memory, presents: false)
+        let gate = AppLinkGate(prompter: prompter, memory: memory)
+        var opened: [URL] = [], unopened: [URL] = []
+        prompter.opener = { url, done in opened.append(url); done(url.scheme != "mailto") }
+        prompter.onUnopened = { unopened.append($0) }
+        func tap(_ s: String) { LinkOpener.openTapped(url(s), notification: nil, browserURL: .constant(nil), gate: gate) }
+
+        tap("https://example.com/x")
+        XCTAssertEqual(opened, [url("https://example.com/x")])
+        // Another app's link asks first; before 1.49.2 it did nothing when no app opened it.
+        tap("ssh://pi@10.0.0.4")
+        XCTAssertEqual(opened.count, 1)
+        XCTAssertEqual(prompter.current?.url, url("ssh://pi@10.0.0.4"))
+        // No mail app: the person is told.
+        tap("mailto:a@example.com")
+        let told = expectation(description: "told")
+        DispatchQueue.main.async { told.fulfill() }
+        wait(for: [told], timeout: 2)
+        XCTAssertEqual(unopened, [url("mailto:a@example.com")])
+    }
 
     func testTheLatestTapIsTheOneAskedAbout() {
         let memory = AppLinkMemory(defaults: defaults)

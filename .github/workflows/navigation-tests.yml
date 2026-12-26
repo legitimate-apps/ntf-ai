@@ -1,0 +1,114 @@
+name: Navigation tests
+
+# Drives the real app on a simulator before a release (ntfyNavigationUITests): links, notifications, the Inbox, and
+# every button of the topic list, sheets, Settings and Search. By hand, for one branch:
+#   gh workflow run navigation-tests.yml --ref BRANCH
+# Each part has its own simulator, so one that hangs can't take the others' tests with it.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: navigation-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the app
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/bootstrap.sh
+      - name: Build
+        # Signed for the simulator ("-"): an unsigned app gets no App Group container, and the tests seed that store.
+        # ENABLE_DEBUG_DYLIB=NO: see ios-tests.yml.
+        run: |
+          set -o pipefail
+          xcodebuild -project ntfy.xcodeproj -scheme ntfy -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO ENABLE_DEBUG_DYLIB=NO build | tail -40
+          tar -C "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" -czf app.tgz notif.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: app.tgz
+          retention-days: 3
+
+  test:
+    name: ${{ matrix.part.name }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: "Links and notifications", tests: "" }
+          - { name: "Inbox", seed: "", tests: "testNotificationOpensMessagePage testInboxCapture" }
+          - { name: "Drag from an answer button", seed: "--tapprobe --sweep", tests: "testDraggingFromAnAnswerButtonScrollsTheInbox" }
+          - { name: "Buttons in topics and menus", seed: "--tapprobe --sweep", tests: "testControlsSweepTopicsAndMenus" }
+          - { name: "Buttons in sheets", seed: "--tapprobe --sweep", tests: "testControlsSweepSheets" }
+          - { name: "Buttons in Settings and Search", seed: "--tapprobe --sweep", tests: "testControlsSweepSettingsAndSearch" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Boot an iPhone
+        run: |
+          set -euo pipefail
+          tar xzf app.tgz
+          runtime=$(xcrun simctl list runtimes available | awk '/^iOS/ { r = $NF } END { print r }')
+          for device in "iPhone 17 Pro" "iPhone 16 Pro"; do
+            udid=$(xcrun simctl create navigation "$device" "$runtime" 2>/dev/null) && break
+          done
+          echo "$device, $runtime, $udid"
+          echo "SIM=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          # A new simulator's first keyboard shows iOS's own "slide to type" page over the app.
+          for domain in com.apple.keyboard.preferences com.apple.Preferences; do
+            xcrun simctl spawn "$udid" defaults write $domain DidShowContinuousPathIntroduction -bool true
+          done
+      - name: Test
+        env:
+          TESTS: ${{ matrix.part.tests }}
+          SEED: ${{ matrix.part.seed }}
+        run: |
+          set -euo pipefail
+          python3 ntfyNavigationUITests/answer_server.py 7200 > answers.log 2>&1 &
+          pilot() { python3 ntfyNavigationUITests/run.py "$SIM" notif.app dd evidence --retry "$@"; }
+          if [ -z "$TESTS" ]; then
+            pilot --seed 2>&1 | tee test.log
+          else
+            failed=0
+            for name in $TESTS; do
+              pilot --seed --seed-only
+              group=$(/usr/libexec/PlistBuddy -c 'Print AppGroupId' notif.app/Info.plist)
+              # shellcheck disable=SC2086
+              python3 ntfyNavigationUITests/inbox_seed.py "$SIM" "$group" $SEED
+              pilot --only "$name" 2>&1 | tee -a test.log || failed=1
+            done
+            exit $failed
+          fi
+      - name: Result
+        if: always()
+        run: |
+          grep -E "Test Case .*(passed|failed|skipped)|error: -\[|Executed [0-9]+ test" test.log | cut -c1-400 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log ${{ strategy.job-index }}
+          path: |
+            test.log
+            answers.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: result ${{ strategy.job-index }}
+          path: dd/Logs/Test/*.xcresult
+          retention-days: 7
