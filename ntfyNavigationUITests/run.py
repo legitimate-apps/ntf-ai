@@ -31,6 +31,7 @@ parser.add_argument("--seed-only", action="store_true", help="prepare fixture wi
 parser.add_argument("--german", action="store_true", help="run the German localization suite instead of English navigation")
 parser.add_argument("--sort", choices=["name", "recentActivity"], default="name")
 parser.add_argument("--only", action="append", default=[], help="test method name (repeatable)")
+parser.add_argument("--retry", action="store_true", help="run a failed test once more, for a slow or shared Mac")
 args = parser.parse_args()
 if args.seed_only and not args.seed:
     parser.error("--seed-only requires --seed")
@@ -110,6 +111,8 @@ command = ["xcodebuild", "-project", str(root / "NavigationPilot.xcodeproj"), "-
            "-destination", "platform=iOS Simulator,id=" + args.udid, "-derivedDataPath", str(args.derived_data),
            "-parallel-testing-enabled", "NO", "-collect-test-diagnostics", "never", "NTFY_TEST_APP_ID=" + bundle_id,
            "NTFY_TEST_HARNESS=" + str(harness), "test"]
+if args.retry:
+    command += ["-retry-tests-on-failure", "-test-iterations", "2"]
 if args.result_bundle:
     command += ["-resultBundlePath", str(args.result_bundle.resolve())]
 suite = "GermanLocalizationUITests" if args.german else "NavigationPilotUITests"
@@ -122,7 +125,8 @@ if not args.only:
         command += ["-only-testing:NavigationPilotUITests/" + suite]
         # The 1.26 Inbox tests need inbox_seed.py's agent fixture, not this one; run them with --only.
         command += ["-skip-testing:NavigationPilotUITests/" + suite + "/" + name
-                    for name in ["testInboxCapture", "testInboxEmptyCapture", "testMarkedAllReadToastSwallowsTaps", "testNotificationOpensMessagePage", "testTopicCardOpensAndStays",
+                    for name in ["testInboxCapture", "testInboxEmptyCapture", "testMarkedAllReadToastSwallowsTaps", "testDraggingFromAnAnswerButtonScrollsTheInbox",
+                                 "testNotificationOpensMessagePage", "testTopicCardOpensAndStays",
                                  "testWaitingRowOnlyTheButtonAnswers", "testTopicCardOnlyTheButtonAnswers",
                                  "testTopicMenuConfirmationsShow", "testAgentReplyCapture",
                                  "testProtocolTagsCapture", "testAgentAckCapture",
