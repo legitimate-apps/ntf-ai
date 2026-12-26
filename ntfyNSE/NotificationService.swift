@@ -529,7 +529,7 @@ class NotificationService: UNNotificationServiceExtension {
         guard isPending else { return }
         let user = store?.getBasicUser(baseUrl: baseUrl)
         let displayName = store?.subscriptionDisplayName(baseUrl: baseUrl, topic: message.topic)
-        let soundName = store?.topicSoundName(baseUrl: baseUrl, topic: message.topic, library: soundLibrary)
+        let soundName = store?.topicSoundName(baseUrl: baseUrl, topic: message.topic, priority: message.priority, library: soundLibrary)
         content.modify(
             message: message,
             baseUrl: baseUrl,
@@ -581,7 +581,8 @@ class NotificationService: UNNotificationServiceExtension {
         else {
             Log.w(tag, "Cannot find subscription for poll request topic=\(pollRequest.topic), pollId=\(pollRequest.pollId ?? "<nil>")")
             let fallback = fallbackContent(request).mutableCopy() as! UNMutableNotificationContent
-            fallback.configureInterruption(message: pollRequest)
+            fallback.configureInterruption(message: pollRequest,
+                soundName: soundLibrary.soundName(SoundLevel(priority: pollRequest.priority), topic: nil))
             deliver(fallback)
             return
         }
@@ -591,7 +592,9 @@ class NotificationService: UNNotificationServiceExtension {
         // Install the safe topic-named fallback before anything else, including expiry.
         let placeholder = NotificationHealth.fetchFailureContent(request.content, topic: subscription.topic, baseUrl: subscription.baseUrl)
         placeholder.configureInterruption(message: pollRequest,
-            soundName: store?.topicSoundName(baseUrl: subscription.baseUrl, topic: subscription.topic, library: soundLibrary))
+            // A server's poll request usually carries no priority; it then sounds like any message.
+            soundName: store?.topicSoundName(baseUrl: subscription.baseUrl, topic: subscription.topic,
+                                             priority: pollRequest.priority, library: soundLibrary))
         bestAttemptContent = placeholder
         if normalizeBaseUrl(subscription.baseUrl) != normalizeBaseUrl(Config.appBaseUrl) {
             // Maintenance after the fallback is in place and before the claim, which can hand the

@@ -300,7 +300,8 @@ struct AskAnswerView: View {
         case .date(let spec):
             AskDateField(spec: spec, date: entries.date, phase: phase) { send(.date($0)) }
         case .text(let spec):
-            ReplyField(placeholder: spec.placeholder ?? String(localized: "Answer"), phase: phase, maxLength: spec.max, verbatim: true) { send(.text($0)) }
+            ReplyField(placeholder: spec.placeholder ?? String(localized: "Answer"), phase: phase,
+                       draftKey: AnswerKey(notification: notification)?.id, maxLength: spec.max, verbatim: true) { send(.text($0)) }
         case .form(let fields):
             if place == .page {
                 AskForm(fields: fields, entered: entries.form, phase: phase) { send(.form($0)) }

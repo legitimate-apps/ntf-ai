@@ -692,7 +692,7 @@ class Store: ObservableObject {
             do {
                 try context.save()
                 deleted = true
-                soundLibrary.setChoice(nil, for: soundIdentity)
+                soundLibrary.forgetTopic(soundIdentity)
                 iconStore.removeIcon(for: soundIdentity)
                 groups.update { $0.forget(topic: soundIdentity) }
                 // "Always open" choices for other apps' links end with the topic (1.45).

@@ -170,6 +170,10 @@ struct NotificationSettingsView: View {
                 NavigationLink(DeliveryHealthCopy.status) { NotificationStatusPage() }
                     .accessibilityIdentifier("notifications-status")
             }
+            Section {
+                NavigationLink(String(localized: "Sounds")) { SoundLevelsView() }
+                    .accessibilityIdentifier("notifications-sounds")
+            }
             Section(footer: VStack(alignment: .leading, spacing: 4) {
                 Text(NtfyShBridgeCopy.settingFooter)
                 if let url = URL(string: Config.privacyUrl) {

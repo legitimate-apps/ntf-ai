@@ -2258,7 +2258,7 @@ extension NavigationPilotUITests {
             ("QR code", "sheet-qr", "Share"),
             ("Mute topic", "sheet-mute", "1 hour"),
             ("Alert if quiet", "sheet-quiet", "Off"),
-            ("Notification sound", "sheet-sound", "Default"),
+            ("Notification sound", "sheet-sound", "Same as in Settings"),
         ]
         for s in simpleSheets {
             XCTAssertTrue(openTopicSetting(s.item), "Open \(s.item) in Topic settings")

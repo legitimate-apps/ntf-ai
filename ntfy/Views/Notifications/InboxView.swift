@@ -21,6 +21,8 @@ struct InboxView: View {
     @State private var scrollTo: NSManagedObjectID?
     @ObservedObject private var fold = SectionFold.shared
     @ObservedObject private var deliveryHealth = DeliveryHealthMonitor.shared
+    @ObservedObject private var tipCard = TipCard.shared
+    @State private var tipPageOpen = false
 
     /// Three questions on iPhone keep Activity in reach; iPad has room for five (DECISION change 3).
     private var waitingCap: Int { sizeClass == .regular ? 5 : 3 }
@@ -47,6 +49,7 @@ struct InboxView: View {
             MessagePane(opened: opened)
         }
         .modifier(PaneKeys(enabled: twoPanes, move: move, delete: deleteOpened))
+        .modifier(TipCardHost(pageOpen: $tipPageOpen))
         .onAppear(perform: openFirst)
         .onChange(of: twoPanes) { _ in openFirst() }
         .onChange(of: rows) { [rows] now in
@@ -122,6 +125,11 @@ struct InboxView: View {
         }
     }
 
+    /// Not under a line that says a server can't be reached: that is no moment to ask for anything.
+    private var showsTipCard: Bool {
+        tipCard.showing && InboxUnreachable.title(subscriptions.subscriptions, health: deliveryHealth.topics) == nil
+    }
+
     private var emptyInbox: InboxEmptyState {
         InboxEmptyState(symbol: "tray", title: String(localized: "No messages yet"),
                         message: String(localized: "Messages to all your topics show up here, newest first."))
@@ -176,6 +184,14 @@ struct InboxView: View {
                     }
                 }
             }
+            if showsTipCard {
+                TipCardRow(leaveTip: {
+                    withAnimation { tipCard.answer() }
+                    tipPageOpen = true
+                }, decline: { withAnimation { tipCard.answer() } })
+                    .modifier(CardRowInsets())
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             if !activity.notifications.isEmpty {
                 // Activity heads the days; folding it folds every day under it.
                 FoldHeader(fold: fold, id: SectionFold.activity, title: String(localized: "Activity"),
@@ -184,7 +200,7 @@ struct InboxView: View {
                     .environment(\.foldHeaderAction, canMarkAllRead
                                  ? FoldHeaderAction(name: String(localized: "Mark all read"), run: markAllRead)
                                  : nil)
-                    .modifier(ListHeaderRow(topSpace: waiting.notifications.isEmpty ? 0 : 16))
+                    .modifier(ListHeaderRow(topSpace: waiting.notifications.isEmpty && !showsTipCard ? 0 : 16))
                 if !fold.isCollapsed(SectionFold.activity) {
                     let days = Notification.groupedByDay(activity.notifications, date: { $0.date() })
                     ForEach(days, id: \.day) { group in
@@ -213,6 +229,7 @@ struct InboxView: View {
         .listStyle(.plain)
         .modifier(ReadableCardWidth())
         .animation(.default, value: waiting.notifications.map(\.objectID))
+        .animation(.default, value: showsTipCard)
         .refreshable { await refreshInbox() }
         .overlay(Group {
             if showCopied {

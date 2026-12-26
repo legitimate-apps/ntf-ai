@@ -65,6 +65,39 @@ final class TopicSoundTests: XCTestCase {
         }
     }
 
+    /// The message's own level first, then the topic before Settings. A gone file is no choice, the device's own sound is one.
+    func testWhichSoundPlaysForEachPriority() throws {
+        try TopicSoundImporter.installBuiltins(library: library)
+        let ids = TopicSound.builtins.map(\.id), system = TopicSoundLibrary.system
+        typealias Place = (topic: String?, level: SoundLevel)
+        let order: [Place] = [("t", .maximum), (nil, .maximum), ("t", .high), (nil, .high), ("t", .messages), (nil, .messages)]
+        let cases: [(priority: Int16?, places: ArraySlice<Place>)] = [
+            (5, order[0...]), (4, order[2...]), (3, order[4...]), (2, order[4...]), (1, order[4...]), (nil, order[4...])]
+        for (priority, places) in cases {
+            let level = SoundLevel(priority: priority)
+            for (index, place) in order.enumerated() { library.setChoice(ids[index], for: place.topic, place.level) }
+            // Take away the first choice again and again, one way or the other: the next one plays.
+            for (index, place) in zip(places.indices, places) {
+                XCTAssertEqual(library.soundName(level, topic: "t"), ids[index], "priority \(priority ?? 0), choice \(index)")
+                library.setChoice(system, for: place.topic, place.level)
+                XCTAssertNil(library.soundName(level, topic: "t"), "The device's own sound, chosen on purpose, ends the search")
+                library.setChoice(index % 2 == 0 ? "gone.wav" : nil, for: place.topic, place.level)
+            }
+            XCTAssertNil(library.soundName(level, topic: "t"))
+        }
+    }
+
+    /// Written as 1.49 wrote it: the choice is still the topic's, for messages, and the levels above follow it.
+    func testAChoiceFromBeforeTheLevelsStaysTheTopicsMessagesSound() throws {
+        try TopicSoundImporter.installBuiltins(library: library)
+        library.defaults.set("ntfy-chime-v1.wav",
+                             forKey: "topicSound.v1.e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8") // SHA-256 of "t"
+        XCTAssertEqual(library.resolvedChoice(for: "t"), "ntfy-chime-v1.wav")
+        XCTAssertNil(library.resolvedChoice(for: "t", .maximum))
+        library.setChoice(TopicSoundLibrary.system, for: nil)
+        for level in SoundLevel.allCases { XCTAssertEqual(library.soundName(level, topic: "t"), "ntfy-chime-v1.wav") }
+    }
+
     func testPassiveHighAndCriticalMappingAndSilentSequenceUpdate() throws {
         try TopicSoundImporter.installBuiltins(library: library)
         let name = TopicSound.builtins[0].id
@@ -111,9 +144,9 @@ final class TopicSoundTests: XCTestCase {
         library.setChoice(name, for: sub.objectID.uriRepresentation().absoluteString)
         let nse = Store(inMemory: true, storeURL: url)
         let independentLibrary = TopicSoundLibrary(defaults: UserDefaults(suiteName: suite)!, container: root)
-        XCTAssertEqual(nse.topicSoundName(baseUrl: "https://sound.example/", topic: "alerts", library: independentLibrary), name)
-        XCTAssertNil(nse.topicSoundName(baseUrl: "https://other.example", topic: "alerts", library: independentLibrary))
-        XCTAssertNil(nse.topicSoundName(baseUrl: "https://sound.example", topic: "other", library: independentLibrary))
+        XCTAssertEqual(nse.topicSoundName(baseUrl: "https://sound.example/", topic: "alerts", priority: 3, library: independentLibrary), name)
+        XCTAssertNil(nse.topicSoundName(baseUrl: "https://other.example", topic: "alerts", priority: 3, library: independentLibrary))
+        XCTAssertNil(nse.topicSoundName(baseUrl: "https://sound.example", topic: "other", priority: 3, library: independentLibrary))
         for store in [nse, app] {
             store.context.reset()
             for disk in store.container.persistentStoreCoordinator.persistentStores {
@@ -126,12 +159,12 @@ final class TopicSoundTests: XCTestCase {
         let store = Store(inMemory: true)
         let sub = store.saveSubscription(baseUrl: "https://sound.example", topic: "alerts")
         let identity = sub.objectID.uriRepresentation().absoluteString
-        library.setChoice(TopicSound.builtins[0].id, for: identity)
+        SoundLevel.allCases.forEach { library.setChoice(TopicSound.builtins[0].id, for: identity, $0) }
         XCTAssertTrue(store.delete(subscription: sub, soundLibrary: library))
-        XCTAssertNil(library.choice(for: identity))
+        SoundLevel.allCases.forEach { XCTAssertNil(library.choice(for: identity, $0)) }
         let replacement = store.saveSubscription(baseUrl: "https://sound.example", topic: "alerts")
         XCTAssertNotEqual(identity, replacement.objectID.uriRepresentation().absoluteString)
-        XCTAssertNil(store.topicSoundName(baseUrl: "https://sound.example", topic: "alerts", library: library))
+        XCTAssertNil(store.topicSoundName(baseUrl: "https://sound.example", topic: "alerts", priority: 3, library: library))
     }
 
     func testFailedUnsubscribeKeepsChoice() throws {
@@ -147,20 +180,25 @@ final class TopicSoundTests: XCTestCase {
         XCTAssertEqual(library.choice(for: identity), "ntfy-ping-v1.wav")
     }
 
-    func testActualNSEDeliveryKeepsCustomSoundAfterFinalPriorityMapping() throws {
+    func testActualNSEDeliveryPlaysTheSoundOfTheMessagesPriority() throws {
+        for priority in [Int16(3), 5] { try checkNSEDelivery(priority: priority) }
+    }
+
+    private func checkNSEDelivery(priority: Int16) throws {
         let store = Store.shared
         let topic = "sound-nse-\(UUID().uuidString)"
         let sub = store.saveSubscription(baseUrl: "https://sound.example", topic: topic)
         defer { store.delete(subscription: sub, soundLibrary: library) }
         try TopicSoundImporter.installBuiltins(library: library)
-        let name = TopicSound.builtins[1].id
-        library.setChoice(name, for: sub.objectID.uriRepresentation().absoluteString)
+        let name = priority == 5 ? TopicSound.alarms[0].id : TopicSound.builtins[1].id
+        library.setChoice(TopicSound.builtins[1].id, for: sub.objectID.uriRepresentation().absoluteString)
+        library.setChoice(TopicSound.alarms[0].id, for: nil, .maximum)
         let service = NotificationService()
         service.soundLibrary = library
         // The test is about the final sound mapping, not the deadline: under heavy load the real
         // 25 s budget could expire first and hand off the raw payload (41a2a18 full run).
         service.processingBudget = 600
-        var message = self.message(); message.topic = topic
+        var message = self.message(priority); message.topic = topic
         let content = UNMutableNotificationContent()
         content.userInfo = message.toUserInfo(); content.userInfo["base_url"] = sub.baseUrl!
         let request = UNNotificationRequest(identifier: message.id, content: content, trigger: nil)
@@ -321,7 +359,7 @@ final class TopicSoundTests: XCTestCase {
             XCTAssertLessThan(Double(file.length) / file.fileFormat.sampleRate, 30)
             XCTAssertEqual(Array(data[44..<46]), [0, 0], "Attack starts at zero to avoid a click")
         }
-        XCTAssertEqual(contents.count, 3)
+        XCTAssertEqual(contents.count, TopicSound.builtins.count)
     }
 
     func testRemovingImportDeletesFileAndCatalogAndAllReadersFallBackToDefault() throws {
@@ -331,7 +369,7 @@ final class TopicSoundTests: XCTestCase {
         let topics = ["first", "second"].map { store.saveSubscription(baseUrl: "https://sound.example", topic: $0) }
         for sub in topics { library.setChoice(sound.id, for: sub.objectID.uriRepresentation().absoluteString) }
         let reader = TopicSoundLibrary(defaults: UserDefaults(suiteName: suite)!, container: root)
-        XCTAssertEqual(store.topicSoundName(baseUrl: "https://sound.example", topic: "first", library: reader), sound.id)
+        XCTAssertEqual(store.topicSoundName(baseUrl: "https://sound.example", topic: "first", priority: 3, library: reader), sound.id)
         try library.removeImport(sound.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         XCTAssertNil((reader.defaults.dictionary(forKey: "topicSoundImports.v1") as? [String: String])?[sound.id])
@@ -339,7 +377,7 @@ final class TopicSoundTests: XCTestCase {
         for sub in topics {
             let identity = sub.objectID.uriRepresentation().absoluteString
             XCTAssertEqual(reader.choice(for: identity), sound.id, "Retained references must resolve through file availability")
-            XCTAssertNil(store.topicSoundName(baseUrl: "https://sound.example", topic: sub.topic!, library: reader))
+            XCTAssertNil(store.topicSoundName(baseUrl: "https://sound.example", topic: sub.topic!, priority: 3, library: reader))
             let content = UNMutableNotificationContent()
             content.configureInterruption(message: message(), soundName: reader.resolvedChoice(for: identity))
             XCTAssertEqual(content.sound, .default)

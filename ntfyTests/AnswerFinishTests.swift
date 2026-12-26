@@ -165,3 +165,65 @@ final class TypedAnswerKeyboardTests: XCTestCase {
         XCTAssertFalse(fields.isEmpty, "MessagePageView must mount AskAnswerView for a reply:false ask-v2 form without a deadline")
     }
 }
+
+/// The operator, 2026-12-26: words typed or dictated under a message went away when its status updated. The agent's
+/// confirmation of the last reply moved the field to another branch, which made a new, empty one.
+@MainActor
+final class ReplyDraftTests: XCTestCase {
+    func testWordsBeingTypedOutliveTheAgentsConfirmationAndAnUpdateWithoutAReplyLink() async throws {
+        let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
+        store.saveNotificationRetention(.forever)
+        let topic = "draft-\(UUID().uuidString.prefix(8))"
+        let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: topic)
+        let now = Int64(Date().timeIntervalSince1970)
+        let reply = Action(id: "r", action: "view", label: "Reply",
+                           url: "https://ntf-ai.app/docs/agents#reply-v1=https%3A%2F%2Fagents.example%2Fanswers",
+                           method: nil, headers: nil, body: nil, clear: false)
+        func arrive(_ id: String, _ text: String, tags: [String] = [], actions: [Action]? = nil, sequence: String?, at time: Int64) {
+            _ = store.save(notificationsFromMessages: [
+                Message(id: id, time: time, event: "message", topic: topic, message: text, tags: tags, actions: actions, sequenceID: sequence)
+            ], withSubscription: subscription)
+        }
+        arrive("call-1", "Calling now", actions: [reply], sequence: "seq-call", at: now - 5)
+        let fetch = ntfy.Notification.fetchRequest()
+        fetch.predicate = NSPredicate(format: "sequenceID == %@", "seq-call")
+        let row = try XCTUnwrap(try store.context.fetch(fetch).first)
+        let key = try XCTUnwrap(AnswerKey(notification: row))
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: { $0.isKeyWindow })
+        let window = UIWindow(windowScene: scene)
+        window.frame = UIScreen.main.bounds
+        window.rootViewController = UIHostingController(rootView: MessagePageView(notification: row).environmentObject(store))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previous?.makeKey() }
+        func field() async throws -> UITextView? {
+            try await Task.sleep(nanoseconds: 700_000_000)
+            window.layoutIfNeeded()
+            func find(_ view: UIView) -> UITextView? {
+                if let text = view as? UITextView, text.isEditable { return text }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return find(window)
+        }
+        let first = try await field()
+        let typing = try XCTUnwrap(first)
+        XCTAssertTrue(typing.becomeFirstResponder())
+        typing.insertText("Ask them about the")
+
+        AckLog.shared.apply(records: [(key.id, AgentAck.Record(id: "ack-1", time: now, note: "Got it", answer: nil, version: "call-1"))])
+        let confirmed = try await field()
+        XCTAssertTrue(confirmed === typing, "the same field, so the keyboard and dictation go on")
+        XCTAssertEqual(confirmed?.text, "Ask them about the")
+
+        arrive("call-2", "The call is over", sequence: "seq-call", at: now + 1)
+        let updated = try await field()
+        XCTAssertTrue(updated === typing)
+        XCTAssertEqual(updated?.text, "Ask them about the")
+
+        // Unsent words come back with the page; sent ones don't.
+        XCTAssertEqual(ReplyDrafts.shared.words(for: key.id), "Ask them about the")
+        ReplyDrafts.shared.sent("Ask them about the", for: key.id)
+        XCTAssertNil(ReplyDrafts.shared.words(for: key.id))
+    }
+}

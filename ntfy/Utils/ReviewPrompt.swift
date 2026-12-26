@@ -110,9 +110,12 @@ final class ReviewPrompt: ObservableObject {
         }
     }
 
+    func crashedSinceLastLaunch(_ crashArrival: Date?) -> Bool {
+        crashArrival.map { crash in previousLaunchStart.map { crash >= $0 } ?? true } ?? false
+    }
+
     func inputs(now: Date, crashArrival: Date?, questionWaiting: Bool,
                 notificationsAuthorized: Bool, topicsHealthy: Bool) -> ReviewPromptPolicy.Inputs {
-        let crashed = crashArrival.map { crash in previousLaunchStart.map { crash >= $0 } ?? true } ?? false
         let firstLaunch = defaults.object(forKey: LaunchExperience.firstLaunchKey) as? Date
         let launches = defaults.integer(forKey: Self.launchCountKey)
         // Counted only when the launches fall short: it reads the store.
@@ -122,7 +125,7 @@ final class ReviewPrompt: ObservableObject {
                      lastDislike: defaults.object(forKey: Self.dislikeKey) as? Date,
                      lastYes: defaults.object(forKey: Self.yesKey) as? Date,
                      firstLaunch: firstLaunch, launchCount: launches, notificationDays: days,
-                     goodMomentThisSession: goodMoment, crashSinceLastLaunch: crashed,
+                     goodMomentThisSession: goodMoment, crashSinceLastLaunch: crashedSinceLastLaunch(crashArrival),
                      questionWaiting: questionWaiting, notificationsAuthorized: notificationsAuthorized,
                      topicsHealthy: topicsHealthy, now: now)
     }
@@ -152,6 +155,8 @@ final class ReviewPrompt: ObservableObject {
                 self.defaults.set(self.current, forKey: Self.promptedKey)
                 Log.d("ReviewPrompt", "Asking whether the app is enjoyed, version \(self.current)")
                 self.asking = true
+                // One question at a time: the Inbox's tip card steps aside.
+                Task { @MainActor in TipCard.shared.withdraw() }
             }
         }
     }
@@ -189,6 +194,22 @@ extension Store {
         request.predicate = NSPredicate(format: "time > %lld", Int64(date.timeIntervalSince1970))
         request.fetchLimit = 1
         return ((try? context.count(for: request)) ?? 0) > 0
+    }
+
+    /// The same count, newest day first and no further than `limit`: one indexed look per day, so a topic with
+    /// thousands of messages a day costs no more than a quiet one, and doesn't crowd out the other days.
+    func notificationDays(since: Date, upTo limit: Int, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        var end = now, days = 0
+        while end > since, days < limit {
+            let start = calendar.startOfDay(for: end.addingTimeInterval(-1))
+            let request = NSFetchRequest<NSFetchRequestResult>(entityName: "Notification")
+            request.predicate = NSPredicate(format: "time >= %lld AND time < %lld",
+                                            Int64(max(start, since).timeIntervalSince1970), Int64(end.timeIntervalSince1970))
+            request.fetchLimit = 1
+            if ((try? context.count(for: request)) ?? 0) > 0 { days += 1 }
+            end = start
+        }
+        return days
     }
 
     /// How many different local days the stored notifications sent since `since` fall on. Read as
