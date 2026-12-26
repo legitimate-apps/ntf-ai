@@ -30,7 +30,15 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// The App Store "What's New" text per release (CHANGELOG.md, drafts/whats-new-*.md). Add the new
     /// version's entry when cutting a release; a version without an entry shows no card.
     static let shipped: [ReleaseNotes] = [
-        ReleaseNotes(version: "1.49.1", notes: [
+        ReleaseNotes(version: "1.50.0", notes: [
+            Note(symbol: "alarm", title: String(localized: "An alarm for urgent messages"),
+                 text: String(localized: "Maximum priority can ring like an alarm clock for 25 seconds, while everything else stays a short ping. Choose under Settings > Notifications > Sounds.")),
+            Note(symbol: "speaker.wave.2", title: String(localized: "Nine new sounds"),
+                 text: String(localized: "From a soft marimba to a siren. A topic can have its own: open its settings and tap Notification sound."))
+        ]),
+        ReleaseNotes(version: "1.49.2", notes: [
+            Note(symbol: "link", title: String(localized: "Links in short messages open"),
+                 text: String(localized: "A message without a title shows its first line as the headline, and a link there couldn’t be tapped. Now it opens, in the list and on the message’s own page.")),
             Note(symbol: "hand.tap", title: String(localized: "Fixed: a freeze after a tap"),
                  text: String(localized: "After you tapped a notification whose link opens another app, notif could stop reacting until you closed and reopened it. Now it asks about the link, and everything keeps working."))
         ]),

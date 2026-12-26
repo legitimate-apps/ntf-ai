@@ -7,7 +7,7 @@ import SafariServices
 
 /// What Settings' rows open.
 enum SettingsPage: String {
-    case servers, notifications, quietHours = "quiet-hours", storage, display, help, about
+    case servers, notifications, quietHours = "quiet-hours", storage, display, help, tips, about
     /// Opened from the line above the rows; its own place is under Help and feedback.
     case status
 
@@ -19,6 +19,7 @@ enum SettingsPage: String {
         case .storage: StorageSettingsView()
         case .display: DisplaySettingsView()
         case .help: HelpSettingsView()
+        case .tips: TipView()
         case .about: AboutView()
         case .status: NotificationStatusPage()
         }
@@ -59,6 +60,7 @@ struct SettingsView: View {
                 }
                 Section {
                     row(.help, String(localized: "Help and feedback"), "questionmark.circle")
+                    row(.tips, String(localized: "Support notif"), "heart")
                     row(.about, String(localized: "About"), "info.circle", value: Config.version)
                 }
             }
@@ -144,13 +146,18 @@ struct InAppBrowser: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
     func updateUIViewController(_ controller: UIViewController, context: Context) {
-        guard let url else { return }
+        guard url != nil else { return }
         DispatchQueue.main.async {
-            guard controller.view.window != nil, controller.presentedViewController == nil else { return }
+            // Several updates can carry one tap; the first one takes it.
+            guard let url = self.url else { return }
+            // Left set, the same link tapped again would change nothing and never open.
+            self.url = nil
+            guard controller.view.window != nil, controller.presentedViewController == nil else {
+                return AppLinkPrompter.shared.launch(url)
+            }
             let safari = SFSafariViewController(url: url)
             safari.delegate = context.coordinator
             controller.present(safari, animated: true)
-            self.url = nil
         }
     }
 }

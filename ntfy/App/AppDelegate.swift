@@ -107,6 +107,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         NtfyShBridge.shared.runForegroundSync = Self.bridgeSyncExecution()
         QuietTopicAlerts.shared.refreshQuietHours()
         DiagnosticSubscriber.shared.start()
+        TipStore.shared.start()
         #if DEBUG
         DiagnosticSubscriber.shared.receiveDebugFixtureIfRequested()
         #endif
@@ -742,7 +743,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, ObservableObject {
         let stillNeeded = { wake.map { !$0.isCancelled && $0.remaining > 0 } ?? true }
         let user = Store.shared.getBasicUser(baseUrl: baseUrl)
         let displayName = Store.shared.subscriptionDisplayName(baseUrl: baseUrl, topic: message.topic)
-        let soundName = Store.shared.topicSoundName(baseUrl: baseUrl, topic: message.topic, library: soundLibrary)
+        let soundName = Store.shared.topicSoundName(baseUrl: baseUrl, topic: message.topic, priority: message.priority, library: soundLibrary)
         let content = UNMutableNotificationContent()
         content.modify(message: message, baseUrl: baseUrl, displayName: displayName, soundName: soundName)
         content.attachImageIfNeeded(message: message, baseUrl: baseUrl, user: user, timeout: Self.attachmentTimeout(wake: wake),

@@ -54,6 +54,20 @@ final class AppLinkTests: XCTestCase {
         XCTAssertEqual(AppLink.decide(testFlight), .ask(url(testFlight)))
     }
 
+    /// A message without a title shows its first line as the headline, so a message that is only a link has it there
+    /// and nowhere else. Up to 1.49.1 such a link couldn't be tapped.
+    func testALinkInTheHeadlineIsALink() {
+        func links(title: String? = nil, _ body: String, _ type: String? = nil) -> [String] {
+            MessageDisplay.of(title: title, body: body, contentType: type).titleText?.runs.compactMap { $0.link?.absoluteString } ?? []
+        }
+        for type in [nil, "text/markdown"] {
+            XCTAssertEqual(links("https://example.com/a?b=1", type), ["https://example.com/a?b=1"])
+            XCTAssertEqual(links("Build 12: https://example.com/12\nAll tests passed", type), ["https://example.com/12"])
+            XCTAssertEqual(links(title: "Door: http://192.168.1.10:8123/x", "Open", type), ["http://192.168.1.10:8123/x"])
+            XCTAssertEqual(links("Read file:///etc/hosts", type), [])
+        }
+    }
+
     func testALinkThatCouldReadAsSomethingElseIsRefused() {
         for s in ["homeassistant://navigate/\u{202E}ytiruces", "homeassistant://navigate/\u{2066}x", "homeassistant://a\nb", "homeassistant://a\u{0000}b",
                   "homeassistant://\u{200B}navigate/x"] {

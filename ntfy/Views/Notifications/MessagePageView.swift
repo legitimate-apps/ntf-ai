@@ -8,7 +8,6 @@ import UIKit
 /// thumb when it's longer.
 struct MessagePageView: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.openURL) private var openURL
     @Environment(\.presentationMode) private var presentationMode
     @Environment(\.sizeCategory) private var sizeCategory
     @ObservedObject var notification: Notification
@@ -133,7 +132,7 @@ struct MessagePageView: View {
                 .accessibilityIdentifier("message-actions")
             }
         }
-        .modifier(LinkOpener(url: $browserURL))
+        .modifier(LinkOpener(url: $browserURL, notification: notification))
         .overlay(Group {
             if showCopied {
                 CopiedToast()
@@ -184,7 +183,7 @@ struct MessagePageView: View {
         if display.markdown {
             MarkdownMessageView(
                 source: display.body,
-                onOpenURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
+                onOpenURL: { LinkOpener.open($0, browserURL: $browserURL) },
                 onCopy: copied
             )
         } else if !display.body.isEmpty {
@@ -192,10 +191,6 @@ struct MessagePageView: View {
                 .font(.body)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.openURL, OpenURLAction { url in
-                    LinkOpener.open(url, browserURL: $browserURL, openURL: openURL)
-                    return .handled
-                })
         }
     }
 
@@ -385,7 +380,7 @@ struct MessagePageView: View {
 
     private var runner: MessageActionRunner {
         MessageActionRunner(notification: notification,
-                            openURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
+                            openURL: { LinkOpener.open($0, browserURL: $browserURL) },
                             onCopy: copied,
                             store: store)
     }

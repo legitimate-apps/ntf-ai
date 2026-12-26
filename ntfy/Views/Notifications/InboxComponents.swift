@@ -65,9 +65,11 @@ struct MessageDisplay: Equatable {
         guard let title else { return nil }
         if markdown, var parsed = try? AttributedString(markdown: title, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
             parsed.dropLinksThatCannotOpen()
+            linkifyBareUrls(in: &parsed)
             return parsed
         }
-        return AttributedString(title)
+        // A short message without a title is all headline, so its link is here and nowhere else.
+        return renderMessageTitle(title)
     }
 
     /// The body for a card: compact formatted Markdown (bold headings, clean bullets/quotes/tables/
@@ -1408,19 +1410,35 @@ struct MessageActionRunner {
 }
 
 /// Opens a link as the app's setting says: in the in-app browser, or the default browser.
+/// Every link in the text it wraps goes the way a message's buttons go: another app's link asks first, and a link
+/// nothing on the device opens says so instead of doing nothing.
 struct LinkOpener: ViewModifier {
     @Binding var url: URL?
+    var notification: Notification?
 
     func body(content: Content) -> some View {
-        content.background(InAppBrowser(url: $url))
+        content
+            .environment(\.openURL, OpenURLAction { target in
+                Self.openTapped(target, notification: notification, browserURL: $url)
+                return .handled
+            })
+            .background(InAppBrowser(url: $url))
     }
 
-    static func open(_ target: URL, browserURL: Binding<URL?>, openURL: OpenURLAction) {
+    /// A link tapped in a message's text or title.
+    static func openTapped(_ target: URL, notification: Notification?, browserURL: Binding<URL?>, gate: AppLinkGate = .shared) {
+        // A link to notif itself (`ntfy://server/topic`) adds a topic, which shows its own question.
+        if AppLink.ownSchemes.contains(target.scheme?.lowercased() ?? "") { return gate.prompter.launch(target) }
+        gate.handle(target.absoluteString, baseUrl: notification?.subscription?.baseUrl,
+                    topic: notification?.subscription?.topic) { open($0, browserURL: browserURL, prompter: gate.prompter) }
+    }
+
+    static func open(_ target: URL, browserURL: Binding<URL?>, prompter: AppLinkPrompter = .shared) {
         guard AppLink.refusedKind(target.scheme) == nil else { return }
         if InAppBrowser.shouldOpen(target, enabled: UserDefaults.standard.bool(forKey: InAppBrowser.preferenceKey)) {
             browserURL.wrappedValue = target
         } else {
-            openURL(target)
+            prompter.launch(target)
         }
     }
 }
@@ -1901,7 +1919,6 @@ private struct CardOpenTap: ViewModifier {
 /// eight lines with "Show more", which opens the page. With `showsTopic` (Inbox Activity, Search)
 /// a topic line on top says which agent spoke.
 struct MessageCard: View {
-    @Environment(\.openURL) private var openURL
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.editMode) private var editMode
     @Environment(\.searchedWords) private var searchedWords
@@ -2000,7 +2017,7 @@ struct MessageCard: View {
             }
         }
         .modifier(CardOpenTap(enabled: !editing) { open(false) })
-        .modifier(LinkOpener(url: $browserURL))
+        .modifier(LinkOpener(url: $browserURL, notification: notification))
         .accessibilityElement(children: .contain)
         .accessibilityValue(showsUnread ? String(localized: "Unread") : "")
         .accessibilityAction(named: Text(String(localized: "Open message"))) { open(false) }
@@ -2167,7 +2184,7 @@ struct MessageCard: View {
 
     private func run(_ item: ActionBarItem) {
         let runner = MessageActionRunner(notification: notification,
-                                         openURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) },
+                                         openURL: { LinkOpener.open($0, browserURL: $browserURL) },
                                          onCopy: onCopy)
         switch item {
         case .answer(let action), .link(let action), .copy(let action): runner.run(action)
@@ -2180,7 +2197,6 @@ struct MessageCard: View {
 /// A question in Waiting on you: which agent asks, how long it has waited, the question, and
 /// its answers. Links are left to the page; here every button is an answer.
 struct WaitingRow: View {
-    @Environment(\.openURL) private var openURL
     @ObservedObject var notification: Notification
     @ObservedObject private var log = AnswerLog.shared
     @ObservedObject private var acks = AckLog.shared
@@ -2252,7 +2268,7 @@ struct WaitingRow: View {
                     switch item {
                     case .answer(let action):
                         MessageActionRunner(notification: notification,
-                                            openURL: { LinkOpener.open($0, browserURL: $browserURL, openURL: openURL) }).run(action)
+                                            openURL: { LinkOpener.open($0, browserURL: $browserURL) }).run(action)
                     case .reply: open(true)
                     default: break
                     }
@@ -2263,7 +2279,7 @@ struct WaitingRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { open(false) }
-        .modifier(LinkOpener(url: $browserURL))
+        .modifier(LinkOpener(url: $browserURL, notification: notification))
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text(String(localized: "Open message"))) { open(false) }
     }
