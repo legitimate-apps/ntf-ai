@@ -6,6 +6,7 @@ into the App Store "What's New" field. Engineering detail and upstream tracking 
 
 ## 1.50.0
 
+- Fixed: words you were typing or dictating under a message went away when the message updated or the agent confirmed your last reply. The field stays as it is now, and unsent words are still there when you come back to the message.
 - Urgent messages can have a sound of their own. Settings > Notifications > Sounds has one choice for messages, one for high priority and one for maximum. High follows messages and maximum follows high until you choose (ntfy issues 1441 and 1317).
 - A topic can have its own three, under Notification sound in its settings. A sound you chose for a topic before stays its sound for messages.
 - Nine new sounds: Marimba, Glass bell, Doorbell, Wooden tap and Rising notes, and four alarms that ring for about 25 seconds: Alarm clock, Siren, Rising alarm and Alarm bell. In Silent Mode they stay silent, like any notification.

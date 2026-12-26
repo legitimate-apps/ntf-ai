@@ -23,6 +23,8 @@ struct MessagePageView: View {
     @State private var shareRequest: ShareRequest?
     @State private var scrollToReply = UUID()
     @State private var replyTyped = false
+    /// Where the words being typed were going. An update that leaves the reply link out must not take the field away under them.
+    @State private var typedReplyAction: Action?
     /// The page between its bars and above the keyboard, and the message without its answers.
     @State private var pageHeight: CGFloat = 0
     @State private var messageHeight: CGFloat = 0
@@ -206,7 +208,7 @@ struct MessagePageView: View {
     private var leftOut: [LeftOutButton] { LeftOutButton.list(notification.shownActions(detection)) }
 
     private var replyAction: Action? {
-        notification.shownActions(detection).first { BannerReply.destination(for: $0) != nil }
+        notification.shownActions(detection).first { BannerReply.destination(for: $0) != nil } ?? typedReplyAction
     }
 
     /// Expired or needing a newer app: a line says so.
@@ -245,7 +247,7 @@ struct MessagePageView: View {
     private var hasAnswerArea: Bool { hasControls || !leftOut.isEmpty }
 
     private var hasControls: Bool {
-        if notification.topicInvite != nil { return true }
+        if notification.topicInvite != nil || takesMoreReplies { return true }
         if isSettled {
             let receipt = receipt
             return !AnswerSummary(receipt: receipt).isEmpty || receipt.showsClosed || !links.isEmpty
@@ -280,7 +282,6 @@ struct MessagePageView: View {
                     ActionBar(items: links, run: run)
                 }
                 if !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
-                if takesMoreReplies { replyField(state, text: nil, focusDelay: focusReply ? ReplyField.afterPush : nil) }
             } else {
                 if takesMoreReplies, state.answered, state.entry?.kind == .reply {
                     AnsweredView(summary: AnswerSummary(receipt: receipt), place: .page)
@@ -297,13 +298,13 @@ struct MessagePageView: View {
                 if detection.schema != nil, !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
                 if let schema = AskDeadline.openSchema(notification, now: now) {
                     AnswerOrReply(offersWriting: Self.offersWriting(kind: schema.kind, canReply: canReply), startsWriting: focusReply,
-                                  held: state.sending || state.sentLabel() != nil) { draft in
+                                  held: state.sending || state.sentLabel() != nil, draftKey: draftKey) { draft in
                         AskAnswerView(notification: notification, schema: schema, place: .page,
                                       sending: state.sending, sent: state.showsSent(), sentLabel: state.sentLabel(), draft: draft) { body, summary, written in
                             AgentReply.sendAnswer(body, summary: summary, written: written, to: notification, store: store)
                         }
-                    } reply: { text, focusDelay in
-                        replyField(state, text: text, focusDelay: focusDelay)
+                    } reply: { focusDelay in
+                        replyField(state, focusDelay: focusDelay)
                     }
                     .id(notification.askIdentity(schema))
                 }
@@ -318,9 +319,11 @@ struct MessagePageView: View {
                               sentLabel: state.sentLabel(), failedLabel: state.failedLabel, recipient: topicName, run: run)
                 }
                 if detection.schema == nil, !leftOut.isEmpty { LeftOutButtonLines(buttons: leftOut) }
-                if canReply && detection.schema == nil {
-                    replyField(state, text: nil, focusDelay: focusReply ? ReplyField.afterPush : nil)
-                }
+            }
+            // One place for every state: a field that moved to another branch when the agent confirmed the last
+            // reply was a new one, without the words being typed, the keyboard or the dictation.
+            if showsReplyField {
+                replyField(state, focusDelay: focusReply ? ReplyField.afterPush : nil)
             }
         }
     }
@@ -331,13 +334,23 @@ struct MessagePageView: View {
     /// above the empty field, with what became of it.
     private var takesMoreReplies: Bool { replyAction != nil && !notification.locksAfterAnswer }
 
-    private func replyField(_ state: AnswerState, text: Binding<String>?, focusDelay: Double?) -> some View {
+    private var showsReplyField: Bool {
+        guard notification.topicInvite == nil else { return false }
+        return isSettled ? takesMoreReplies : canReply && detection.schema == nil
+    }
+
+    private var draftKey: String? { AnswerKey(notification: notification)?.id }
+
+    private func replyField(_ state: AnswerState, focusDelay: Double?) -> some View {
         ReplyField(placeholder: String(localized: "Reply to \(topicName)"),
                    phase: state.replyPhase(replyActionId: replyAction?.id),
                    disabled: state.sending, held: Self.replyRow(answerSent: state.sentLabel() != nil) == .held,
-                   focusDelay: focusDelay, kept: text, clearsWhenSent: takesMoreReplies,
+                   focusDelay: focusDelay, draftKey: draftKey, clearsWhenSent: takesMoreReplies,
                    onFocus: { if answersInline { scrollToReply = UUID() } },
-                   onTyped: { replyTyped = $0 }) { text in
+                   onTyped: {
+                       replyTyped = $0
+                       if $0 { typedReplyAction = replyAction }
+                   }) { text in
             if let replyAction {
                 runner.run(replyAction, replyText: text)
             } else {
@@ -441,8 +454,8 @@ struct ReplyField: View {
     var focusDelay: Double? = nil
     /// A page pushed onto the stack can only bring the keyboard up once it has arrived.
     static let afterPush = 0.6
-    /// Where the text lives when the field can leave the page and come back; its own state otherwise.
-    var kept: Binding<String>? = nil
+    /// The message the words belong to (`AnswerKey.id`): unsent words come back when the field does.
+    var draftKey: String? = nil
     /// The field stays after a reply went out, so it empties for the next one. A question's field goes instead.
     var clearsWhenSent = false
     /// A typed question's text limit (SPEC 2); nil for a free reply.
@@ -459,7 +472,9 @@ struct ReplyField: View {
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
-    private var text: Binding<String> { kept ?? $own }
+    private var text: Binding<String> {
+        Binding(get: { own }, set: { own = $0; ReplyDrafts.shared.keep($0, for: draftKey) })
+    }
     private var trimmed: String { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var busy: Bool { phase == .sending || phase == .sent }
     private var tooLong: Bool { maxLength.map { trimmed.count > $0 } ?? false }
@@ -500,6 +515,7 @@ struct ReplyField: View {
         }
         .modifier(HeldOut(held: held))
         .onAppear {
+            if own.isEmpty, let words = ReplyDrafts.shared.words(for: draftKey) { own = words }
             if let focusDelay { DispatchQueue.main.asyncAfter(deadline: .now() + focusDelay) { focused = true } }
         }
         .onChange(of: focused) { isFocused in
@@ -558,26 +574,26 @@ private struct AnswerOrReply<Control: View, Reply: View>: View {
     /// An answer is on its way or just went: keep the swap's space, out of reach.
     let held: Bool
     @ViewBuilder let control: (Binding<AskDraft>) -> Control
-    /// The field, with where its text lives and how long after it appears to take the keyboard.
-    @ViewBuilder let reply: (Binding<String>, Double?) -> Reply
+    /// The field, with how long after it appears to take the keyboard.
+    @ViewBuilder let reply: (Double?) -> Reply
     @State private var writing: Bool
     @State private var swapped = false
     @State private var draft = AskDraft()
-    @State private var text = ""
 
-    init(offersWriting: Bool, startsWriting: Bool, held: Bool,
+    init(offersWriting: Bool, startsWriting: Bool, held: Bool, draftKey: String?,
          @ViewBuilder control: @escaping (Binding<AskDraft>) -> Control,
-         @ViewBuilder reply: @escaping (Binding<String>, Double?) -> Reply) {
+         @ViewBuilder reply: @escaping (Double?) -> Reply) {
         self.offersWriting = offersWriting
         self.held = held
         self.control = control
         self.reply = reply
-        _writing = State(initialValue: startsWriting)
+        // An update that changes the question starts this view again: unsent words stay in sight.
+        _writing = State(initialValue: startsWriting || ReplyDrafts.shared.words(for: draftKey) != nil)
     }
 
     var body: some View {
         if offersWriting && writing {
-            reply($text, swapped ? 0 : ReplyField.afterPush)
+            reply(swapped ? 0 : ReplyField.afterPush)
         } else {
             control($draft)
         }

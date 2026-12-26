@@ -142,6 +142,7 @@ final class AnswerLog: ObservableObject {
             if !repeatable, let existing = self.entries[key.id], existing.ok, !entry.ok, existing.applies(to: key) { return }
             self.entries[key.id] = entry
             self.save()
+            if entry.ok, entry.kind == .reply { ReplyDrafts.shared.sent(entry.text, for: key.id) }
             // An answered agent question is one of the moments the review question may follow.
             if !repeatable && entry.ok && entry.kind != .dismissed { ReviewPrompt.shared.noteGoodMoment() }
             // The button shows its check for a moment; then the views redraw: to the answered state
@@ -213,6 +214,26 @@ final class AnswerLog: ObservableObject {
 
     private func onMain(_ work: @escaping () -> Void) {
         if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+    }
+}
+
+/// Words typed under a message and not sent yet, until the app ends. They live outside the field because
+/// an update to the message can rebuild it. Main thread only.
+final class ReplyDrafts {
+    static let shared = ReplyDrafts()
+    private var drafts: [String: String] = [:]
+
+    func words(for key: String?) -> String? { key.flatMap { drafts[$0] } }
+
+    func keep(_ words: String, for key: String?) {
+        guard let key else { return }
+        drafts[key] = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : words
+    }
+
+    /// These words got through. Others written since stay.
+    func sent(_ words: String?, for key: String) {
+        guard let words, drafts[key]?.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return }
+        drafts[key] = nil
     }
 }
 
