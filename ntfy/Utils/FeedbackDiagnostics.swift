@@ -12,7 +12,7 @@ import FirebaseMessaging
 /// query go. Literal values the app knows (its topics, recent messages, users, hosts) are removed
 /// first; patterns catch the rest. Over-redacting is acceptable, leaking is not.
 struct FeedbackScrubber {
-    static let allowedHosts: Set<String> = ["ntf-ai.app", "ntfy-me.com", "ntfy.sh"]
+    static let allowedHosts: Set<String> = ["ntf-ai.app", "ntfy-me.com", "notif.page", "ntfy.sh"]
     /// Values shorter than this are left alone as literals: "OK" or "a" would shred every line.
     static let minimumLiteralLength = 3
     /// A cut-short copy this long or longer is still recognised as the value.

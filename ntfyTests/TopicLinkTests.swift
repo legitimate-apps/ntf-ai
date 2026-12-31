@@ -377,6 +377,9 @@ final class HostedServerAliasTests: XCTestCase {
         let first = store.saveSubscription(baseUrl: publicBase, topic: "new-topic")
         let second = store.saveSubscription(baseUrl: internalBase, topic: "new-topic")
         XCTAssertEqual(first.objectID, second.objectID)
+        XCTAssertEqual(store.saveSubscription(baseUrl: "https://notif.page", topic: "new-topic").objectID, first.objectID)
+        for own in ["notif.page", "https://notif.page", "https://NOTIF.page:443"] { XCTAssertEqual(HostedServer.canonicalBaseURL(own), internalBase, own) }
+        XCTAssertEqual(HostedServer.canonicalBaseURL("https://notif.page.evil.test"), "https://notif.page.evil.test")
         XCTAssertEqual(first.baseUrl, internalBase)
         XCTAssertEqual(firebaseTopic(baseUrl: first.baseUrl!, topic: first.topic!), "new-topic")
         XCTAssertTrue(first.matches(baseUrl: internalBase, topic: "new-topic"))
@@ -384,7 +387,7 @@ final class HostedServerAliasTests: XCTestCase {
 
     func testBothUniversalLinksAndQRSpellingsOpenTheExistingRow() {
         let existing = internalBase + "/Alerts"
-        for host in ["ntf-ai.app", "ntfy-me.com"] {
+        for host in ["ntf-ai.app", "ntfy-me.com", "notif.page"] {
             let url = URL(string: "https://" + host + "/Alerts")!
             XCTAssertEqual(TopicLink(url: url)?.server, internalBase)
             XCTAssertEqual(TopicLinkRoute.resolve(url, subscriptionURLs: [existing]), .open(existing))
@@ -406,7 +409,7 @@ final class HostedServerAliasTests: XCTestCase {
     }
 
     func testOldAndNewReplyRecipesProduceTheSameInternalRequest() throws {
-        for host in ["ntf-ai.app", "ntfy-me.com"] {
+        for host in ["ntf-ai.app", "ntfy-me.com", "notif.page"] {
             let target = (publicBase + "/answers").addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
             let action = Action(id: "reply", action: "view", label: "Reply", url: "https://" + host + "/docs/agents#reply-v1=" + target)
             let reply = try XCTUnwrap(BannerReply.httpAction(for: action, text: "yes"))

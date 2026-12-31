@@ -4,12 +4,15 @@ import Foundation
 import CryptoKit
 import Combine
 
-/// Two public hosts, one stored server identity. This deliberately does not rename FCM bindings,
+/// Three public hosts, one stored server identity. This deliberately does not rename FCM bindings,
 /// Keychain entries, topic encryption salts or existing subscriptions.
 enum HostedServer {
     static let canonicalBaseURL = "https://ntfy-me.com"
     static let publicBaseURL = "https://ntf-ai.app"
-    static let hosts: Set<String> = ["ntfy-me.com", "ntf-ai.app"]
+    static let hosts: Set<String> = ["ntfy-me.com", "ntf-ai.app", "notif.page"]
+    /// The names that are stored and called as `canonicalBaseURL`. notif.page since 1.51; before that the app took it for
+    /// somebody's own server, so don't show it to people until most have 1.51.
+    private static let aliases: Set<String> = ["ntf-ai.app", "notif.page"]
 
     private static func hostedOrigin(_ parts: URLComponents) -> Bool {
         guard let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -18,11 +21,11 @@ enum HostedServer {
         return parts.port == nil || parts.port == (scheme == "https" ? 443 : 80)
     }
 
-    /// Only the new host is rewritten at ingress. Previously stored legacy spellings are not moved.
+    /// Only the newer hosts are rewritten at ingress. Previously stored legacy spellings are not moved.
     static func canonicalBaseURL(_ value: String) -> String {
-        let candidate = value.lowercased() == "ntf-ai.app" ? publicBaseURL : value
+        let candidate = aliases.contains(value.lowercased()) ? "https://" + value : value
         guard let parts = URLComponents(string: candidate), hostedOrigin(parts),
-              parts.host?.lowercased() == "ntf-ai.app", parts.path.isEmpty,
+              aliases.contains(parts.host?.lowercased() ?? ""), parts.path.isEmpty,
               parts.query == nil, parts.fragment == nil else { return value }
         return canonicalBaseURL
     }
@@ -31,12 +34,12 @@ enum HostedServer {
     /// routing the new alias through the proven server, without rewriting unrelated origins.
     static func requestURL(_ url: URL) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              hostedOrigin(parts), parts.host?.lowercased() == "ntf-ai.app" else { return url }
+              hostedOrigin(parts), aliases.contains(parts.host?.lowercased() ?? "") else { return url }
         parts.scheme = "https"; parts.host = "ntfy-me.com"; parts.port = nil
         return parts.url ?? url
     }
 
-    /// The app's own server under either name (and their www forms), by any scheme or port: every
+    /// The app's own server under any of its names (and their www forms), by any scheme or port: every
     /// "is this our server" decision that reads a host rather than comparing `normalizeBaseUrl`s.
     static func isOwnHost(_ value: String) -> Bool {
         guard let host = URLComponents(string: value)?.host?.lowercased() else { return false }
