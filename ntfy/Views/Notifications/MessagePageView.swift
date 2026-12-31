@@ -460,7 +460,7 @@ struct ReplyField: View {
     /// The message the words belong to (`AnswerKey.id`): unsent words come back when the field does.
     var draftKey: String? = nil
     var buttonReply = false
-    /// A closed question can keep an editable draft without offering another send.
+    /// False once the question closed under words still being typed: they stay, and Copy stands where Send was.
     var sendEnabled = true
     /// The field stays after a reply went out, so it empties for the next one. A question's field goes instead.
     var clearsWhenSent = false
@@ -475,6 +475,7 @@ struct ReplyField: View {
     var onTyped: (Bool) -> Void = { _ in }
     let send: (String) -> Void
     @State private var own = ""
+    @State private var copied = false
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
@@ -485,38 +486,17 @@ struct ReplyField: View {
     private var busy: Bool { phase == .sending || phase == .sent }
     private var tooLong: Bool { maxLength.map { trimmed.count > $0 } ?? false }
     private var sendable: Bool { sendEnabled && !trimmed.isEmpty && !tooLong }
+    private var closed: Bool { !sendEnabled && !busy }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            field
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: height)
-                .background(RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous)
-                    .fill(Color(.tertiarySystemFill)))
-                .disabled(disabled || busy)
-                .opacity(disabled && !busy ? 0.5 : 1)
-                .accessibilityIdentifier("reply-field")
-            Button(action: submit) {
-                Text(phase == .sent ? String(localized: "Sent") : String(localized: "Send"))
-            }
-            .answerButtonStyle(.primary, phase: phase, expands: false)
-            .disabled(!sendable || disabled)
-            .accessibilityLabel(String(localized: "Send"))
-            .accessibilityValue(phase == .sending ? String(localized: "Sending") : phase == .sent ? String(localized: "Sent") : "")
-            .accessibilityIdentifier("reply-send")
-            .modifier(ReturnKeySends(active: focused))
-        }
-        .overlay(alignment: .topTrailing) {
-            // Near the limit, how many characters are left; past it, in red.
-            if let maxLength, trimmed.count > maxLength * 4 / 5 {
-                Text(verbatim: "\(trimmed.count)/\(maxLength)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(tooLong ? .red : .secondary)
-                    .offset(y: -16)
-                    .accessibilityIdentifier("reply-count")
+        VStack(alignment: .leading, spacing: 6) {
+            row
+            if closed {
+                Text("The question is closed, so this wasn't sent.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("reply-closed")
             }
         }
         .modifier(HeldOut(held: held))
@@ -529,6 +509,54 @@ struct ReplyField: View {
         }
         .onChange(of: trimmed.isEmpty) { empty in onTyped(!empty) }
         .onChange(of: phase) { if $0 == .sent && clearsWhenSent { text.wrappedValue = "" } }
+    }
+
+    private var row: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            field
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .frame(minHeight: height)
+                .background(RoundedRectangle(cornerRadius: AnswerMetrics.cornerRadius, style: .continuous)
+                    .fill(Color(.tertiarySystemFill)))
+                .disabled(disabled || busy)
+                .opacity(disabled && !busy ? 0.5 : 1)
+                .accessibilityIdentifier("reply-field")
+            if closed {
+                Button(action: copyWords) { Text(copied ? String(localized: "Copied") : String(localized: "Copy")) }
+                    .answerButtonStyle(.link, expands: false)
+                    .accessibilityIdentifier("reply-copy")
+            } else {
+                Button(action: submit) {
+                    Text(phase == .sent ? String(localized: "Sent") : String(localized: "Send"))
+                }
+                .answerButtonStyle(.primary, phase: phase, expands: false)
+                .disabled(!sendable || disabled)
+                .accessibilityLabel(String(localized: "Send"))
+                .accessibilityValue(phase == .sending ? String(localized: "Sending") : phase == .sent ? String(localized: "Sent") : "")
+                .accessibilityIdentifier("reply-send")
+                .modifier(ReturnKeySends(active: focused))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Near the limit, how many characters are left; past it, in red.
+            if let maxLength, trimmed.count > maxLength * 4 / 5 {
+                Text(verbatim: "\(trimmed.count)/\(maxLength)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundColor(tooLong ? .red : .secondary)
+                    .offset(y: -16)
+                    .accessibilityIdentifier("reply-count")
+            }
+        }
+    }
+
+    private func copyWords() {
+        UIPasteboard.general.string = own
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
     }
 
     private func submit() {
