@@ -15,9 +15,9 @@ struct MessagePageView: View {
     /// False while two panes show a message nobody has picked yet.
     var marksRead = true
     @ObservedObject private var log = AnswerLog.shared
-    @ObservedObject private var acks = AckLog.shared
+    @ObservedObject var acks = AckLog.shared
     @AppStorage(AgentAck.showKey, store: AgentAck.defaults) private var showsAcks = true
-    @ObservedObject private var waiting = WaitingObservable.shared
+    @ObservedObject var waiting = WaitingObservable.shared
     @State private var browserURL: URL?
     @State private var showCopied = false
     @State private var shareRequest: ShareRequest?
@@ -36,7 +36,7 @@ struct MessagePageView: View {
     /// instead. A receipt is status, so once the question is settled it sits in the flow under the
     /// question too (VERDICT-ack-48 S1).
     /// A line about a left-out button with nothing to press beside it ends the text too.
-    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || (isSettled && !takesMoreReplies) || !hasControls }
+    private var answersInline: Bool { sizeCategory.isAccessibilityCategory || (isSettled && !keepsReplyField) || !hasControls }
     private var showsAnswerBar: Bool { hasAnswerArea && !answersInline }
     private var barFill: CGFloat? { Self.answerFill(page: pageHeight, message: messageHeight) }
     private var topicName: String { notification.subscription?.shortDisplayName() ?? "" }
@@ -247,7 +247,7 @@ struct MessagePageView: View {
     private var hasAnswerArea: Bool { hasControls || !leftOut.isEmpty }
 
     private var hasControls: Bool {
-        if notification.topicInvite != nil || takesMoreReplies { return true }
+        if notification.topicInvite != nil || keepsReplyField { return true }
         if isSettled {
             let receipt = receipt
             return !AnswerSummary(receipt: receipt).isEmpty || receipt.showsClosed || !links.isEmpty
@@ -256,12 +256,9 @@ struct MessagePageView: View {
     }
 
     @ViewBuilder private var answerArea: some View {
-        if let expiry = notification.questionDeadline?.expires {
-            TimelineView(AskDeadline.Schedule(expiry: expiry)) { context in
-                currentAnswers(at: max(context.date, Date()))
-            }
-        } else {
-            currentAnswers(at: Date())
+        // Keep the same parent when a sequence update removes the deadline.
+        TimelineView(AskDeadline.Schedule(expiry: notification.questionDeadline?.expires)) { context in
+            currentAnswers(at: max(context.date, Date()))
         }
     }
 
@@ -334,9 +331,12 @@ struct MessagePageView: View {
     /// above the empty field, with what became of it.
     private var takesMoreReplies: Bool { replyAction != nil && !notification.locksAfterAnswer }
 
+    // A draft keeps its editor and its place in the page, without reopening the question.
+    private var keepsReplyField: Bool { takesMoreReplies || ReplyDrafts.shared.hasButtonReply(for: draftKey) }
+
     private var showsReplyField: Bool {
         guard notification.topicInvite == nil else { return false }
-        return isSettled ? takesMoreReplies : canReply && detection.schema == nil
+        return isSettled ? keepsReplyField : (canReply || keepsReplyField) && detection.schema == nil
     }
 
     private var draftKey: String? { AnswerKey(notification: notification)?.id }
@@ -345,7 +345,10 @@ struct MessagePageView: View {
         ReplyField(placeholder: String(localized: "Reply to \(topicName)"),
                    phase: state.replyPhase(replyActionId: replyAction?.id),
                    disabled: state.sending, held: Self.replyRow(answerSent: state.sentLabel() != nil) == .held,
-                   focusDelay: focusDelay, draftKey: draftKey, clearsWhenSent: takesMoreReplies,
+                   focusDelay: focusDelay, draftKey: draftKey,
+                   buttonReply: replyAction == nil && detection.schema == nil,
+                   sendEnabled: replyAction != nil || (!isSettled && offersAgentReply),
+                   clearsWhenSent: takesMoreReplies,
                    onFocus: { if answersInline { scrollToReply = UUID() } },
                    onTyped: {
                        replyTyped = $0
@@ -456,6 +459,9 @@ struct ReplyField: View {
     static let afterPush = 0.6
     /// The message the words belong to (`AnswerKey.id`): unsent words come back when the field does.
     var draftKey: String? = nil
+    var buttonReply = false
+    /// A closed question can keep an editable draft without offering another send.
+    var sendEnabled = true
     /// The field stays after a reply went out, so it empties for the next one. A question's field goes instead.
     var clearsWhenSent = false
     /// A typed question's text limit (SPEC 2); nil for a free reply.
@@ -473,12 +479,12 @@ struct ReplyField: View {
     @ScaledMetric(relativeTo: .body) private var height = AnswerMetrics.height
 
     private var text: Binding<String> {
-        Binding(get: { own }, set: { own = $0; ReplyDrafts.shared.keep($0, for: draftKey) })
+        Binding(get: { own }, set: { own = $0; ReplyDrafts.shared.keep($0, for: draftKey, buttonReply: buttonReply) })
     }
     private var trimmed: String { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var busy: Bool { phase == .sending || phase == .sent }
     private var tooLong: Bool { maxLength.map { trimmed.count > $0 } ?? false }
-    private var sendable: Bool { !trimmed.isEmpty && !tooLong }
+    private var sendable: Bool { sendEnabled && !trimmed.isEmpty && !tooLong }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {

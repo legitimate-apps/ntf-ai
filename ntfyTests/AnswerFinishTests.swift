@@ -171,22 +171,37 @@ final class TypedAnswerKeyboardTests: XCTestCase {
 @MainActor
 final class ReplyDraftTests: XCTestCase {
     func testWordsBeingTypedOutliveTheAgentsConfirmationAndAnUpdateWithoutAReplyLink() async throws {
+        let reply = Action(id: "r", action: "view", label: "Reply",
+                           url: "https://ntf-ai.app/docs/agents#reply-v1=https%3A%2F%2Fagents.example%2Fanswers",
+                           method: nil, headers: nil, body: nil, clear: false)
+        try await checkDraft(sequence: "seq-call", tags: [], actions: [reply])
+    }
+
+    func testWordsBeingTypedOnButtonMessageOutliveUpdateAndConfirmation() async throws {
+        let buttons = ["Approve", "Reject"].map {
+            Action(id: $0, action: "http", label: $0, url: "https://agents.example/\($0)",
+                   method: "POST", headers: nil, body: nil, clear: false)
+        }
+        try await checkDraft(sequence: "seq-btn", tags: ["agent"], actions: buttons)
+    }
+
+    private func checkDraft(sequence: String, tags: [String], actions: [Action]) async throws {
         let store = Store(inMemory: true, credentialStore: InMemoryCredentialStore())
         store.saveNotificationRetention(.forever)
         let topic = "draft-\(UUID().uuidString.prefix(8))"
         let subscription = store.saveSubscription(baseUrl: "https://agents.example", topic: topic)
         let now = Int64(Date().timeIntervalSince1970)
-        let reply = Action(id: "r", action: "view", label: "Reply",
-                           url: "https://ntf-ai.app/docs/agents#reply-v1=https%3A%2F%2Fagents.example%2Fanswers",
-                           method: nil, headers: nil, body: nil, clear: false)
+        let suite = UUID().uuidString
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.ackLog = AckLog(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         func arrive(_ id: String, _ text: String, tags: [String] = [], actions: [Action]? = nil, sequence: String?, at time: Int64) {
             _ = store.save(notificationsFromMessages: [
                 Message(id: id, time: time, event: "message", topic: topic, message: text, tags: tags, actions: actions, sequenceID: sequence)
             ], withSubscription: subscription)
         }
-        arrive("call-1", "Calling now", actions: [reply], sequence: "seq-call", at: now - 5)
+        arrive("call-1", "Calling now", tags: tags, actions: actions, sequence: sequence, at: now - 5)
         let fetch = ntfy.Notification.fetchRequest()
-        fetch.predicate = NSPredicate(format: "sequenceID == %@", "seq-call")
+        fetch.predicate = NSPredicate(format: "sequenceID == %@", sequence)
         let row = try XCTUnwrap(try store.context.fetch(fetch).first)
         let key = try XCTUnwrap(AnswerKey(notification: row))
 
@@ -194,7 +209,8 @@ final class ReplyDraftTests: XCTestCase {
         let previous = scene.windows.first(where: { $0.isKeyWindow })
         let window = UIWindow(windowScene: scene)
         window.frame = UIScreen.main.bounds
-        window.rootViewController = UIHostingController(rootView: MessagePageView(notification: row).environmentObject(store))
+        let page = MessagePageView(notification: row, acks: store.ackLog, waiting: WaitingObservable(store: store))
+        window.rootViewController = UIHostingController(rootView: page.environmentObject(store))
         window.makeKeyAndVisible()
         defer { window.isHidden = true; previous?.makeKey() }
         func field() async throws -> UITextView? {
@@ -211,14 +227,19 @@ final class ReplyDraftTests: XCTestCase {
         XCTAssertTrue(typing.becomeFirstResponder())
         typing.insertText("Ask them about the")
 
-        AckLog.shared.apply(records: [(key.id, AgentAck.Record(id: "ack-1", time: now, note: "Got it", answer: nil, version: "call-1"))])
+        store.ackLog.apply(records: [(key.id, AgentAck.Record(id: "ack-1", time: now, note: "Got it", answer: nil, version: "call-1"))])
         let confirmed = try await field()
+        XCTAssertNotNil(store.ackLog.record(forKey: key.id, version: key.version))
         XCTAssertTrue(confirmed === typing, "the same field, so the keyboard and dictation go on")
         XCTAssertEqual(confirmed?.text, "Ask them about the")
+        XCTAssertTrue(typing.isFirstResponder)
+        XCTAssertEqual(ReplyDrafts.shared.words(for: key.id), typing.text)
 
-        arrive("call-2", "The call is over", sequence: "seq-call", at: now + 1)
+        arrive("call-2", "The call is over", sequence: sequence, at: now + 1)
         let updated = try await field()
+        XCTAssertEqual(row.id, "call-2")
         XCTAssertTrue(updated === typing)
+        XCTAssertTrue(typing.isFirstResponder)
         XCTAssertEqual(updated?.text, "Ask them about the")
 
         // Unsent words come back with the page; sent ones don't.
