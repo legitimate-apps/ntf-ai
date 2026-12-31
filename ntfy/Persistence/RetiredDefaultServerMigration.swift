@@ -378,3 +378,75 @@ enum HostedAliasRowMigration {
         return outcome
     }
 }
+
+/// Explicit move from topic settings. Keep the selected object even on a collision:
+/// its icon, sounds, layout, group and the open screen all follow its object ID.
+enum NtfyShMoveMigration {
+    enum Failure: Error { case unavailable, encrypted }
+
+    static func move(_ source: Subscription, store: Store,
+                     defaults: UserDefaults = QuietHours.defaults,
+                     reconciler: FcmSubscriptionReconciler = .shared,
+                     groups: TopicGroupStore = .shared) throws {
+        let destination = HostedServer.canonicalBaseURL
+        try store.context.performAndWait {
+            guard source.managedObjectContext === store.context, !source.isDeleted,
+                  let old = source.baseUrl, NtfyShAddress.isNtfySh(old),
+                  let topic = source.topic else { throw Failure.unavailable }
+            let request = Subscription.fetchRequest()
+            request.predicate = NSPredicate(format: "topic == %@", topic)
+            let twins = try store.context.fetch(request).filter {
+                normalizeBaseUrl($0.baseUrl ?? "") == destination
+            }
+            guard !source.encrypted, !twins.contains(where: { $0.encrypted }) else {
+                throw Failure.encrypted
+            }
+
+            let gone = twins.map(\.groupIdentity)
+            var obsolete = Set([topicHash(baseUrl: old, topic: topic)])
+            for twin in twins {
+                if let url = twin.baseUrl, url != destination {
+                    obsolete.insert(HostedAliasRowMigration.legacyFcmName(storedBaseUrl: url, topic: topic))
+                }
+            }
+            if source.appOnly { obsolete.insert(topic) }
+            let intents = FcmSubscriptionReconciler.enqueueObsoleteTopicNames(Array(obsolete), defaults: defaults)
+            do {
+                guard intents.count == obsolete.count else { throw Failure.unavailable }
+                for twin in twins {
+                    let messages = (twin.notifications as? Set<Notification>) ?? []
+                    messages.forEach { $0.subscription = source }
+                    if twin.pinned { source.pinned = true }
+                    if source.customDisplayName == nil { source.customDisplayName = twin.customDisplayName }
+                    store.context.delete(twin)
+                }
+                source.baseUrl = destination
+                source.lastNotificationId = nil
+                source.lastEventTime = 0
+                source.fcmSubscribed = false
+                try store.context.save()
+            } catch {
+                let ledger = FcmTeardownLedger(defaults: defaults)
+                ledger.rollback(intents)
+                store.rollbackAndRefresh()
+                throw error
+            }
+
+            if !gone.isEmpty {
+                gone.forEach { store.quietAlerts.cancel(identity: $0) }
+                groups.update { book in gone.forEach { book.merge($0, into: source.groupIdentity) } }
+            }
+            var hours = QuietHours.load(from: defaults)
+            let previous = topicUrl(baseUrl: old, topic: topic)
+            if hours.exceptions.contains(previous) {
+                hours.exceptions.removeAll { $0 == previous }
+                hours.setAllowed(true, source)
+                hours.save(to: defaults)
+            }
+            AccountTopicsChange.announce(baseUrl: old)
+            AccountTopicsChange.announce(baseUrl: destination)
+        }
+        // The shared reconciler also syncs NtfyShBridge, even without an APNs token.
+        reconciler.reconcile(reason: "moved topic from ntfy.sh")
+    }
+}
