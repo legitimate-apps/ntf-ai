@@ -336,7 +336,7 @@ enum DirectWatch {
         static let maxLength = 512
         /// Host suffixes the server refuses (`ntfyMeDirectValidHost`); the first four name a local network.
         static let localSuffixes = ["localhost", "local", "internal", "home.arpa"]
-        static let refusedSuffixes = ["ntfy.sh", "ntfy-me.com", "ntf-ai.app", "notf.app", "getnotf.com", "ntfai.app", "railway.app"]
+        static let refusedSuffixes = ["ntfy.sh", "ntfy-me.com", "ntf-ai.app", "notif.page", "notf.app", "getnotf.com", "ntfai.app", "railway.app"]
 
         init?(_ base: String) {
             // Printable ASCII only: Go re-encodes anything else, so its round trip wouldn't match.

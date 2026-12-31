@@ -41,6 +41,7 @@ class CryptoTests(unittest.TestCase):
     def test_salt_aliases_and_upstream_vector(self):
         a=n.derive_topic_key('pw','https://ntf-ai.app/','t')
         self.assertEqual(a,n.derive_topic_key('pw','https://ntfy-me.com','t'))
+        self.assertEqual(a,n.derive_topic_key('pw','https://notif.page','t'))
         self.assertNotEqual(a,n.derive_topic_key('pw','https://ntfy.sh','t'))
         self.assertEqual(n.derive_topic_key('secr3t password','https://ntfy.sh','mysecret').hex(),
             '30b7e72f6273da6e59d2dec535466e548da3eafc98650c9664c06edab707fa25')

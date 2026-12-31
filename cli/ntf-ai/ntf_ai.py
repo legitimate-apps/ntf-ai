@@ -44,8 +44,8 @@ VERSION = "0.11.0"
 LEAD = ("notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; "
         "use it when someone asks for ntf, notif or ntfy notifications.")
 DEFAULT_SERVER = "https://ntf-ai.app"
-# ntf-ai.app and ntfy-me.com are two names for one server; its attachment links may use either host.
-SAME_SERVER_HOSTS = ("ntf-ai.app", "ntfy-me.com")
+# ntf-ai.app, ntfy-me.com and notif.page are names for one server; its attachment links may use either host.
+SAME_SERVER_HOSTS = ("ntf-ai.app", "ntfy-me.com", "notif.page")
 # ntfy's default attachment-file-size-limit is 15M, and ntf-ai.app uses it.
 DEFAULT_MAX_DOWNLOAD_MB = 15
 # From notif 1.32 the notification banner shows an image attachment up to 5 MB (PNG, JPEG or GIF, iOS's notification
@@ -1004,7 +1004,7 @@ def derive_topic_key(password, server, topic):
     parts = urllib.parse.urlsplit(server)
     # Mirror Helpers.swift exactly. Custom-server spelling is part of the app's stored salt;
     # the public alias is rewritten only for a bare origin on its standard port.
-    if (parts.hostname == "ntf-ai.app" and not parts.path and not parts.query and not parts.fragment
+    if (parts.hostname in ("ntf-ai.app", "notif.page") and not parts.path and not parts.query and not parts.fragment
             and parts.username is None and parts.password is None
             and parts.port in (None, 443 if parts.scheme == "https" else 80)):
         server = 'https://ntfy-me.com'
@@ -5352,7 +5352,7 @@ def run(args, parser, stdin, out, env, as_json, prog):
         if args.qr or (not args.no_qr and not as_json and out.isatty()):
             out.write(qr_terminal(qr_matrix(url)) + "\n")
         if not as_json:
-            hosted = urllib.parse.urlsplit(s["server"]).hostname in ("ntf-ai.app", "ntfy-me.com")
+            hosted = urllib.parse.urlsplit(s["server"]).hostname in SAME_SERVER_HOSTS
             sys.stderr.write("Open it on the iPhone or iPad with notif installed and confirm Subscribe"
                              + ("" if hosted else ", or in the app use + > Scan QR code") + ".\n")
         return EXIT_OK
