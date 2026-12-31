@@ -48,6 +48,100 @@
         }
       }
     },
+    "Use ntf-ai.app instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use ntf-ai.app instead"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen ntf-ai.app verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar ntf-ai.app en su lugar"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa ntf-ai.app al suo posto"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj ntf-ai.app zamiast tego"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik in plaats daarvan ntf-ai.app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser ntf-ai.app à la place"
+          }
+        }
+      }
+    },
+    "Free, no account needed. Your scripts then send to ntf-ai.app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free, no account needed. Your scripts then send to ntf-ai.app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos, kein Konto nötig. Deine Skripte senden dann an ntf-ai.app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, sin necesidad de cuenta. Tus scripts enviarán los mensajes a ntf-ai.app."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, senza account. I tuoi script invieranno i messaggi a ntf-ai.app."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezpłatnie, bez konta. Twoje skrypty będą wtedy wysyłać wiadomości do ntf-ai.app."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, geen account nodig. Je scripts sturen berichten dan naar ntf-ai.app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratuit, sans compte. Vos scripts enverront alors les messages à ntf-ai.app."
+          }
+        }
+      }
+    },
     "Move to ntf-ai.app": {
       "extractionState": "manual",
       "localizations": {

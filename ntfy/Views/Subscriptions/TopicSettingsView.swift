@@ -367,6 +367,7 @@ struct TopicSettingsView: View {
 
 /// The menu item that opens it, in the topic's menu and on its row in Topics.
 struct TopicSettingsButton: View {
+    @ObservedObject var subscription: Subscription
     let action: () -> Void
 
     var body: some View {
@@ -374,6 +375,11 @@ struct TopicSettingsButton: View {
             Label(String(localized: "Topic settings"), systemImage: "slider.horizontal.3")
         }
         .accessibilityIdentifier("topic-settings")
+        if HostedServerOffer.destination(for: subscription.baseUrl ?? "", encrypted: subscription.encrypted) != nil {
+            Button(action: action) {
+                Label(String(localized: "Move to ntf-ai.app"), systemImage: "arrow.right.circle")
+            }
+        }
     }
 }
 

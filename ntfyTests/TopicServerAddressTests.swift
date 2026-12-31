@@ -179,3 +179,31 @@ final class NtfyShMoveMigrationTests: XCTestCase {
         XCTAssertTrue(fake.unsubscribed.isEmpty)
     }
 }
+
+final class HostedServerOfferTests: XCTestCase {
+    private let old = NtfyShAddress.canonical
+
+    func testOnlyNtfyShAliasesOfferTheSwitch() {
+        for url in [old, "ntfy.sh", " WWW.NTFY.SH/ ", "http://ntfy.sh:80", "HTTPS://www.ntfy.sh:443//"] {
+            XCTAssertEqual(HostedServerOffer.destination(for: url), HostedServer.canonicalBaseURL, url)
+        }
+        for url in [HostedServer.canonicalBaseURL, HostedServer.publicBaseURL, "https://example.org", old + "/custom"] {
+            XCTAssertNil(HostedServerOffer.destination(for: url), url)
+        }
+    }
+
+    func testSuppliedAddressesAndEncryptedTopicsAreExcluded() throws {
+        let link = try XCTUnwrap(TopicLink(scanned: old + "/Garage"))
+        XCTAssertNil(HostedServerOffer.destination(for: old, topicLink: link))
+        XCTAssertNil(HostedServerOffer.destination(for: old, scannedLink: link))
+        XCTAssertNil(HostedServerOffer.destination(for: old, managedDefault: true))
+        XCTAssertNil(HostedServerOffer.destination(for: old, encrypted: true))
+    }
+
+    func testSwitchKeepsTopicInSendAddress() {
+        let chosen = HostedServerOffer.destination(for: old)
+        let server = SubscriptionAddServer.selectedBaseUrl(chosen: chosen, defaultBaseUrl: old)
+        XCTAssertEqual(server, HostedServer.canonicalBaseURL)
+        XCTAssertEqual(PublishCommand.publishUrl(baseUrl: server, topic: "Garage-42"), HostedServer.publicBaseURL + "/Garage-42")
+    }
+}

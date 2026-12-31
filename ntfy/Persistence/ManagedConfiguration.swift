@@ -12,6 +12,10 @@ final class ManagedConfiguration: NSObject {
     private static let ownershipKey = "managedConfigurationSubscriptionIDs"
     private static let namesKey = "managedConfigurationDisplayNames"
     private static let defaultKey = "managedConfigurationDefault"
+    var hasManagedDefault: Bool {
+        defaults.dictionary(forKey: Self.defaultKey)?["applied"] != nil
+    }
+
     private let manager: SubscriptionManager
     private let defaults: UserDefaults
     private var observers: [NSObjectProtocol] = []

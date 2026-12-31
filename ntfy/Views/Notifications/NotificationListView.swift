@@ -385,7 +385,7 @@ struct NotificationListView: View {
             }
             Section {
                 TopicMuteButton(subscription: subscription) { showMuteOptions = true }
-                TopicSettingsButton { showSettings = true }
+                TopicSettingsButton(subscription: subscription) { showSettings = true }
             }
             Section {
                 if notificationsModel.notifications.count > 0 {
