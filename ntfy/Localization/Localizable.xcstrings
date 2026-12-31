@@ -1,49 +1,49 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Topic moved. Update your senders.": {
+    "Moved. Now change where your scripts send.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Topic moved. Update your senders."
+            "value": "Moved. Now change where your scripts send."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Thema verschoben. Aktualisiere deine Sender."
+            "value": "Verschoben. Ändere jetzt die Adresse in deinen Skripten."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tópico trasladado. Actualiza tus emisores."
+            "value": "Movido. Ahora cambia la dirección en tus scripts."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Argomento spostato. Aggiorna i mittenti."
+            "value": "Spostato. Ora cambia l’indirizzo nei tuoi script."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przeniesiono temat. Zaktualizuj nadawców."
+            "value": "Przeniesiono. Teraz zmień adres w swoich skryptach."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Onderwerp verplaatst. Werk je afzenders bij."
+            "value": "Verplaatst. Wijzig nu het adres in je scripts."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sujet déplacé. Mettez à jour vos expéditeurs."
+            "value": "Déplacé. Changez maintenant l’adresse dans vos scripts."
           }
         }
       }
@@ -142,49 +142,49 @@
         }
       }
     },
-    "You’ll stop receiving messages from ntfy.sh. Access rules won’t transfer. Anyone with the new address may be able to read or send messages. Update your senders to use:": {
+    "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You’ll stop receiving messages from ntfy.sh. Access rules won’t transfer. Anyone with the new address may be able to read or send messages. Update your senders to use:"
+            "value": "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du erhältst keine Nachrichten mehr von ntfy.sh. Zugriffsregeln werden nicht übernommen. Wer die neue Adresse kennt, kann möglicherweise Nachrichten lesen oder senden. Verwende zum Senden künftig diese Adresse:"
+            "value": "Nachrichten an ntfy.sh kommen hier nicht mehr an. Stelle deine Skripte und Dienste auf die neue Adresse um. Wer sie kennt, kann Nachrichten lesen und senden:"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dejarás de recibir mensajes de ntfy.sh. Las reglas de acceso no se transferirán. Cualquiera que conozca la nueva dirección podría leer o enviar mensajes. Configura tus emisores para usar esta dirección:"
+            "value": "Los mensajes enviados a ntfy.sh dejarán de llegar aquí. Cambia tus scripts y servicios a la nueva dirección. Quien la conozca puede leer y enviar mensajes:"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non riceverai più messaggi da ntfy.sh. Le regole di accesso non saranno trasferite. Chi conosce il nuovo indirizzo potrebbe leggere o inviare messaggi. Aggiorna i mittenti per usare questo indirizzo:"
+            "value": "I messaggi inviati a ntfy.sh non arriveranno più qui. Cambia l’indirizzo nei tuoi script e servizi. Chi conosce quello nuovo può leggere e inviare messaggi:"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie będziesz już otrzymywać wiadomości z ntfy.sh. Reguły dostępu nie zostaną przeniesione. Każdy, kto zna nowy adres, może mieć możliwość czytania lub wysyłania wiadomości. Ustaw u nadawców nowy adres:"
+            "value": "Wiadomości wysyłane na ntfy.sh nie będą już tu docierać. Ustaw w skryptach i usługach nowy adres. Każdy, kto go zna, może czytać i wysyłać wiadomości:"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je ontvangt geen berichten meer van ntfy.sh. Toegangsregels gaan niet mee. Iedereen met het nieuwe adres kan mogelijk berichten lezen of versturen. Stel je afzenders in op dit adres:"
+            "value": "Berichten naar ntfy.sh komen hier niet meer aan. Stel in je scripts en diensten het nieuwe adres in. Wie het kent, kan berichten lezen en sturen:"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne recevrez plus de messages de ntfy.sh. Les règles d’accès ne seront pas transférées. Toute personne connaissant la nouvelle adresse pourra peut-être lire ou envoyer des messages. Configurez vos expéditeurs avec cette adresse :"
+            "value": "Les messages envoyés à ntfy.sh n’arriveront plus ici. Mettez la nouvelle adresse dans vos scripts et services. Toute personne qui la connaît peut lire et envoyer des messages :"
           }
         }
       }

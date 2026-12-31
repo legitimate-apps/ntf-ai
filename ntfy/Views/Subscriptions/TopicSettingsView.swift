@@ -196,7 +196,7 @@ struct TopicSettingsView: View {
                 SendAddressRow(address: movedAddress, showScheme: true)
                     .accessibilityIdentifier("topic-send-address")
             } header: {
-                Text(String(localized: "Topic moved. Update your senders."))
+                Text(String(localized: "Moved. Now change where your scripts send."))
             }
         } else if NtfyShAddress.isNtfySh(baseUrl) {
             let title = String(localized: "Move to ntf-ai.app")
@@ -218,7 +218,7 @@ struct TopicSettingsView: View {
                             Button(String(localized: "Cancel"), role: .cancel) {}
                             Button(title) { checkThenMove(to: address) }
                         } message: {
-                            Text(String(localized: "You’ll stop receiving messages from ntfy.sh. Access rules won’t transfer. Anyone with the new address may be able to read or send messages. Update your senders to use:") + "\n\n" + address)
+                            Text(String(localized: "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:") + "\n\n" + address)
                         }
                     if let moveError { Text(moveError).foregroundColor(.red) }
                 }
