@@ -48,6 +48,9 @@ never subscribe to the `<topic>-answers` topic (button answers go there so a tap
 test and ask them to confirm it arrived before relying on the channel: an HTTP 200 proves the server took it, not that
 the phone showed it. From ntf 0.9.0 and notif 1.42, `ntf send --confirm "Test"` also tells you whether it reached a device.
 
+From ntf 0.11.0, `ntf doctor --json` in the project checks config, topic, encryption, server access and hooks
+without sending anything. On exit 1, fix the first failed check. Exit 0 does not confirm phone delivery.
+
 ## 2. Notify
 
 ```sh
