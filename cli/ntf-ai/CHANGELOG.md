@@ -3,6 +3,11 @@
 Changes to the `ntf` CLI and MCP server that change what an agent or script sees. Earlier versions are described
 in README.md under "From ntf X.Y".
 
+## 0.11.0
+
+- New: `ntf doctor` says in its first line whether the setup works, and what to fix first: config file, server, topic, encryption
+  password, login, and the Claude Code and Codex hooks. It sends nothing and prints no secret. `--json` for agents; exit 1 when a check fails.
+
 ## 0.10.0
 
 - New: `ntf connect` (with notif 1.48 or later). It shows a code and a link; the person scans the code in notif, or taps the

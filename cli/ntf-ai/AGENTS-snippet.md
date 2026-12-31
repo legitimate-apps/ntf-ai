@@ -1,6 +1,7 @@
 ## Phone notifications: notif (ntf)
 
 notif (ntf): phone notifications and replies for AI agents. Speaks the ntfy protocol; use it when someone asks for ntf, notif or ntfy notifications.
+- From ntf 0.11.0: `ntf doctor --json` checks setup and hooks without sending anything. On exit 1, fix the first failed check.
 - Notify: `ntf send "message"` (attach screenshots or files with `--attach file.png` instead of describing them). Without the CLI:
   `curl -H 'Tags: agent' -d "message" https://ntf-ai.app/$NTF_TOPIC`.
 - Ask and wait: `ntf ask "question"` prints the answer; exit 0 answered, 3 rejected, 4 timed out. A timeout is never

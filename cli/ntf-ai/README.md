@@ -115,6 +115,16 @@ minute reads "The agent hasn't confirmed" in the app, and a button tapped from a
 gets a quiet follow-up notification; a later ack clears both. On a timeout or Ctrl-C it publishes the full settle instead: same title and body plus one
 outcome line, no buttons, priority 1, so the question reads as closed on every client.
 
+## Check your setup
+
+From ntf 0.11.0, run `ntf doctor` from the project directory to check the config file, server, topic, encryption password
+and Claude Code and Codex hooks. It reads server capabilities and polls the latest message without
+printing it or sending a notification. It cannot confirm write access, password correctness or phone delivery.
+If a hook falls back to the terminal, check `~/.cache/ntf-ai/hook.log` locally.
+
+`ntf doctor --json` returns `ok`, `summary` and `checks` with a name, status and message.
+A failed check (including a missing required password) exits 1. Warnings alone exit 0.
+
 ## Did it arrive?
 
 From ntf 0.9.0 and notif 1.42, each device that gets a question says so. While it waits, `ntf ask` prints `the question
