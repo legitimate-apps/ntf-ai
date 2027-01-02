@@ -176,6 +176,21 @@ struct SubscriptionAddView: View {
                     ServerFooterText(text: $0).fixedSize(horizontal: false, vertical: true)
                 }) {
                     serverRow
+                    if let destination = HostedServerOffer.destination(
+                        for: selectedBaseUrl, topicLink: topicLink, scannedLink: scannedLink,
+                        managedDefault: ManagedConfiguration.shared.hasManagedDefault
+                    ) {
+                        Button { server = destination } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(String(localized: "Use ntf-ai.app instead"))
+                                Text(String(localized: "Free, no account needed. Your scripts then send to ntf-ai.app."))
+                                    .font(.footnote).foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                    }
                 }
                 if let address = sendAddress {
                     Section {
@@ -656,6 +671,15 @@ struct SubscriptionAddView_Previews: PreviewProvider {
         SubscriptionAddView(isShowing: $isShowing)
             .environmentObject(store)
             .environmentObject(AppDelegate())
+    }
+}
+
+enum HostedServerOffer {
+    static func destination(for baseUrl: String, topicLink: TopicLink? = nil, scannedLink: TopicLink? = nil,
+                            managedDefault: Bool = false, encrypted: Bool = false) -> String? {
+        guard NtfyShAddress.isNtfySh(baseUrl), topicLink == nil, scannedLink == nil,
+              !managedDefault, !encrypted else { return nil }
+        return HostedServer.canonicalBaseURL
     }
 }
 

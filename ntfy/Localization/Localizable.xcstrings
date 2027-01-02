@@ -1,6 +1,476 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Moved. Now change where your scripts send.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved. Now change where your scripts send."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschoben. Ändere jetzt die Adresse in deinen Skripten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movido. Ahora cambia la dirección en tus scripts."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spostato. Ora cambia l’indirizzo nei tuoi script."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeniesiono. Teraz zmień adres w swoich skryptach."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verplaatst. Wijzig nu het adres in je scripts."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacé. Changez maintenant l’adresse dans vos scripts."
+          }
+        }
+      }
+    },
+    "Use ntf-ai.app instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use ntf-ai.app instead"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen ntf-ai.app verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar ntf-ai.app en su lugar"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa ntf-ai.app al suo posto"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj ntf-ai.app zamiast tego"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik in plaats daarvan ntf-ai.app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser ntf-ai.app à la place"
+          }
+        }
+      }
+    },
+    "Free, no account needed. Your scripts then send to ntf-ai.app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free, no account needed. Your scripts then send to ntf-ai.app."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos, kein Konto nötig. Deine Skripte senden dann an ntf-ai.app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, sin necesidad de cuenta. Tus scripts enviarán los mensajes a ntf-ai.app."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, senza account. I tuoi script invieranno i messaggi a ntf-ai.app."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezpłatnie, bez konta. Twoje skrypty będą wtedy wysyłać wiadomości do ntf-ai.app."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis, geen account nodig. Je scripts sturen berichten dan naar ntf-ai.app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratuit, sans compte. Vos scripts enverront alors les messages à ntf-ai.app."
+          }
+        }
+      }
+    },
+    "Move to ntf-ai.app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to ntf-ai.app"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu ntf-ai.app wechseln"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a ntf-ai.app"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta su ntf-ai.app"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś na ntf-ai.app"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verplaats naar ntf-ai.app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer vers ntf-ai.app"
+          }
+        }
+      }
+    },
+    "Encrypted topics can’t move because their keys depend on the address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted topics can’t move because their keys depend on the address."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Themen können nicht verschoben werden, da ihre Schlüssel von der Adresse abhängen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los tópicos cifrados no se pueden mover porque sus claves dependen de la dirección."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non puoi spostare gli argomenti cifrati perché le chiavi dipendono dall’indirizzo."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można przenieść zaszyfrowanych tematów, bo ich klucze zależą od adresu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versleutelde onderwerpen kunnen niet worden verplaatst omdat hun sleutels afhangen van het adres."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de déplacer les sujets chiffrés, car leurs clés dépendent de l’adresse."
+          }
+        }
+      }
+    },
+    "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten an ntfy.sh kommen hier nicht mehr an. Stelle deine Skripte und Dienste auf die neue Adresse um. Wer sie kennt, kann Nachrichten lesen und senden:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes enviados a ntfy.sh dejarán de llegar aquí. Cambia tus scripts y servicios a la nueva dirección. Quien la conozca puede leer y enviar mensajes:"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi inviati a ntfy.sh non arriveranno più qui. Cambia l’indirizzo nei tuoi script e servizi. Chi conosce quello nuovo può leggere e inviare messaggi:"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości wysyłane na ntfy.sh nie będą już tu docierać. Ustaw w skryptach i usługach nowy adres. Każdy, kto go zna, może czytać i wysyłać wiadomości:"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten naar ntfy.sh komen hier niet meer aan. Stel in je scripts en diensten het nieuwe adres in. Wie het kent, kan berichten lezen en sturen:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages envoyés à ntfy.sh n’arriveront plus ici. Mettez la nouvelle adresse dans vos scripts et services. Toute personne qui la connaît peut lire et envoyer des messages :"
+          }
+        }
+      }
+    },
+    "Open an ntfy.sh topic to move it to ntf-ai.app. Alerts there don’t depend on ntfy.sh.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open an ntfy.sh topic to move it to ntf-ai.app. Alerts there don’t depend on ntfy.sh."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne ein ntfy.sh-Thema, um damit zu ntf-ai.app zu wechseln. Meldungen dort hängen nicht von ntfy.sh ab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un tópico de ntfy.sh para moverlo a ntf-ai.app. Allí los avisos no dependen de ntfy.sh."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri un argomento di ntfy.sh per spostarlo su ntf-ai.app. Lì gli avvisi non dipendono da ntfy.sh."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz temat z ntfy.sh, aby przenieść go na ntf-ai.app. Tam powiadomienia nie zależą od ntfy.sh."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open een ntfy.sh-onderwerp om het naar ntf-ai.app te verplaatsen. Meldingen daar hangen niet af van ntfy.sh."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez un sujet ntfy.sh pour le déplacer vers ntf-ai.app. Les alertes n’y dépendent pas de ntfy.sh."
+          }
+        }
+      }
+    },
+    "Alerts keep coming when ntfy.sh restarts. If you already follow this topic on ntf-ai.app, the two become one, with the settings from here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alerts keep coming when ntfy.sh restarts. If you already follow this topic on ntf-ai.app, the two become one, with the settings from here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldungen kommen weiter an, wenn ntfy.sh neu startet. Folgst du dem Thema auf ntf-ai.app bereits, wird daraus ein Thema mit den Einstellungen von hier."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los avisos siguen llegando cuando ntfy.sh se reinicia. Si ya sigues este tópico en ntf-ai.app, los dos se unen en uno, con los ajustes de aquí."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli avvisi continuano ad arrivare quando ntfy.sh si riavvia. Se segui già questo argomento su ntf-ai.app, i due diventano uno, con le impostazioni di qui."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienia przychodzą dalej, gdy ntfy.sh uruchamia się ponownie. Jeśli obserwujesz już ten temat na ntf-ai.app, oba połączą się w jeden z ustawieniami stąd."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meldingen blijven komen als ntfy.sh opnieuw start. Volg je dit onderwerp al op ntf-ai.app, dan worden de twee één, met de instellingen van hier."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les alertes continuent d’arriver quand ntfy.sh redémarre. Si vous suivez déjà ce sujet sur ntf-ai.app, les deux n’en font plus qu’un, avec les réglages d’ici."
+          }
+        }
+      }
+    },
+    "This topic name is private on ntf-ai.app, so nothing was moved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This topic name is private on ntf-ai.app, so nothing was moved."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Themenname ist auf ntf-ai.app privat. Es wurde nichts verschoben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este nombre de tópico es privado en ntf-ai.app, así que no se ha movido nada."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo nome di argomento è privato su ntf-ai.app, quindi non è stato spostato nulla."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta nazwa tematu jest prywatna na ntf-ai.app, więc niczego nie przeniesiono."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze onderwerpnaam is privé op ntf-ai.app, dus er is niets verplaatst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce nom de sujet est privé sur ntf-ai.app, donc rien n’a été déplacé."
+          }
+        }
+      }
+    },
+    "Couldn’t move this topic. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t move this topic. Try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thema konnte nicht verschoben werden. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo mover el tópico. Inténtalo de nuevo."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile spostare l’argomento. Riprova."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się przenieść tematu. Spróbuj ponownie."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verplaatsen mislukt. Probeer het opnieuw."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de déplacer ce sujet. Réessayez."
+          }
+        }
+      }
+    },
     "An alarm for urgent messages": {
       "extractionState": "manual",
       "localizations": {

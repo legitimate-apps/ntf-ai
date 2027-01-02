@@ -378,7 +378,7 @@ struct SubscriptionItemNavView: View {
                     Section {
                         TopicMuteButton(subscription: subscription, action: onMute)
                         MoveToGroupMenu(groups: .shared, subscription: subscription, onNewGroup: onNewGroup)
-                        TopicSettingsButton(action: onSettings)
+                        TopicSettingsButton(subscription: subscription, action: onSettings)
                     }
                     Section {
                         Button(role: .destructive, action: onUnsubscribe) {

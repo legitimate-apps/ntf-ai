@@ -18,6 +18,10 @@ struct TopicSettingsView: View {
     @State private var sound = ""
     @State private var quietAlert = ""
     @State private var quietHours = QuietHours.load()
+    @State private var confirmMove = false
+    @State private var movedAddress: String?
+    @State private var moveError: String?
+    @State private var moving = false
     @State private var connecting = false
     /// Bumped when the bridge, the access cache or a wake check changes in any process.
     @State private var revision = 0
@@ -45,6 +49,7 @@ struct TopicSettingsView: View {
                 .accessibilityIdentifier("topic-group")
             }
             notifications
+            moveSection
             Section(header: Text(String(localized: "Display"))) {
                 Toggle(isOn: Binding(get: { subscription.pinned }, set: { store.setPinned($0, forSubscription: subscription) })) {
                     SettingsRow(title: String(localized: "Pinned"), symbol: AppSymbol.pin())
@@ -184,6 +189,80 @@ struct TopicSettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private var moveSection: some View {
+        if let movedAddress {
+            Section {
+                SendAddressRow(address: movedAddress, showScheme: true)
+                    .accessibilityIdentifier("topic-send-address")
+            } header: {
+                Text(String(localized: "Moved. Now change where your scripts send."))
+            }
+        } else if NtfyShAddress.isNtfySh(baseUrl) {
+            let title = String(localized: "Move to ntf-ai.app")
+            let address = HostedServer.publicURL(topicUrl(baseUrl: HostedServer.canonicalBaseURL,
+                                                         topic: subscription.topicName()))
+            Section {
+                if subscription.encrypted {
+                    Text(String(localized: "Encrypted topics can’t move because their keys depend on the address."))
+                } else {
+                    Button { confirmMove = true } label: {
+                        HStack {
+                            Text(title)
+                            if moving { Spacer(); ProgressView() }
+                        }
+                    }
+                        .disabled(moving)
+                        .accessibilityIdentifier("topic-move-hosted")
+                        .alert(title, isPresented: $confirmMove) {
+                            Button(String(localized: "Cancel"), role: .cancel) {}
+                            Button(title) { checkThenMove(to: address) }
+                        } message: {
+                            Text(String(localized: "Messages sent to ntfy.sh will no longer arrive here. Change your scripts and services to send to the new address. Anyone who knows it can read and send messages:") + "\n\n" + address)
+                        }
+                    if let moveError { Text(moveError).foregroundColor(.red) }
+                }
+            } footer: {
+                if !subscription.encrypted {
+                    Text(String(localized: "Alerts keep coming when ntfy.sh restarts. If you already follow this topic on ntf-ai.app, the two become one, with the settings from here."))
+                }
+            }
+        }
+    }
+
+    /// The same name can be somebody's private topic on our server. Ask before anything moves.
+    private func checkThenMove(to address: String) {
+        moving = true
+        moveError = nil
+        let server = HostedServer.canonicalBaseURL
+        ApiService.shared.checkAuth(baseUrl: server, topic: subscription.topicName(),
+                                    user: store.getTransportCredential(baseUrl: server)) { result in
+            DispatchQueue.main.async {
+                moving = false
+                switch result {
+                case .Success: moveTopic(to: address)
+                case .Unauthorized: moveError = String(localized: "This topic name is private on ntf-ai.app, so nothing was moved.")
+                case .Error(let reason): moveError = reason
+                }
+            }
+        }
+    }
+
+    private func moveTopic(to address: String) {
+        saveName()
+        do {
+            try NtfyShMoveMigration.move(subscription, store: store)
+            movedAddress = address
+            loaded = false
+            load()
+            QuietTopicAlerts.shared.refreshQuietHours()
+        } catch NtfyShMoveMigration.Failure.encrypted {
+            moveError = String(localized: "Encrypted topics can’t move because their keys depend on the address.")
+        } catch {
+            moveError = String(localized: "Couldn’t move this topic. Try again.")
+        }
+    }
+
     private var qrWarning: String {
         let topic = subscription.topicName()
         return TopicQRCode.warning(
@@ -195,8 +274,10 @@ struct TopicSettingsView: View {
 
     private var sending: some View {
         Section(header: Text(String(localized: "Sending"))) {
-            SendAddressRow(address: PublishCommand.publishUrl(baseUrl: baseUrl, topic: subscription.topicName()))
-                .accessibilityIdentifier("topic-send-address")
+            if movedAddress == nil {
+                SendAddressRow(address: PublishCommand.publishUrl(baseUrl: baseUrl, topic: subscription.topicName()))
+                    .accessibilityIdentifier("topic-send-address")
+            }
             Button { connecting = true } label: {
                 SettingsRow(title: ConnectAgentView.title, symbol: "point.3.connected.trianglepath.dotted", opensSheet: true)
             }
@@ -286,6 +367,7 @@ struct TopicSettingsView: View {
 
 /// The menu item that opens it, in the topic's menu and on its row in Topics.
 struct TopicSettingsButton: View {
+    @ObservedObject var subscription: Subscription
     let action: () -> Void
 
     var body: some View {
@@ -293,12 +375,18 @@ struct TopicSettingsButton: View {
             Label(String(localized: "Topic settings"), systemImage: "slider.horizontal.3")
         }
         .accessibilityIdentifier("topic-settings")
+        if HostedServerOffer.destination(for: subscription.baseUrl ?? "", encrypted: subscription.encrypted) != nil {
+            Button(action: action) {
+                Label(String(localized: "Move to ntf-ai.app"), systemImage: "arrow.right.circle")
+            }
+        }
     }
 }
 
 /// "Send messages to" and the whole address an app or script posts to. A tap copies it.
 struct SendAddressRow: View {
     let address: String
+    var showScheme = false
     @State private var copied: String?
 
     var body: some View {
@@ -309,7 +397,7 @@ struct SendAddressRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(String(localized: "Send messages to")).font(.subheadline).foregroundColor(.secondary)
-                    Text(shortUrl(url: address)).foregroundColor(.primary)
+                    Text(showScheme ? address : shortUrl(url: address)).foregroundColor(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
