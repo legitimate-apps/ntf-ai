@@ -283,6 +283,53 @@
         }
       }
     },
+    "Open an ntfy.sh topic to move it to ntf-ai.app. Alerts there don’t depend on ntfy.sh.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open an ntfy.sh topic to move it to ntf-ai.app. Alerts there don’t depend on ntfy.sh."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne ein ntfy.sh-Thema, um damit zu ntf-ai.app zu wechseln. Meldungen dort hängen nicht von ntfy.sh ab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre un tópico de ntfy.sh para moverlo a ntf-ai.app. Allí los avisos no dependen de ntfy.sh."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri un argomento di ntfy.sh per spostarlo su ntf-ai.app. Lì gli avvisi non dipendono da ntfy.sh."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz temat z ntfy.sh, aby przenieść go na ntf-ai.app. Tam powiadomienia nie zależą od ntfy.sh."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open een ntfy.sh-onderwerp om het naar ntf-ai.app te verplaatsen. Meldingen daar hangen niet af van ntfy.sh."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez un sujet ntfy.sh pour le déplacer vers ntf-ai.app. Les alertes n’y dépendent pas de ntfy.sh."
+          }
+        }
+      }
+    },
     "Alerts keep coming when ntfy.sh restarts. If you already follow this topic on ntf-ai.app, the two become one, with the settings from here.": {
       "extractionState": "manual",
       "localizations": {

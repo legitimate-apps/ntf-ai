@@ -154,19 +154,53 @@ struct AffectedTopics {
             return Group(id: key, rows: grouped[key] ?? [])
         }
     }
+}
 
-    var page: some View {
+/// The topics without alerts, and why. An ntfy.sh topic opens its settings, where it can move to our server.
+struct AffectedTopicsPage: View {
+    let topics: AffectedTopics
+    let onChange: () -> Void
+    @EnvironmentObject private var store: Store
+    @State private var settingsTopic: Subscription?
+
+    var body: some View {
         List {
-            ForEach(groups) { group in
+            if topics.groups.isEmpty { Text(NotificationVerdict.ready.title) }
+            ForEach(topics.groups) { group in
                 Section {
-                    ForEach(group.rows) { $0.detail }
+                    ForEach(group.rows) { row in
+                        if row.canMove {
+                            Button { settingsTopic = row.subscription } label: {
+                                HStack {
+                                    row.detail
+                                    Spacer()
+                                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                                        .foregroundColor(Color(.tertiaryLabel)).accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .foregroundColor(.primary)
+                            .accessibilityHint(String(localized: "Topic settings"))
+                        } else {
+                            row.detail
+                        }
+                    }
                 } footer: {
-                    Text(group.id).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(group.id)
+                        if group.rows.contains(where: \.canMove) {
+                            Text(String(localized: "Open an ntfy.sh topic to move it to ntf-ai.app. Alerts there don’t depend on ntfy.sh."))
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .navigationTitle(String(localized: "Affected topics"))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $settingsTopic, onDismiss: onChange) {
+            TopicSettingsView(subscription: $0).asSheet().environmentObject(store)
+        }
     }
 }
 
@@ -188,6 +222,15 @@ struct HeldTopic: Identifiable {
             guard let hold, hold != .bridgeOff, hold != .removalPending else { return nil }
             return Self(subscription: row, reason: hold)
         }
+    }
+
+    /// Only where ntfy.sh is the cause: a fault of our own server or of this device goes along with the move.
+    var canMove: Bool {
+        switch reason {
+        case .upstreamPending, .refused, .overCap, .admissionLimited, .waitingToCheck: break
+        default: return false
+        }
+        return HostedServerOffer.destination(for: subscription.baseUrl ?? "", encrypted: subscription.encrypted) != nil
     }
 
     var explanation: String {
@@ -233,6 +276,8 @@ struct NotificationStatusView: View {
     @State private var testing = false
     @State private var testVerdict = NotificationVerdict.checking
     @State private var followUp = false
+    /// The page stays open after its last topic has moved, when the verdict no longer offers it.
+    @State private var showsAffected = false
     @ObservedObject private var network = NetworkCatchUp.shared
     @State private var now = Date()
     @State private var hours = QuietHours.load()
@@ -338,14 +383,15 @@ struct NotificationStatusView: View {
                             .font(.subheadline).foregroundColor(.secondary)
                     }
                     Button(String(localized: "Try again")) { retryStatus(needsRead) }
-                case .held, .settingUp:
-                    NavigationLink {
-                        held.page
+                case .held, .settingUp, .checking, .ready: EmptyView()
+                }
+                if verdict == .held || verdict == .settingUp || showsAffected {
+                    NavigationLink(isActive: $showsAffected) {
+                        AffectedTopicsPage(topics: held, onChange: refresh)
                     } label: {
                         Text(String(localized: "\(held.count) of \(subscriptions.subscriptions.count) topics"))
                             .foregroundColor(.accentColor)
                     }
-                case .checking, .ready: EmptyView()
                 }
             }
             .padding(.vertical, 5)
