@@ -8,6 +8,8 @@
 
 Notifications from AI agents, scripts and servers on your iPhone or iPad, and your answers back.
 
+Website: **[notif-ntfy.com](https://notif-ntfy.com/?ref=gh-readme)**
+
 An agent, script or server sends one HTTP request and your phone gets a notification. You answer with an action button, a typed reply or a form, and the agent reads what you sent. You don't need an account or an API key. notif is a free iOS app that speaks the [ntfy](https://github.com/binwiederhier/ntfy) protocol, so it works with the ntfy publish API and with any ntfy server, including your own. It needs iOS 15 or later and runs on iPhone and iPad.
 
 <img src="docs/readme/screens.png" alt="notif on iPhone: the topic list, adding a topic, an Approve and Reject question from an agent, and writing a reply." width="100%">
@@ -51,7 +53,7 @@ The MCP tools are `notify`, `ask`, `read`, `ack`, `subscribe_link`, `status` and
 
 - **ntfy** is the server and protocol, plus the official Android, iOS and web apps, by Philipp C. Heckel. notif is an independent iOS app that speaks the same protocol. It is not affiliated with ntfy.sh or the ntfy project.
 - **Servers:** notif works with any ntfy server. Its built-in server is ntf-ai.app, also reachable as ntfy-me.com (the same server). Self-hosted servers get instant push with one config line (below).
-- **ntfy.sh topics** get instant banners from version 1.29: ntf-ai.app watches public ntfy.sh topics and wakes your phone when a message arrives (you can turn this off in Settings). A topic that needs an ntfy.sh login doesn't get banners yet; its messages show when you open the app. [Server compatibility and push delivery](https://ntf-ai.app/docs/migrate?ref=gh-readme) explains the details.
+- **ntfy.sh topics** get instant banners from version 1.29: ntf-ai.app watches public ntfy.sh topics and wakes your phone when a message arrives (you can turn this off in Settings). A topic that needs an ntfy.sh login doesn't get banners yet; its messages show when you open the app. [Server compatibility and push delivery](https://notif-ntfy.com/docs/migrate?ref=gh-readme) explains the details.
 - **Android, desktop or browser:** use the official ntfy Android app or the [web app](https://ntf-ai.app/app), pointed at the same server and topic.
 
 notif began as a fork of the official [ntfy-ios](https://github.com/binwiederhier/ntfy-ios) app and keeps working through its backlog of iOS issues. What it adds so far:
@@ -112,13 +114,13 @@ Either way, the server's `base-url` must be exactly the address you subscribe wi
 
 ## End-to-end encrypted topics
 
-Give a topic a password (topic menu → **End-to-end encryption**, or topic menu → **Topic settings** → **End-to-end encryption** from 1.41) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste Node.js and Python senders for the topic, and `ntf` ones from 1.41. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://ntf-ai.app/docs/support?ref=gh-readme#end-to-end-encrypted-topics).
+Give a topic a password (topic menu → **End-to-end encryption**, or topic menu → **Topic settings** → **End-to-end encryption** from 1.41) and messages sent to it with that password are encrypted in transit and on the server: the server, Google and Apple see ciphertext. Once they arrive they are stored readable on this device, like any other notification. The app shows copy-paste Node.js and Python senders for the topic, and `ntf` ones from 1.41. It uses the format from ntfy's own end-to-end encryption draft (JWE, AES-256-GCM, PBKDF2-SHA256), so other clients that adopt that draft can interoperate. Details: [support](https://notif-ntfy.com/docs/support?ref=gh-readme#end-to-end-encrypted-topics).
 
 ## Help and community
 
 - **Bugs:** [open an issue](../../issues/new/choose) with your iOS version, device and app version, plus steps to reproduce.
 - **Questions and ideas:** [Discussions](../../discussions) or [Discord](https://discord.gg/vdWNvxdHzQ).
-- **Help with setup:** [ntf-ai.app/docs/support](https://ntf-ai.app/docs/support?ref=gh-readme).
+- **Help with setup:** [notif-ntfy.com/docs/support](https://notif-ntfy.com/docs/support?ref=gh-readme).
 - **Support the project:** [leave a tip](https://ko-fi.com/ntfai/tip).
 
 Bugs in the underlying ntfy server or protocol belong upstream: [binwiederhier/ntfy/issues](https://github.com/binwiederhier/ntfy/issues).
