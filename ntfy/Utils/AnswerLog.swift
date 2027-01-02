@@ -221,18 +221,20 @@ final class AnswerLog: ObservableObject {
 /// an update to the message can rebuild it. Main thread only.
 final class ReplyDrafts {
     static let shared = ReplyDrafts()
-    private var drafts: [String: String] = [:]
+    private var drafts: [String: (words: String, buttonReply: Bool)] = [:]
 
-    func words(for key: String?) -> String? { key.flatMap { drafts[$0] } }
+    func words(for key: String?) -> String? { key.flatMap { drafts[$0]?.words } }
 
-    func keep(_ words: String, for key: String?) {
+    func hasButtonReply(for key: String?) -> Bool { key.flatMap { drafts[$0]?.buttonReply } == true }
+
+    func keep(_ words: String, for key: String?, buttonReply: Bool = false) {
         guard let key else { return }
-        drafts[key] = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : words
+        drafts[key] = words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : (words, buttonReply)
     }
 
     /// These words got through. Others written since stay.
     func sent(_ words: String?, for key: String) {
-        guard let words, drafts[key]?.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return }
+        guard let words, drafts[key]?.words.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return }
         drafts[key] = nil
     }
 }

@@ -53813,6 +53813,53 @@
         }
       }
     },
+    "The question is closed, so this wasn't sent.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The question is closed, so this wasn't sent."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage ist geschlossen, deshalb wurde das nicht gesendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pregunta está cerrada, así que esto no se envió."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La question est fermée, ce texte n’a donc pas été envoyé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La domanda è chiusa, quindi questo testo non è stato inviato."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vraag is gesloten, dus dit is niet verstuurd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pytanie jest zamknięte, więc tego nie wysłano."
+          }
+        }
+      }
+    },
     "Closed · %@": {
       "comment": "Receipt: the agent's question is done; the answer it got",
       "extractionState": "manual",
